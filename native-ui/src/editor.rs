@@ -788,6 +788,7 @@ impl Draft {
                 if delete {
                     self.delete(motion, cx);
                 } else {
+                    let motion = self.buffer.arrow(motion);
                     let index = match motion {
                         Motion::Left if !extend && !selection.is_empty() => selection.start,
                         Motion::Right if !extend && !selection.is_empty() => selection.end,

@@ -2,6 +2,7 @@
 use super::{Buffer, Text, storage::LONG};
 use gpui::Keystroke;
 use icu_segmenter::{WordSegmenter, options::WordBreakInvariantOptions};
+use unicode_bidi::{Direction, get_base_direction};
 use unicode_segmentation::UnicodeSegmentation;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -46,7 +47,32 @@ pub(super) fn of(k: &Keystroke, mac: bool) -> Option<(Motion, bool)> {
     (!(delete && whole && m.shift)).then_some((motion, delete))
 }
 
+impl Motion {
+    /// Left is further on in a line from right to left, also inside its Latin words.
+    fn mirrored(self) -> Self {
+        match self {
+            Self::Left => Self::Right,
+            Self::Right => Self::Left,
+            Self::WordLeft => Self::WordRight,
+            Self::WordRight => Self::WordLeft,
+            other => other,
+        }
+    }
+}
+
 impl Buffer {
+    /// The motion of an arrow key. Backspace and Delete follow the text instead.
+    pub(super) fn arrow(&self, motion: Motion) -> Motion {
+        let line = self.whole_line(self.head);
+        let end = self
+            .text
+            .floor_char_boundary(line.end.min(line.start + LONG));
+        match get_base_direction(&*self.text.slice(line.start..end)) {
+            Direction::Rtl => motion.mirrored(),
+            _ => motion,
+        }
+    }
+
     pub(super) fn target(&self, at: usize, motion: Motion) -> usize {
         match motion {
             Motion::Left => self.text.previous(at),
@@ -190,15 +216,14 @@ mod tests {
 
     /// Chrome goes by the direction of the paragraph, also inside Latin words.
     #[test]
-    #[ignore = "the keys take left for the start of the text"]
     fn left_goes_on_in_a_hebrew_paragraph() {
-        let buf = Buffer {
-            text: Text::File(crop::Rope::from("שלום abc\nabc שלום")),
-            ..Default::default()
+        let moved = |at| {
+            let buf = file("שלום abc\nabc שלום", &[at]);
+            let to = |motion| buf.target(at, buf.arrow(motion));
+            (to(Motion::Left), to(Motion::Right))
         };
-        let moved = |at| (buf.target(at, Motion::Left), buf.target(at, Motion::Right));
         assert_eq!((moved(2), moved(10)), ((4, 0), (11, 9)));
-        assert_eq!((moved(14), moved(18)), ((13, 15), (16, 20)));
+        assert_eq!((moved(14), moved(19)), ((13, 15), (17, 21)));
     }
 
     #[test]

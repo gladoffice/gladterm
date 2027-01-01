@@ -8,7 +8,7 @@ use gpui::{
     App, Bounds, Element, ElementId, Font, FontStyle, FontWeight, GlobalElementId, Hitbox,
     HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, Point, RenderImage,
     ShapedLine, SharedString, Size, StrikethroughStyle, TextAlign, TextRun, UnderlineStyle, Window,
-    fill, point, px, quad, size,
+    WrappedLine, fill, point, px, quad, size,
 };
 use std::{cell::RefCell, ops::Range, rc::Rc, sync::Arc};
 use unicode_linebreak::{BreakOpportunity, linebreaks};
@@ -121,7 +121,33 @@ struct Piece {
     marked: bool,
     ascent: Pixels,
     descent: Pixels,
-    text: Option<ShapedLine>,
+    text: Option<Shape>,
+}
+
+// Nearly all pieces are of the larger kind and need no allocation of their own.
+#[allow(clippy::large_enum_variant)]
+enum Shape {
+    Line(ShapedLine),
+    /// Text with letters from right to left, in one row.
+    Mixed(WrappedLine),
+}
+
+impl Shape {
+    fn x(&self, at: usize) -> Pixels {
+        match self {
+            Self::Line(line) => line.x_for_index(at),
+            Self::Mixed(line) => line.position_for_index(at, px(1.)).unwrap_or_default().x,
+        }
+    }
+
+    fn index(&self, x: Pixels) -> usize {
+        match self {
+            Self::Line(line) => line.closest_index_for_x(x),
+            Self::Mixed(line) => line
+                .closest_index_for_position(point(x, px(0.)), px(1.))
+                .unwrap_or_else(|end| end),
+        }
+    }
 }
 
 impl Style {
@@ -600,22 +626,28 @@ impl Flow {
                 } else {
                     let (cursor, ordered) = cursors[first].as_mut().unwrap();
                     let local = part.start - segment.range.start..part.end - segment.range.start;
-                    let text = if *ordered {
-                        cursor.take_until(local.end)
-                    } else {
-                        system.shape_line(
-                            SharedString::new(&*mark_directions(&self.text[part.clone()])),
-                            segment.size,
-                            &slice(&segment.runs, local),
-                            None,
-                        )
+                    let mixed = (!*ordered).then(|| {
+                        let text = SharedString::new(&*mark_directions(&self.text[part.clone()]));
+                        let runs = slice(&segment.runs, local.clone());
+                        system.shape_text(text, segment.size, &runs, None, None)
+                    });
+                    let mixed = mixed.and_then(Result::ok).and_then(|mut lines| lines.pop());
+                    let (text, wide, ascent, descent) = match mixed {
+                        Some(line) => {
+                            let (wide, up, down) = (line.width(), line.ascent(), line.descent());
+                            (Shape::Mixed(line), wide, up, down.abs())
+                        }
+                        None => {
+                            let line = cursor.take_until(local.end);
+                            let (wide, up, down) = (line.width(), line.ascent, line.descent);
+                            (Shape::Line(line), wide, up, down.abs())
+                        }
                     };
                     let pad = self.pad(segment.class);
-                    let (ascent, descent) = (text.ascent, text.descent.abs());
                     Piece {
                         range: part,
                         x,
-                        width: text.width() + pad * 2.,
+                        width: wide + pad * 2.,
                         pad,
                         class: segment.class,
                         marked: segment.marked,
@@ -712,26 +744,56 @@ impl Line {
                 let inside = piece
                     .text
                     .as_ref()
-                    .map_or(px(0.), |text| text.x_for_index(at - piece.range.start));
+                    .map_or(px(0.), |text| text.x(at - piece.range.start));
                 return piece.x + piece.pad + inside;
             }
         }
         self.pieces.last().map_or(px(0.), |p| p.x + p.width)
     }
 
+    /// What a range of a line with text from right to left covers.
+    fn mixed(&self, range: &Range<usize>) -> Option<Vec<Range<Pixels>>> {
+        let is_mixed =
+            |piece: &Piece| matches!(&piece.text, Some(Shape::Mixed(line)) if line.has_rtl());
+        if !self.pieces.iter().any(is_mixed) {
+            return None;
+        }
+        let mut spans = Vec::new();
+        for piece in &self.pieces {
+            let start = range.start.max(piece.range.start);
+            let end = range.end.min(piece.range.end);
+            if start >= end {
+                continue;
+            }
+            match &piece.text {
+                Some(Shape::Mixed(line)) if line.has_rtl() => {
+                    let local = start - piece.range.start..end - piece.range.start;
+                    let left = piece.x + piece.pad;
+                    let found = line.bidi_spans(&local).into_iter().flatten();
+                    spans.extend(found.map(|(_, span)| left + span.start..left + span.end));
+                }
+                _ if end == piece.range.end => spans.push(self.x(start)..piece.x + piece.width),
+                _ => spans.push(self.x(start)..self.x(end)),
+            }
+        }
+        Some(spans)
+    }
+
     fn index(&self, x: Pixels) -> usize {
         for piece in &self.pieces {
             if x < piece.x + piece.width {
                 return match &piece.text {
-                    Some(text) => {
-                        piece.range.start + text.closest_index_for_x(x - piece.x - piece.pad)
-                    }
+                    Some(text) => piece.range.start + text.index(x - piece.x - piece.pad),
                     None if x < piece.x + piece.width / 2. => piece.range.start,
                     None => piece.range.end,
                 };
             }
         }
-        self.pieces.last().map_or(self.range.start, |p| p.range.end)
+        // At the right of Hebrew text is its start.
+        (self.pieces.last()).map_or(self.range.start, |piece| match &piece.text {
+            Some(text @ Shape::Mixed(_)) => piece.range.start + text.index(x - piece.x - piece.pad),
+            _ => piece.range.end,
+        })
     }
 }
 
@@ -796,14 +858,18 @@ impl Geometry {
 impl Painted {
     fn link_areas(&self) -> impl Iterator<Item = (Bounds<Pixels>, usize, u16)> {
         self.links.iter().flat_map(move |(range, link)| {
-            self.laid.lines.iter().filter_map(move |line| {
+            self.laid.lines.iter().flat_map(move |line| {
                 let start = range.start.max(line.range.start);
                 let end = range.end.min(line.range.end);
-                (start < end).then(|| {
-                    let left = line.x(start);
+                let spans = if start >= end {
+                    Vec::new()
+                } else {
+                    (line.mixed(&(start..end))).unwrap_or_else(|| vec![line.x(start)..line.x(end)])
+                };
+                spans.into_iter().map(move |span| {
                     let area = Bounds::new(
-                        self.bounds.origin + point(left, line.top),
-                        size(line.x(end) - left, line.height),
+                        self.bounds.origin + point(span.start, line.top),
+                        size(span.end - span.start, line.height),
                     );
                     (area, range.start, *link)
                 })
@@ -1010,13 +1076,17 @@ impl Flow {
                 } else {
                     line.x(line.range.end) + self.look.size * 0.3
                 };
-                window.paint_quad(fill(
-                    Bounds::new(
-                        origin + point(left, px(0.)),
-                        size(right - left, line.height),
-                    ),
-                    self.look.selection,
-                ));
+                let range = selection.start.max(start)..selection.end.min(end);
+                let spans = line.mixed(&(local(range.start)..local(range.end)));
+                for span in spans.unwrap_or_else(|| vec![left..right]) {
+                    window.paint_quad(fill(
+                        Bounds::new(
+                            origin + point(span.start, px(0.)),
+                            size(span.end - span.start, line.height),
+                        ),
+                        self.look.selection,
+                    ));
+                }
             }
         }
         for piece in &line.pieces {
@@ -1024,7 +1094,11 @@ impl Flow {
             let y = baseline - self.look.size * piece.class.raise() - piece.ascent;
             if let Some(text) = &piece.text {
                 let height = piece.ascent + piece.descent;
-                let _ = text.paint(point(x, y), height, TextAlign::Left, None, window, cx);
+                let (at, align) = (point(x, y), TextAlign::Left);
+                let _ = match text {
+                    Shape::Line(line) => line.paint(at, height, align, None, window, cx),
+                    Shape::Mixed(line) => line.paint(at, height, align, None, window, cx),
+                };
             } else if let Class::Object(index) = piece.class {
                 let area =
                     Bounds::new(point(x, y), size(piece.width, piece.ascent + piece.descent));
@@ -1115,22 +1189,36 @@ mod tests {
             font: Face::Chat.font(&Default::default()),
             ..Default::default()
         };
-        let text = system().shape_line(text.to_owned().into(), px(14.), &[run], None);
+        let range = 0..text.len();
+        let lines = system().shape_text(
+            text.to_owned().into(),
+            px(14.),
+            std::slice::from_ref(&run),
+            None,
+            None,
+        );
+        let mixed = lines.unwrap().remove(0);
+        let (width, ascent, descent) = (mixed.width(), mixed.ascent(), mixed.descent());
+        let shape = if text.is_ascii() {
+            Shape::Line(system().shape_line(text.to_owned().into(), px(14.), &[run], None))
+        } else {
+            Shape::Mixed(mixed)
+        };
         Line {
-            range: 0..text.len(),
+            range: range.clone(),
             top: px(0.),
             height: px(20.),
             baseline: px(15.),
             pieces: vec![Piece {
-                range: 0..text.len(),
+                range,
                 x: px(0.),
-                width: text.width(),
+                width,
                 pad: px(0.),
                 class: Class::Text,
                 marked: false,
-                ascent: text.ascent,
-                descent: text.descent,
-                text: Some(text),
+                ascent,
+                descent,
+                text: Some(shape),
             }],
         }
     }
@@ -1146,14 +1234,17 @@ mod tests {
 
     /// The first word of a Hebrew row is at the right.
     #[test]
-    #[ignore = "GPUI takes the first glyph at or after the index in the order on screen"]
     fn a_selection_from_right_to_left_covers_its_letters() {
         let text = "שלום עולם";
         let line = line(text);
         let width = line.pieces[0].width;
-        let (from, to) = (line.x(0), line.x("שלום".len()));
-        assert!(from == width && to > px(0.) && to < width, "{from} {to}");
-        assert_eq!(line.x(text.len()), px(0.));
+        let first = line.mixed(&(0.."שלום".len())).unwrap();
+        assert!(
+            first[0].start > px(0.) && first[0].start < width,
+            "{first:?}"
+        );
+        assert_eq!((first.len(), first[0].end), (1, width));
+        assert_eq!(line.mixed(&(0..text.len())), Some(vec![px(0.)..width]));
         let sides = (line.index(px(-1.)), line.index(width + px(1.)));
         assert_eq!(sides, (text.len(), 0));
     }

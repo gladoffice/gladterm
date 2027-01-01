@@ -16,7 +16,7 @@ use gpui::{
     SharedString, Stateful, Toggled, WeakEntity, Window, WindowId, anchored, deferred, div, point,
     prelude::*, px, rgb,
 };
-use std::{cell::Cell, ops::Range, rc::Rc};
+use std::{cell::Cell, ops::Range, path::PathBuf, rc::Rc};
 
 pub fn popup(cx: &App) -> Div {
     let ui = Theme::get(cx).ui();
@@ -130,6 +130,8 @@ pub(crate) struct Item<C> {
     pub divider: bool,
     pub checked: bool,
     pub danger: bool,
+    /// The bookmark that the row is of. Its texts can change or be those of another one.
+    pub bookmark: Option<PathBuf>,
     /// What the row names is not there now.
     pub gone: bool,
     /// The color of a dot before the label.
@@ -433,20 +435,34 @@ impl<C: Clone + 'static> Actions<C> {
     }
 
     /// Put a part of its own in the place of some rows. The cursor stays on its
-    /// row, or in its place if that row is gone.
-    pub(crate) fn replace(&mut self, old: Range<usize>, rows: Self) {
+    /// row, or in its place if that row is gone. A submenu stays open if its row
+    /// does not move.
+    pub(crate) fn replace(&mut self, old: Range<usize>, mut rows: Self) {
         let end = old.start + rows.len();
         let moved = |i: usize| {
             let after = i.checked_sub(old.end).map(|i| i + end);
             after.or((i < old.start).then_some(i))
         };
-        let cursor = self.cursor.get().map(|i| {
+        let found = |i: usize| {
             let row = &self.items[i];
-            let same = |new: &Item<C>| new.label == row.label && new.full == row.full;
-            let found = || Some(old.start + rows.items.iter().position(same)?);
-            moved(i).or_else(found).unwrap_or(i)
-        });
-        self.open.set(self.open.get().and_then(moved));
+            let same = |new: &Item<C>| match (&row.bookmark, &new.bookmark) {
+                (None, None) => new.label == row.label && new.full == row.full,
+                (row, new) => row == new,
+            };
+            Some(old.start + rows.items.iter().position(same)?)
+        };
+        let place = |i| moved(i).or_else(|| found(i));
+        let cursor = self.cursor.get().map(|i| place(i).unwrap_or(i));
+        let open = self.open.get();
+        let kept = open.filter(|i| old.contains(i) && found(*i) == Some(*i));
+        self.open.set(kept.or_else(|| open.and_then(moved)));
+        if let Some(i) = kept
+            && let Some(mut menu) = self.items[i].submenu.take()
+            && let Some(new) = &mut rows.items[i - old.start].submenu
+        {
+            std::mem::swap(new, &mut menu);
+            new.replace(0..new.len(), *menu);
+        }
         self.items.splice(old.clone(), rows.items);
         for i in [old.start, end] {
             if let Some(row) = self.items.get_mut(i) {
@@ -897,6 +913,7 @@ impl<C> Item<C> {
             divider: false,
             checked: false,
             danger: false,
+            bookmark: None,
             gone: false,
             dot: None,
             logo: None,

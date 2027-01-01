@@ -330,6 +330,7 @@ pub(super) fn rows<C: Clone + 'static>(
         let row = rows.push(label, "", Some(open(path.clone())));
         row.full = Some(full.into());
         row.path = place.map(Into::into);
+        row.bookmark = Some(path.clone());
         row.gone = gone;
         row.submenu = Some(Box::new(more));
     }
@@ -672,14 +673,16 @@ mod tests {
             let inside = menu.submenu_key(&event);
             (inside, menu.key(&event).flatten())
         };
+        // All have the same texts, as `/work` with the name `shop` and `/work/shop`.
         let rows = |names: &[Choice]| {
             let mut rows = Actions::wide(Default::default());
             rows.push("Bookmarks", "", None);
             for name in names {
                 let mut more = Actions::wide(Default::default());
+                more.push("Rename", "", Some("rename"));
                 more.push("Remove", "", Some("remove"));
-                let row = rows.push(*name, "", Some(*name));
-                row.full = Some((*name).into());
+                let row = rows.push("shop", "", Some(*name));
+                row.bookmark = Some(name.into());
                 row.submenu = Some(Box::new(more));
             }
             rows
@@ -692,9 +695,14 @@ mod tests {
         assert_eq!(press(&mut menu, "enter"), (false, Some("a")));
         for key in ["right", "menu", "shift-f10"] {
             assert_eq!(press(&mut menu, key), (true, None));
+            press(&mut menu, "down");
+            assert_eq!(press(&mut menu, "enter"), (true, Some("remove")));
+            // A check of the targets draws the same rows again.
+            menu.replace(0..3, rows(&["a", "b"]));
             assert_eq!(press(&mut menu, "enter"), (true, Some("remove")));
             assert_eq!(press(&mut menu, "left"), (true, None));
         }
+        press(&mut menu, "right");
         menu.replace(0..3, rows(&["b", "a"]));
         assert_eq!(press(&mut menu, "enter").1, Some("a"));
         menu.replace(0..3, rows(&["b"]));

@@ -461,12 +461,12 @@ impl HostView {
             return;
         }
         self.visible = visible;
-        self.forget_location();
         if visible {
             self.look_again();
         } else {
             self.anew = false;
             self.reading = None;
+            self.forget_location();
             self.stop_search();
         }
         self.sync(cx);
@@ -559,9 +559,10 @@ impl HostView {
 
     fn loaded(&mut self, result: io::Result<Loaded>, cx: &mut Context<Self>) {
         self.loading = None;
-        let anew = std::mem::take(&mut self.anew);
+        self.anew = false;
         let goal = self.goal.take();
-        let again = std::mem::take(&mut self.stale) || goal.is_some();
+        let stale = std::mem::take(&mut self.stale);
+        let again = stale || goal.is_some();
         self.reached(result.as_ref().err());
         self.tree_error = None;
         cx.notify();
@@ -613,7 +614,7 @@ impl HostView {
         } else if again && let Some(path) = self.asked.clone() {
             self.read(path, cx);
         }
-        if anew {
+        if stale {
             self.search_again(cx);
         }
         // Folders that were opened meanwhile.

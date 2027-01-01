@@ -34,7 +34,13 @@ impl Location {
     pub(super) fn is_rest(before: &str) -> bool {
         let mark = |c: char| "()[]{}<>\"',;|".contains(c);
         let word = before.trim_end_matches(mark);
-        before.ends_with([')', ']', '}', '>'])
+        let quoted = before.strip_suffix(['"', '\'']).is_some_and(|text| {
+            let opens = |c: char| c.is_whitespace() || mark(c) || "=:".contains(c);
+            before.ends_with('"') && before.matches('"').count().is_multiple_of(2)
+                || !text.is_empty() && !text.ends_with(opens)
+        });
+        quoted
+            || before.ends_with([')', ']', '}', '>'])
             || word.len() < before.len()
                 && word
                     .rsplit(|c: char| c.is_whitespace() || mark(c))
@@ -111,6 +117,9 @@ mod tests {
             "a/[[",
             "a/[id]/(",
             "\"src/{x}",
+            "src/\"my folder\"",
+            "src/'my folder'",
+            "\"a b \"",
         ] {
             assert!(Location::is_rest(before), "{before}");
         }
@@ -123,6 +132,11 @@ mod tests {
             "src/a.rs: [",
             "a/b > ",
             "x, ",
+            "can't open '",
+            "File \"",
+            "{\"file\":\"",
+            "file=\"",
+            "[\"a\",\"",
         ] {
             assert!(!Location::is_rest(before), "{before}");
         }

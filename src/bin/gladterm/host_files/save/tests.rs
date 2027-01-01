@@ -221,13 +221,103 @@ fn two_windows_do_not_save_at_the_same_time() {
     let (mut window, path, expected) = file();
     let other = File::open(&path).unwrap();
     other.lock().unwrap();
-    assert_eq!(write(&mut window, "file", &expected, NEW.len()), "more");
-    assert_eq!(put(&mut window, NEW.as_bytes()), "changed");
+    let busy = write(&mut window, "file", &expected, NEW.len());
+    assert_eq!(busy["error"], BUSY);
     assert_eq!(fs::read_to_string(&path).unwrap(), OLD);
     assert_eq!(names(&window), ["file"]);
     other.unlock().unwrap();
     assert_eq!(write(&mut window, "file", &expected, NEW.len()), "more");
     assert!(put(&mut window, NEW.as_bytes())["saved"].is_array());
+}
+
+/// A window that lost the answer must not hear of the old text while the new one
+/// can still come.
+#[test]
+fn a_check_waits_until_the_save_is_over() {
+    let (mut window, path, expected) = file();
+    let settled = || settled(&File::open(&path).unwrap()).map_err(|error| error.to_string());
+    let read = json!({"op":"read", "path":"file", "most":99});
+    let check = json!({"op":"read", "path":"file", "most":99, "settled":true});
+    assert_eq!(window.ask(check.clone())["id"], expected["id"]);
+    assert_eq!(write(&mut window, "file", &expected, NEW.len()), "more");
+    assert_eq!(window.refused(check.clone()), BUSY);
+    assert_eq!(window.ask(read)["id"], expected["id"]);
+    assert_eq!(put(&mut window, &NEW.as_bytes()[..3]), "more");
+    assert_eq!(settled(), Err(BUSY.into()));
+    let saved = put(&mut window, &NEW.as_bytes()[3..]);
+    assert_eq!(window.ask(check.clone())["id"], saved["saved"]);
+    // A save that fails is over as well.
+    let expected = version(&path);
+    assert_eq!(write(&mut window, "file", &expected, 1), "more");
+    window.refused_put(b"");
+    assert_eq!(window.ask(check)["id"], expected["id"]);
+}
+
+/// The same path can lead to another project by the end of the text.
+#[test]
+fn a_moved_project_gets_no_text() {
+    for copy in [false, true] {
+        let (mut window, path, expected) = file();
+        assert_eq!(write(&mut window, "file", &expected, NEW.len()), "more");
+        let moved = window.1.path().join("moved");
+        fs::rename(window.project(), &moved).unwrap();
+        if copy {
+            fs::create_dir(window.project()).unwrap();
+            fs::write(&path, OLD).unwrap();
+        }
+        assert_eq!(put(&mut window, NEW.as_bytes()), "changed");
+        assert_eq!(fs::read_to_string(moved.join("file")).unwrap(), OLD);
+        assert_eq!(fs::read_dir(moved).unwrap().count(), 1);
+        assert!(!copy || fs::read_to_string(&path).unwrap() == OLD);
+    }
+}
+
+/// The last look before the rename, after the contents were compared.
+#[test]
+fn the_last_look_finds_every_change() {
+    let (window, _, _) = file();
+    let project = window.project().canonicalize().unwrap();
+    let parent = project.join("folder");
+    let path = parent.join("file");
+    let root = Root {
+        folder: super::super::root(project.to_str().unwrap()).unwrap(),
+        path: project.to_str().unwrap().into(),
+    };
+    let changes: [(&str, &dyn Fn()); 5] = [
+        ("the same size and time", &|| {
+            let time = fs::metadata(&path).unwrap().modified().unwrap();
+            let mut file = File::options().write(true).open(&path).unwrap();
+            file.write_all(b"THE").unwrap();
+            file.set_modified(time).unwrap();
+        }),
+        ("permissions", &|| {
+            fs::set_permissions(&path, Permissions::from_mode(0o600)).unwrap()
+        }),
+        ("a second name", &|| {
+            fs::hard_link(&path, project.join("two")).unwrap()
+        }),
+        ("another folder", &|| {
+            fs::rename(&parent, project.join("moved")).unwrap();
+            fs::create_dir(&parent).unwrap();
+            fs::rename(project.join("moved/file"), &path).unwrap();
+        }),
+        ("no folder", &|| fs::remove_dir_all(&parent).unwrap()),
+    ];
+    for (what, change) in changes {
+        let _ = fs::create_dir(&parent);
+        fs::write(&path, OLD).unwrap();
+        // The clock of a file system moves in steps of a few milliseconds.
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        let (folder, _, _, before) = target(&root, "folder/file").unwrap();
+        let look = || in_place(&root, "folder/file", &folder, &before);
+        assert!(look().unwrap(), "{what}");
+        change();
+        assert!(!look().unwrap_or(false), "{what}");
+    }
+    let found = || target(&root, "file").unwrap().3;
+    let (before, mut group) = (found(), found());
+    group.st_gid += 1;
+    assert!(untouched(&before, &before) && !untouched(&before, &group));
 }
 
 #[test]

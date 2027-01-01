@@ -1,7 +1,7 @@
 //! Put a text of a window in the place of a file, if that is still the one the
 //! window has read. The parts wait in memory, so a window that leaves too early
 //! leaves nothing behind. The rules are those of Save in the desktop's Editor.
-use super::{descend, id, look, names, regular, step};
+use super::{Root, descend, id, look, names, regular, step};
 use gladterm_control::{
     files::{TEXT, Version, Written},
     save,
@@ -13,7 +13,7 @@ use rustix::{
 use sha2::{Digest, Sha256};
 use std::{
     fs::{File, TryLockError},
-    io::{self, Read, Write},
+    io::{self, Read, Seek, Write},
     os::fd::OwnedFd,
     sync::Mutex,
     time::SystemTime,
@@ -22,6 +22,7 @@ use std::{
 // The desktop translates these.
 const OWN: &str = "Save a writable file you own without hard links or special permissions.";
 const GONE: &str = "This file was moved or deleted. Copy your edits before discarding them.";
+const BUSY: &str = "This file is still being saved. Try again in a moment.";
 const ATTRIBUTES: &str = "This file has extended attributes. Use an editor that preserves them.";
 
 /// Held from the start of the staged file until it has the name of the target or
@@ -37,6 +38,27 @@ pub(super) fn leave() -> ! {
 /// Another owner, other names or special permissions would not survive a save.
 pub(super) fn allowed(found: &Stat) -> bool {
     found.st_nlink == 1 && found.st_mode & 0o7200 == 0o200 && found.st_uid == geteuid().as_raw()
+}
+
+/// Refuse while another window saves this file. A helper locks it from the start of
+/// the text until it has saved or ended.
+pub(super) fn settled(file: &File) -> io::Result<()> {
+    match file.try_lock_shared() {
+        Ok(()) => Ok(file.unlock()?),
+        Err(TryLockError::WouldBlock) => Err(io::Error::other(BUSY)),
+        Err(TryLockError::Error(error)) => Err(error),
+    }
+}
+
+/// Whether nothing at all has happened to the file. Any write also changes the
+/// time of its last change, and nobody can set that one.
+fn untouched(before: &Stat, now: &Stat) -> bool {
+    let state = |s: &Stat| {
+        let times = (s.st_mtime, s.st_mtime_nsec, s.st_ctime, s.st_ctime_nsec);
+        let owner = (s.st_uid, s.st_gid, s.st_mode, s.st_nlink);
+        (id(s), s.st_size, times, owner)
+    };
+    state(before) == state(now)
 }
 
 /// Whether the file has these contents. It must be at its start.
@@ -61,17 +83,30 @@ fn holds(file: &mut File, sha256: &str) -> io::Result<bool> {
 }
 
 /// Open the target again. Also returns its folder and its name there.
-fn target<'a>(root: &OwnedFd, path: &'a str) -> io::Result<(OwnedFd, &'a str, File, Stat)> {
+fn target<'a>(root: &Root, path: &'a str) -> io::Result<(OwnedFd, &'a str, File, Stat)> {
     let names = names(path)?;
     let (name, folders) = names.split_last().unwrap();
     let open = || {
-        let folder = descend(root, folders)?;
+        let folder = descend(&root.folder, folders)?;
         let (file, found) = regular(&folder, name)?;
         Ok((folder, *name, file, found))
     };
     open().map_err(|error: io::Error| match error.kind() {
         io::ErrorKind::NotFound => io::Error::other(GONE),
         _ => error,
+    })
+}
+
+/// Whether the path on screen still leads to the same root, the same folder and the
+/// untouched file.
+fn in_place(root: &Root, path: &str, folder: &OwnedFd, before: &Stat) -> io::Result<bool> {
+    let names = names(path)?;
+    let (name, folders) = names.split_last().unwrap();
+    let now = super::root(&root.path)?;
+    let same = |a: &OwnedFd, b: &OwnedFd| io::Result::Ok(id(&fstat(a)?) == id(&fstat(b)?));
+    Ok(same(&now, &root.folder)? && {
+        let now = descend(&now, folders)?;
+        same(&now, folder)? && untouched(before, &look(&now, name)?)
     })
 }
 
@@ -117,12 +152,15 @@ pub(super) struct Writing {
     expected: Version,
     size: usize,
     text: Vec<u8>,
+    /// The expected file. It is locked for as long as its text can still come.
+    file: File,
+    _lock: Option<File>,
 }
 
 impl Writing {
     /// Nothing if the file has changed already. Then no text needs to come.
     pub(super) fn new(
-        root: &OwnedFd,
+        root: &Root,
         path: String,
         expected: Version,
         size: usize,
@@ -130,18 +168,35 @@ impl Writing {
         if size > TEXT {
             return Err(io::Error::other("Files over 4 MiB cannot be saved here."));
         }
-        let (_, _, mut file, found) = target(root, &path)?;
-        let same = id(&found) == expected.id && holds(&mut file, &expected.sha256)?;
-        Ok(same.then_some(Self {
+        let (folder, name, mut file, found) = target(root, &path)?;
+        if id(&found) != expected.id {
+            return Ok(None);
+        }
+        let writable = || {
+            let flags = OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+            Ok(step(&folder, name, flags)?.into())
+        };
+        // GladTerm windows do not save the same file at the same time.
+        let lock = match save::lock(&file, writable) {
+            Err(TryLockError::WouldBlock) => return Err(io::Error::other(BUSY)),
+            Err(TryLockError::Error(error)) => return Err(error),
+            Ok(lock) => lock,
+        };
+        if !holds(&mut file, &expected.sha256)? {
+            return Ok(None);
+        }
+        Ok(Some(Self {
             path,
             expected,
             size,
             text: Vec::new(),
+            file,
+            _lock: lock,
         }))
     }
 
     /// Take a part, and save the file after the last one.
-    pub(super) fn put(&mut self, root: &OwnedFd, part: Vec<u8>) -> io::Result<Written> {
+    pub(super) fn put(&mut self, root: &Root, part: Vec<u8>) -> io::Result<Written> {
         self.text.extend(&part);
         if self.text.len() > self.size || part.is_empty() && self.size > 0 {
             return Err(io::Error::other("The parts do not fit the size."));
@@ -155,8 +210,8 @@ impl Writing {
     }
 
     /// Only the last step touches the file, and nothing fails after it.
-    fn save(&self, root: &OwnedFd) -> io::Result<Written> {
-        let (folder, name, mut current, before) = target(root, &self.path)?;
+    fn save(&mut self, root: &Root) -> io::Result<Written> {
+        let (folder, name, _, before) = target(root, &self.path)?;
         if id(&before) != self.expected.id {
             return Ok(Written::Changed);
         }
@@ -168,32 +223,17 @@ impl Writing {
         staged.file.write_all(&self.text)?;
         fchmod(&staged.file, Mode::from_raw_mode(before.st_mode as _))?;
         save::sync(&staged.file)?;
-        // Compare again after staging. Another program can still write between this
-        // and the rename. The lock keeps GladTerm windows from doing so.
-        let writable = || {
-            Ok(step(
-                &folder,
-                name,
-                OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-            )?
-            .into())
-        };
-        let _lock = match save::lock(&current, writable) {
-            Err(TryLockError::WouldBlock) => return Ok(Written::Changed),
-            Err(TryLockError::Error(error)) => return Err(error),
-            Ok(lock) => lock,
-        };
-        let same = holds(&mut current, &self.expected.sha256)?;
-        let latest = look(&folder, name)?;
-        if !same
-            || id(&latest) != id(&before)
-            || latest.st_mode != before.st_mode
-            || latest.st_nlink != 1
-        {
+        self.file.rewind()?;
+        if !holds(&mut self.file, &self.expected.sha256)? {
             return Ok(Written::Changed);
         }
-        if !save::keep_extended_attributes(&current, &staged.file)? {
+        if !save::keep_extended_attributes(&self.file, &staged.file)? {
             return Err(io::Error::other(ATTRIBUTES));
+        }
+        // Another program can still write, or move a folder, between this and the
+        // rename. No system call compares and renames at once.
+        if !in_place(root, &self.path, &folder, &before).unwrap_or(false) {
+            return Ok(Written::Changed);
         }
         let saved = id(&new);
         staged.replace(name)?;

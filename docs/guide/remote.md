@@ -54,9 +54,9 @@ Local and remote tabs can share a window. Check the SSH destination in the tab t
 
 **Unsaved text stays until you decide.** Another file, **Parent folder**, closing the view or the window and a restart ask first. Hiding the view keeps the text, and so does a drop. Nothing that arrives from the host takes its place.
 
-**If the file changed on the host,** saving writes nothing. Your text stays. **Copy** puts all of it in the clipboard, and **Reload** shows the file of the host instead. As with Editor, another program can still write between the last check and the replacement.
+**If the file changed on the host,** saving writes nothing. The same goes if another file or folder took its place, even with the same text. Your text stays. **Copy** puts all of it in the clipboard, and **Reload** shows the file of the host instead. As with Editor, another program can still write or move a folder in the moment between the last check and the replacement.
 
-**If the connection ends while saving,** the file has either the old text or all of the new one. If the view cannot tell which, it says so. Press **F5** to connect again and check. GladTerm never saves a second time by itself.
+**If the connection ends while saving,** the file has either the old text or all of the new one. If the view cannot tell which, it says so. Press **F5** to connect again and check. While the host could still save the text, the view asks you to try again in a moment. GladTerm never saves a second time by itself.
 
 ## Open a mounted remote folder
 

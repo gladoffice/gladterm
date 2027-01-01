@@ -105,6 +105,8 @@ pub struct Start {
     pub id: Option<[u64; 2]>,
     pub bytes: Vec<u8>,
     pub partial: bool,
+    /// Whether the host is new enough to save any file.
+    pub saves: bool,
 }
 
 /// How an attempt to save a file ended.
@@ -125,6 +127,7 @@ pub struct Files {
     connection: Connection,
     /// When the host last heard something.
     told: Instant,
+    saves: bool,
 }
 
 fn invalid() -> io::Error {
@@ -146,10 +149,12 @@ impl Files {
         let mut files = Self {
             connection: Connection::open(socket).await?,
             told: Instant::now(),
+            saves: false,
         };
         let _: Ready = files.ask(&Hello { op: "files" }).await?;
         let folder = folder.0.to_string();
         let opened: Opened = files.ask(&Request::Open { folder }).await?;
+        files.saves = opened.saves;
         let root = Root {
             folder: HostFolder::new(&opened.root).ok_or_else(invalid)?,
             id: opened.id,
@@ -235,15 +240,22 @@ impl Files {
 
     /// Up to `most` bytes from the start of a file, or only its first part if that
     /// does not pass `wanted`. Tells `progress` how many percent of them have arrived.
+    /// With `settled`, the host refuses while an earlier save could still come.
     pub async fn read(
         &mut self,
         path: &HostPath,
         most: usize,
+        settled: bool,
         wanted: impl Fn(&[u8]) -> bool,
         progress: impl Fn(u64),
     ) -> io::Result<Start> {
         let path = path.0.clone();
-        let File { size, id } = self.ask(&Request::Read { path, most }).await?;
+        let request = Request::Read {
+            path,
+            most,
+            settled,
+        };
+        let File { size, id } = self.ask(&request).await?;
         let mut next = serde_json::to_vec(&Request::Next)?;
         next.push(b'\n');
         let expected = size.min(most as u64);
@@ -369,6 +381,7 @@ mod tests {
         let files = Files {
             connection: Connection(BufReader::new(client)),
             told: Instant::now(),
+            saves: false,
         };
         (files, sender)
     }
@@ -406,7 +419,7 @@ mod tests {
             async_io::block_on(async {
                 let (mut files, _peer) = host(answers);
                 let path = HostPath::default().join("a");
-                files.read(&path, 2 * PART, |_| true, |_| ()).await
+                files.read(&path, 2 * PART, false, |_| true, |_| ()).await
             })
         };
         let short = r#"{"bytes":1,"end":false}"#;

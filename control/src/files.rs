@@ -26,7 +26,14 @@ pub enum Request {
     More,
     /// Read the first `most` bytes of a regular file inside, at once, so that its
     /// parts belong together.
-    Read { path: String, most: usize },
+    Read {
+        path: String,
+        most: usize,
+        /// Refuse while a save of this file could still come. A window asks for this
+        /// if it does not know how its last save ended.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        settled: bool,
+    },
     /// Its next part.
     Next,
     /// Replace a file with a text of `size` bytes, which comes in parts.
@@ -68,6 +75,9 @@ pub struct Opened {
     pub root: String,
     /// Device and inode. Another folder at the same path has other ones.
     pub id: [u64; 2],
+    /// Whether this host knows `Write`.
+    #[serde(default)]
+    pub saves: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -97,7 +107,7 @@ pub struct Page {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct File {
     pub size: u64,
-    /// Device and inode, if the user can save this file. An older host never says.
+    /// Device and inode, if the user can save this file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<[u64; 2]>,
 }

@@ -15,7 +15,10 @@ use crate::{
 use gladterm_control::files::Version;
 use gpui::{App, Context, Div, Entity, EntityId, Subscription, Task, Window, div, prelude::*};
 use sha2::{Digest, Sha256};
-use std::io;
+use std::{
+    io,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 pub(super) fn hash(bytes: &[u8]) -> String {
     let digits = Sha256::digest(bytes).into_iter();
@@ -47,6 +50,8 @@ enum State {
 
 /// The state of a text that can be edited.
 pub(super) struct Edit {
+    /// Another one for each text that was read, because revisions start again.
+    generation: u64,
     /// The revision that the host has.
     revision: u64,
     state: State,
@@ -55,8 +60,10 @@ pub(super) struct Edit {
 
 impl Edit {
     pub fn new(code: &Entity<Draft>, cx: &mut Context<HostView>) -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
         code.update(cx, |code, _| code.release());
         Self {
+            generation: NEXT.fetch_add(1, Ordering::Relaxed),
             revision: code.read(cx).revision(),
             state: State::Idle,
             _edited: cx.observe(code, |_, _, cx| cx.notify()),
@@ -68,6 +75,7 @@ impl Edit {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Stamp {
     text: EntityId,
+    generation: u64,
     version: Option<Version>,
     revision: u64,
     composing: bool,
@@ -85,12 +93,12 @@ enum Verdict {
 
 fn judge(known: Option<&Version>, sent: Option<&str>, found: Option<&Version>) -> Verdict {
     let Some(found) = found else {
-        return Verdict::Changed; // It is no text that can be saved any more.
+        return Verdict::Changed; // Nobody can save it any more.
     };
+    // A save makes another file, so only its bytes can tell.
     if sent == Some(&found.sha256) {
         Verdict::Saved
-    } else if known.is_some_and(|known| known.sha256 == found.sha256) {
-        // Another file with the same contents loses nothing.
+    } else if known == Some(found) {
         Verdict::Same
     } else {
         Verdict::Changed
@@ -132,9 +140,10 @@ impl HostView {
     }
 
     pub(crate) fn stamp(&self, cx: &App) -> Option<Stamp> {
-        let (_, code) = self.edit().filter(|_| self.protected(cx))?;
+        let (edit, code) = self.edit().filter(|_| self.protected(cx))?;
         Some(Stamp {
             text: code.entity_id(),
+            generation: edit.generation,
             version: self.file.as_ref()?.version.clone(),
             revision: code.read(cx).revision(),
             composing: code.read(cx).canceling_composition(),
@@ -281,6 +290,7 @@ impl HostView {
             }),
         };
         self.file_error = None;
+        file.choosing = None;
         // A read that is on its way can still have the old text.
         self.reading = None;
         self.asked = Some(path);
@@ -367,7 +377,10 @@ impl HostView {
         let (Some(edit), Some((encoding, _))) = (&mut file.edit, &file.text) else {
             return false;
         };
-        let same = judge(file.version.as_ref(), None, got.version.as_ref()) == Verdict::Same
+        // Without edits, another file with the same text is as good.
+        let hash = |version: &Option<Version>| version.as_ref().map(|v| v.sha256.clone());
+        let same = got.version.is_some()
+            && hash(&file.version) == hash(&got.version)
             && got
                 .text
                 .as_ref()
@@ -386,10 +399,18 @@ impl HostView {
         if !self.protected(cx) || self.saving() || changed {
             return None;
         }
+        // Before the next save, F5 has to find out about the last one.
+        let unknown = matches!(edit.state, State::Unknown(_));
         let save = button(ui, "Save", true).on_click(cx.listener(|view, _, _, cx| view.save(cx)));
         let discard = button(ui, "Discard", false)
             .on_click(cx.listener(|view, _, w, cx| view.discard(w, cx)));
-        Some(div().flex().gap_2().child(discard).child(save))
+        Some(
+            div()
+                .flex()
+                .gap_2()
+                .child(discard)
+                .children((!unknown).then_some(save)),
+        )
     }
 
     pub(super) fn save_notice(&self, ui: UiColors, cx: &Context<Self>) -> Option<impl IntoElement> {
@@ -416,6 +437,12 @@ impl HostView {
         // The bar above has a button with the same name.
         let pane = div().id("save-notice").flex_none();
         Some(pane.child(notice).children(buttons))
+    }
+
+    /// Whether only the age of the host keeps the user from editing.
+    pub(super) fn outdated(&self) -> Option<String> {
+        let file = self.file.as_ref()?;
+        (!file.saves && !file.is_partial() && file.code().is_some()).then(|| self.too_old())
     }
 
     /// What the status bar says about the file.
@@ -445,7 +472,7 @@ mod tests {
         let judge = |sent, found: Option<&Version>| judge(Some(&old), sent, found);
         for sent in [None, Some(&*sent)] {
             assert_eq!(judge(sent, Some(&old)), Verdict::Same);
-            assert_eq!(judge(sent, Some(&version(2, "old"))), Verdict::Same);
+            assert_eq!(judge(sent, Some(&version(2, "old"))), Verdict::Changed);
             assert_eq!(judge(sent, Some(&version(1, "other"))), Verdict::Changed);
             assert_eq!(judge(sent, None), Verdict::Changed);
         }

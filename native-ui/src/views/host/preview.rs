@@ -28,8 +28,8 @@ use futures_util::{
 };
 use gladterm_control::files::{MOST, START, TEXT, Version};
 use gpui::{
-    Context, Div, Entity, FocusHandle, KeyDownEvent, Modifiers, Stateful, Subscription, Window,
-    div, prelude::*, px, relative, rgb,
+    Context, Div, Entity, FocusHandle, KeyDownEvent, Modifiers, Stateful, Subscription, Task,
+    Window, div, prelude::*, px, relative, rgb,
 };
 use std::io;
 
@@ -41,7 +41,8 @@ pub(super) struct Got {
     /// Missing if this is no text.
     pub text: Option<(Encoding, Rope)>,
     picture: Option<Picture>,
-    /// Missing if this is not all of the file, or if the user cannot save it.
+    /// Missing if this is not all of the file, or if the user cannot save it. It is
+    /// about the bytes, whether they are a text or not.
     pub version: Option<Version>,
     /// Whether saving this text again gives the same bytes.
     exact: bool,
@@ -77,7 +78,7 @@ impl Got {
         let drawing = text.as_ref().map(|(_, text)| text);
         let drawing = drawing.filter(|text| !start.partial && image::holds_svg(text));
         let picture = drawing.map(image::from_svg);
-        let id = start.id.filter(|_| !start.partial && text.is_some());
+        let id = start.id.filter(|_| !start.partial);
         Self {
             version: id.map(|id| Version {
                 id,
@@ -110,6 +111,7 @@ impl Got {
                 id: None,
                 bytes: Vec::new(),
                 partial: false,
+                saves: true,
             },
             chosen: None,
             text: None,
@@ -137,6 +139,7 @@ pub(super) async fn fetch(
     route: Route,
     root: Root,
     path: HostPath,
+    check: bool,
     encoding: Option<Encoding>,
     steps: UnboundedSender<Step>,
 ) {
@@ -145,7 +148,12 @@ pub(super) async fn fetch(
             |part: &[u8]| !image::is_raster(part) && decode(part, true, encoding).is_some();
         // No helper waits on the host while this waits for its turn.
         let mut files = open(&route, &root).await?;
-        let start = files.read(&path, START, is_text, |_| ()).await?;
+        if check {
+            // The bytes decide, also if their encoding cannot be seen any more.
+            let all = files.read(&path, TEXT, true, |_| true, |_| ());
+            return Ok(Got::new(all.await?, encoding));
+        }
+        let start = files.read(&path, START, false, is_text, |_| ()).await?;
         drop(files);
         let size = start.size;
         let progress = |percent| {
@@ -160,7 +168,7 @@ pub(super) async fn fetch(
             }
             let all = in_turn(async {
                 let mut files = open(&route, &root).await?;
-                files.read(&path, MOST, |_| true, progress).await
+                files.read(&path, MOST, false, |_| true, progress).await
             });
             let all = all.await?;
             return Ok(Got::picture(all.size, image::from_bytes(&all.bytes)));
@@ -177,7 +185,7 @@ pub(super) async fn fetch(
         let all = in_turn(async {
             let mut files = open(&route, &root).await?;
             // Again from its start, so that all of it is from one moment.
-            files.read(&path, TEXT, |_| true, progress).await
+            files.read(&path, TEXT, false, |_| true, progress).await
         });
         Ok(Got::new(all.await?, encoding))
     };
@@ -197,6 +205,10 @@ pub(super) struct Shown {
     pub edit: Option<Edit>,
     /// The encoding that the user chose for this file, until F5.
     pub chosen: Option<Encoding>,
+    /// Reads these bytes in another encoding. It ends with what it is about.
+    pub choosing: Option<Task<()>>,
+    /// Whether the host is new enough to save files.
+    pub saves: bool,
     picture: Option<Picture>,
     /// Whether the picture is on screen and not its source.
     pictured: bool,
@@ -287,6 +299,8 @@ impl HostView {
             version: got.version,
             edit,
             chosen,
+            choosing: None,
+            saves: got.start.saves,
             picture: got.picture,
             pictured,
         });
@@ -306,21 +320,52 @@ impl HostView {
         let Some(file) = &mut self.file else {
             return;
         };
+        let (bytes, partial) = (file.bytes.clone(), file.partial);
+        let work = cx.background_spawn(async move {
+            let (encoding, text) = data::text_in(encoding, &bytes, partial)?;
+            let text = (encoding, Rope::from(text));
+            let exact = exact(Some(&text), &bytes);
+            Some((text, exact))
+        });
+        // The rest of the file follows the choice if it comes first.
+        let before = file.chosen.replace(encoding.without_bom());
+        file.choosing = Some(cx.spawn(async move |this, cx| {
+            let found = work.await;
+            let _ = this.update(cx, |view, cx| view.chose(encoding, found, before, cx));
+        }));
+    }
+
+    fn chose(
+        &mut self,
+        encoding: Encoding,
+        found: Option<((Encoding, Rope), bool)>,
+        before: Option<Encoding>,
+        cx: &mut Context<Self>,
+    ) {
+        cx.notify();
+        let protected = self.protected(cx);
+        let Some(file) = &mut self.file else {
+            return;
+        };
+        file.choosing = None;
         let Some((now, code)) = &mut file.text else {
             return;
         };
-        match data::text_in(encoding, &file.bytes, file.partial) {
-            Some((encoding, text)) => {
-                file.chosen = Some(encoding.without_bom());
-                let text = (encoding, Rope::from(text));
-                let editable = file.version.is_some()
-                    && file.picture.is_none()
-                    && exact(Some(&text), &file.bytes);
+        match found {
+            Some(_) if protected => {
+                file.chosen = before;
+                self.file_error = Some(super::save::first());
+            }
+            Some(((encoding, text), exact)) => {
                 *now = encoding;
-                code.update(cx, |code, cx| code.show_version(text.1, cx));
+                code.update(cx, |code, cx| code.show_version(text, cx));
+                let editable = exact && file.version.is_some() && file.picture.is_none();
                 file.edit = editable.then(|| Edit::new(code, cx));
             }
-            None => self.file_error = Some(data::decode_error(encoding).to_string()),
+            None => {
+                file.chosen = before;
+                self.file_error = Some(data::decode_error(encoding).to_string());
+            }
         }
     }
 
@@ -582,7 +627,8 @@ impl HostView {
         let Some(code) = file.code() else {
             return pane.child(note(ui, tr("This file is empty.")));
         };
-        pane.children(self.save_notice(ui, cx))
+        pane.children(self.outdated().map(|text| notice(ui, &text)))
+            .children(self.save_notice(ui, cx))
             .children(self.find.as_ref().map(|find| self.find_bar(find, ui, cx)))
             .child(
                 div()
@@ -610,6 +656,7 @@ mod tests {
                 id,
                 bytes: bytes.to_vec(),
                 partial,
+                saves: true,
             };
             let got = Got::new(start, chosen);
             (got.version.is_some(), got.exact)
@@ -623,7 +670,7 @@ mod tests {
             assert_eq!(got(bytes, id, true, None), (false, false));
             assert_eq!(got(bytes, None, false, None), (false, false));
         }
-        assert_eq!(got(b"\x7fELF\0\0\x01", id, false, None), (false, false));
+        assert_eq!(got(b"\x7fELF\0\0\x01", id, false, None), (true, false));
     }
 
     #[test]

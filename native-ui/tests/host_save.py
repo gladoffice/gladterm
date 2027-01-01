@@ -90,6 +90,12 @@ class Saving(Front):
             return False
         if last and self.mode == "lost":
             return False
+        if last and self.mode == "stuck":
+            # The helper still waits for it, but the window is gone.
+            client.shutdown(socket.SHUT_RDWR)
+            while self.mode == "stuck":
+                sleep(0.02)
+            return False
         if last and self.mode == "stored":
             self.mute, before = service, self.target.read_bytes()
             service.sendall(message)
@@ -105,6 +111,8 @@ class Saving(Front):
     def copy(self, service, client):
         with contextlib.suppress(OSError):
             while data := service.recv(65536):
+                if self.mode == "old":
+                    data = data.replace(b',"saves":true', b"")
                 if self.mute is not service:
                     client.sendall(data)
             client.shutdown(socket.SHUT_RDWR)
@@ -117,7 +125,7 @@ def choose(name, content):
 
 
 def edited():
-    return find(BUTTON, "Save") is not None
+    return find(BUTTON, "Discard") is not None
 
 
 def write(typed):
@@ -266,6 +274,25 @@ def cuts(front, ssh_pid):
     save(path, b"b" + old)
     old = path.read_bytes()
 
+    # While the host could still save it, nobody says that it is not saved.
+    front.mode = "stuck"
+    write("s")
+    x("key", "ctrl+s")
+    shows(ENDED)
+    assert find(BUTTON, "Save") is None
+    writes = front.writes
+    for key in (F5, "ctrl+s"):
+        x("key", key)
+        shows("This file is still being saved. Try again in a moment.")
+        shows(ENDED)
+        assert front.writes == writes and path.read_bytes() == old
+    front.mode = None
+    wait("the helper ended", lambda: helpers() == 0)
+    x("key", F5)
+    shows("Your text was not saved. Save it again.")
+    save(path, b"s" + old)
+    old = path.read_bytes()
+
     # Only the answer is lost.
     for more in ("", "d"):
         front.mode = "stored"
@@ -295,7 +322,7 @@ def cuts(front, ssh_pid):
     path.write_bytes(b"the text of another program\n")
     x("key", F5)
     shows(CHANGED)
-    assert shown().startswith("edccb")
+    assert shown().startswith("edccs")
     discard("Reload")
     wait("their text", lambda: shown() == "the text of another program\n")
 
@@ -313,6 +340,35 @@ def cuts(front, ssh_pid):
     sleep(1)
     assert front.writes == writes
     assert path.read_bytes() == b"the text of another program\n"
+
+
+def old_host(front):
+    """A host that can only show files says so."""
+    front.mode = "old"
+    choose("other.txt", "")
+    shows("GladTerm on workstation is too old for this.")
+    shows("Read only")
+    front.mode = None
+    choose("crlf.txt", "one")
+    wait("no notice", lambda: "is too old" not in everything())
+
+
+def lost_encoding(front):
+    """The saved bytes count, also if nothing shows their encoding any more."""
+    front.target = HOST / "wide.txt"
+    choose("wide.txt", "AB")
+    x("key", "Tab")
+    wait("the text has the keyboard", in_text)
+    x("key", "ctrl+End", "BackSpace")
+    wait("unsaved", edited)
+    front.mode = "stored"
+    x("key", "ctrl+s")
+    shows(ENDED)
+    front.mode = None
+    x("key", F5)
+    wait("known", lambda: ENDED not in everything() and not edited())
+    assert CHANGED not in everything()
+    assert front.target.read_bytes() == b"A\0"
 
 
 def connect_again(front):
@@ -357,13 +413,16 @@ def conflicts(front, wid):
         discard("Reload")
         wait("their text", lambda: shown() == theirs.decode())
         assert not edited()
-    # A file with the same contents in its place loses nothing.
+    # Another file is a conflict even if it has the same contents.
     write("my ")
     (HOST / "new").write_bytes(theirs)
     (HOST / "new").rename(path)
     x("key", F5)
-    sleep(0.5)
-    assert edited() and CHANGED not in everything()
+    shows(CHANGED)
+    assert shown() == "my " + theirs.decode() and path.read_bytes() == theirs
+    discard("Reload")
+    wait("their text", lambda: shown() == theirs.decode() and not edited())
+    write("my ")
     save(path, b"my " + theirs)
     # A file that is gone does not come back.
     write("more ")
@@ -528,6 +587,7 @@ def main():
     (host / "utf16.txt").write_bytes("\ufeffone\n漢\n".encode("utf-16-le"))
     (host / "gbk.txt").write_bytes(GBK)
     (host / "empty.txt").touch()
+    (host / "wide.txt").write_bytes(b"A\0B\0")
     (host / "big.txt").write_bytes(BIG)
     (host / "cut.txt").write_bytes(BIG)
     (host / "other.txt").write_text("other\n")
@@ -549,6 +609,8 @@ def main():
                 show(wid)
                 plain_saves(front, wid)
                 read_only()
+                old_host(front)
+                lost_encoding(front)
                 conflicts(front, wid)
                 leave(front, wid)
                 cuts(front, ssh_pid)

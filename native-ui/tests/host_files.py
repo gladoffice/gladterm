@@ -501,7 +501,7 @@ def exercise(front, accept, ssh_pid):
             title(wid, "Session 1 · workstation")
             front.mode = "old"
             show(wid)
-            shows("GladTerm on workstation is too old to show files.")
+            shows("GladTerm on workstation is too old for this.")
             front.mode = None
             press("Refresh    F5")
             row("src").do_action(0)

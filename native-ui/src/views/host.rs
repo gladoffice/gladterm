@@ -519,12 +519,16 @@ impl HostView {
             return tr("Disconnected. Restore the connection and press F5 to reconnect.").into();
         }
         if text.starts_with("unknown variant `files`") {
-            return msg(
-                "GladTerm on {} is too old to show files. Update it there and restart its service when your terminals allow it.",
-                &[&self.host],
-            );
+            return self.too_old();
         }
         tr(&plain(&text)).to_owned()
+    }
+
+    fn too_old(&self) -> String {
+        msg(
+            "GladTerm on {} is too old for this. Update it there and restart its service when your terminals allow it.",
+            &[&self.host],
+        )
     }
 
     fn lines(&self) -> &[Line] {
@@ -606,7 +610,11 @@ impl HostView {
         }
         let (send, mut steps) = mpsc::unbounded();
         let (route, root) = (self.route.clone(), tree.root.clone());
-        let work = preview::fetch(route, root, path.clone(), self.chosen(&path), send);
+        // Unsaved text is only compared with the file.
+        let here = self.file.as_ref().is_some_and(|file| file.path == path);
+        let check = here && given_up.is_none() && self.protected(cx);
+        let chosen = self.chosen(&path);
+        let work = preview::fetch(route, root, path.clone(), check, chosen, send);
         let work = cx.background_spawn(work);
         self.asked = Some(path.clone());
         self.file_error = None;

@@ -177,12 +177,23 @@ fn unchanged(before: &Stat, now: &Stat) -> bool {
     state(before) == state(now)
 }
 
+/// The folder that the window shows. It stays open, so that nobody can put another
+/// one in its place.
+struct Root {
+    path: String,
+    folder: OwnedFd,
+}
+
 /// What is left of the start of a file.
 struct Reading(Cursor<Vec<u8>>);
 
 impl Reading {
-    fn new(folder: &OwnedFd, name: &str, most: usize) -> io::Result<(Found, Self)> {
+    fn new(folder: &OwnedFd, name: &str, most: usize, settled: bool) -> io::Result<(Found, Self)> {
         let (file, start) = regular(folder, name)?;
+        if settled {
+            // Before the bytes, and the check below finds a save that ended just now.
+            save::settled(&file)?;
+        }
         let mut bytes = Vec::new();
         file.take(most.min(MOST) as u64).read_to_end(&mut bytes)?;
         if !look(folder, name).is_ok_and(|now| unchanged(&start, &now)) {
@@ -196,10 +207,9 @@ impl Reading {
     }
 }
 
-/// The folder stays open, so that nobody can put another one in its place.
 #[derive(Default)]
 struct Host {
-    root: Option<OwnedFd>,
+    root: Option<Root>,
     listing: Option<Listing>,
     reading: Option<Reading>,
     writing: Option<save::Writing>,
@@ -221,10 +231,14 @@ impl Host {
             let real = real.map_err(|_| io::Error::other("Use a folder with a UTF-8 path."))?;
             let folder = root(&real)?;
             let found = fstat(&folder)?;
-            self.root = Some(folder);
+            self.root = Some(Root {
+                path: real.clone(),
+                folder,
+            });
             return line(&Opened {
                 root: real,
                 id: id(&found),
+                saves: true,
             });
         }
         let root = self.root.as_ref().ok_or_else(early)?;
@@ -237,17 +251,22 @@ impl Host {
                     names(&path)?
                 };
                 self.listing = None;
-                let mut listing = Listing::read(descend(root, &names)?)?;
+                let mut listing = Listing::read(descend(&root.folder, &names)?)?;
                 let page = listing.page();
                 self.listing = Some(listing);
                 line(&page)
             }
             Request::More => line(&self.listing.as_mut().ok_or_else(early)?.page()),
-            Request::Read { path, most } => {
+            Request::Read {
+                path,
+                most,
+                settled,
+            } => {
                 let names = names(&path)?;
                 self.reading = None;
                 let (name, folders) = names.split_last().unwrap();
-                let (found, reading) = Reading::new(&descend(root, folders)?, name, most)?;
+                let folder = descend(&root.folder, folders)?;
+                let (found, reading) = Reading::new(&folder, name, most, settled)?;
                 self.reading = Some(reading);
                 line(&found)
             }

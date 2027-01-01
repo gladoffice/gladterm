@@ -33,6 +33,11 @@ enum Subject {
     },
 }
 
+/// Reads all bytes, so build it in the background.
+pub(super) fn png_item(bytes: Vec<u8>) -> ClipboardItem {
+    Image::from_bytes(ImageFormat::Png, bytes).into()
+}
+
 pub(super) struct Notice {
     message: String,
     subject: Subject,
@@ -47,6 +52,12 @@ impl Notice {
             subject: Subject::Plain,
             expiry: None,
         }
+    }
+
+    /// A new picture, with what can be done with it.
+    pub(super) fn created(path: PathBuf, cx: &Context<Tabs>) -> Self {
+        let message = msg("Created {}", &[&path.display()]);
+        Self::result(message, Subject::Picture(path), cx)
     }
 
     fn result(message: String, subject: Subject, cx: &Context<Tabs>) -> Self {
@@ -239,17 +250,25 @@ impl Tabs {
     }
 
     fn copy_picture(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        let read = cx.background_spawn(async move { std::fs::read(path) });
+        let read = cx.background_spawn(async move { Ok(png_item(std::fs::read(path)?)) });
+        self.copy_item(read, cx);
+    }
+
+    /// Copy a picture once its file or its pixels are read.
+    pub(super) fn copy_item(
+        &mut self,
+        read: Task<anyhow::Result<ClipboardItem>>,
+        cx: &mut Context<Self>,
+    ) {
         let number = crate::grid::begin_copy();
         cx.spawn(async move |this, cx| {
-            let bytes = read.await;
+            let item = read.await;
             let _ = this.update(cx, |tabs, cx| {
-                let notice = match bytes {
+                let notice = match item {
                     // The user copied something else in the meantime.
                     Ok(_) if !crate::grid::is_last_copy(number) => return,
-                    Ok(bytes) => {
-                        let image = Image::from_bytes(ImageFormat::Png, bytes);
-                        if copied(ClipboardItem::new_image(&image), cx) {
+                    Ok(item) => {
+                        if copied(item, cx) {
                             Notice::result(tr("Image copied.").into(), Subject::Plain, cx)
                         } else {
                             Notice::message(tr("The clipboard is busy. Copy again.").into())

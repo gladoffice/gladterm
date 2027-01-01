@@ -917,21 +917,23 @@ def exercise(api):
         x("key", "1", "Return")
         done(["Yes"])
         (work / "count").unlink()
-        # In the original prompt a held Enter answers only the first of two.
-        (work / "count").write_text("1 of 2")
-        (work / "next").write_text("2 of 2")
-        show("run", "permission prompt")
-        wait("form of two requests", form)
-        click(820, 75)
-        wait("original prompt", lambda: not form())
-        x("sleep", READ)
-        before = len(notes("key"))
-        x("keydown", "Return", "sleep", 2.5, "keyup", "Return")
-        assert notes("key")[before:] == ["\r"]
-        answers.append(["Yes"])
-        x("key", "Return")
-        done(["Yes"])
-        (work / "count").unlink()
+        # In the original prompt a held Enter answers only the first of two, also
+        # when the second has no form, as without a place.
+        for second in ("2 of 2", ""):
+            (work / "count").write_text("1 of 2")
+            (work / "next").write_text(second)
+            show("run", "permission prompt")
+            wait("form of two requests", form)
+            click(820, 75)
+            wait("original prompt", lambda: not form())
+            x("sleep", READ)
+            before = len(notes("key"))
+            x("keydown", "Return", "sleep", 2.5, "keyup", "Return")
+            assert notes("key")[before:] == ["\r"]
+            answers.append(["Yes"])
+            x("key", "Return")
+            done(["Yes"])
+            (work / "count").unlink()
         # Without a place nothing tells the two equal requests apart.
         no_form("run", "permission prompt")
         close()

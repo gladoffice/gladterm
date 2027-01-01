@@ -188,7 +188,7 @@ When Claude Code or Codex asks a question, wants a plan approved or requests a p
 | Esc | Leave the text field, or cancel the dialog |
 | Tab | Return to your draft |
 
-A question, permission request or page that the program opens takes no keys for its first half second, also in the original prompt. A key meant for something else cannot answer it, and a held key counts only after you release it. Clicks count at once.
+A question, permission request or page that the program opens takes no keys for its first half second, also in the original prompt. A key meant for something else cannot answer it, and a held key counts only after you release it. Clicks count at once. In the original prompt, the half second starts when the program reports its dialog, which can be a moment after you see it.
 
 Choices stay in the form until you confirm them. GladTerm then moves the original dialog key by key and checks after each key that the screen shows the expected change. If it does not, GladTerm stops, explains why and shows the original prompt. It never repeats a key. Your choices also stay while you look at Terminal, another tab or the original prompt, until the dialog ends. With several questions, a click on a tab moves the original dialog to that question, and the last page lists your answers before you submit them. If you changed an answer and did not confirm it, GladTerm names the question instead of submitting. After Claude continues, a card in the conversation shows each question with your answer. Codex has no page with all answers. **Submit** on its last question sends them.
 

@@ -2,7 +2,7 @@
 //! This holds for a form, a permission card and the original prompt. Clicks
 //! count at once.
 use crate::Client;
-use gpui::{App, Context, Window};
+use gpui::{App, ClickEvent, Context, Window};
 use std::{
     cell::Cell,
     rc::Rc,
@@ -29,13 +29,20 @@ enum Question {
 #[derive(Default)]
 pub(crate) struct Seen(Rc<Cell<Option<(Question, Instant)>>>);
 
+/// Whether a click on an unread question must not decide it. Keys reach a button
+/// of a card also through the list of all buttons, which `answering` cannot tell.
+pub(super) fn too_soon(click: &ClickEvent, unread: bool) -> bool {
+    unread && matches!(click, ClickEvent::Keyboard(_))
+}
+
 impl Client {
     fn question(&self) -> Option<Question> {
         let chat = self.chat.as_ref().filter(|_| self.in_chat())?;
         if let Some(request) = self.permission_request() {
             return Some(Question::Card(request.key));
         }
-        if let Some(form) = &chat.form {
+        // One that is hidden now can wait behind a dialog without a form.
+        if let Some(form) = chat.form.as_ref().filter(|form| form.shown().is_some()) {
             return Some(Question::Form {
                 page: form.opened(),
                 original: !self.form_visible(),
@@ -88,5 +95,18 @@ impl Client {
         if self.in_chat() && self.question().is_none() {
             self.question_seen.0.set(None);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_mouse_decides_an_unread_request() {
+        let key = ClickEvent::Keyboard(Default::default());
+        let mouse = ClickEvent::Mouse(Default::default());
+        assert!(too_soon(&key, true) && !too_soon(&key, false));
+        assert!(!too_soon(&mouse, true) && !too_soon(&mouse, false));
     }
 }

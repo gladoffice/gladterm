@@ -1,4 +1,5 @@
 //! Native controls are separate from Markdown and all plugin-rendered content.
+use super::unread::too_soon;
 use super::{
     Client,
     chat::{action, button_frame, close_button},
@@ -537,6 +538,7 @@ impl Client {
                 })
                 .on_click(cx.listener(move |client, event: &gpui::ClickEvent, w, cx| {
                     if event.click_count() == 1
+                        && !too_soon(event, client.unread())
                         && client
                             .chat
                             .as_ref()

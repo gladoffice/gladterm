@@ -741,7 +741,7 @@ impl<C: Clone + 'static> Actions<C> {
 
     fn panel<T: 'static>(
         &self,
-        id: &'static str,
+        id: impl Into<ElementId>,
         wrap: bool,
         focus: Option<&FocusHandle>,
         cx: &Context<T>,
@@ -805,7 +805,7 @@ impl<C: Clone + 'static> Actions<C> {
                     }),
                 cx,
             )
-            .id(ElementId::named_usize(identity, *nth))
+            .id(ElementId::named_usize(identity.clone(), *nth))
             .role(Role::MenuItem)
             .aria_label(name.clone())
             .aria_position_in_set(i)
@@ -885,7 +885,8 @@ impl<C: Clone + 'static> Actions<C> {
                         deferred(Flyout {
                             panel: Panel {
                                 panel: menu.panel(
-                                    "submenu",
+                                    // Another row has the same commands.
+                                    format!("submenu {identity}"),
                                     false,
                                     focus.filter(|_| inner),
                                     cx,

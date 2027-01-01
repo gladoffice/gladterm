@@ -94,6 +94,10 @@ impl Lists {
     /// `folder` tells what moved. That of a link is not known.
     fn follow(&mut self, from: &Path, to: &Path, folder: Option<bool>) {
         for (marks, folders) in [(&mut self.folders, true), (&mut self.files, false)] {
+            // Without the kind, do not decide which of two bookmarks is right.
+            if folder.is_none() && marks.iter().any(|mark| mark.path == to) {
+                continue;
+            }
             let new = |mark: &Bookmark| {
                 // One of the other kind was for something that is gone.
                 let goes = |folder| folder == (folders || mark.path != from);
@@ -668,6 +672,10 @@ mod tests {
         folder.follow(&a, &b, Some(true));
         assert_eq!(paths(&folder.folders), [&b, &b.join("c")]);
         assert_eq!(paths(&folder.files), [&a, &b, &b.join("c")]);
+        // Nobody knows what a link leads to, so neither bookmark goes away.
+        let mut link = lists.clone();
+        link.follow(&a, &b, None);
+        assert_eq!(link, lists);
     }
 
     #[test]

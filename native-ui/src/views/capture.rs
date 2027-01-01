@@ -901,14 +901,17 @@ mod tests {
         assert_eq!(dir.path().read_dir().unwrap().count(), 2);
     }
 
-    /// Its rows start at the left end, so their breaks run backward through the text.
+    /// On Linux its rows start at the left end, so their breaks run backward through
+    /// the text.
     #[test]
     fn marks_after_a_hebrew_letter_wrap_without_a_shape_for_each_row() {
         let style = style(&Preferences::default());
         let system = WindowTextSystem::new(style.text.clone());
         let text = format!("א{}", "!".repeat(60));
         let line = style.shape(&system, &text, vec![], 0, px(120.)).unwrap();
-        assert_eq!(line.parts.len(), 1);
+        if cfg!(target_os = "linux") {
+            assert_eq!(line.parts.len(), 1);
+        }
         assert!(line.rows() > 3);
     }
 

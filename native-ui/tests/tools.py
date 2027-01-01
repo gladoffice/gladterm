@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import classic
+import picture_menu
 from editor import clipboard
 from flow import (
     ROOT,
@@ -23,6 +24,7 @@ from flow import (
     x,
 )
 from PIL import Image, ImageChops
+from pictures import BLUE, RED, kitty, solid
 from workspace import send
 
 BUTTON = 332
@@ -322,6 +324,37 @@ class Tools(Desktop):
             capture("tools-narrow")
             picture = self.added(lambda: x("key", "Return"))
             self.assertTrue(picture.exists())
+
+    def test_a_picture_of_the_terminal_is_saved_like_a_screenshot(self):
+        self.portal()
+        self.addCleanup((self.folder / "calls").unlink)
+        target = self.folder / "mine.png"
+        target.write_text("old")
+        # An animation gives the frame that is shown.
+        text = (
+            "\x1b[?25l"
+            + kitty("a=T,i=1,c=4,r=2,C=1", [[RED] * 36] * 38)
+            + kitty("a=f,i=1,z=250", [[BLUE] * 36] * 38)
+            + "\x1b_Ga=a,i=1,s=1,c=2\x1b\\"
+        )
+        shown = Path.home() / "animation"
+        shown.write_text(text)
+        self.start("sh", "-c", 'stty raw -echo; cat "$HOME/animation"; exec cat')
+        with self.window():
+            wait("second frame", lambda: solid(BLUE, 0, 0, 4, 2))
+            picture_menu.choose(picture_menu.menu(1, 1, 7), picture_menu.SAVE)
+            wait("saved", lambda: target.read_bytes()[:4] == b"\x89PNG")
+            wait("notice", self.notice)
+            capture("picture-menu-saved")
+            method, _, options = self.calls()[-1]
+            self.assertEqual(method, "SaveFile")
+            name = options["current_name"]
+            self.assertRegex(name, r"^terminal-picture-[-\d]+\.png$")
+            with Image.open(target) as image:
+                self.assertEqual(image.size, (36, 38))
+                self.assertEqual(image.convert("RGB").getcolors(), [(1368, BLUE)])
+            # The links are the same as after a screenshot.
+            self.assertGreater(len(range(*notice_links())), 250)
 
 
 if __name__ == "__main__":

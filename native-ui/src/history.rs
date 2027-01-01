@@ -311,7 +311,7 @@ fn places(path: &Path) -> Vec<PathBuf> {
     let mut places = vec![path.to_owned(), files::resolve(path)];
     if files::slow(path) {
         let path = path.to_owned();
-        places.extend(in_time(move || files::canonicalize(&path).ok()));
+        places.extend(in_time(move || Some(files::ask(&path))));
     }
     places.dedup();
     places

@@ -137,6 +137,8 @@ def exercise(api, sid, project, provider, log):
 
     def ask(text, answer):
         done = len(rows("finished"))
+        # Keys right after an answer were meant for it. They go nowhere.
+        x("mousemove", 400, 720, "click", 1, "sleep", 0.3)
         x("type", text)
         x("key", "Return")
         wait("approval", lambda: state() == "approval")
@@ -234,7 +236,6 @@ def exercise(api, sid, project, provider, log):
         wait("its form", lambda: action(ACCENT, 490, 690))
         x("sleep", 0.8, "key", "2", "Return")
 
-    x("key", "ctrl+shift+e")
     ask("ask both", choose_both)
     found = [name for name in names if name in provider.results[-1]]
     assert found == ["Blue", "Large"], provider.results[-1]

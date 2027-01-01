@@ -110,7 +110,8 @@ def exercise():
         )
         move_divider(220, 252)
         assert not count(classic.CURRENT_LINE, (790, 135, 940, 204))
-        click(146, 142)
+        # Before the wider pane is painted, the bookmark button is still there.
+        click(90, 142)
         keys("ctrl+a", "ctrl+c")
         wait(
             "directory resolved from the agent",

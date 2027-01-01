@@ -15,7 +15,10 @@ use crate::{
         image::{self, Picture, Viewport},
         note, notice, strip,
     },
-    wire::host::{HostPath, Root, Start},
+    wire::{
+        host::{HostPath, Root, Start},
+        within,
+    },
 };
 use crop::Rope;
 use futures_channel::mpsc::UnboundedSender;
@@ -32,6 +35,8 @@ use std::io;
 
 /// Of a longer text only the start is shown.
 const TEXT: usize = 4 * 1024 * 1024;
+/// Seconds for all of a large file. 8 MiB fit if 14 KiB arrive in each.
+const TRANSFER: u64 = 600;
 
 /// What has arrived of a file.
 pub(super) struct Got {
@@ -93,12 +98,18 @@ impl Got {
     }
 }
 
-/// Wait until fewer than two large files are on their way. A host that hangs
-/// takes one place, and only until its time is over.
+/// Wait until fewer than two large files are on their way. A host that hangs or
+/// sends very slowly takes one place, and only until its time is over.
 async fn turn() -> MutexGuard<'static, ()> {
     static PLACES: [Mutex<()>; 2] = [const { Mutex::new(()) }; 2];
     let [one, two] = &PLACES;
     select(one.lock(), two.lock()).await.factor_first().0
+}
+
+/// The time counts from the start of the work, not of the wait.
+async fn in_turn<T>(seconds: u64, work: impl Future<Output = io::Result<T>>) -> io::Result<T> {
+    let _turn = turn().await;
+    within(seconds, work).await
 }
 
 pub(super) async fn fetch(
@@ -126,9 +137,11 @@ pub(super) async fn fetch(
             if !start.partial {
                 return Ok(Got::picture(size, image::from_bytes(&start.bytes)));
             }
-            let _turn = turn().await;
-            let mut files = open(&route, &root).await?;
-            let all = files.read(&path, MOST, |_| true, progress).await?;
+            let all = in_turn(TRANSFER, async {
+                let mut files = open(&route, &root).await?;
+                files.read(&path, MOST, |_| true, progress).await
+            });
+            let all = all.await?;
             return Ok(Got::picture(all.size, image::from_bytes(&all.bytes)));
         }
         let got = Got::new(start, encoding);
@@ -140,11 +153,12 @@ pub(super) async fn fetch(
         if !drawing {
             let _ = steps.unbounded_send(Step::Start(got));
         }
-        let _turn = turn().await;
-        let mut files = open(&route, &root).await?;
-        // Again from its start, so that all of it is from one moment.
-        let all = files.read(&path, TEXT, |_| true, progress).await?;
-        Ok(Got::new(all, encoding))
+        let all = in_turn(TRANSFER, async {
+            let mut files = open(&route, &root).await?;
+            // Again from its start, so that all of it is from one moment.
+            files.read(&path, TEXT, |_| true, progress).await
+        });
+        Ok(Got::new(all.await?, encoding))
     };
     let all = all.await;
     let _ = steps.unbounded_send(Step::Done(all));
@@ -539,5 +553,31 @@ impl HostView {
                     .child(code.clone()),
             )
             .children(open)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use async_io::{Timer, block_on};
+    use std::time::Duration;
+
+    #[test]
+    fn a_slow_transfer_gives_its_place_back() {
+        // Something arrives all the time, but never all of it in time.
+        let slow = || {
+            in_turn(1, async {
+                for _ in 0..40 {
+                    Timer::after(Duration::from_millis(50)).await;
+                }
+                Ok(())
+            })
+        };
+        let (one, two, next) =
+            block_on(async { futures_util::join!(slow(), slow(), in_turn(1, async { Ok(()) })) });
+        for slow in [one, two] {
+            assert_eq!(slow.unwrap_err().kind(), io::ErrorKind::TimedOut);
+        }
+        assert!(next.is_ok());
     }
 }

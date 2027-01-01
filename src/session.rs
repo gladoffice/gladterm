@@ -158,6 +158,12 @@ fn open(
     for name in FOREIGN {
         cmd.env_remove(name);
     }
+    // Our launcher sets this for Claude Code, which can start this service. It
+    // must not reach a tmux in a session. The user can still have turned it off.
+    const PICTURES: &str = "CLAUDE_CODE_FORCE_TERMINAL_IMAGES";
+    if std::env::var_os(PICTURES).is_some_and(|value| value == "1") {
+        cmd.env_remove(PICTURES);
+    }
     cmd.env("TERM", "xterm-256color")
         .env("COLORTERM", "truecolor")
         .env("GLADTERM_SOCKET", launch.0)

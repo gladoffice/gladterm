@@ -68,13 +68,18 @@ impl PictureSource {
     }
 
     /// The file that the agent named. Its name can lead to something else than a
-    /// picture now.
+    /// picture or a video now.
     fn file(&self) -> io::Result<Option<&Path>> {
-        let Self::Chat(Picture::File { path, .. }) = self else {
+        let Self::Chat(picture @ Picture::File { path, .. }) = self else {
             return Ok(None);
         };
         let real = path.canonicalize()?;
-        if !real.is_file() || !crate::views::is_picture(&real) {
+        let same = if picture.is_video() {
+            crate::views::is_video(&real)
+        } else {
+            crate::views::is_picture(&real)
+        };
+        if !real.is_file() || !same {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         Ok(Some(path))
@@ -439,6 +444,18 @@ mod tests {
             let program = root.path().join("program.sh");
             fs::write(&program, "").unwrap();
             std::os::unix::fs::symlink(&program, &path).unwrap();
+            assert!(source.file().is_err());
+            // A video is one only while its name leads to a video.
+            let [video, other] = ["a.mp4", "b.mkv"].map(|name| root.path().join(name));
+            let source = PictureSource::Chat(Picture::File {
+                path: video.clone(),
+                modified: SystemTime::now(),
+            });
+            fs::write(&other, "").unwrap();
+            std::os::unix::fs::symlink(&other, &video).unwrap();
+            assert_eq!(source.file().unwrap(), Some(&*video));
+            fs::remove_file(&video).unwrap();
+            std::os::unix::fs::symlink(&program, &video).unwrap();
             assert!(source.file().is_err());
         }
     }

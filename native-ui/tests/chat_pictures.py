@@ -7,10 +7,12 @@ import os
 import re
 import shutil
 import subprocess as sp
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from pathlib import Path
+from time import sleep
 from unittest.mock import patch
 
+from audio_player import PLAYER
 from automation import APP, BASH
 from chat_recovery import ordinary_service
 from cli_screenshot import portal
@@ -31,10 +33,12 @@ from flow import (
 from long_chat import PTY
 from picture_menu import DEFAULT, FILES, IMAGE, PATH, SAVE
 from PIL import Image
+from video_player import COLORS, VIDEO, near
 
 CHAT = (20, 110, 922, 690)
 # The Editor opens on the left of Chat.
 EDITOR, BESIDE = (10, 140, 455, 820), (470, 110, 930, 700)
+TABS = (0, 138, 458, 165)
 # The small previews are scaled, so look for plain colors.
 BLUE, ORANGE, GREEN = (30, 90, 220), (230, 120, 30), (20, 160, 90)
 PINK, PURPLE = (220, 40, 160), (130, 60, 200)
@@ -175,6 +179,126 @@ def conversation(work):
     ]
 
 
+def sent_video():
+    """A video and a file that only has the name of one."""
+    files = {"caption": "The demo", "files": ["demo.mkv", "broken.mp4"]}
+    call = {"type": "tool_use", "id": "video", "name": "SendUserFile", "input": files}
+    result = {"type": "tool_result", "tool_use_id": "video", "content": "ok"}
+    return [
+        {"type": "assistant", "message": {"role": "assistant", "content": [call]}},
+        {"type": "user", "message": {"role": "user", "content": [result]}},
+    ]
+
+
+def second(number, bounds):
+    """Where this second of the video is on the screen."""
+    left, top, right, bottom = bounds
+    image = screen()
+    return [
+        (i, j)
+        for j in range(top, bottom, 4)
+        for i in range(left, right, 4)
+        if near(image.getpixel((i, j))[:3], COLORS[number])
+    ]
+
+
+def video(home, work, log):
+    """A preview of a video plays it, and its menu only shows it."""
+    heard = home / "heard"
+
+    def running():
+        starts = [line for line in heard.read_text().splitlines() if line[0] == "{"]
+        return Path(f"/proc/{json.loads(starts[-1])['pid']}").exists()
+
+    shutil.copy(VIDEO, work / "demo.mkv")
+    (work / "broken.mp4").write_bytes(bytes(range(256)) * 9)
+    for name in ("demo.mkv", "broken.mp4"):
+        os.utime(work / name, (1_700_000_000,) * 2)
+    with log.open("a") as file:
+        for row in sent_video():
+            file.write(json.dumps({"cwd": str(work), **row}) + "\n")
+    x("mousemove", 700, 400, "click", "--repeat", 20, 5)
+    wait("first picture of the video", lambda: len(second(0, BESIDE)) > 300)
+    at_rest()
+    capture("chat-video")
+    spot = min(second(0, BESIDE))
+    left, top = spot[0] + 20, spot[1] + 20
+    menu = ("mousemove", left, top, "click", 3, "mousemove", 1200, 980)
+
+    x(*menu)
+    at_rest()
+    capture("chat-video-menu")
+    choose(2)
+    assert copied_path() == work / "demo.mkv"
+    (home / "opened").unlink()
+    x(*menu)
+    choose(1)
+    wait("default app", (home / "opened").exists)
+    assert (home / "opened").read_text().splitlines() == [
+        "open",
+        str(work / "demo.mkv"),
+    ]
+    x(*menu)
+    choose(0)
+    wait("the video in Player", lambda: len(second(0, EDITOR)) > 1000)
+    sleep(1)
+    assert second(0, EDITOR) and not heard.exists(), "The menu only shows it"
+
+    def play():
+        # On a slow runner, a click can be over before the video is ready.
+        for _ in range(3):
+            click(left, top)
+            with suppress(TimeoutError):
+                return wait("sound", heard.exists, timeout=5)
+        raise TimeoutError("sound")
+
+    # A click plays what is open already, also in place of its bytes.
+    click(358, 110)  # Hex
+    wait("the bytes", lambda: not second(0, EDITOR))
+    play()
+    wait("the next second", lambda: len(second(1, EDITOR)) > 1000)
+    capture("chat-video-plays")
+    click(358, 110)
+    wait("the bytes", lambda: len(second(1, EDITOR)) + len(second(2, EDITOR)) < 99)
+    click(left, top)
+    wait("the video again", lambda: any(len(second(n, EDITOR)) > 999 for n in range(7)))
+    other = middle(GREEN, BESIDE)
+    click(*other)
+    wait("another picture", lambda: shown(GREEN, EDITOR) > 60000)
+    wait("silence", lambda: not running())
+
+    def close():
+        """Its tab is behind the other picture. The next click loads it again."""
+        before = screen().crop(TABS).tobytes()
+        click(252, 151)
+        wait("closed tab", lambda: screen().crop(TABS).tobytes() != before)
+        heard.unlink()
+
+    close()
+    play()
+    # Going elsewhere right after a click leaves nothing that sounds later.
+    click(*other)
+    wait("silence", lambda: not running())
+    close()
+    x("mousemove", left, top, "click", 1, "mousemove", *other, "click", 1)
+    wait("another picture", lambda: shown(GREEN, EDITOR) > 60000)
+    sleep(2.5)
+    assert shown(GREEN, EDITOR) > 60000
+    assert not heard.exists() or not running()
+
+    # The keys work as for pictures.
+    heard.unlink(missing_ok=True)
+    # From the message: heading, Markdown, Copy, two links with Copy, video.
+    click(900, 600)
+    x("key", "Up", "sleep", 0.3, "key", *["Tab"] * 8, "sleep", 0.5)
+    capture("chat-video-keys")
+    x("key", "Menu")
+    choose(2)
+    assert copied_path() == work / "demo.mkv"
+    x("key", "Return")
+    wait("sound", heard.exists)
+
+
 def exercise(api):
     home = Path.home()
     work = home / "pictures"
@@ -205,6 +329,8 @@ def exercise(api):
     tools.mkdir()
     (tools / "gio").write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/opened"\n')
     (tools / "gio").chmod(0o755)
+    (tools / "pw-play").write_text(PLAYER)
+    (tools / "pw-play").chmod(0o755)
     path = f"{tools}:{os.environ['PATH']}"
     with (
         patch.dict(os.environ, PATH=path),
@@ -373,6 +499,8 @@ def exercise(api):
             with Image.open(saved) as image:
                 assert image.getpixel((9, 9))[:3] == color, name
             saved.unlink()
+
+        video(home, work, log)
     print("Chat showed the files of Claude and the pictures of the user.")
 
 

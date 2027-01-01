@@ -733,6 +733,7 @@ impl Views {
 
     /// Switch between the preview and the text or bytes, as in the toolbar.
     pub(crate) fn set_preview(&mut self, preview: bool, cx: &mut Context<Self>) -> Result<()> {
+        self.documents.plays = None;
         if !preview {
             self.show_preview = false;
             cx.notify();

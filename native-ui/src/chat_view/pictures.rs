@@ -11,13 +11,14 @@ use crate::{
 };
 use gpui::{
     AnyElement, App, Context, Div, MouseButton, ObjectFit, Pixels, Point, Window, div, img,
-    prelude::*, px, rgb,
+    prelude::*, px, rgb, rgba,
 };
 use std::{
     fs, io,
     path::{Path, PathBuf},
     rc::Rc,
     sync::{Arc, OnceLock},
+    time::Instant,
 };
 
 const WIDTH: f32 = 168.;
@@ -125,6 +126,8 @@ impl ChatView {
         let mut strip = div().w_full().flex().flex_wrap().gap(px(GAP)).px_3().py_2();
         for (n, (picture, tile)) in self.row_pictures(row).iter().zip(tiles).enumerate() {
             let name = picture.name();
+            let video = picture.is_video();
+            let missing = matches!(tile, ChatPicture::None);
             let inner: AnyElement = match tile {
                 // Without a ratio of its own, a tall picture goes beyond its place.
                 ChatPicture::Ready(image) => img(image)
@@ -142,9 +145,19 @@ impl ChatView {
                     .justify_center()
                     .gap_1()
                     .text_color(rgb(ui.muted))
-                    .child(crate::icon!("image", 18.))
+                    .child(if video {
+                        crate::icon!("play", 18.)
+                    } else {
+                        crate::icon!("image", 18.)
+                    })
                     .child(div().max_w_full().truncate().child(name.clone()))
                     .into_any_element(),
+            };
+            let (label, tooltip) = if video {
+                let label = format!("{}: {name}", tr("Play"));
+                (label.clone(), label)
+            } else {
+                (format!("{}: {name}", tr("Image")), name)
             };
             let source = self.layout.clone();
             let clicked = source.clone();
@@ -152,7 +165,7 @@ impl ChatView {
             let tile = div()
                 .id(("picture", n))
                 .role(gpui::Role::Button)
-                .aria_label(format!("{}: {name}", tr("Image")))
+                .aria_label(label)
                 .cursor_pointer()
                 .flex_none()
                 .w(px(WIDTH))
@@ -164,8 +177,9 @@ impl ChatView {
                 .border_color(rgb(ui.border))
                 .bg(rgb(ui.panel))
                 .hover(|s| s.border_color(rgb(ui.accent)))
-                .tooltip(crate::tabs::tip(name))
+                .tooltip(crate::tabs::tip(tooltip))
                 .child(inner)
+                .when(video && !missing, |tile| tile.child(play_symbol()))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
                 // Without entries of its own, the one of Chat opens.
                 .on_mouse_down(
@@ -185,6 +199,29 @@ impl ChatView {
         let strip = strip.id(("pictures", row));
         div().w_full().child(line).child(strip)
     }
+}
+
+/// Over the first picture of a video, whose colors can be anything.
+fn play_symbol() -> Div {
+    div()
+        .absolute()
+        .inset_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            div()
+                .size(px(36.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .border_1()
+                .border_color(rgba(0xffffff66))
+                .bg(rgba(0x000000a0))
+                .text_color(rgb(0xffffff))
+                .child(crate::icon!("play", 18.)),
+        )
 }
 
 /// Write a pasted picture to a file of its own. The same one keeps its file.
@@ -213,6 +250,7 @@ fn unpack(folder: &tempfile::TempDir, picture: &Picture) -> io::Result<PathBuf> 
 fn uses(picture: &Picture, preview: bool) -> &'static [PictureUse] {
     use PictureUse::*;
     match picture {
+        _ if picture.is_video() => &[Open, OpenDefault, CopyPath],
         _ if preview => PictureUse::ALL,
         Picture::File { .. } => &[Open, OpenDefault, CopyPath, Save],
         Picture::Kept { .. } => &[],
@@ -247,13 +285,15 @@ impl Client {
         }
     }
 
-    /// Show a picture of a message in the Editor.
-    pub(crate) fn open_picture(&mut self, picture: Picture, cx: &mut Context<Self>) {
+    /// Show a picture of a message in the Editor. `play` starts a video.
+    pub(crate) fn open_picture(&mut self, picture: Picture, play: bool, cx: &mut Context<Self>) {
+        let click = (play && picture.is_video()).then(Instant::now);
         let folder = match &picture {
             Picture::File { .. } => Ok(None),
             Picture::Kept { .. } => opened(cx).map(Some),
         };
-        cx.spawn(async move |this, cx| {
+        // A newer click replaces this.
+        self.conversation.opening = Some(cx.spawn(async move |this, cx| {
             let name = picture.name();
             let found = cx.background_spawn(async move {
                 match (picture, folder?) {
@@ -273,14 +313,16 @@ impl Client {
                         client.conversation.newer.insert(path.clone(), newer);
                         cx.notify();
                     }
-                    cx.emit(Action::ShowPicture(path));
+                    cx.emit(match click {
+                        Some(click) => Action::PlayVideo(path, click),
+                        None => Action::ShowPicture(path),
+                    });
                 }
                 Err::<_, io::Error>(error) => {
                     client.status(msg("Cannot preview {}. {}", &[&name, &error]), cx)
                 }
             });
-        })
-        .detach();
+        }));
     }
 }
 
@@ -326,6 +368,14 @@ mod tests {
         }
         assert!(!uses(&file, false).contains(&PictureUse::CopyImage));
         assert!(uses(&kept, false).is_empty());
+        let video = Picture::File {
+            path: "a.mp4".into(),
+            modified,
+        };
+        for preview in [true, false] {
+            use PictureUse::*;
+            assert_eq!(uses(&video, preview), [Open, OpenDefault, CopyPath]);
+        }
         assert_eq!(kept.stem(), "Image 4");
     }
 }

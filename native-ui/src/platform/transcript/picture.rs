@@ -17,7 +17,7 @@ pub(crate) const MOST: usize = 20;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Picture {
-    /// A file that the agent sent, as it was then.
+    /// A file that the agent sent, as it was then. It can be a video.
     File { path: PathBuf, modified: SystemTime },
     /// One that this row of the transcript has: of a message, or what the tool
     /// call with this ID returned.
@@ -102,6 +102,11 @@ impl Picture {
             *name = file_name(path);
         }
         self
+    }
+
+    /// Whether a click plays it.
+    pub fn is_video(&self) -> bool {
+        matches!(self, Self::File { path, .. } if crate::views::is_video(path))
     }
 
     /// What the text of the message calls it.

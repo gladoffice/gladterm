@@ -41,6 +41,12 @@ const UNSEEN: Duration = Duration::from_secs(1);
 /// The mouse moves this little during a click.
 const CLICK: Pixels = px(4.);
 
+/// Whether a video that was pressed in Chat this long ago still plays. `here` is
+/// whether its Editor has the keyboard.
+fn plays(waited: Duration, here: bool) -> bool {
+    here && waited <= Duration::from_secs(2)
+}
+
 /// Wait until something is heard, or fail like the player. A hidden view draws
 /// nothing, so this has to look at the position itself.
 pub(crate) async fn started(
@@ -284,6 +290,7 @@ impl Views {
     }
 
     pub(crate) fn pause_sound(&mut self, cx: &mut Context<Self>) {
+        self.documents.plays = None;
         let player = &mut self.viewport.player;
         let hidden = player.playing.is_some() && player.stage.hidden();
         player.pause();
@@ -302,6 +309,24 @@ impl Views {
             player.move_to(Duration::ZERO);
         }
         self.play_sound(false, cx);
+    }
+
+    /// Play the video that the user pressed in Chat when it is drawn first.
+    pub(super) fn play_clicked(&mut self, w: &Window, cx: &mut Context<Self>) {
+        let loading = matches!(self.page, None | Some(super::Load::Pending { .. }));
+        if loading || !self.picture_ready() {
+            return;
+        }
+        let here = w.is_window_active() && self.editor_focus.is_focused(w);
+        let click = self.documents.plays.take();
+        if click.is_some_and(|click| plays(click.elapsed(), here)) && self.track().is_some() {
+            // Starting changes other Editors, which can be drawn already.
+            cx.defer_in(w, |views, _, cx| {
+                if views.set_preview(true, cx).is_ok() && views.viewport.player.playing.is_none() {
+                    views.start_sound(cx);
+                }
+            });
+        }
     }
 
     /// The length can be unknown. Fails if this Editor shows no sound file.
@@ -353,6 +378,7 @@ impl Views {
     }
 
     fn play_sound(&mut self, settle: bool, cx: &mut Context<Self>) {
+        self.documents.plays = None;
         let this = cx.weak_entity();
         let last = cx.try_global::<Playing>().map(|last| last.0.clone());
         if let Some(last) = last.filter(|last| *last != this) {
@@ -854,6 +880,13 @@ mod tests {
             playing: Some(Task::ready(())),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_video_of_chat_plays_only_soon_and_while_the_user_is_here() {
+        let seconds = Duration::from_secs_f32;
+        assert!(plays(seconds(0.), true) && plays(seconds(2.), true));
+        assert!(!plays(seconds(2.1), true) && !plays(seconds(0.), false));
     }
 
     #[test]

@@ -24,6 +24,7 @@ use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::Arc,
+    time::Instant,
 };
 
 /// The folders from the project down to the file. Switching branches can take away
@@ -99,6 +100,8 @@ pub(in crate::views) struct Documents {
     follower: Option<Follower>,
     // The file changed again while `check` was running or the document was saved.
     pub(super) recheck: bool,
+    /// When the user pressed the video in Chat. Drawing it uses this up.
+    pub(in crate::views) plays: Option<Instant>,
     closed: Vec<(PathBuf, PathBuf)>,
 }
 
@@ -261,6 +264,14 @@ impl Views {
         }
     }
 
+    /// The same for a video that the user pressed in Chat at `click`.
+    pub(crate) fn play_video(&mut self, path: PathBuf, click: Instant, cx: &mut Context<Self>) {
+        self.open_picture(path, cx);
+        self.documents.plays = Some(click);
+        // A new version must not end what just started.
+        self.check_document_change(cx);
+    }
+
     pub(in crate::views) fn jump_to_location(&mut self, cx: &mut Context<Self>) {
         if let Some((line, col)) = self.documents.location.take()
             && let Some(Edit {
@@ -402,6 +413,7 @@ impl Views {
         if self.documents.recheck {
             self.check_document_change(cx);
         }
+        cx.notify();
     }
 
     /// Load the active file again if `changed` finds a reason in the background.
@@ -521,6 +533,7 @@ impl Views {
     }
 
     fn switched(&mut self, cx: &mut Context<Self>) {
+        self.documents.plays = None;
         if self.show_preview && !self.markdown_file() && self.current_protected(cx) {
             self.show_preview = false;
         }
@@ -586,6 +599,7 @@ impl Views {
         cx: &mut Context<Self>,
     ) {
         self.cancel_navigation();
+        self.documents.plays = None;
         self.documents.closed.retain(|(_, closed)| *closed != path);
         self.selection = Some(path.clone());
         self.multi.clear();

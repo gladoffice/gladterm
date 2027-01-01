@@ -53,8 +53,8 @@ mod stats;
 mod summary;
 mod thumbnails;
 pub(crate) use thumbnails::{
-    Thumb as ChatPicture, chat as chat_picture, close_chat as close_chat_pictures, is_picture,
-    redraw_chat as redraw_chat_pictures, whole_chat as whole_chat_picture,
+    Thumb as ChatPicture, chat as chat_picture, close_chat as close_chat_pictures, has_preview,
+    is_picture, is_video, redraw_chat as redraw_chat_pictures, whole_chat as whole_chat_picture,
     whole_file as whole_picture,
 };
 mod transfer;
@@ -70,7 +70,7 @@ use data::{Document, Entry, Row, View};
 use gpui::{
     AnyElement, ClipboardItem, Context, Div, EventEmitter, FocusHandle, Hsla,
     ListHorizontalSizingBehavior, MouseButton, Pixels, Stateful, StyledText, Task,
-    UniformListScrollHandle, div, prelude::*, px, rgb, uniform_list,
+    UniformListScrollHandle, Window, div, prelude::*, px, rgb, uniform_list,
 };
 use std::{
     borrow::Cow,
@@ -897,11 +897,12 @@ impl Views {
         )
     }
 
-    pub(crate) fn render_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn render_view(&mut self, w: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let kind = self.kind;
         self.sync_markdown(cx);
         self.convert_shown(cx);
         self.follow_sound(cx);
+        self.play_clicked(w, cx);
         self.find_place(cx);
         self.translate_draft(cx);
         let prefs = cx.global::<crate::theme::Preferences>();

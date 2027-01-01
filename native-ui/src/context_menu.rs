@@ -401,9 +401,9 @@ impl Client {
                 }
             }
             Some(Command::Picture(how)) => match (menu.picture, how) {
-                // The same as a click.
+                // The same as a click, except that a video does not play.
                 (Some(PictureSource::Chat(picture)), PictureUse::Open) => {
-                    self.open_picture(picture, cx);
+                    self.open_picture(picture, false, cx);
                 }
                 (Some(picture), how) => {
                     cx.emit(crate::tabs::Action::UsePicture(picture, how));

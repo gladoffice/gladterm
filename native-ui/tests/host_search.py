@@ -194,6 +194,8 @@ def search(front, wid):
 def exercise(front, accept, _):
     with window(1, cli=[CLI[0]]) as wid:
         title(wid, "Session 1")
+        # Room for all rows. Those out of view have no place in AT-SPI.
+        x("windowsize", wid, 940, 1060)
         opened = sp.Popen(
             [CLI[0], "host", "open", "workstation", "--attach", "1", "--focus"]
         )

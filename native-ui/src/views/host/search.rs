@@ -1,6 +1,6 @@
 //! Looks for a text in the files of the folder on screen. The host walks and
 //! matches. The results take the place of the tree until the search closes.
-use super::{HostView, open, plain, plain_path};
+use super::{HostView, git::Mode, open, plain, plain_path};
 use crate::{
     chat_view::{Column, Draft, TextEdit},
     i18n::{msg, tr},
@@ -264,7 +264,7 @@ impl HostView {
         if found.folder {
             // Show it in the tree, which can be older than the folder.
             self.stale = true;
-            self.close_search(cx);
+            self.set_mode(Mode::Files, cx);
             self.selected = Some(path.clone());
             if let Some(tree) = &mut self.tree {
                 tree.open.extend(path.above());

@@ -220,7 +220,18 @@ impl Shown {
 
 impl HostView {
     pub(super) fn code(&self) -> Option<&Entity<Draft>> {
-        self.file.as_ref()?.code()
+        match &self.git.patch {
+            Some(patch) => patch.code(),
+            None => self.file.as_ref()?.code(),
+        }
+    }
+
+    /// Whether the text on screen is only the start.
+    pub(super) fn is_partial(&self) -> bool {
+        match &self.git.patch {
+            Some(patch) => patch.partial,
+            None => self.file.as_ref().is_some_and(Shown::is_partial),
+        }
     }
 
     /// What the user chose for a file. Only the one on screen can have a choice.
@@ -233,6 +244,7 @@ impl HostView {
         let chosen = self.chosen(&path);
         let decoded = got.chosen;
         let got = got.follow(chosen);
+        self.git.patch = None;
         let again = got.text.as_ref().filter(|_| got.chosen != decoded);
         let again = again.map(|(_, text)| text.clone());
         let old = self.file.take();
@@ -330,7 +342,9 @@ impl HostView {
     fn choose_encoding(&mut self, encoding: Encoding, w: &mut Window, cx: &mut Context<Self>) {
         w.focus(&self.text_focus, cx);
         self.encodings = None;
-        self.file_error = None;
+        if !self.lost {
+            self.file_error = None;
+        }
         cx.notify();
         let Some(file) = &mut self.file else {
             return;
@@ -369,7 +383,7 @@ impl HostView {
             .update(cx, |code, cx| code.show_found(found, cx));
     }
 
-    fn open_find(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_find(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let Some(code) = self.code() else {
             return;
         };
@@ -470,7 +484,7 @@ impl HostView {
         (inside, true)
     }
 
-    fn find_bar(&self, find: &Find, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
+    pub(super) fn find_bar(&self, find: &Find, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
         let step = |label, icon, key: &'static str, back| {
             tool_icon(label, icon, ui)
                 .tooltip(crate::views::tip(format!(
@@ -490,7 +504,7 @@ impl HostView {
             .child(step("Find previous", up, "Shift+Enter", true))
             .child(step("Find next", down, "Enter", false))
             .child(close.on_click(cx.listener(|view, _, w, cx| view.close_find(w, cx))));
-        let partial = self.file.as_ref().is_some_and(Shown::is_partial);
+        let partial = self.is_partial();
         let failed = find.failed.then(|| {
             tr(if partial {
                 "Not in the part that is shown. The file is longer."

@@ -14,6 +14,9 @@ mod guide;
 #[cfg(unix)]
 #[path = "gladterm/host_files.rs"]
 mod host_files;
+#[cfg(unix)]
+#[path = "gladterm/host_git.rs"]
+mod host_git;
 /// A paired phone sends single keys only.
 #[allow(dead_code)]
 #[path = "../../shared/input.rs"]

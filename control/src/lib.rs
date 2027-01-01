@@ -5,6 +5,7 @@ mod conversation;
 #[cfg(any(windows, test))]
 pub mod crash_log;
 pub mod files;
+pub mod git;
 pub mod json;
 #[cfg(unix)]
 pub mod no_locks;

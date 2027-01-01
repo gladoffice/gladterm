@@ -3,6 +3,7 @@ use super::{
     Tabs,
     palette::{Change, keycap, keycap_frame},
     preferences::button,
+    search_window::SearchWindow,
     settings_window::SettingsWindow,
 };
 use crate::speech::Spoken;
@@ -211,6 +212,11 @@ impl Dialog {
                 cx.notify();
             });
         } else if let Some(parent) = w.root::<SettingsWindow>().flatten() {
+            parent.update(cx, |s, cx| {
+                s.dialog = dialog;
+                cx.notify();
+            });
+        } else if let Some(parent) = w.root::<SearchWindow>().flatten() {
             parent.update(cx, |s, cx| {
                 s.dialog = dialog;
                 cx.notify();

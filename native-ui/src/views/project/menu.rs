@@ -7,12 +7,17 @@ use crate::{
     platform::{files, process::working_directory, shortcuts::words, ssh::mounts},
     tabs::session_title,
     theme::Theme,
-    views::{Follow, instances},
+    views::{
+        Follow,
+        bookmarks::{self, Bookmarks, List},
+        instances,
+    },
     wire::SessionList,
 };
 use gpui::{
     App, Bounds, ClickEvent, Context, Div, FocusHandle, KeyDownEvent, Modifiers, MouseButton,
-    PathPromptOptions, Pixels, SharedString, Stateful, Task, Window, div, prelude::*, px, rgb,
+    PathPromptOptions, Pixels, SharedString, Stateful, Subscription, Task, Window, div, prelude::*,
+    px, rgb,
 };
 use std::{
     cell::Cell,
@@ -26,11 +31,14 @@ pub(crate) type Row = Rc<Cell<Bounds<Pixels>>>;
 /// The keyboard stays in the field below which the menu opened.
 pub(crate) struct FolderMenu {
     actions: Actions<Choice>,
+    /// How many rows on top belong to the bookmarks.
+    marks: usize,
     /// What had the keyboard before.
     pub before: Option<FocusHandle>,
     /// The path in the field. Another one means that the user types.
     pub text: String,
     _load: Task<()>,
+    _marks: Subscription,
 }
 
 /// Choosing a checked row again stays in the folder.
@@ -118,7 +126,9 @@ impl FolderMenu {
         check(&mut actions, label, "", Choice::Follow(active), checked).divider = own_rows;
         actions.push(tr("Choose folder…"), "", Some(Choice::Pick));
         // Read everything once, when the menu opens. Closing it drops the task.
-        let recent = recent(cx);
+        bookmarks::refresh(cx);
+        let mut recent = recent(cx);
+        recent.retain(|path| bookmarks::find(path, cx) != Some(List::Folders));
         let root = files.clone();
         let read = cx.background_spawn(async move {
             let terminals = match socket {
@@ -141,12 +151,28 @@ impl FolderMenu {
                 }
             });
         });
-        Self {
+        let marks = cx.observe_global::<Bookmarks>(move |view, cx| {
+            if let Some(menu) = find(view) {
+                menu.show_bookmarks(cx);
+                cx.notify();
+            }
+        });
+        let mut menu = Self {
             actions,
+            marks: 0,
             before: None,
             text: String::new(),
             _load: load,
-        }
+            _marks: marks,
+        };
+        menu.show_bookmarks(cx);
+        menu
+    }
+
+    fn show_bookmarks(&mut self, cx: &App) {
+        let rows = bookmarks::rows(List::Folders, "", Choice::Folder, Choice::Bookmark, cx);
+        let shown = std::mem::replace(&mut self.marks, rows.len());
+        self.actions.replace_first(shown, rows);
     }
 
     fn fill(&mut self, follow: Follow, found: Found, root: Option<PathBuf>) {
@@ -209,7 +235,7 @@ impl FolderMenu {
         }
         let list = matches!(key, "escape" | "up" | "down")
             || entered && matches!(key, "enter" | "home" | "end");
-        if !plain || !list {
+        if !(plain && list) && !menu.actions.submenu_key(e) {
             return None;
         }
         let pressed = menu.actions.key(e);

@@ -148,6 +148,7 @@
 3 native-ui/tests/run.sh native-ui/tests/remote_files.py
 10 native-ui/tests/run.sh native-ui/tests/navigation_scope.py
 10 native-ui/tests/run.sh native-ui/tests/project_line.py
+30 native-ui/tests/run.sh native-ui/tests/bookmarks.py
 60 native-ui/tests/run.sh native-ui/tests/file_moves.py
 17 native-ui/tests/run.sh native-ui/tests/file_index.py
 6 native-ui/tests/run.sh native-ui/tests/index_settings.py

@@ -2068,5 +2068,12 @@
   "Some names are not shown.": "Bazı adlar gösterilmiyor.",
   "Files on a Windows host are not supported yet.": "Windows ana makinesindeki dosyalar henüz desteklenmiyor.",
   "The folder of this terminal is unknown. Change to another folder there and try again.": "Bu terminalin klasörü bilinmiyor. Orada başka bir klasöre geçip yeniden deneyin.",
-  "Not in the part that is shown. The file is longer.": "Gösterilen bölümde yok. Dosya daha uzun."
+  "Not in the part that is shown. The file is longer.": "Gösterilen bölümde yok. Dosya daha uzun.",
+  "Bookmarks": "Yer imleri",
+  "Add bookmark": "Yer imi ekle",
+  "Remove bookmark": "Yer imini kaldır",
+  "Move up": "Yukarı taşı",
+  "Move down": "Aşağı taşı",
+  "Add or remove bookmark": "Yer imi ekle veya kaldır",
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "En son hangisi kullanıldıysa Düzenleyici’deki dosyaya veya Dosyalar’daki klasöre yer imi koyar. Yer imini kaldırmak için yeniden çalıştırın."
 }

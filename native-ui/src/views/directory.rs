@@ -224,6 +224,7 @@ impl Views {
     pub(super) fn broadcast_moves(&mut self, moves: &[Relocation<'_>], cx: &mut Context<Self>) {
         Clip::invalidate(moves, cx);
         super::recent_files::relocate(moves);
+        super::bookmarks::relocate(moves, cx);
         self.relocate_tree(moves, cx);
         for files in files_views(cx) {
             if files.entity_id() != cx.entity_id() {

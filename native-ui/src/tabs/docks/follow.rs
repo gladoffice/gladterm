@@ -130,7 +130,7 @@ impl Tabs {
                 self.docks.chosen = Some(path);
             }
             // The others belong to Search or have become a folder.
-            (_, Choice::All | Choice::Conversation | Choice::Pick) => {}
+            (_, Choice::All | Choice::Conversation | Choice::Pick | Choice::Bookmark(..)) => {}
         }
         if git {
             view.update(cx, |v, cx| v.follow_source(Follow::Auto, cx));

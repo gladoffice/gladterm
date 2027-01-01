@@ -356,7 +356,7 @@ impl Views {
         let mut bar = strip(ui, cx)
             .min_h(px(50.))
             .border_b_1()
-            .child(self.file_address(cx));
+            .child(self.with_bookmark(self.file_address(cx), cx));
         let Some(state) = self.page.as_ref() else {
             return bar;
         };

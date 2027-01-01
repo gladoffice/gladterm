@@ -2,11 +2,11 @@
 //! A click or the shortcut focuses its view, so the arrow keys reach the menu.
 use super::browser::{Action, CONTAINING, Menu, OPEN_EXTERNAL, PROPERTIES, tool_icon};
 use super::multi::Batch;
-use super::{Div, Entry, Kind, UiColors, Views, tr};
+use super::{Div, Entry, Kind, UiColors, Views, bookmarks, tr};
 use crate::context_menu::{Actions, MENU_MARGIN, matches_shortcut};
 use crate::i18n::shortcut;
 use gpui::{
-    Anchor, Bounds, Context, FocusHandle, KeyDownEvent, MouseButton, Pixels, Task, Window,
+    Anchor, App, Bounds, Context, FocusHandle, KeyDownEvent, MouseButton, Pixels, Task, Window,
     anchored, deferred, point, prelude::*, px, rgb,
 };
 use std::{cell::Cell, rc::Rc, time::Duration};
@@ -100,7 +100,7 @@ impl Views {
                     if !over {
                         v.menu = None;
                     } else if v.menu.is_none() && w.is_window_hovered() && !cx.has_active_drag() {
-                        v.open_dropdown(Place::Hover);
+                        v.open_dropdown(Place::Hover, cx);
                     }
                     cx.notify();
                     false
@@ -112,7 +112,7 @@ impl Views {
         }));
     }
 
-    fn open_dropdown(&mut self, place: Place) {
+    fn open_dropdown(&mut self, place: Place, cx: &App) {
         let Some(file) = &self.file else {
             return;
         };
@@ -128,6 +128,8 @@ impl Views {
         for (label, action) in rows {
             actions.push(tr(label), "", Some(action));
         }
+        let label = bookmarks::label(bookmarks::find(file, cx).is_some());
+        actions.push(label, "", Some(Action::Bookmark));
         let mut divider = true;
         if crate::checksums::named_like_one(file) {
             let row = actions.push(tr("Verify checksums…"), "", Some(Action::Verify));
@@ -163,7 +165,7 @@ impl Views {
         if let Some(focus) = self.editor_focus().or_else(|| self.pane_focus.clone()) {
             w.focus(&focus, cx);
         }
-        self.open_dropdown(place);
+        self.open_dropdown(place, cx);
         cx.notify();
     }
 

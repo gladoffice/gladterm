@@ -376,7 +376,7 @@ def dialog_keeps_the_keyboard(api):
         x("key", "ctrl+shift+b")
         wait("Files beside the shell", lambda: frame()["cols"] < columns)
         click(200, 143)  # Folder actions
-        x("key", *["Down"] * 7, "Return", "sleep", 0.3)  # New file
+        x("key", *["Down"] * 8, "Return", "sleep", 0.3)  # New file
         x("type", "ab")
         target = ("cli", "--window", pid)
         run(*target, "activate-pane", "--pane-id", pane["pane"], reject=True)

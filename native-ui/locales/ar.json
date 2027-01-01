@@ -2068,5 +2068,12 @@
   "Some names are not shown.": "بعض الأسماء غير معروضة.",
   "Files on a Windows host are not supported yet.": "ملفات مضيف Windows غير مدعومة بعد.",
   "The folder of this terminal is unknown. Change to another folder there and try again.": "مجلد هذه الطرفية غير معروف. انتقل هناك إلى مجلد آخر وأعد المحاولة.",
-  "Not in the part that is shown. The file is longer.": "ليس في الجزء المعروض. الملف أطول."
+  "Not in the part that is shown. The file is longer.": "ليس في الجزء المعروض. الملف أطول.",
+  "Bookmarks": "الإشارات المرجعية",
+  "Add bookmark": "إضافة إشارة مرجعية",
+  "Remove bookmark": "إزالة الإشارة المرجعية",
+  "Move up": "نقل لأعلى",
+  "Move down": "نقل لأسفل",
+  "Add or remove bookmark": "إضافة إشارة مرجعية أو إزالتها",
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "وضع إشارة مرجعية على الملف في المحرر أو على المجلد في الملفات، أيهما استُخدم آخرًا. شغّل الأمر مرة أخرى لإزالتها."
 }

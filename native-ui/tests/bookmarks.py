@@ -1,0 +1,165 @@
+"""Bookmarks of folders and files: the button, the lists and a restart."""
+
+import json
+
+from cli import APP, HOME, main
+from editor import keys
+from flow import at_rest, capture, click, screen, wait, x
+
+WORK = HOME.resolve() / "work"
+SAVED = HOME / ".local/state/gladterm/bookmarks.json"
+# The end of the address of Files, and the address of Editor.
+BUTTON, EDITOR = (172, 143), (450, 110)
+
+
+def saved(kind):
+    """The bookmarks as name and own name."""
+    marks = json.loads(SAVED.read_bytes())[kind] if SAVED.exists() else []
+    return [(mark["path"].rsplit("/", 1)[1], mark.get("name")) for mark in marks]
+
+
+def listed(kind, *expected):
+    wait(f"{kind}: {expected}", lambda: saved(kind) == list(expected))
+
+
+def folder(cli, path):
+    cli.text("file", "folder", path)
+    wait(
+        f"Files in {path.name}",
+        lambda: cli.json("file", "views")["views"][0]["folder"] == str(path),
+    )
+    x("sleep", 0.5)
+
+
+def open_menu(at=(28, 143)):
+    x("sleep", 0.5)
+    click(*at)
+    x("sleep", 0.8)  # The service lists its sessions.
+    at_rest()
+
+
+def setup(cli):
+    for name in ("shop", "lib"):
+        (WORK / name).mkdir(parents=True)
+    for name in ("first.rs", "second.rs"):
+        (WORK / name).write_text(f"// {name}\n")
+    cli.text("dock", "show", "files")
+    cli.text("dock", "resize", "left", "--size", 252)
+
+
+def change(cli):
+    setup(cli)
+
+    def toggle():
+        cli.text("cli", "--window", cli.window, "perform", "bookmark.toggle")
+
+    # In this narrow pane the button comes with the pointer and stays once filled.
+    def filled():
+        colors = screen().crop((161, 132, 184, 154)).getcolors(1000)
+        return sum(n for n, (r, _, b) in colors if b - r > 90) > 30
+
+    folder(cli, WORK / "shop")
+    x("mousemove", 600, 500)
+    capture("bookmark-narrow")
+    x("mousemove", 120, 143)
+    capture("bookmark-hover")
+    x("mousemove", 204, 143, "sleep", 0.3)  # Refresh, on the other side.
+    click(*BUTTON)
+    listed("folders", ("shop", None))
+    x("mousemove", 600, 500)
+    wait("filled button", filled)
+    capture("bookmark-filled")
+    click(*BUTTON)
+    listed("folders")
+    x("mousemove", 600, 500)
+    wait("button gone", lambda: not filled())
+    for name in ("shop", "lib"):
+        folder(cli, WORK / name)
+        toggle()
+        wait(f"bookmark of {name}", lambda name=name: (name, None) in saved("folders"))
+
+    # The first row is shop. The keys ask for a name.
+    open_menu()
+    keys("Down", "Right", "Return")
+    x("sleep", 0.5)
+    keys("ctrl+a")
+    x("type", "Work")
+    capture("bookmark-rename")
+    keys("Return")
+    listed("folders", ("shop", "Work"), ("lib", None))
+
+    # The list stays open to move a row again. The cursor goes along.
+    open_menu()
+    keys("Down", "Menu", "Down", "Return")
+    listed("folders", ("lib", None), ("shop", "Work"))
+    x("sleep", 0.3)
+    keys("Menu", "Down", "Return")
+    listed("folders", ("shop", "Work"), ("lib", None))
+    x("sleep", 0.3)
+    # The same with the pointer, on lib.
+    x("mousemove", 120, 255, "click", 3, "sleep", 0.3)
+    capture("bookmark-actions")
+    click(460, 282)  # Move up
+    listed("folders", ("lib", None), ("shop", "Work"))
+    x("sleep", 0.3)
+    x("mousemove", 120, 255, "click", 3, "sleep", 0.3)
+    click(460, 282)
+    listed("folders", ("shop", "Work"), ("lib", None))
+    keys("Escape")
+
+    # A bookmark goes along with a rename. What another program removes stays.
+    cli.text("file", "rename", WORK / "shop", "store")
+    listed("folders", ("store", "Work"), ("lib", None))
+    folder(cli, WORK)
+    (WORK / "lib").rmdir()
+    open_menu()
+    capture("bookmark-missing")
+    keys("Escape", "Escape")
+    listed("folders", ("store", "Work"), ("lib", None))
+
+    # Files have a list of their own.
+    for name in ("first.rs", "second.rs"):
+        cli.text("file", "open", WORK / name, "--focus")
+        x("sleep", 0.8)
+        toggle()
+        wait(f"bookmark of {name}", lambda name=name: (name, None) in saved("files"))
+    open_menu(EDITOR)
+    capture("bookmark-files")
+    keys("ctrl+a")
+    x("type", "FIRST")
+    x("sleep", 0.3)
+    keys("Down", "Return")
+    wait(
+        "first.rs in Editor",
+        lambda: any(
+            d["visible"] and d["path"] == str(WORK / "first.rs")
+            for d in cli.json("editor", "list")["documents"]
+        ),
+    )
+    open_menu(EDITOR)
+    keys("Down", "Right", "Up", "Return")
+    listed("files", ("second.rs", None))
+    x("sleep", 0.3)
+    keys("Up", "Return")  # Clear history
+    x("sleep", 0.5)
+    listed("files", ("second.rs", None))
+
+
+def restarted(cli):
+    """The first bookmark is there in a new window of a new service."""
+    cli.text("dock", "show", "files")
+    folder(cli, HOME.resolve())
+    open_menu()
+    keys("Down", "Return")
+    wait(
+        "bookmarked folder",
+        lambda: cli.json("file", "views")["views"][0]["folder"] == str(WORK / "store"),
+    )
+    listed("folders", ("store", "Work"), ("lib", None))
+
+
+if __name__ == "__main__":
+    assert APP.exists()
+    main(change)
+    main(restarted)
+    print("Bookmarks were added, named, moved, followed, kept and opened again.")

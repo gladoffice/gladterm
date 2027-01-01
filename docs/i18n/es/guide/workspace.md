@@ -416,6 +416,8 @@ Elige un archivo en **Archivos** o abre el **Editor** con **Ctrl+Shift+K**. Un E
 
 Haz clic en la dirección del Editor o pulsa **Ctrl+L** para ver los últimos 100 archivos abiertos en todas las ventanas, del más reciente al más antiguo. La lista omite el archivo actual. Desplázate para ver archivos más antiguos o escribe parte del nombre de un archivo o una carpeta para filtrar la lista. La búsqueda no distingue mayúsculas y minúsculas. Haz clic en un archivo o selecciónalo con **Arriba** o **Abajo** y pulsa **Intro**. Sin selección, **Intro** abre la ruta que hayas escrito. **Esc** cierra la lista y un segundo **Esc** recupera la dirección anterior. Elige **Borrar historial** abajo para vaciar la lista de todas las ventanas. La lista se guarda en `~/.local/state/gladterm/recent-files.json`, que solo tu cuenta puede leer.
 
+Los archivos con [marcador](#bookmark-folders-and-files) aparecen primero en esta lista. **Borrar historial** los conserva.
+
 Sin un archivo abierto, el Editor muestra un documento vacío en el que puedes escribir de inmediato. **Guardar** te pide una ruta y nunca reemplaza un archivo existente. Si el documento ya contiene texto, al cerrarlo se te pregunta si quieres guardarlo, como con cualquier archivo editado.
 
 El Editor muestra el texto como tal, los datos binarios en hexadecimal y las imágenes compatibles como imágenes. Si un archivo tiene dos vistas, puedes elegir una con el selector situado junto a la ruta: **Texto** o **Imagen** para SVG, **Hexadecimal** o **Imagen** para las demás imágenes, **Hexadecimal** o **Reproductor** para los [archivos de audio](#play-a-sound-file) y los [vídeos](#play-a-video), y **Hexadecimal** o **Vista previa** para los [formatos que se indican más adelante](#preview-other-formats). Haz clic una vez en un archivo para ver una vista previa. Si seleccionas otro archivo, sustituye al anterior en esa vista. Haz doble clic en un archivo en Archivos o empieza a editarlo para mantener abierto el documento. Cuando abres un segundo archivo, aparece una barra de pestañas de documentos. El título en cursiva indica una vista previa; un punto señala cambios sin guardar. Cada documento conserva su selección, posición de desplazamiento e historial de deshacer.
@@ -608,6 +610,7 @@ El botón que precede a la ruta indica [si la carpeta sigue a una terminal o no]
 
 Si escribes, pasarás a editar la ruta. El menú se cerrará y **Intro** te llevará a la carpeta. Para elegir una opción del menú, pulsa **Abajo** y luego usa las flechas e **Intro**. **Esc** cierra el menú y, si vuelves a pulsar **Esc**, sales del campo.
 
+- Los **Marcadores** aparecen primero, si tienes alguno. Consulta [Marcar carpetas y archivos](#bookmark-folders-and-files).
 - **Terminal activa de esta ventana** sigue la terminal local seleccionada cuando cambias de pestaña o ejecutas `cd`.
 - **Elegir carpeta…** abre el cuadro de selección de carpetas del escritorio.
 - **Sesión (PTY)** enumera por número las sesiones en ejecución en este equipo y muestra sus carpetas. Elige una para seguirla. Pasa el puntero por una fila para ver el nombre de la sesión.
@@ -621,6 +624,16 @@ Lo que elijas en el menú cambia a la vez la ubicación de Archivos y la de Git.
 Un panel de Git puede tener [su propia carpeta](#inspect-git-changes). En ese caso, el botón aparece en naranja. Abre el menú y elige **Volver al proyecto** para volver a vincular el panel, o elige allí una carpeta para mover Archivos y ese panel a la vez. Si hay varios paneles de Archivos, los botones de los que no determinan el proyecto aparecen en naranja. Haz clic en uno de esos paneles para que su carpeta pase a ser la del proyecto.
 
 Cambiar de proyecto no afecta a los archivos sin guardar. Si un panel de Git contiene un mensaje de commit a medias, conserva su repositorio, el mensaje y los archivos preparados, y pasa a tener una carpeta propia. Termina o borra el mensaje y elige **Volver al proyecto**.
+
+### Marcar carpetas y archivos
+
+Haz clic en el marcador al final de la dirección en **Archivos** o en el **Editor** para tener a mano esa carpeta o ese archivo. Un marcador relleno está activo. Haz clic otra vez para quitarlo. Un panel demasiado estrecho muestra el marcador vacío solo mientras señalas la dirección. **Añadir marcador** y **Quitar marcador** también están en el menú contextual de un archivo o una carpeta, en el menú **Acciones de carpeta** de Archivos y en el menú del Editor. Desde cualquier otro sitio, ejecuta **Añadir o quitar marcador** en la paleta de comandos. Se aplica al panel de Archivos o del Editor que usaste en último lugar.
+
+Los marcadores están arriba en la lista que se abre bajo una dirección. Archivos, Git y Buscar muestran tus carpetas, y el Editor muestra tus archivos. En el Editor, escribe para filtrar a la vez marcadores y archivos recientes.
+
+Haz clic derecho en un marcador de la lista para cambiarle el nombre, subirlo, bajarlo o quitarlo. Con el teclado, selecciónalo y pulsa **Derecha** o la tecla **Menu**. Un nombre nuevo solo cambia la lista. Si lo dejas vacío, vuelve el nombre del archivo o la carpeta.
+
+Un marcador sigue a un archivo o una carpeta que cambies de nombre o muevas en GladTerm. Si falta el destino, su marcador se pone gris y permanece hasta que lo quites. Todas las ventanas comparten hasta 100 carpetas y 100 archivos. Se guardan en `~/.local/state/gladterm/bookmarks.json`, que solo tu cuenta puede leer.
 
 ### Inspeccionar los cambios de Git
 

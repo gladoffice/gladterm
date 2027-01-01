@@ -166,6 +166,7 @@ catalog! {
         Editor "view.editor" "Editor" "Edit text or binary files." ["ctrl-shift-k"];
         Git "view.git" "Git" "Browse commits and review changes." ["ctrl-shift-g"];
         ChooseProject "project.choose" "Choose project…" "Choose a recent folder or the folder of a session for Files and Git." [];
+        ToggleBookmark "bookmark.toggle" "Add or remove bookmark" "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark." [];
     }
     "Editor" => {
         Fold "editor.fold" "Fold" "Hide the block around the caret. Run it again for the block outside it." ["ctrl-{"];

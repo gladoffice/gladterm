@@ -243,6 +243,22 @@ pub fn write_state(path: &Path, state: &impl serde::Serialize) -> io::Result<()>
     publish(file, path)
 }
 
+/// Read such a file. Only a missing one is empty. A larger one is not ours.
+pub fn read_state<T: serde::de::DeserializeOwned + Default>(path: &Path) -> io::Result<T> {
+    let file = match open_no_follow(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(T::default()),
+        file => file?,
+    };
+    if !file.metadata()?.is_file() {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let mut data = Vec::new();
+    io::Read::read_to_end(&mut io::Read::take(file, STATE_SIZE), &mut data)?;
+    Ok(serde_json::from_slice(&data)?)
+}
+
+pub const STATE_SIZE: u64 = 1024 * 1024;
+
 /// Read or change a small file of the state folder, after everything that was
 /// asked before. A folder that does not answer keeps only this one thread.
 pub fn with_state(name: &'static str, work: impl FnOnce(&Path) -> io::Result<()> + Send + 'static) {

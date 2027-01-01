@@ -7,3 +7,6 @@ menu.files.CopyName = replaces the clipboard of the user; the paths are in file 
 menu.files.CopyTree = replaces the clipboard of the user; a shell lists folders
 project.choose = opens a list for the user; file folder takes the path
 menu.folder.Pick = opens a folder dialog; file folder takes the path
+bookmark.toggle = keeps a place for the user; a command takes the path itself
+menu.files.Bookmark = keeps a place for the user; a command takes the path itself
+menu.folder.Bookmark = changes the bookmarks of the user; file folder takes the path

@@ -2068,5 +2068,12 @@
   "Some names are not shown.": "ชื่อบางรายการไม่ได้แสดง",
   "Files on a Windows host are not supported yet.": "ยังไม่รองรับไฟล์บนโฮสต์ Windows",
   "The folder of this terminal is unknown. Change to another folder there and try again.": "ไม่ทราบโฟลเดอร์ของเทอร์มินัลนี้ เปลี่ยนไปยังโฟลเดอร์อื่นบนโฮสต์แล้วลองอีกครั้ง",
-  "Not in the part that is shown. The file is longer.": "ไม่อยู่ในส่วนที่แสดง ไฟล์ยาวกว่านี้"
+  "Not in the part that is shown. The file is longer.": "ไม่อยู่ในส่วนที่แสดง ไฟล์ยาวกว่านี้",
+  "Bookmarks": "บุ๊กมาร์ก",
+  "Add bookmark": "เพิ่มบุ๊กมาร์ก",
+  "Remove bookmark": "นำบุ๊กมาร์กออก",
+  "Move up": "ย้ายขึ้น",
+  "Move down": "ย้ายลง",
+  "Add or remove bookmark": "เพิ่มหรือนำบุ๊กมาร์กออก",
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "บุ๊กมาร์กไฟล์ในโปรแกรมแก้ไขหรือโฟลเดอร์ในไฟล์ แล้วแต่ว่าใช้รายการใดล่าสุด เรียกใช้อีกครั้งเพื่อนำบุ๊กมาร์กออก"
 }

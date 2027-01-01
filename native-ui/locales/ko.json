@@ -2068,5 +2068,12 @@
   "Some names are not shown.": "일부 이름은 표시되지 않습니다.",
   "Files on a Windows host are not supported yet.": "Windows 호스트의 파일은 아직 지원되지 않습니다.",
   "The folder of this terminal is unknown. Change to another folder there and try again.": "이 터미널의 폴더를 알 수 없습니다. 터미널에서 다른 폴더로 이동한 뒤 다시 시도하세요.",
-  "Not in the part that is shown. The file is longer.": "표시된 부분에는 없습니다. 파일은 더 깁니다."
+  "Not in the part that is shown. The file is longer.": "표시된 부분에는 없습니다. 파일은 더 깁니다.",
+  "Bookmarks": "북마크",
+  "Add bookmark": "북마크 추가",
+  "Remove bookmark": "북마크 제거",
+  "Move up": "위로 이동",
+  "Move down": "아래로 이동",
+  "Add or remove bookmark": "북마크 추가 또는 제거",
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "편집기의 파일과 파일 보기의 폴더 중 마지막으로 사용한 것을 북마크합니다. 다시 실행하면 북마크를 제거합니다."
 }

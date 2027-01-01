@@ -120,7 +120,7 @@ cargo build --release --locked
 
 可在文件的文件夹菜单中打开[已挂载的SSHFS或SFTP目录](docs/guide/remote.md#open-a-mounted-remote-folder)，按**Ctrl+Alt+F**搜索当前文件树。要同时编辑文件中的多处文本，可用[**Ctrl+D**或**Alt+单击**](docs/guide/editing.md#multiple-selections-in-the-file-editor)。
 
-- **文件**　单击预览文件，键盘焦点留在文件列表。双击可进入编辑器并保留该文档标签页。用地址栏上方的视图按钮切换[图标、列表和可排序的详细视图](docs/guide/workspace.md#icons-list-and-details)。右键单击文件夹，可将其设为根文件夹、让终端切换到此目录，或新建和粘贴文件或文件夹。将文件或文件夹拖到另一文件夹上，确认后即可移动，点**撤销**可移回原处。用上下方向键选择，按**Enter**打开，按**F2**重命名。详见[文件快捷键](docs/guide/workspace.md#files-shortcuts)。
+- **文件**　单击预览文件，键盘焦点留在文件列表。双击可进入编辑器并保留该文档标签页。用地址栏上方的视图按钮切换[图标、列表和可排序的详细视图](docs/guide/workspace.md#icons-list-and-details)。点地址栏里的[书签](docs/guide/workspace.md#bookmark-folders-and-files)图标，可收藏常用文件夹。右键单击文件夹，可将其设为根文件夹、让终端切换到此目录，或新建和粘贴文件或文件夹。将文件或文件夹拖到另一文件夹上，确认后即可移动，点**撤销**可移回原处。用上下方向键选择，按**Enter**打开，按**F2**重命名。详见[文件快捷键](docs/guide/workspace.md#files-shortcuts)。
 - **编辑器**　按**Ctrl+F**查找文本，按**Ctrl+G**跳转到指定行，按**Ctrl+/**添加或取消注释，按**Ctrl+S**保存。每份文档都有独立的撤销记录。在**十六进制**模式下可覆盖字节，在状态栏可更改语言或编码。右键选择**复制路径和行号**可复制形如`/project/main.rs#L2-L18`的引用。代码块可以[折叠](docs/guide/editing.md#fold-code-in-the-file-editor)。超过64MiB的UTF-8文本文件使用[分页编辑](docs/guide/large-files.md)。
 
 - **截图与工具**　按**Ctrl+Shift+S**，在系统对话框中框选屏幕上的任意区域并保存为PNG。将指针移到标签页旁的扳手图标上，可保存任一终端的全部回滚内容或拾取颜色。Windows上没有框选截图和取色功能。图片默认保存在本机图片目录下的`GladTerm`文件夹，可在设置中更改。

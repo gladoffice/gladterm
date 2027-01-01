@@ -273,10 +273,10 @@ impl Tabs {
         match cmd {
             Sessions | Hosts | Plugins | Notifications | Search | FileSearch | HistorySearch
             | Files | FilesIcons | FilesList | FilesDetails | FilesHidden | FilesIgnored
-            | Editor | Git | ChooseProject | Palette | Keys | Help | Settings | NewWindow
-            | Minimize | Maximize | Fullscreen | Tools | ScreenshotArea | ScreenshotAll
-            | ScreenshotScroll | PickColor | CheckUpdates | PluginsOff | TabMenu | PaneMenu
-            | Buttons => {
+            | Editor | Git | ChooseProject | ToggleBookmark | Palette | Keys | Help | Settings
+            | NewWindow | Minimize | Maximize | Fullscreen | Tools | ScreenshotArea
+            | ScreenshotAll | ScreenshotScroll | PickColor | CheckUpdates | PluginsOff
+            | TabMenu | PaneMenu | Buttons => {
                 return None;
             }
             // A terminal keeps these keys for its program.
@@ -528,6 +528,7 @@ impl Tabs {
                 self.open_tool(self.builtin(kind), w, cx);
             }
             ChooseProject => self.show_projects(w, cx),
+            ToggleBookmark => return self.toggle_bookmark(w, cx),
             HostFiles => self.files_on_host(w, cx),
             Find => self.find(w, cx),
             Fold | Unfold | FoldAll | UnfoldAll | FoldLevel1 | FoldLevel2 | FoldLevel3 => {

@@ -506,6 +506,29 @@ impl Tabs {
         });
     }
 
+    /// For the file of Editor or the folder of Files, whichever is in view and was
+    /// used last. Files opens when the window has neither.
+    pub(in crate::tabs) fn toggle_bookmark(
+        &mut self,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), &'static str> {
+        let has_button = |item: &Item| matches!(item, Item::Builtin(Kind::Files | Kind::Editor, _));
+        let shown = self.focused_tool(w, cx).filter(has_button).or_else(|| {
+            self.recent()
+                .find(|item| has_button(item) && self.tool_visible(item))
+                .cloned()
+        });
+        let Some(pane) = shown.and_then(|item| self.docks.panes.get(&item)) else {
+            // The user has to see the folder first.
+            self.open_tool(self.builtin(Kind::Files), w, cx);
+            return Ok(());
+        };
+        let done = pane.view.update(cx, |v, cx| v.toggle_bookmark(cx));
+        done.then_some(())
+            .ok_or("Open a text file in the Editor first")
+    }
+
     /// The Files pane that shows something the user asked for.
     pub(super) fn shown_files(&self) -> Item {
         self.recent()

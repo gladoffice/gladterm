@@ -918,7 +918,7 @@ impl Views {
             .folder_field(cx)
             .id("files-address")
             .map(|r| Self::drop_folder(r, self.root.clone(), ui, cx));
-        self.path_row(address, ui, cx)
+        self.path_row(self.with_bookmark(address, cx), ui, cx)
     }
 }
 

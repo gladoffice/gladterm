@@ -2068,5 +2068,12 @@
   "Some names are not shown.": "Някои имена не са показани.",
   "Files on a Windows host are not supported yet.": "Файловете на Windows хост още не се поддържат.",
   "The folder of this terminal is unknown. Change to another folder there and try again.": "Папката на този терминал е неизвестна. Преминете там в друга папка и опитайте отново.",
-  "Not in the part that is shown. The file is longer.": "Няма го в показаната част. Файлът е по-дълъг."
+  "Not in the part that is shown. The file is longer.": "Няма го в показаната част. Файлът е по-дълъг.",
+  "Bookmarks": "Отметки",
+  "Add bookmark": "Добавяне на отметка",
+  "Remove bookmark": "Премахване на отметката",
+  "Move up": "Преместване нагоре",
+  "Move down": "Преместване надолу",
+  "Add or remove bookmark": "Добавяне или премахване на отметка",
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Отбелязва файла в Редактор или папката във Файлове, според това кое е ползвано последно. Изпълнете отново, за да премахнете отметката."
 }

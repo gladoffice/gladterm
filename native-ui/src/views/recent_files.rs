@@ -1,40 +1,31 @@
 //! Files shown in Editor panes, newest first. One private file is the only copy
 //! of the list, so all windows and the next start agree.
 use super::{
-    Kind, Views, filename,
+    Kind, Views,
+    bookmarks::{self, Bookmarks, Edit, List},
+    filename,
     project::{put_first, short_path},
     tr,
     transfer::{Relocation, relocated},
 };
 use crate::{context_menu::Actions, platform::files};
 use gpui::{
-    Bounds, Context, Div, KeyDownEvent, Modifiers, Pixels, Point, Subscription, Task, Window,
+    App, Bounds, Context, Div, KeyDownEvent, Modifiers, Pixels, Point, Subscription, Task, Window,
     prelude::*, px,
 };
 use std::{
     cell::Cell,
-    io::{self, Read as _},
+    io,
     path::{Path, PathBuf},
     rc::Rc,
 };
 
 const KEPT: usize = 100;
-/// A larger file is not ours.
-const SIZE: u64 = 1024 * 1024;
 
 /// Only a missing file is an empty list. What cannot be read stays until the user
 /// clears it.
 fn read(path: &Path) -> io::Result<Vec<PathBuf>> {
-    let file = match files::open_no_follow(path) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
-        file => file?,
-    };
-    if !file.metadata()?.is_file() {
-        return Err(io::ErrorKind::InvalidData.into());
-    }
-    let mut data = Vec::new();
-    file.take(SIZE).read_to_end(&mut data)?;
-    let mut list: Vec<PathBuf> = serde_json::from_slice(&data)?;
+    let mut list: Vec<PathBuf> = files::read_state(path)?;
     // The root of a Windows share is absolute but names no file.
     list.retain(|path| path.is_absolute() && path.file_name().is_some());
     list.truncate(KEPT);
@@ -102,17 +93,19 @@ fn follow(list: &mut Vec<PathBuf>, moved: Relocation<'_>) {
 #[derive(Clone)]
 enum Choice {
     File(PathBuf),
+    Bookmark(PathBuf, Edit),
     Clear,
 }
 
 pub(super) struct Menu {
-    files: Vec<PathBuf>,
+    /// None until it is read, and without a history.
+    files: Option<Vec<PathBuf>>,
     initial: String,
     text: String,
     actions: Actions<Choice>,
     placement: Rc<Cell<(Bounds<Pixels>, Pixels)>>,
     _load: Task<()>,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 fn available(mut paths: Vec<PathBuf>, current: Option<&Path>) -> Vec<PathBuf> {
@@ -124,21 +117,26 @@ fn available(mut paths: Vec<PathBuf>, current: Option<&Path>) -> Vec<PathBuf> {
     paths
 }
 
-fn choices(paths: &[PathBuf], initial: &str, text: &str) -> Actions<Choice> {
-    let mut actions = Actions::wide(Default::default());
-    let query = if text == initial {
+/// Whether the path as a menu shows it has this text in small letters.
+pub(super) fn has(path: &Path, query: &str, home: Option<&Path>) -> bool {
+    path.to_string_lossy().to_lowercase().contains(query)
+        || short_path(path, home).to_lowercase().contains(query)
+}
+
+/// What the user typed to filter the list.
+fn query(initial: &str, text: &str) -> String {
+    if text == initial {
         String::new()
     } else {
         text.to_lowercase()
-    };
+    }
+}
+
+fn choices<'a>(paths: impl IntoIterator<Item = &'a PathBuf>, query: &str) -> Actions<Choice> {
+    let mut actions = Actions::wide(Default::default());
     let home = std::env::home_dir();
     for path in paths {
-        if !query.is_empty()
-            && !path.to_string_lossy().to_lowercase().contains(&query)
-            && !short_path(path, home.as_deref())
-                .to_lowercase()
-                .contains(&query)
-        {
+        if !has(path, query, home.as_deref()) {
             continue;
         }
         let name = filename(path);
@@ -158,7 +156,24 @@ fn choices(paths: &[PathBuf], initial: &str, text: &str) -> Actions<Choice> {
 
 impl Menu {
     pub(super) fn contains(&self, at: Point<Pixels>) -> bool {
-        self.actions.contains(at)
+        self.actions.contains(at) || self.actions.in_submenu(at)
+    }
+
+    /// The bookmarks, then the other files.
+    fn rows(&self, cx: &App) -> Actions<Choice> {
+        let query = query(&self.initial, &self.text);
+        let marks = bookmarks::rows(List::Files, &query, Choice::File, Choice::Bookmark, cx);
+        let mut rows = match &self.files {
+            Some(files) => {
+                let others = files
+                    .iter()
+                    .filter(|path| bookmarks::find(path, cx).is_none());
+                choices(others, &query)
+            }
+            None => Actions::wide(Default::default()),
+        };
+        rows.replace_first(0, marks);
+        rows
     }
 
     pub(super) fn measure(&self, pane: Div) -> Div {
@@ -196,6 +211,7 @@ impl Views {
         if self.nav.recent.is_some() || self.editor_composing(cx) {
             return;
         }
+        bookmarks::refresh(cx);
         let current = self.file.clone();
         let (tx, saved) = async_channel::bounded(1);
         files::with_state(NAME, move |file| {
@@ -212,14 +228,15 @@ impl Views {
         let load = cx.spawn(async move |this, cx| {
             let found = found.await;
             let _ = this.update(cx, |v, cx| {
-                let Some(files) = found else {
-                    return v.close_recent_files(cx);
+                let Some(menu) = &mut v.nav.recent else {
+                    return;
                 };
-                if let Some(menu) = &mut v.nav.recent {
-                    menu.files = files;
-                    menu.actions = choices(&menu.files, &menu.initial, &menu.text);
-                    cx.notify();
+                menu.files = found;
+                menu.actions = menu.rows(cx);
+                if menu.files.is_none() && menu.actions.is_empty() {
+                    return v.close_recent_files(cx);
                 }
+                cx.notify();
             });
         });
         let typing = cx.observe(&self.nav.file_address, |v, field, cx| {
@@ -229,7 +246,18 @@ impl Views {
                 && menu.text != field.text()
             {
                 menu.text = field.text().to_owned();
-                menu.actions = choices(&menu.files, &menu.initial, &menu.text);
+                menu.actions = menu.rows(cx);
+                cx.notify();
+            }
+        });
+        let marks = cx.observe_global::<Bookmarks>(|v, cx| {
+            if let Some(menu) = &mut v.nav.recent {
+                let rows = menu.rows(cx);
+                let shown = menu.actions.len();
+                menu.actions.replace_first(shown, rows);
+                if shown > 0 && menu.actions.is_empty() {
+                    v.nav.recent = None;
+                }
                 cx.notify();
             }
         });
@@ -242,13 +270,13 @@ impl Views {
         let text = self.nav.file_address.read(cx).text().to_owned();
         self.menu = None;
         self.nav.recent = Some(Box::new(Menu {
-            files: vec![],
+            files: None,
             initial: text.clone(),
             text,
             actions: Actions::wide(Default::default()),
             placement: Default::default(),
             _load: load,
-            _subscriptions: [typing, blur, activation],
+            _subscriptions: [typing, marks, blur, activation],
         }));
         cx.notify();
     }
@@ -260,8 +288,17 @@ impl Views {
     }
 
     fn choose_recent(&mut self, choice: Option<Choice>, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Choice::Bookmark(path, edit)) = &choice
+            && !edit.asks()
+        {
+            return self.edit_bookmark(List::Files, path.clone(), edit.clone(), w, cx);
+        }
         self.close_recent_files(cx);
         match choice {
+            Some(Choice::Bookmark(path, edit)) => {
+                self.restore_file_address(cx);
+                self.edit_bookmark(List::Files, path, edit, w, cx);
+            }
             Some(Choice::File(path)) => self.visit_file(path, w, cx),
             Some(Choice::Clear) => {
                 files::with_state(NAME, clear);
@@ -286,10 +323,9 @@ impl Views {
             self.close_recent_files(cx);
             return false;
         }
-        if menu.actions.is_empty()
-            || e.keystroke.modifiers != Modifiers::default()
-            || !matches!(key, "up" | "down" | "escape" | "enter")
-        {
+        let listed = e.keystroke.modifiers == Modifiers::default()
+            && matches!(key, "up" | "down" | "escape" | "enter");
+        if menu.actions.is_empty() || !listed && !menu.actions.submenu_key(e) {
             return false;
         }
         if let Some(choice) = menu.actions.key(e) {
@@ -372,19 +408,19 @@ mod tests {
             })
             .flatten()
         };
-        let mut menu = choices(&paths, "current", "current");
+        let mut menu = choices(&paths, &query("current", "current"));
         assert!(!menu.entered());
         press(&mut menu, "down");
         assert!(matches!(press(&mut menu, "enter"), Some(Choice::File(p)) if p == paths[0]));
         for term in ["sRC", "SECOND"] {
-            let mut menu = choices(&paths, "current", term);
+            let mut menu = choices(&paths, &query("current", term));
             press(&mut menu, "down");
             assert!(matches!(press(&mut menu, "enter"), Some(Choice::File(p)) if p == paths[1]));
             press(&mut menu, "down");
             assert!(matches!(press(&mut menu, "enter"), Some(Choice::Clear)));
         }
-        assert!(choices(&paths, "current", "absent.txt").is_empty());
-        let mut menu = choices(&[], "current", "current");
+        assert!(choices(&paths, "absent.txt").is_empty());
+        let mut menu = choices(&[], "");
         press(&mut menu, "down");
         assert!(matches!(press(&mut menu, "enter"), Some(Choice::Clear)));
     }

@@ -2068,5 +2068,12 @@
   "Some names are not shown.": "Nekatera imena niso prikazana.",
   "Files on a Windows host are not supported yet.": "Datoteke na gostitelju Windows še niso podprte.",
   "The folder of this terminal is unknown. Change to another folder there and try again.": "Mapa tega terminala ni znana. Tam zamenjajte mapo in poskusite znova.",
-  "Not in the part that is shown. The file is longer.": "Ni v prikazanem delu. Datoteka je daljša."
+  "Not in the part that is shown. The file is longer.": "Ni v prikazanem delu. Datoteka je daljša.",
+  "Bookmarks": "Zaznamki",
+  "Add bookmark": "Dodaj zaznamek",
+  "Remove bookmark": "Odstrani zaznamek",
+  "Move up": "Premakni gor",
+  "Move down": "Premakni dol",
+  "Add or remove bookmark": "Dodaj ali odstrani zaznamek",
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Doda zaznamek za datoteko v Urejevalniku ali mapo v Datotekah, glede na to, kaj je bilo uporabljeno nazadnje. Znova zaženite, da zaznamek odstranite."
 }

@@ -61,7 +61,7 @@ class PaneMenus(ProjectDesktop):
             root_menu()
             wait("folder actions", lambda: shown((240, 151)))
             # Submit both commands together while Files walks the closed folder.
-            x("key", "--delay", 5, *(["Down"] * 6), "Return", "Down", "ctrl+shift+c")
+            x("key", "--delay", 5, *(["Down"] * 7), "Return", "Down", "ctrl+shift+c")
             path = str(self.source.resolve())
             wait("copied the newer path", lambda: clipboard() == path)
             sleep(1)
@@ -191,7 +191,7 @@ class PaneMenus(ProjectDesktop):
             click(380, 380)
             click(*EDITOR)
             wait("Editor menu", lambda: shown(EDITOR_POPUP))
-            keys("Up", "Up", "Up", "Return")  # Before Checksums and Properties.
+            keys("Up", "Up", "Up", "Up", "Return")  # Above the bookmark.
             wait("containing folder", opened.exists)
             self.assertIn(str(self.source.parent.resolve()), opened.read_text())
             click(*EDITOR)

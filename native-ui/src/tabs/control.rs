@@ -270,7 +270,8 @@ fn action_level(action: Action) -> Level {
         Notifications | Sessions | Hosts | ConnectionLog | PreviousUserMessage
         | NextUserMessage | Reconnect => Level::Layout,
         Search | FileSearch | HistorySearch | Files | FilesIcons | FilesList | FilesDetails
-        | FilesHidden | FilesIgnored | HostFiles | Editor | Git | ChooseProject => Level::Layout,
+        | FilesHidden | FilesIgnored | HostFiles | Editor | Git | ChooseProject
+        | ToggleBookmark => Level::Layout,
         Fold | Unfold | FoldAll | UnfoldAll | FoldLevel1 | FoldLevel2 | FoldLevel3 => Level::Layout,
         Find | LineUp | LineDown | PageUp | PageDown | Start | End | FontUp | FontDown
         | FontReset => Level::Layout,

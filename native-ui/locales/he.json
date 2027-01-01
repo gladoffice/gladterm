@@ -2067,7 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "החיבור נותק בזמן השמירה. יש ללחוץ על F5 כדי לבדוק את הקובץ ב־{}.",
   "The file changed on {}. Your text is still here and not saved.": "הקובץ ב־{} השתנה. הטקסט שלך עדיין כאן ולא נשמר.",
   "Your text was not saved. Save it again.": "הטקסט שלך לא נשמר. יש לשמור אותו שוב.",
-  "You have edited this text. This may be another line.": "ערכת את הטקסט הזה. ייתכן שזו שורה אחרת.",
+  "The text has changed since the search. This may be another line.": "הטקסט השתנה מאז החיפוש. ייתכן שזו שורה אחרת.",
   "Some characters of this text do not exist in {}.": "חלק מהתווים בטקסט הזה אינם קיימים ב־{}.",
   "Files over 4 MiB cannot be saved here.": "אי אפשר לשמור כאן קבצים גדולים מ־4 MiB.",
   "This file is still being saved. Try again in a moment.": "הקובץ הזה עדיין נשמר. יש לנסות שוב בעוד רגע.",

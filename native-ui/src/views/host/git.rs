@@ -108,6 +108,16 @@ impl Git {
         };
     }
 
+    /// Only the patch on screen stays asked for, or a text if that was `asked` for
+    /// as a text. The request for a patch has no file there.
+    pub fn ask_for_shown(&mut self, asked: Option<&HostPath>, shown: Option<&HostPath>) {
+        let text = shown.is_some() && asked == shown;
+        self.asked = match &self.patch {
+            Some(patch) => Some(patch.subject.clone()),
+            None => self.asked.take().filter(|_| text),
+        };
+    }
+
     pub fn has_list(&self) -> bool {
         self.list.is_some()
     }
@@ -827,6 +837,31 @@ mod tests {
         git.asked = None;
         assert_eq!(git.look_again(Some(&path)), Some((file.clone(), true)));
         assert_eq!(git.look_again(None), None);
+    }
+
+    #[test]
+    fn a_canceled_patch_is_not_asked_for_again() {
+        let [a, b] = ["a", "b"].map(|name| HostPath::default().join(name));
+        let asked = |subject: &HostPath| Git {
+            asked: Some(Subject::File(subject.clone())),
+            ..Git::default()
+        };
+        // Its own file is open as a text, or another one, or nothing.
+        for (subject, shown) in [(&a, Some(&a)), (&b, Some(&a)), (&b, None)] {
+            let mut git = asked(subject);
+            git.ask_for_shown(None, shown);
+            assert!(git.asked.is_none());
+            let text = shown.map(|path| (Subject::File(path.clone()), true));
+            assert_eq!(git.look_again(shown), text);
+        }
+        // So is a text in the place of another one.
+        let mut git = asked(&b);
+        git.ask_for_shown(Some(&b), Some(&a));
+        assert!(git.asked.is_none());
+        // A text that was opened here still follows its status.
+        let mut git = asked(&a);
+        git.ask_for_shown(Some(&a), Some(&a));
+        assert_eq!(git.asked, Some(Subject::File(a)));
     }
 
     #[test]

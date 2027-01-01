@@ -2067,7 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "Forbindelsen blev afbrudt, mens der blev gemt. Tryk F5 for at kontrollere filen på {}.",
   "The file changed on {}. Your text is still here and not saved.": "Filen er ændret på {}. Din tekst er her stadig og er ikke gemt.",
   "Your text was not saved. Save it again.": "Din tekst blev ikke gemt. Gem den igen.",
-  "You have edited this text. This may be another line.": "Du har redigeret denne tekst. Det kan være en anden linje.",
+  "The text has changed since the search. This may be another line.": "Teksten er ændret siden søgningen. Det kan være en anden linje.",
   "Some characters of this text do not exist in {}.": "Nogle tegn i denne tekst findes ikke i {}.",
   "Files over 4 MiB cannot be saved here.": "Filer over 4 MiB kan ikke gemmes her.",
   "This file is still being saved. Try again in a moment.": "Filen gemmes stadig. Prøv igen om et øjeblik.",

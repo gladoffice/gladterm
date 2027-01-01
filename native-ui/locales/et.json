@@ -2067,7 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "Ühendus katkes salvestamise ajal. Vajuta F5, et kontrollida faili hostis {}.",
   "The file changed on {}. Your text is still here and not saved.": "Fail hostis {} muutus. Sinu tekst on endiselt siin ja salvestamata.",
   "Your text was not saved. Save it again.": "Sinu teksti ei salvestatud. Salvesta see uuesti.",
-  "You have edited this text. This may be another line.": "Oled seda teksti muutnud. See võib olla teine rida.",
+  "The text has changed since the search. This may be another line.": "Tekst on pärast otsingut muutunud. See võib olla teine rida.",
   "Some characters of this text do not exist in {}.": "Mõnda selle teksti märki kodeeringus {} ei ole.",
   "Files over 4 MiB cannot be saved here.": "Üle 4 MiB faile ei saa siin salvestada.",
   "This file is still being saved. Try again in a moment.": "Seda faili alles salvestatakse. Proovi hetke pärast uuesti.",

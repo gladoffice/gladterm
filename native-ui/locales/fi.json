@@ -2067,7 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "Yhteys katkesi tallennuksen aikana. Tarkista palvelimen {} tiedosto painamalla F5.",
   "The file changed on {}. Your text is still here and not saved.": "Palvelimen {} tiedosto muuttui. Tekstisi on yhä tässä eikä sitä ole tallennettu.",
   "Your text was not saved. Save it again.": "Tekstiäsi ei tallennettu. Tallenna se uudelleen.",
-  "You have edited this text. This may be another line.": "Olet muokannut tätä tekstiä. Tämä voi olla eri rivi.",
+  "The text has changed since the search. This may be another line.": "Teksti on muuttunut haun jälkeen. Tämä voi olla eri rivi.",
   "Some characters of this text do not exist in {}.": "Joitakin tämän tekstin merkkejä ei ole merkistössä {}.",
   "Files over 4 MiB cannot be saved here.": "Yli 4 MiB:n tiedostoja ei voi tallentaa täällä.",
   "This file is still being saved. Try again in a moment.": "Tiedostoa tallennetaan vielä. Yritä hetken päästä uudelleen.",

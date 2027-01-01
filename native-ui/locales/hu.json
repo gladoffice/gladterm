@@ -2067,7 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "A kapcsolat mentés közben megszakadt. Az F5-tel ellenőrizheti a fájlt a(z) {} gépen.",
   "The file changed on {}. Your text is still here and not saved.": "A fájl megváltozott a(z) {} gépen. A szövege még itt van, és nincs mentve.",
   "Your text was not saved. Save it again.": "A szövege nem lett mentve. Mentse újra.",
-  "You have edited this text. This may be another line.": "Szerkesztette ezt a szöveget. Ez lehet, hogy egy másik sor.",
+  "The text has changed since the search. This may be another line.": "A szöveg a keresés óta megváltozott. Ez lehet, hogy egy másik sor.",
   "Some characters of this text do not exist in {}.": "A szöveg egyes karakterei nem léteznek a(z) {} kódolásban.",
   "Files over 4 MiB cannot be saved here.": "A 4 MiB-nál nagyobb fájlok itt nem menthetők.",
   "This file is still being saved. Try again in a moment.": "A fájl mentése még folyamatban van. Próbálja újra egy pillanat múlva.",

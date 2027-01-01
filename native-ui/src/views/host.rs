@@ -878,18 +878,12 @@ impl HostView {
         }
     }
 
-    /// Forget what was asked for and did not come.
+    /// Stop what loads and forget that it was asked for.
     fn ask_for_shown(&mut self) {
-        self.asked = self.file.as_ref().map(|file| file.path.clone());
-        let file = self.asked.clone().map(git::Subject::File);
-        self.git.asked = match &self.git.patch {
-            Some(patch) => Some(patch.subject.clone()),
-            None => self
-                .git
-                .asked
-                .take()
-                .filter(|asked| file.as_ref() == Some(asked)),
-        };
+        self.reading = None;
+        let shown = self.file.as_ref().map(|file| file.path.clone());
+        let asked = std::mem::replace(&mut self.asked, shown);
+        self.git.ask_for_shown(asked.as_ref(), self.asked.as_ref());
     }
 
     fn shows(&self, path: &HostPath) -> bool {
@@ -934,7 +928,6 @@ impl HostView {
         if self.busy() {
             self.loading = None;
             self.git.loading = None;
-            self.reading = None;
             self.goal = None;
             self.jump = None;
             self.stale = false;

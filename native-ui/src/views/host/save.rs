@@ -270,7 +270,6 @@ impl HostView {
         code.update(cx, |code, _| code.finish_typing());
         let (text, revision) = (code.read(cx).file().clone(), code.read(cx).revision());
         let (encoding, route, root) = (*encoding, self.route.clone(), tree.root.clone());
-        let to = path.clone();
         let work = cx.background_spawn(async move {
             let Some(bytes) = encoding.encode(&text.to_string()) else {
                 let error = msg(
@@ -284,7 +283,7 @@ impl HostView {
                 sha256: hash(&bytes),
             };
             let saved = match open(&route, &root).await {
-                Ok(mut files) => files.write(&to, expected, &bytes).await,
+                Ok(mut files) => files.write(&path, expected, &bytes).await,
                 Err(error) => Saved::Failed(error),
             };
             (saved, Some((sent, bytes)))
@@ -298,8 +297,7 @@ impl HostView {
         self.file_error = None;
         file.choosing = None;
         // A read that is on its way can still have the old text.
-        self.reading = None;
-        self.asked = Some(path);
+        self.ask_for_shown();
         cx.notify();
     }
 

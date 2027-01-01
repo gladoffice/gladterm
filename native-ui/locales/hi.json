@@ -2067,7 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "सहेजते समय कनेक्शन टूट गया। {} पर फ़ाइल जाँचने के लिए F5 दबाएँ।",
   "The file changed on {}. Your text is still here and not saved.": "{} पर फ़ाइल बदल गई। आपका टेक्स्ट अब भी यहाँ है और सहेजा नहीं गया है।",
   "Your text was not saved. Save it again.": "आपका टेक्स्ट सहेजा नहीं गया। उसे फिर सहेजें।",
-  "You have edited this text. This may be another line.": "आपने इस टेक्स्ट को संपादित किया है। यह कोई दूसरी पंक्ति हो सकती है।",
+  "The text has changed since the search. This may be another line.": "खोज के बाद टेक्स्ट बदल गया है। यह कोई दूसरी पंक्ति हो सकती है।",
   "Some characters of this text do not exist in {}.": "इस टेक्स्ट के कुछ वर्ण {} में नहीं हैं।",
   "Files over 4 MiB cannot be saved here.": "4 MiB से बड़ी फ़ाइलें यहाँ सहेजी नहीं जा सकतीं।",
   "This file is still being saved. Try again in a moment.": "यह फ़ाइल अभी सहेजी जा रही है। थोड़ी देर में फिर कोशिश करें।",

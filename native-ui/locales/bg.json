@@ -2067,7 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "Връзката прекъсна по време на записа. Натиснете F5, за да проверите файла на {}.",
   "The file changed on {}. Your text is still here and not saved.": "Файлът на {} е променен. Текстът ви е още тук и не е записан.",
   "Your text was not saved. Save it again.": "Текстът ви не беше записан. Запишете го отново.",
-  "You have edited this text. This may be another line.": "Редактирали сте този текст. Това може да е друг ред.",
+  "The text has changed since the search. This may be another line.": "Текстът е променен след търсенето. Това може да е друг ред.",
   "Some characters of this text do not exist in {}.": "Някои знаци от този текст не съществуват в {}.",
   "Files over 4 MiB cannot be saved here.": "Файлове над 4 MiB не могат да се записват тук.",
   "This file is still being saved. Try again in a moment.": "Този файл още се записва. Опитайте отново след малко.",

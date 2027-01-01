@@ -2067,7 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "Kaydederken bağlantı kesildi. {} üzerindeki dosyayı denetlemek için F5’e basın.",
   "The file changed on {}. Your text is still here and not saved.": "{} üzerindeki dosya değişti. Metniniz hâlâ burada ve kaydedilmedi.",
   "Your text was not saved. Save it again.": "Metniniz kaydedilmedi. Yeniden kaydedin.",
-  "You have edited this text. This may be another line.": "Bu metni düzenlediniz. Bu başka bir satır olabilir.",
+  "The text has changed since the search. This may be another line.": "Metin aramadan sonra değişti. Bu başka bir satır olabilir.",
   "Some characters of this text do not exist in {}.": "Bu metindeki bazı karakterler {} içinde yok.",
   "Files over 4 MiB cannot be saved here.": "4 MiB’tan büyük dosyalar burada kaydedilemez.",
   "This file is still being saved. Try again in a moment.": "Bu dosya hâlâ kaydediliyor. Birazdan yeniden deneyin.",

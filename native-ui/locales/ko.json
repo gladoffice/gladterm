@@ -2067,7 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "저장하는 동안 연결이 끊겼습니다. F5를 눌러 {}의 파일을 확인하세요.",
   "The file changed on {}. Your text is still here and not saved.": "{}의 파일이 변경되었습니다. 편집한 텍스트는 여기에 그대로 있으며 저장되지 않았습니다.",
   "Your text was not saved. Save it again.": "텍스트가 저장되지 않았습니다. 다시 저장하세요.",
-  "You have edited this text. This may be another line.": "이 텍스트를 편집했습니다. 다른 줄일 수 있습니다.",
+  "The text has changed since the search. This may be another line.": "검색한 뒤 텍스트가 변경되었습니다. 다른 줄일 수 있습니다.",
   "Some characters of this text do not exist in {}.": "이 텍스트의 일부 문자는 {}에 없습니다.",
   "Files over 4 MiB cannot be saved here.": "4 MiB가 넘는 파일은 여기에서 저장할 수 없습니다.",
   "This file is still being saved. Try again in a moment.": "이 파일은 아직 저장 중입니다. 잠시 후 다시 시도하세요.",

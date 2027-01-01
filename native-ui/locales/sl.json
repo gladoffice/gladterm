@@ -2067,7 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "Povezava se je med shranjevanjem prekinila. Pritisnite F5, da preverite datoteko na {}.",
   "The file changed on {}. Your text is still here and not saved.": "Datoteka na {} se je spremenila. Vaše besedilo je še tukaj in ni shranjeno.",
   "Your text was not saved. Save it again.": "Vaše besedilo ni bilo shranjeno. Shranite ga znova.",
-  "You have edited this text. This may be another line.": "To besedilo ste uredili. To je lahko druga vrstica.",
+  "The text has changed since the search. This may be another line.": "Besedilo se je po iskanju spremenilo. To je lahko druga vrstica.",
   "Some characters of this text do not exist in {}.": "Nekaterih znakov tega besedila v {} ni.",
   "Files over 4 MiB cannot be saved here.": "Datotek, večjih od 4 MiB, tukaj ni mogoče shraniti.",
   "This file is still being saved. Try again in a moment.": "Ta datoteka se še shranjuje. Poskusite znova čez trenutek.",

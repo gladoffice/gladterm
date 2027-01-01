@@ -2067,7 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "Веза је прекинута током чувања. Притисните F5 да проверите датотеку на {}.",
   "The file changed on {}. Your text is still here and not saved.": "Датотека на {} је промењена. Ваш текст је и даље овде и није сачуван.",
   "Your text was not saved. Save it again.": "Ваш текст није сачуван. Сачувајте га поново.",
-  "You have edited this text. This may be another line.": "Изменили сте овај текст. Ово може бити други ред.",
+  "The text has changed since the search. This may be another line.": "Текст је промењен након претраге. Ово може бити други ред.",
   "Some characters of this text do not exist in {}.": "Неки знакови овог текста не постоје у {}.",
   "Files over 4 MiB cannot be saved here.": "Датотеке веће од 4 MiB не могу се овде сачувати.",
   "This file is still being saved. Try again in a moment.": "Ова датотека се још чува. Покушајте поново за тренутак.",

@@ -2067,7 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "A ligação caiu ao guardar. Prima F5 para verificar o ficheiro em {}.",
   "The file changed on {}. Your text is still here and not saved.": "O ficheiro mudou em {}. O seu texto continua aqui e não está guardado.",
   "Your text was not saved. Save it again.": "O seu texto não foi guardado. Guarde-o novamente.",
-  "You have edited this text. This may be another line.": "Editou este texto. Esta pode ser outra linha.",
+  "The text has changed since the search. This may be another line.": "O texto mudou desde a pesquisa. Esta pode ser outra linha.",
   "Some characters of this text do not exist in {}.": "Alguns caracteres deste texto não existem em {}.",
   "Files over 4 MiB cannot be saved here.": "Não é possível guardar aqui ficheiros com mais de 4 MiB.",
   "This file is still being saved. Try again in a moment.": "Este ficheiro ainda está a ser guardado. Tente novamente dentro de momentos.",

@@ -2067,7 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "اتصال هنگام ذخیره قطع شد. برای بررسی پرونده روی {} کلید F5 را بزنید.",
   "The file changed on {}. Your text is still here and not saved.": "پرونده روی {} تغییر کرده است. متن شما هنوز اینجاست و ذخیره نشده است.",
   "Your text was not saved. Save it again.": "متن شما ذخیره نشد. دوباره آن را ذخیره کنید.",
-  "You have edited this text. This may be another line.": "این متن را ویرایش کرده‌اید. شاید این خط دیگری باشد.",
+  "The text has changed since the search. This may be another line.": "متن پس از جستجو تغییر کرده است. شاید این خط دیگری باشد.",
   "Some characters of this text do not exist in {}.": "برخی نویسه‌های این متن در {} وجود ندارند.",
   "Files over 4 MiB cannot be saved here.": "پرونده‌های بزرگ‌تر از 4 MiB را نمی‌توان اینجا ذخیره کرد.",
   "This file is still being saved. Try again in a moment.": "این پرونده هنوز در حال ذخیره است. کمی بعد دوباره تلاش کنید.",

@@ -2067,7 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "De verbinding viel weg tijdens het opslaan. Druk op F5 om het bestand op {} te controleren.",
   "The file changed on {}. Your text is still here and not saved.": "Het bestand op {} is gewijzigd. Je tekst staat nog hier en is niet opgeslagen.",
   "Your text was not saved. Save it again.": "Je tekst is niet opgeslagen. Sla hem opnieuw op.",
-  "You have edited this text. This may be another line.": "Je hebt deze tekst bewerkt. Dit kan een andere regel zijn.",
+  "The text has changed since the search. This may be another line.": "De tekst is gewijzigd sinds de zoekopdracht. Dit kan een andere regel zijn.",
   "Some characters of this text do not exist in {}.": "Sommige tekens in deze tekst bestaan niet in {}.",
   "Files over 4 MiB cannot be saved here.": "Bestanden groter dan 4 MiB kunnen hier niet worden opgeslagen.",
   "This file is still being saved. Try again in a moment.": "Dit bestand wordt nog opgeslagen. Probeer het zo meteen opnieuw.",

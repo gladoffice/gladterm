@@ -57,25 +57,34 @@ pub(super) struct Jump {
     pub text: Option<(String, usize)>,
 }
 
-/// Said only if the text has edits. Otherwise the number of the line is right.
-const MOVED: &str = "You have edited this text. This may be another line.";
+/// Without the text of a match, only the number of its line is left.
+const MOVED: &str = "The text has changed since the search. This may be another line.";
 const MISSING: &str = "Not in the part that is shown. The file is longer.";
 
 /// Lines before and after a place where its text is looked for.
 const NEAR: usize = 1000;
 
-/// The nearest line that has the text of a place, and the column there.
+/// The nearest line that has the text of a place, and the column there. Where that
+/// was the whole line, a line that only contains it is the second choice.
 fn nearest(file: &Rope, jump: &Jump) -> Option<(usize, usize)> {
     let (text, before) = jump.text.as_ref()?;
-    let look = |line: usize| {
+    let look = |whole: bool, line: usize| {
         let index = line.checked_sub(1).filter(|at| *at < file.line_len())?;
         let found = file.line(index).to_string();
+        if whole && found.trim_end_matches(['\n', '\r']) != text {
+            return None;
+        }
         let same = jump.column.checked_sub(*before);
         let same = same.filter(|at| found.get(*at..).is_some_and(|end| end.starts_with(text)));
         Some((line, same.or_else(|| found.find(text))? + before))
     };
-    (0..=NEAR)
-        .find_map(|away| look(jump.line + away).or_else(|| look(jump.line.checked_sub(away)?)))
+    let near = |whole| {
+        (0..=NEAR).find_map(|away| {
+            look(whole, jump.line + away).or_else(|| look(whole, jump.line.checked_sub(away)?))
+        })
+    };
+    let start = jump.column == *before;
+    start.then(|| near(true)).flatten().or_else(|| near(false))
 }
 
 /// A complex pattern takes a while, so call this off the UI thread. Without a
@@ -369,7 +378,6 @@ impl HostView {
     /// Go to a place in the text on screen, also during a save.
     pub(super) fn move_to(&mut self, jump: Jump, cx: &mut Context<Self>) {
         if self.asked.as_ref() != Some(&jump.path) {
-            self.reading = None;
             self.ask_for_shown();
         }
         self.git.asked = None;
@@ -389,7 +397,6 @@ impl HostView {
     /// The text on screen is from after the click. Unless it is `all`, the rest
     /// can still have the place.
     pub(super) fn follow_jump(&mut self, all: bool, cx: &mut Context<Self>) {
-        let edited = self.protected(cx);
         let (Some(jump), Some(file)) = (&self.jump, &mut self.file) else {
             return;
         };
@@ -408,7 +415,7 @@ impl HostView {
         });
         if let Some(code) = here {
             let found = nearest(code.read(cx).file(), jump);
-            if edited && found.is_none() && jump.text.is_some() {
+            if found.is_none() && jump.text.is_some() {
                 self.file_error = Some(tr(MOVED).to_owned());
             }
             let (line, column) = found.unwrap_or((jump.line, jump.column));
@@ -710,6 +717,12 @@ mod tests {
             nearest(&file, &jump(9, 10, "  let a = a;", 10)),
             Some((5, 10))
         );
+        // The same line is better than a nearer one that only contains it.
+        let longer = Rope::from("foobar\nfoo\nmy foo\n");
+        assert_eq!(nearest(&longer, &jump(1, 0, "foo", 0)), Some((2, 0)));
+        assert_eq!(nearest(&longer, &jump(3, 3, "foo", 0)), Some((3, 3)));
+        let edited = Rope::from("new needle\nold needles\n");
+        assert_eq!(nearest(&edited, &jump(1, 4, "old needle", 4)), Some((2, 4)));
         // A part of a line stays where it was, or else moves in it.
         assert_eq!(nearest(&file, &jump(3, 10, "a", 0)), Some((3, 10)));
         assert_eq!(nearest(&file, &jump(4, 9, "t b", 2)), Some((4, 4)));

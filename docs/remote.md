@@ -105,7 +105,7 @@ On B, start [local Unix socket forwarding with OpenSSH](https://man.openbsd.org/
 ```bash
 local_dir=$(mktemp -d)
 printf '%s\n' "$local_dir/host"
-ssh -NTC -L "$local_dir/host:/tmp/host-dir/control" user@host
+ssh -NTC -oClearAllForwardings=no -L "$local_dir/host:/tmp/host-dir/control" user@host
 ```
 
 Open another terminal on B and set `sock` to the path printed on B. Run `list` first to check that the tunnel reaches the daemon. A local socket can exist even if the remote end is unreachable. The server must allow [StreamLocal forwarding](https://man.openbsd.org/sshd_config.5#AllowStreamLocalForwarding). If the server blocks it, contact the host administrator.

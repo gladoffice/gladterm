@@ -184,6 +184,7 @@ def install():
     worker = BIN / "kimi"
     worker.write_text("#!/usr/bin/python3 -u\n" + RPC + WORKER)
     worker.chmod(0o755)
+    (BIN / "opencode").symlink_to(worker)
 
 
 def save_old(project):
@@ -462,6 +463,12 @@ def disabled(cli, project):
     refused = cli.result("cli", "chat", "claude")
     assert refused.returncode and "chat_disabled" in refused.stderr, refused
     assert len(cli.json("tab", "list")["tabs"]) == before
+    # This one has no terminal that could show it instead.
+    opened = cli.result("cli", "chat", "opencode")
+    assert opened.returncode == 0, opened
+    pane = opened.stdout.strip()
+    assert cli.json("agent", "view", "--pane", pane)["view"] == "chat"
+    cli.text("pane", "close", "--end", "--force", "--discard", "--pane", pane)
     # Messages still go to the agent.
     second = start(cli, "start", "claude", "--cwd", project, "--focus")
     cli.text(*second.on("message", "one"))

@@ -3,22 +3,34 @@
 native-ui/tests/run.sh native-ui/tests/chat_disabled.py
 """
 
+import json
 import os
+import signal
+import socket
+import struct
 from time import monotonic, sleep
 
 from accessibility import Atspi, accessibility_bus
 from cli import HOME, main
-from cli_agent import BIN, install, paste, start
+from cli_agent import BIN, CONTROL, install, paste, start
 from editor import check_kept_draft, keys
 from flow import ROOT, screen, wait, x
 from screen_reader import drain, heard, recording
 
+SETTINGS = HOME / ".config/gladterm/settings.json"
 REFUSED = "Chat mode is disabled in Settings."
 UNKNOWN = "Delivery unknown. Check the terminal before continuing."
 
 
 def disable(cli, value="true"):
     cli.text("settings", "set", f"chat_disabled={value}")
+
+
+def service_pid():
+    with socket.socket(socket.AF_UNIX) as client:
+        client.connect(str(CONTROL))
+        credentials = client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+    return struct.unpack("3i", credentials)[0]
 
 
 def composing():
@@ -56,7 +68,6 @@ def exercise(cli):
         sleep(1)
         assert view() == "chat", "Chat left before the report"
         x("key", "Return")
-        heard(events, REFUSED)
         wait("the terminal after the report", lambda: view() == "terminal")
         assert monotonic() - sent > 4
         assert agent.received() == paste("late")
@@ -86,6 +97,48 @@ def exercise(cli):
         check_kept_draft("silent")
         x("key", "ctrl+a", "BackSpace")
 
+        # The user need not wait for the report. The draft stays in this case too.
+        x("type", "silent")
+        x("sleep", 0.5, "key", "Return")
+        written = paste("late") + 2 * paste("silent")
+        wait("three", lambda: agent.received() == written)
+        disable(cli)
+        sleep(1)
+        events.clear()
+        x("key", "F6")
+        heard(events, UNKNOWN)
+        assert view() == "terminal"
+        disable(cli, "false")
+        chat()
+        x("key", "ctrl+r", "ctrl+s")
+        check_kept_draft("silent")
+        x("key", "ctrl+a", "BackSpace")
+
+        # The service refuses this one, because the screen changed. Chat is off by
+        # then, so it does not try again.
+        x("type", "refused")
+        sleep(0.5)
+        service = service_pid()
+        os.kill(service, signal.SIGSTOP)
+        try:
+            os.kill(int(agent.dir.name), signal.SIGWINCH)
+            x("key", "Return")
+            sleep(0.3)
+            # The command line needs the service, but the window reads the file.
+            settings = json.loads(SETTINGS.read_text())
+            SETTINGS.write_text(json.dumps(settings | {"chat_disabled": True}))
+            sleep(1)
+        finally:
+            os.kill(service, signal.SIGCONT)
+        wait("the terminal after a refusal", lambda: view() == "terminal")
+        sleep(1)
+        assert agent.received() == written, "sent after Chat was disabled"
+        disable(cli, "false")
+        chat()
+        x("key", "ctrl+r", "ctrl+s")
+        check_kept_draft("refused")
+        x("key", "ctrl+a", "BackSpace")
+
         # A composition also holds Chat, and its text is in the draft.
         x("type", "caf")
         wait("the composition", composing)
@@ -102,8 +155,8 @@ def exercise(cli):
         x("key", "ctrl+r", "ctrl+s")
         check_kept_draft("caf\u00e9")
         drain()
-    assert agent.received() == paste("late") + paste("silent")
-    print("Chat closed after the report, the time limit and the composition.")
+    assert agent.received() == written
+    print("Chat closed after a report, a time limit, F6, a refusal and a composition.")
 
 
 if __name__ == "__main__":

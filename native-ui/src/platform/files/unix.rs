@@ -118,6 +118,24 @@ impl Inodes {
     }
 }
 
+/// Whether a file system has no locks, as some network drives. ENOLCK comes from
+/// NFS without its lock service. The save still compares the file right before
+/// it replaces it.
+fn locks_missing(error: &io::Error) -> bool {
+    let missing = [libc::ENOTSUP, libc::EOPNOTSUPP, libc::ENOSYS, libc::ENOLCK];
+    error.raw_os_error().is_some_and(|e| missing.contains(&e))
+}
+
+#[cfg(test)]
+#[test]
+fn only_missing_locks_allow_a_save_without_one() {
+    let missing = |code| locks_missing(&io::Error::from_raw_os_error(code));
+    assert!(
+        [libc::ENOTSUP, libc::EOPNOTSUPP, libc::ENOSYS, libc::ENOLCK].map(missing) == [true; 4]
+    );
+    assert!([libc::EWOULDBLOCK, libc::EBADF, libc::EIO, libc::EINTR].map(missing) == [false; 4]);
+}
+
 /// Lock a file while it is saved. Keep the result as long, because it can hold
 /// the lock instead of `file`.
 pub fn lock_to_save(file: &File) -> Result<Option<File>, fs::TryLockError> {
@@ -131,6 +149,7 @@ pub fn lock_to_save(file: &File) -> Result<Option<File>, fs::TryLockError> {
             writable.try_lock()?;
             Ok(Some(writable))
         }
+        Err(fs::TryLockError::Error(e)) if locks_missing(&e) => Ok(None),
         result => result.map(|()| None),
     }
 }

@@ -506,10 +506,11 @@ class Service(unittest.TestCase):
         old = home / "run/gladterm/run/events-0123456789abcdef"
         old.mkdir()
         (old / "events.jsonl").write_text("{}\n")
+        (old / "owner").touch()
         again = second()
         self.assertEqual(again.returncode, 0, again.stderr)
-        self.assertFalse(old.exists())
         self.assertEqual(second("list").stdout.strip(), "")
+        self.assertFalse(old.exists())
         self.assertEqual(second("stop").returncode, 0)
 
     def test_cmd_and_git_bash(self):

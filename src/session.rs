@@ -271,26 +271,28 @@ impl Client {
     }
 }
 
-const EVENTS: &str = "events-";
-const EVENTS_RANDOM: usize = 16;
-
-/// Remove what a service left behind that could not clean up. Call this only
-/// before the first session of the only service with this folder.
+/// Remove what a service left behind that could not clean up. Windows ends it
+/// at a sign-out, and nothing else empties this folder.
+#[cfg(windows)]
 pub fn remove_old_events(directory: &Path) {
     for entry in directory.read_dir().into_iter().flatten().flatten() {
-        let name = entry.file_name();
-        let tag = name.to_str().and_then(|name| name.strip_prefix(EVENTS));
-        if tag.is_some_and(|tag| {
-            tag.len() == EVENTS_RANDOM && tag.bytes().all(|b| b.is_ascii_alphanumeric())
-        }) && entry.file_type().is_ok_and(|kind| kind.is_dir())
-        {
+        let ours = entry.file_name().to_string_lossy().starts_with("events-");
+        // This fails while a service has the folder, and for one without the file.
+        if ours && File::open(entry.path().join(OWNER)).is_ok() {
             // The next start tries again.
             let _ = std::fs::remove_dir_all(entry.path());
         }
     }
 }
 
+/// Nobody can open this file as long as its service lives.
+#[cfg(windows)]
+const OWNER: &str = "owner";
+
 pub struct Events {
+    /// Closes before the folder is removed.
+    #[cfg(windows)]
+    _owner: File,
     pub inline_cwd: Option<String>,
     pub dir: tempfile::TempDir,
     pub reader: String,
@@ -313,14 +315,23 @@ impl Events {
 
     fn new(directory: &Path, reader: String, inline_cwd: Option<String>) -> io::Result<Self> {
         let mut dir = tempfile::Builder::new();
-        dir.prefix(EVENTS).rand_bytes(EVENTS_RANDOM);
+        dir.prefix("events-").rand_bytes(16);
         // On Windows it inherits the rules of the private directory.
         #[cfg(unix)]
         dir.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
         let dir = dir.tempdir_in(directory)?;
+        #[cfg(windows)]
+        let owner = {
+            use std::os::windows::fs::OpenOptionsExt;
+            let mut file = File::options();
+            file.write(true).create_new(true).share_mode(0);
+            file.open(dir.path().join(OWNER))?
+        };
         let file = file::private(File::options().read(true).write(true).create_new(true))
             .open(dir.path().join("events.jsonl"))?;
         Ok(Self {
+            #[cfg(windows)]
+            _owner: owner,
             dir,
             reader,
             inline_cwd,
@@ -1676,24 +1687,28 @@ termios.tcsetattr(0, termios.TCSANOW, old)
         task::LocalSet::new().run_until(test).await.unwrap();
     }
 
+    #[cfg(windows)]
     #[test]
-    fn only_old_event_folders_are_removed() {
+    fn only_event_folders_without_a_service_are_removed() {
         let root = tempfile::tempdir().unwrap();
-        let mut events = Events::new(root.path(), "test".into(), None).unwrap();
-        // As if the service had been killed.
-        events.dir.disable_cleanup(true);
-        let old = events.dir.path().to_owned();
-        drop(events);
-        assert!(old.join("events.jsonl").exists());
-        let others = ["windows", "events-notes", "events-0123456789-bcdef"];
-        for name in others {
-            std::fs::create_dir(root.path().join(name)).unwrap();
+        let events = || Events::new(root.path(), "test".into(), None).unwrap();
+        let (live, mut killed) = (events(), events());
+        killed.dir.disable_cleanup(true);
+        let old = killed.dir.path().to_owned();
+        drop(killed);
+        // Another version or the user made these.
+        let others = ["events-0123456789abcdef", "windows"].map(|name| root.path().join(name));
+        for other in &others {
+            std::fs::create_dir(other).unwrap();
         }
-        let file = root.path().join("events-0123456789abcdef");
-        std::fs::write(&file, "").unwrap();
+        assert!(old.join("events.jsonl").exists());
         remove_old_events(root.path());
-        assert!(!old.exists() && file.exists());
-        assert!(others.iter().all(|name| root.path().join(name).is_dir()));
+        assert!(!old.exists());
+        assert!(others.iter().all(|other| other.is_dir()));
+        let log = live.dir.path().join("events.jsonl");
+        assert!(log.exists());
+        drop(live);
+        assert!(!log.parent().unwrap().exists());
     }
 
     #[test]

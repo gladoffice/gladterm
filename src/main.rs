@@ -1164,14 +1164,11 @@ async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
     }
     // A session number is only meaningful for one lifetime of the service.
     let nonce = gladterm_control::random()?;
+    #[cfg(windows)]
+    session::remove_old_events(path.parent().unwrap());
     let listener = UnixListener::bind(&path)?;
     let _listening = gladterm_control::Listening::mark(&path)?;
     let node = SocketFile::open(&path)?;
-    // Windows ends the service at a sign-out without a chance to clean up, and
-    // nothing else empties this folder. Another folder can have a second service.
-    if cfg!(windows) && path == gladterm_control::runtime_dir()?.join("control") {
-        session::remove_old_events(path.parent().unwrap());
-    }
     let server = Rc::new(Server {
         instance: format!("{:032x}", u128::from_ne_bytes(nonce)),
         socket: std::path::absolute(&path)?,

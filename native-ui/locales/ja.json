@@ -1332,6 +1332,7 @@
   "Show sessions": "セッションを表示",
   "Show sidebar": "サイドバーを表示",
   "Show the folders as a tree in Files.": "ファイルペインにフォルダーをツリーで表示します。",
+  "Showing the newest {} commits.": "最新の{}件のコミットを表示しています。",
   "Showing the newest {} matches. Refine your search.": "最新の{}件を表示しています。検索条件を絞り込んでください。",
   "Showing the first {} matches. Refine your search.": "最初の{}件を表示しています。検索条件を絞り込んでください。",
   "Shrink this pane at the closest horizontal divider.": "最も近い横の仕切りを動かしてこのペインを縮めます。",

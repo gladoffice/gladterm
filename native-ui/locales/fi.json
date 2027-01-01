@@ -1332,6 +1332,7 @@
   "Show sessions": "Näytä istunnot",
   "Show sidebar": "Näytä sivupalkki",
   "Show the folders as a tree in Files.": "Näytä kansiot puuna Tiedostoissa.",
+  "Showing the newest {} commits.": "Näytetään {} uusinta committia.",
   "Showing the newest {} matches. Refine your search.": "Näytetään {} uusinta osumaa. Tarkenna hakua.",
   "Showing the first {} matches. Refine your search.": "Näytetään {} ensimmäistä osumaa. Tarkenna hakua.",
   "Shrink this pane at the closest horizontal divider.": "Pienennä ruutua lähimmän vaakajakajan kohdalta.",

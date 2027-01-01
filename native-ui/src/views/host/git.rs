@@ -4,18 +4,18 @@ use super::{HostView, open, plain, refused};
 use crate::{
     button::{mode, switch},
     chat_view::Draft,
-    i18n::tr,
+    i18n::{msg, tr},
     tabs::{Route, path_end},
     theme::UiColors,
     views::{
         browser::tool,
         data::{
-            Document,
+            Document, Row,
             git::{self as log, source::listed},
         },
         explorer,
         git::{commit_row, lane_color, selectable},
-        note, tip,
+        note, notice, tip,
     },
     wire::host::{HostPath, Output, Root},
 };
@@ -42,14 +42,23 @@ pub(super) enum Subject {
     Commit(String),
 }
 
+/// The history has no more rows, so that its memory has a limit.
+const COMMITS: usize = 10_000;
+
 #[derive(Debug, PartialEq)]
 struct Change {
     status: char,
     path: HostPath,
 }
 
+struct Changes {
+    files: Vec<Change>,
+    /// Whether Git named others that cannot be asked for, as they are not UTF-8.
+    left_out: bool,
+}
+
 enum List {
-    Changes(Vec<Change>),
+    Changes(Changes),
     History(Box<Document>),
 }
 
@@ -73,6 +82,9 @@ pub(super) struct Git {
     pub loading: Option<Task<()>>,
     list: Option<List>,
     scroll: UniformListScrollHandle,
+    /// The last row on screen when the next page was asked for. Only after the user
+    /// scrolled, a page that was stopped or failed is asked for again.
+    asked_at: Option<usize>,
     selected: Option<Subject>,
     pub error: Option<String>,
     /// What the user chose last. Its patch can still be on its way.
@@ -90,9 +102,13 @@ impl Git {
         };
     }
 
+    pub fn has_list(&self) -> bool {
+        self.list.is_some()
+    }
+
     fn count(&self) -> usize {
         match &self.list {
-            Some(List::Changes(changes)) => changes.len(),
+            Some(List::Changes(changes)) => changes.files.len(),
             Some(List::History(page)) => page.rows.len(),
             None => 0,
         }
@@ -100,14 +116,63 @@ impl Git {
 
     fn subject(&self, at: usize) -> Option<Subject> {
         Some(match self.list.as_ref()? {
-            List::Changes(changes) => Subject::File(changes.get(at)?.path.clone()),
+            List::Changes(changes) => Subject::File(changes.files.get(at)?.path.clone()),
             List::History(page) => Subject::Commit(page.rows.get(at)?.commit.clone()?),
         })
     }
 
     fn position(&self) -> Option<usize> {
-        let selected = self.selected.as_ref()?;
-        (0..self.count()).find(|at| self.subject(*at).as_ref() == Some(selected))
+        self.find(self.selected.as_ref()?)
+    }
+
+    fn find(&self, subject: &Subject) -> Option<usize> {
+        match (self.list.as_ref()?, subject) {
+            (List::Changes(changes), Subject::File(path)) => {
+                let files = &changes.files;
+                files.iter().position(|change| change.path == *path)
+            }
+            (List::History(page), Subject::Commit(id)) => {
+                let is = |row: &Row| row.commit.as_ref() == Some(id);
+                page.rows.iter().position(is)
+            }
+            _ => None,
+        }
+    }
+
+    /// Show another list. What was selected can be gone.
+    fn replace(&mut self, list: Option<List>) {
+        self.list = list;
+        self.asked_at = None;
+        if self.position().is_none() {
+            self.selected = None;
+        }
+    }
+
+    /// Where the next page starts, unless there is none or it has been asked for.
+    fn next(&mut self, end: usize) -> Option<log::Cursor> {
+        let Some(List::History(page)) = &self.list else {
+            return None;
+        };
+        let count = page.rows.len();
+        if self.loading.is_some()
+            || end + 12 < count
+            || count >= COMMITS
+            || self.asked_at == Some(end)
+        {
+            return None;
+        }
+        let next = page.history.as_ref()?.next.clone()?;
+        self.asked_at = Some(end);
+        Some(next)
+    }
+
+    /// Whether older commits are missing for good.
+    fn is_cut(&self) -> bool {
+        let Some(List::History(page)) = &self.list else {
+            return false;
+        };
+        let history = page.history.as_ref();
+        page.rows.len() >= COMMITS && history.is_some_and(|history| history.next.is_some())
     }
 
     /// Add the next page to the history.
@@ -118,6 +183,7 @@ impl Git {
         let (Some(history), Some(more)) = (&mut page.history, next.history) else {
             return;
         };
+        self.asked_at = None;
         history.next = more.next;
         history.columns = history.columns.max(more.columns);
         history.graph.extend(more.graph);
@@ -126,9 +192,10 @@ impl Git {
 }
 
 /// Each file once, compared with the last commit like its patch.
-fn changes(output: Output) -> Result<Vec<Change>, String> {
+fn changes(output: Output) -> Result<Changes, String> {
     let mut found = BTreeMap::new();
-    for item in listed(output.text, output.truncated)? {
+    let (items, left_out) = listed(&output.text, output.truncated)?;
+    for item in items {
         let path = item.path.strip_prefix(&output.prefix);
         let path = path.ok_or_else(|| tr("Use Git in the terminal for this repository."))?;
         // A nested repository ends with a slash.
@@ -139,7 +206,10 @@ fn changes(output: Output) -> Result<Vec<Change>, String> {
         }
     }
     let change = |(path, status)| Change { status, path };
-    Ok(found.into_iter().map(change).collect())
+    Ok(Changes {
+        files: found.into_iter().map(change).collect(),
+        left_out,
+    })
 }
 
 fn page(output: Output, cursor: log::Cursor) -> Result<Document, String> {
@@ -204,14 +274,16 @@ impl HostView {
 
     fn listed(&mut self, result: io::Result<List>, cx: &mut Context<Self>) {
         self.git.loading = None;
-        self.git.error = None;
         self.reached(result.as_ref().err());
         match result {
-            Ok(list) => self.git.list = Some(list),
+            Ok(list) => {
+                self.git.error = None;
+                self.git.replace(Some(list));
+            }
             Err(error) => {
                 // The old list can be from a repository that is gone.
                 if refused(&error) {
-                    self.git.list = None;
+                    self.git.replace(None);
                 }
                 self.git.error = Some(self.explain(&error));
             }
@@ -219,15 +291,8 @@ impl HostView {
         cx.notify();
     }
 
-    fn extend_history(&mut self, cx: &mut Context<Self>) {
-        let Some(List::History(page)) = &mut self.git.list else {
-            return;
-        };
-        let cursor = page
-            .history
-            .as_mut()
-            .and_then(|history| history.next.take());
-        let (Some(cursor), Some(tree)) = (cursor, &self.tree) else {
+    fn extend_history(&mut self, end: usize, cx: &mut Context<Self>) {
+        let (Some(cursor), Some(tree)) = (self.git.next(end), &self.tree) else {
             return;
         };
         let work = next(self.route.clone(), tree.root.clone(), cursor);
@@ -238,7 +303,10 @@ impl HostView {
                 view.git.loading = None;
                 view.reached(next.as_ref().err());
                 match next {
-                    Ok(next) => view.git.extend(next),
+                    Ok(next) => {
+                        view.git.error = None;
+                        view.git.extend(next);
+                    }
                     Err(error) => view.git.error = Some(view.explain(&error)),
                 }
                 cx.notify();
@@ -255,7 +323,6 @@ impl HostView {
         let work = cx.background_spawn(work);
         self.asked = None;
         self.git.asked = Some(subject.clone());
-        self.file_error = None;
         self.percent = None;
         self.reading = Some(cx.spawn(async move |this, cx| {
             let result = work.await;
@@ -263,7 +330,10 @@ impl HostView {
                 view.reading = None;
                 view.reached(result.as_ref().err());
                 match result {
-                    Ok((text, partial)) => view.show_patch(subject, text, partial, cx),
+                    Ok((text, partial)) => {
+                        view.file_error = None;
+                        view.show_patch(subject, text, partial, cx);
+                    }
                     Err(error) => view.file_error = Some(view.explain(&error)),
                 }
                 cx.notify();
@@ -301,7 +371,9 @@ impl HostView {
         self.select_git(at, cx);
         match (subject, &self.git.list) {
             // All of it is new, so there is no patch.
-            (Subject::File(path), Some(List::Changes(changes))) if changes[at].status == '?' => {
+            (Subject::File(path), Some(List::Changes(changes)))
+                if changes.files[at].status == '?' =>
+            {
                 self.read(path, cx);
             }
             (subject, _) => self.read_patch(subject, cx),
@@ -374,7 +446,7 @@ impl HostView {
             _ => ui.link,
         };
         let path = plain(change.path.text());
-        let selected = self.git.position() == Some(at);
+        let selected = matches!(&self.git.selected, Some(Subject::File(p)) if *p == change.path);
         let row = div().id(("host-change", at));
         selectable(row, format!("{status} {path}"), selected, ui)
             .aria_position_in_set(at)
@@ -404,13 +476,11 @@ impl HostView {
         cx: &mut Context<Self>,
     ) -> Vec<Stateful<Div>> {
         let count = self.git.count();
-        if range.end + 12 >= count && self.git.loading.is_none() {
-            self.extend_history(cx);
-        }
+        self.extend_history(range.end, cx);
         let range = range.start..range.end.min(count);
         let row = |at: usize| {
             let row = match self.git.list.as_ref()? {
-                List::Changes(changes) => self.change_row(at, changes.get(at)?, ui, cx),
+                List::Changes(changes) => self.change_row(at, changes.files.get(at)?, ui, cx),
                 List::History(page) => {
                     let selected = self.git.selected == self.git.subject(at);
                     commit_row(at, &page.rows[at], page.history.as_ref()?, selected, ui, cx)
@@ -419,7 +489,7 @@ impl HostView {
             let subject = self.git.subject(at);
             Some(row.on_click(cx.listener(move |view, _, _, cx| {
                 // The rows can have moved since they were drawn.
-                let at = (0..view.git.count()).find(|at| view.git.subject(*at) == subject);
+                let at = subject.as_ref().and_then(|subject| view.git.find(subject));
                 if let Some(at) = at {
                     view.choose_git(at, cx);
                 }
@@ -436,8 +506,17 @@ impl HostView {
             Some(List::History(_)) => ("History", "No commits for this selection."),
             None => return pane,
         };
+        let left_out = match &self.git.list {
+            Some(List::Changes(changes)) if changes.left_out => {
+                Some(tr("Some names are not shown.").to_owned())
+            }
+            _ if self.git.is_cut() => Some(msg("Showing the newest {} commits.", &[&COMMITS])),
+            _ => None,
+        };
+        let left_out = left_out.map(|text| notice(ui, &text));
         if count == 0 {
-            return pane.child(note(ui, tr(empty)));
+            let empty = left_out.is_none().then(|| note(ui, tr(empty)));
+            return pane.children(empty).children(left_out);
         }
         let rows = uniform_list(
             name,
@@ -447,6 +526,7 @@ impl HostView {
         let rows = rows.track_scroll(&self.git.scroll).flex_1().min_h_0();
         pane.child(crate::speech::list(tr(name), count, rows))
             .children(crate::scrollbar::vertical(&self.git.scroll, cx))
+            .children(left_out)
     }
 
     pub(super) fn patch(&self, patch: &Patch, ui: UiColors, cx: &Context<Self>) -> Div {
@@ -501,7 +581,7 @@ mod tests {
             prefix: prefix.into(),
         };
         let pair = |change: &Change| (change.status, change.path.text().to_owned());
-        Ok(changes(output)?.iter().map(pair).collect())
+        Ok(changes(output)?.files.iter().map(pair).collect())
     }
 
     #[test]
@@ -525,14 +605,82 @@ mod tests {
         assert_eq!(found, expected.map(|(status, path)| (status, path.into())));
         // The host may not name anything outside of the folder.
         assert!(status(&text, "other/").is_err());
-        assert!(status("? sub/../x|", "sub/").is_err());
+        assert_eq!(status("? sub/../x|", "sub/").unwrap(), []);
+    }
+
+    #[test]
+    fn one_odd_name_does_not_hide_the_others() {
+        let found = |text: &str| {
+            let text = text.replace('|', "\0");
+            let (truncated, prefix) = (false, String::new());
+            changes(Output {
+                text,
+                truncated,
+                prefix,
+            })
+            .unwrap()
+        };
+        let odd = found("? a\tb\nc|? plain|");
+        assert_eq!(odd.files[0].path.text(), "a\tb\nc");
+        assert!(odd.files.len() == 2 && !odd.left_out);
+        // Git is asked by name, and this one came without its bytes.
+        let lossy = found("? a\u{fffd}|? plain|");
+        assert!(lossy.files.len() == 1 && lossy.left_out);
+    }
+
+    fn history(from: usize, rows: usize, more: bool) -> Document {
+        let row = |n: usize| Row {
+            commit: Some(n.to_string()),
+            ..Row::default()
+        };
+        Document {
+            rows: (from..from + rows).map(row).collect(),
+            history: Some(Box::new(log::History {
+                next: more.then(log::Cursor::default),
+                ..Default::default()
+            })),
+            ..Document::default()
+        }
+    }
+
+    fn list(page: Document) -> Option<List> {
+        Some(List::History(Box::new(page)))
+    }
+
+    #[test]
+    fn a_page_that_did_not_arrive_is_asked_for_again_after_scrolling() {
+        let mut git = Git::default();
+        git.replace(list(history(0, 200, true)));
+        assert!(git.next(100).is_none());
+        assert!(git.next(200).is_some());
+        // Nothing arrived. Drawing the same rows again asks for nothing.
+        assert!(git.next(200).is_none());
+        assert!(git.next(199).is_some());
+        git.extend(history(200, 200, true));
+        assert_eq!(git.count(), 400);
+        assert!(git.next(400).is_some() && !git.is_cut());
+        git.extend(history(400, COMMITS - 400, true));
+        assert!(git.next(COMMITS).is_none() && git.is_cut());
+        git.replace(list(history(0, COMMITS, false)));
+        assert!(!git.is_cut());
+    }
+
+    #[test]
+    fn a_selection_that_is_gone_is_forgotten() {
+        let mut git = Git::default();
+        git.replace(list(history(0, 2, false)));
+        git.selected = git.subject(1);
+        git.replace(list(history(1, 2, false)));
+        assert_eq!(git.position(), Some(0));
+        git.replace(list(history(2, 2, false)));
+        assert!(git.selected.is_none());
     }
 
     #[test]
     fn another_folder_keeps_only_the_mode() {
         let mut git = Git {
             mode: Mode::History,
-            list: Some(List::Changes(vec![])),
+            list: Some(List::History(Box::default())),
             selected: Some(Subject::Commit("a".into())),
             ..Git::default()
         };

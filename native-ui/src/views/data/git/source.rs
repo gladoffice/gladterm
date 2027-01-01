@@ -74,13 +74,14 @@ fn command(root: &Path) -> Command {
     config(without_hooks(root))
 }
 
-fn read(cmd: &mut Command) -> Result<String, String> {
-    complete(run(cmd)?)
+fn too_many() -> String {
+    tr("Git returned too many changes. Use Git in the terminal.").into()
 }
 
-fn complete((output, truncated): (String, bool)) -> Result<String, String> {
+fn read(cmd: &mut Command) -> Result<String, String> {
+    let (output, truncated) = run(cmd)?;
     if truncated {
-        return Err(tr("Git returned too many changes. Use Git in the terminal.").into());
+        return Err(too_many());
     }
     if output.contains(char::REPLACEMENT_CHARACTER) {
         return Err(unsupported());
@@ -122,10 +123,12 @@ fn status(root: &Path) -> Result<String, String> {
     read(command(root).args(STATUS))
 }
 
-/// The branch and the changes in the answer to [`STATUS`]. `stamp` looks at a file of
+/// The branch and the changes in the answer to [`STATUS`]. `accept` says which names
+/// to list, or refuses them all. `stamp` looks at a file of
 /// the working tree and has nothing for what only Git itself can handle.
 fn parse(
     snapshot: &str,
+    mut accept: impl FnMut(&str) -> Result<bool, String>,
     stamp: impl Fn(&str) -> Option<Option<Stamp>>,
 ) -> Result<(String, Vec<Item>), String> {
     let mut items = Vec::new();
@@ -139,13 +142,8 @@ fn parse(
             continue;
         }
         let mut add = |group, status, path: &str, submodule: bool| -> Result<(), String> {
-            if path.is_empty()
-                || path.chars().any(char::is_control)
-                || !Path::new(path)
-                    .components()
-                    .all(|c| matches!(c, std::path::Component::Normal(_)))
-            {
-                return Err(unsupported());
+            if !accept(path)? {
+                return Ok(());
             }
             let stamp = if submodule {
                 None
@@ -192,16 +190,41 @@ fn parse(
     Ok((branch, items))
 }
 
-/// The changes on a host, whose files nobody can look at here.
-pub(in crate::views) fn listed(text: String, truncated: bool) -> Result<Vec<Item>, String> {
-    Ok(parse(&complete((text, truncated))?, |_| Some(None))?.1)
+fn plain_name(path: &str) -> Result<bool, String> {
+    if path.is_empty()
+        || path.chars().any(char::is_control)
+        || !Path::new(path)
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+    {
+        return Err(unsupported());
+    }
+    Ok(true)
+}
+
+/// The changes on a host, whose files nobody can look at here, and whether some
+/// names are missing.
+pub(in crate::views) fn listed(text: &str, truncated: bool) -> Result<(Vec<Item>, bool), String> {
+    if truncated {
+        return Err(too_many());
+    }
+    let mut left_out = false;
+    let accept = |path: &str| {
+        let mut names = path.strip_suffix('/').unwrap_or(path).split('/');
+        let usable = !path.contains(char::REPLACEMENT_CHARACTER)
+            && names.all(|name| !matches!(name, "" | "." | ".."));
+        left_out |= !usable;
+        Ok(usable)
+    };
+    let (_, items) = parse(text, accept, |_| Some(None))?;
+    Ok((items, left_out))
 }
 
 impl Repo {
     pub fn load(folder: &Path) -> Result<Self, String> {
         let (root, dir) = location(folder)?;
         let snapshot = status(&root)?;
-        let (branch, items) = parse(&snapshot, |path| stamp(&root.join(path)).ok())?;
+        let (branch, items) = parse(&snapshot, plain_name, |path| stamp(&root.join(path)).ok())?;
         Ok(Self {
             root,
             dir,

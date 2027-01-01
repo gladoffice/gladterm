@@ -1332,6 +1332,7 @@
   "Show sessions": "แสดงเซสชัน",
   "Show sidebar": "แสดงแถบด้านข้าง",
   "Show the folders as a tree in Files.": "แสดงโฟลเดอร์แบบต้นไม้ในช่องไฟล์",
+  "Showing the newest {} commits.": "แสดงคอมมิตล่าสุด {} รายการ",
   "Showing the newest {} matches. Refine your search.": "แสดงผลการค้นหาล่าสุด {} รายการ ลองระบุคำค้นให้เจาะจงขึ้น",
   "Showing the first {} matches. Refine your search.": "แสดงผลการค้นหา {} รายการแรก ลองระบุคำค้นให้เจาะจงขึ้น",
   "Shrink this pane at the closest horizontal divider.": "ย่อช่องนี้ที่ตัวแบ่งแนวนอนที่ใกล้ที่สุด",

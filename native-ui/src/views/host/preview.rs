@@ -277,7 +277,9 @@ impl HostView {
 
     fn choose_encoding(&mut self, encoding: Encoding, cx: &mut Context<Self>) {
         self.encodings = false;
-        self.file_error = None;
+        if !self.lost {
+            self.file_error = None;
+        }
         cx.notify();
         let Some(file) = &mut self.file else {
             return;

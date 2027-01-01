@@ -1332,6 +1332,7 @@
   "Show sessions": "Показать сеансы",
   "Show sidebar": "Показать боковую панель",
   "Show the folders as a tree in Files.": "Показать папки деревом на панели «Файлы».",
+  "Showing the newest {} commits.": "Показаны последние {} коммитов.",
   "Showing the newest {} matches. Refine your search.": "Показаны последние {} совпадений. Уточните запрос.",
   "Showing the first {} matches. Refine your search.": "Показаны первые {} совпадений. Уточните запрос.",
   "Shrink this pane at the closest horizontal divider.": "Уменьшить панель, переместив ближайший горизонтальный разделитель.",

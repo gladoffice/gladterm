@@ -489,16 +489,24 @@ impl HostView {
         }
     }
 
-    /// Note whether the last attempt got to the host.
+    /// Note whether the last attempt got to the host. Without a connection all that
+    /// is on screen can be old, and each part says so until it has loaded again.
     fn reached(&mut self, error: Option<&io::Error>) {
         let silent = |e: &io::Error| e.kind() == io::ErrorKind::TimedOut;
         let lost = error.is_some_and(|e| !refused(e) && !silent(e));
-        if self.lost && !lost {
-            self.tree_error = None;
-            self.file_error = None;
-            self.git.error = None;
-        }
         self.lost = lost;
+        let Some(text) = error.filter(|_| lost).map(|error| self.explain(error)) else {
+            return;
+        };
+        if self.tree.is_some() {
+            self.tree_error = Some(text.clone());
+        }
+        if self.git.has_list() {
+            self.git.error = Some(text.clone());
+        }
+        if self.file.is_some() || self.git.patch.is_some() {
+            self.file_error = Some(text);
+        }
     }
 
     fn explain(&self, error: &io::Error) -> String {
@@ -597,7 +605,6 @@ impl HostView {
         let work = cx.background_spawn(work);
         self.asked = Some(path.clone());
         self.git.asked = None;
-        self.file_error = None;
         self.percent = None;
         self.reading = Some(cx.spawn(async move |this, cx| {
             // Dropping it closes the connection.
@@ -624,7 +631,10 @@ impl HostView {
         self.reading = None;
         self.reached(done.as_ref().err());
         match done {
-            Ok(got) => self.show(path.clone(), got, cx),
+            Ok(got) => {
+                self.file_error = None;
+                self.show(path.clone(), got, cx);
+            }
             Err(error) => {
                 let text = self.explain(&error);
                 self.file_error = Some(if refused(&error) {

@@ -1332,6 +1332,7 @@
   "Show sessions": "Munkamenetek megjelenítése",
   "Show sidebar": "Oldalsáv megjelenítése",
   "Show the folders as a tree in Files.": "A mappák megjelenítése faként a Fájlok panelen.",
+  "Showing the newest {} commits.": "A legújabb {} commit jelenik meg.",
   "Showing the newest {} matches. Refine your search.": "A legújabb {} találat jelenik meg. Pontosítsa a keresést.",
   "Showing the first {} matches. Refine your search.": "Az első {} találat jelenik meg. Pontosítsa a keresést.",
   "Shrink this pane at the closest horizontal divider.": "A panel kicsinyítése a legközelebbi vízszintes elválasztónál.",

@@ -2,10 +2,11 @@
 //! the reviewed index, never on a directory selected by the file browser.
 mod operations;
 use super::{
-    Document, check_filters, foreign_filter, git, git_base, home, patch_document, process, run,
-    run_limited, run_output, tr, without_hooks,
+    Document, check_filters, git, git_base, patch_document, process, run, run_limited, run_output,
+    tr, without_hooks,
 };
 use crate::platform::files::{self, MetadataExt};
+use gladterm_control::git::{STATUS, foreign_filter, with_own_settings as config};
 pub use operations::{Blame, Branch, Hunks, blame};
 use std::{
     io::{Seek, Write},
@@ -69,19 +70,15 @@ fn changed() -> String {
 
 // Respect the user's author, ignore rules and line ending settings. The
 // history viewer deliberately doesn't need these, so opt in here only.
-pub(super) fn config(mut cmd: Command) -> Command {
-    cmd.env_remove("GIT_CONFIG_GLOBAL")
-        .env_remove("GIT_CONFIG_NOSYSTEM");
-    cmd.envs(home());
-    cmd
-}
-
 fn command(root: &Path) -> Command {
     config(without_hooks(root))
 }
 
 fn read(cmd: &mut Command) -> Result<String, String> {
-    let (output, truncated) = run(cmd)?;
+    complete(run(cmd)?)
+}
+
+fn complete((output, truncated): (String, bool)) -> Result<String, String> {
     if truncated {
         return Err(tr("Git returned too many changes. Use Git in the terminal.").into());
     }
@@ -121,83 +118,90 @@ pub(in crate::views) fn location(folder: &Path) -> Result<(PathBuf, PathBuf), St
 }
 
 fn status(root: &Path) -> Result<String, String> {
-    check_filters(|| command(root))?;
-    read(command(root).args([
-        "status",
-        "--porcelain=v2",
-        "--branch",
-        "-z",
-        "--untracked-files=all",
-        "--no-renames",
-        "--ignore-submodules=dirty",
-    ]))
+    check_filters(root, || command(root))?;
+    read(command(root).args(STATUS))
+}
+
+/// The branch and the changes in the answer to [`STATUS`]. `stamp` looks at a file of
+/// the working tree and has nothing for what only Git itself can handle.
+fn parse(
+    snapshot: &str,
+    stamp: impl Fn(&str) -> Option<Option<Stamp>>,
+) -> Result<(String, Vec<Item>), String> {
+    let mut items = Vec::new();
+    let mut branch = String::new();
+    for row in snapshot.split_terminator('\0') {
+        if let Some(name) = row.strip_prefix("# branch.head ") {
+            branch = name.to_owned();
+            continue;
+        }
+        if row.starts_with("# ") {
+            continue;
+        }
+        let mut add = |group, status, path: &str, submodule: bool| -> Result<(), String> {
+            if path.is_empty()
+                || path.chars().any(char::is_control)
+                || !Path::new(path)
+                    .components()
+                    .all(|c| matches!(c, std::path::Component::Normal(_)))
+            {
+                return Err(unsupported());
+            }
+            let stamp = if submodule {
+                None
+            } else if matches!(group, Group::Changes | Group::Untracked) {
+                stamp(path)
+            } else {
+                Some(None)
+            };
+            items.push(Item {
+                group,
+                status,
+                path: path.into(),
+                blocked: stamp.is_none(),
+                stamp: stamp.flatten(),
+            });
+            Ok(())
+        };
+        if let Some(path) = row.strip_prefix("? ") {
+            add(Group::Untracked, '?', path, false)?;
+        } else if row.starts_with("u ") {
+            add(
+                Group::Conflicts,
+                'U',
+                row.splitn(11, ' ').nth(10).ok_or_else(unsupported)?,
+                false,
+            )?;
+        } else if row.starts_with("1 ") {
+            // -z plus splitn preserves leading spaces, quotes and pathspec characters.
+            let mut parts = row.splitn(9, ' ').skip(1);
+            let mut xy = parts.next().ok_or_else(unsupported)?.chars();
+            let submodule = parts.next().ok_or_else(unsupported)? != "N...";
+            let path = parts.nth(5).ok_or_else(unsupported)?;
+            for group in [Group::Staged, Group::Changes] {
+                let status = xy.next().ok_or_else(unsupported)?;
+                if status != '.' {
+                    add(group, status, path, submodule)?;
+                }
+            }
+        } else {
+            return Err(unsupported());
+        }
+    }
+    items.sort_by_key(|item| item.group);
+    Ok((branch, items))
+}
+
+/// The changes on a host, whose files nobody can look at here.
+pub(in crate::views) fn listed(text: String, truncated: bool) -> Result<Vec<Item>, String> {
+    Ok(parse(&complete((text, truncated))?, |_| Some(None))?.1)
 }
 
 impl Repo {
     pub fn load(folder: &Path) -> Result<Self, String> {
         let (root, dir) = location(folder)?;
         let snapshot = status(&root)?;
-        let mut items = Vec::new();
-        let mut branch = String::new();
-        for row in snapshot.split_terminator('\0') {
-            if let Some(name) = row.strip_prefix("# branch.head ") {
-                branch = name.to_owned();
-                continue;
-            }
-            if row.starts_with("# ") {
-                continue;
-            }
-            let mut add = |group, status, path: &str, submodule: bool| -> Result<(), String> {
-                if path.is_empty()
-                    || path.chars().any(char::is_control)
-                    || !Path::new(path)
-                        .components()
-                        .all(|c| matches!(c, std::path::Component::Normal(_)))
-                {
-                    return Err(unsupported());
-                }
-                let stamp = if submodule {
-                    None
-                } else if matches!(group, Group::Changes | Group::Untracked) {
-                    stamp(&root.join(path)).ok()
-                } else {
-                    Some(None)
-                };
-                items.push(Item {
-                    group,
-                    status,
-                    path: path.into(),
-                    blocked: stamp.is_none(),
-                    stamp: stamp.flatten(),
-                });
-                Ok(())
-            };
-            if let Some(path) = row.strip_prefix("? ") {
-                add(Group::Untracked, '?', path, false)?;
-            } else if row.starts_with("u ") {
-                add(
-                    Group::Conflicts,
-                    'U',
-                    row.splitn(11, ' ').nth(10).ok_or_else(unsupported)?,
-                    false,
-                )?;
-            } else if row.starts_with("1 ") {
-                // -z plus splitn preserves leading spaces, quotes and pathspec characters.
-                let mut parts = row.splitn(9, ' ').skip(1);
-                let mut xy = parts.next().ok_or_else(unsupported)?.chars();
-                let submodule = parts.next().ok_or_else(unsupported)? != "N...";
-                let path = parts.nth(5).ok_or_else(unsupported)?;
-                for group in [Group::Staged, Group::Changes] {
-                    let status = xy.next().ok_or_else(unsupported)?;
-                    if status != '.' {
-                        add(group, status, path, submodule)?;
-                    }
-                }
-            } else {
-                return Err(unsupported());
-            }
-        }
-        items.sort_by_key(|item| item.group);
+        let (branch, items) = parse(&snapshot, |path| stamp(&root.join(path)).ok())?;
         Ok(Self {
             root,
             dir,

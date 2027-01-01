@@ -4,13 +4,14 @@ use crate::{
     i18n::{msg, tr},
     platform::process,
 };
+use gladterm_control::git::{self as command, Answer, Failure, PAGE, Repository, full_id};
+#[cfg(windows)]
+use std::process::Stdio;
 use std::{
-    ffi::OsString,
-    io,
+    fmt::Display,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
-    sync::Mutex,
-    time::{Duration, Instant},
+    process::Command,
+    time::Duration,
 };
 
 pub(in crate::views) mod source;
@@ -18,76 +19,19 @@ pub(in crate::views) mod status;
 
 /// Git without the hooks of the repository.
 fn without_hooks(root: &Path) -> Command {
-    let mut cmd = git_base(root);
-    cmd.args(["-c", &format!("core.hooksPath={}", process::NULL_DEVICE)]);
-    cmd
+    command::without_hooks(git_base(root))
 }
 
 /// Git for queries that skip the user's settings.
 pub(in crate::views) fn git(root: &Path) -> Command {
-    let mut cmd = without_hooks(root);
-    for folder in safe_folders() {
-        cmd.args(["-c", &format!("safe.directory={folder}")]);
-    }
-    cmd
-}
-
-/// The folders of other accounts that the user declared safe, and when they were
-/// read. A folder that Git refused makes them old at once.
-pub(super) static SAFE_FOLDERS: Mutex<Option<(Instant, Vec<String>)>> = Mutex::new(None);
-/// The user can also take a folder back while the window is open.
-pub(super) const SAFE_AGE: Duration = Duration::from_secs(5);
-
-/// Automatic queries skip the user's settings, but Git asks for this one there.
-/// The same setting in a repository never counts.
-fn safe_folders() -> Vec<String> {
-    if let Some((read, folders)) = &*SAFE_FOLDERS.lock().unwrap()
-        && read.elapsed() < SAFE_AGE
-    {
-        return folders.clone();
-    }
-    let read = Instant::now();
-    let mut cmd = source::config(git_base(Path::new("/")));
-    cmd.args(["config", "-z", "--show-scope", "--path"]);
-    cmd.args(["--get-all", "safe.directory"]);
-    let Ok((list, _)) = run_output(&mut cmd, true) else {
-        return Vec::new();
-    };
-    let mut fields = list.split_terminator('\0');
-    let mut folders = Vec::new();
-    while let (Some(scope), Some(folder)) = (fields.next(), fields.next()) {
-        // An empty one takes back those before it.
-        if matches!(scope, "system" | "global") {
-            folders.push(folder.to_owned());
-        }
-    }
-    *SAFE_FOLDERS.lock().unwrap() = Some((read, folders.clone()));
-    folders
-}
-
-/// Where Git finds the settings of the user. The last ones belong to Windows.
-const HOME: &[&str] = if cfg!(windows) {
-    &[
-        "HOME",
-        "XDG_CONFIG_HOME",
-        "USERPROFILE",
-        "HOMEDRIVE",
-        "HOMEPATH",
-        "ProgramData",
-    ]
-} else {
-    &["HOME", "XDG_CONFIG_HOME"]
-};
-
-fn home() -> impl Iterator<Item = (&'static str, OsString)> {
-    HOME.iter()
-        .filter_map(|name| Some((*name, std::env::var_os(name)?)))
+    let outside = || git_base(Path::new("/"));
+    command::automatic(git_base(root), outside, |cmd| ask(cmd, true))
 }
 
 /// Automatic queries skip the user's settings, because these can run programs.
 #[cfg(not(windows))]
-fn safe_settings() -> &'static str {
-    process::NULL_DEVICE
+fn safe_settings() -> &'static Path {
+    Path::new(process::NULL_DEVICE)
 }
 
 /// Git for Windows converts line ends for every user. Without this setting all
@@ -95,17 +39,17 @@ fn safe_settings() -> &'static str {
 /// word to the repository.
 #[cfg(windows)]
 fn safe_settings() -> &'static Path {
-    use io::Write as _;
+    use std::io::Write as _;
     static FILE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     let file = FILE.get_or_init(|| {
         let folder = gladterm_control::runtime_dir().ok()?;
         gladterm_control::private_dir(&folder).ok()?;
-        let mut cmd = Command::new(program());
+        let mut cmd = Command::new(command::program());
         gladterm_control::without_console(&mut cmd);
         cmd.current_dir(&folder)
             .env_clear()
             .envs(process::needed())
-            .envs(home())
+            .envs(command::home())
             .args(["config", "--get", "core.autocrlf"])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -124,41 +68,15 @@ fn safe_settings() -> &'static Path {
     file.as_deref().unwrap_or(Path::new(process::NULL_DEVICE))
 }
 
-/// Git from the folders where GladTerm looks for every program. Only absolute ones
-/// count, so the current folder never matters. As in a shell, a folder of a
-/// repository counts if the PATH names it in full.
-fn program() -> PathBuf {
-    let name = format!("git{}", std::env::consts::EXE_SUFFIX);
-    let found = gladterm_control::AgentPath::detect().find(&name);
-    // Without PATH, Unix looks in the folders of the system alone. Windows would
-    // look further, so name a file that cannot exist.
-    let missing = if cfg!(windows) { r"\\?\git.exe" } else { "git" };
-    found.unwrap_or_else(|| missing.into())
+fn git_base(root: &Path) -> Command {
+    let cmd = command::base(root, safe_settings());
+    #[cfg(test)]
+    let cmd = with_other_owner(cmd);
+    cmd
 }
 
-fn git_base(root: &Path) -> Command {
-    let mut cmd = Command::new(program());
-    gladterm_control::without_console(&mut cmd);
-    cmd.current_dir(root).env_clear().envs(process::needed());
-    cmd.env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", safe_settings())
-        .env("GIT_NO_LAZY_FETCH", "1")
-        .env("GIT_ALLOW_PROTOCOL", "")
-        .args([
-            "--no-pager",
-            "--no-optional-locks",
-            "--literal-pathspecs",
-            "-c",
-            "core.fsmonitor=false",
-            "-c",
-            "core.quotePath=false",
-            "-c",
-            "core.bigFileThreshold=8m",
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    #[cfg(test)]
+#[cfg(test)]
+fn with_other_owner(mut cmd: Command) -> Command {
     if std::env::var_os("GLADTERM_TEST_OTHER_OWNER").is_some() {
         cmd.env("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1");
         // The system can trust every folder, as on the computers of GitHub.
@@ -167,8 +85,21 @@ fn git_base(root: &Path) -> Command {
     cmd
 }
 
-fn late() -> String {
-    tr("Git timed out. Select a single file or try a smaller repository.").into()
+fn explain(failure: Failure) -> String {
+    match failure {
+        Failure::Late => {
+            tr("Git timed out. Select a single file or try a smaller repository.").into()
+        }
+        Failure::Missing(e) => msg(
+            "Cannot start Git. Check the folder and Git installation. {}",
+            &[&e],
+        ),
+        Failure::Git(words) => words,
+        Failure::Other(text, args) => {
+            let args: Vec<_> = args.iter().map(|arg| arg as &dyn Display).collect();
+            msg(text, &args)
+        }
+    }
 }
 
 fn run(cmd: &mut Command) -> Result<(String, bool), String> {
@@ -176,12 +107,19 @@ fn run(cmd: &mut Command) -> Result<(String, bool), String> {
 }
 
 fn run_output(cmd: &mut Command, diff_exit: bool) -> Result<(String, bool), String> {
-    let (out, truncated) = run_bytes(cmd, diff_exit)?;
-    Ok((String::from_utf8_lossy(&out).into_owned(), truncated))
+    Ok(text(run_bytes(cmd, diff_exit)?))
 }
 
-fn run_bytes(cmd: &mut Command, diff_exit: bool) -> Result<(Vec<u8>, bool), String> {
-    run_limited(cmd, diff_exit, BYTES, process::PATIENCE)
+fn text((out, truncated): Answer) -> (String, bool) {
+    (String::from_utf8_lossy(&out).into_owned(), truncated)
+}
+
+fn run_bytes(cmd: &mut Command, diff_exit: bool) -> Result<Answer, String> {
+    ask(cmd, diff_exit).map_err(explain)
+}
+
+fn ask(cmd: &mut Command, diff_exit: bool) -> Result<Answer, Failure> {
+    ask_limited(cmd, diff_exit, BYTES, process::PATIENCE)
 }
 
 pub(in crate::views) fn run_limited(
@@ -189,55 +127,38 @@ pub(in crate::views) fn run_limited(
     diff_exit: bool,
     limit: usize,
     patience: Duration,
-) -> Result<(Vec<u8>, bool), String> {
-    let mut child = cmd.spawn().map_err(|e| {
-        // A missing folder fails like a missing program.
-        if let Some(folder) = cmd.get_current_dir().filter(|dir| !dir.is_dir()) {
-            return msg("Cannot list {}. {}", &[&folder.display(), &e]);
-        }
-        msg(
-            "Cannot start Git. Check the folder and Git installation. {}",
-            &[&e],
-        )
-    })?;
-    let (mut out, mut err) = (Vec::new(), Vec::new());
-    let result = process::output(&mut child, &mut out, &mut err, limit, patience);
-    let truncated = out.len() > limit;
-    if err.starts_with(b"fatal: detected dubious ownership") {
-        // The user can follow the advice of Git and try again.
-        *SAFE_FOLDERS.lock().unwrap() = None;
-    }
-    if !truncated {
-        match result {
-            Ok(status)
-                if status.success()
-                    || (diff_exit && status.code() == Some(1) && only_warnings(&err)) => {}
-            Err(e) if e.kind() == io::ErrorKind::TimedOut => {
-                return Err(late());
-            }
-            _ if err.starts_with(b"fatal: not a git repository") => {
-                return Err(
-                    tr("This folder is not in a Git repository. Choose another folder.").into(),
-                );
-            }
-            _ if !err.is_empty() => return Err(String::from_utf8_lossy(&err).trim().to_owned()),
-            Ok(status) => return Err(msg("Git failed ({}). Check the repository.", &[&status])),
-            Err(e) => return Err(msg("Cannot read Git output. {}", &[&e])),
-        }
-    }
-    out.truncate(limit);
-    Ok((out, truncated))
+) -> Result<Answer, String> {
+    ask_limited(cmd, diff_exit, limit, patience).map_err(explain)
 }
 
-/// Git warns about line ends that it will convert, but the diff is complete.
-fn only_warnings(messages: &[u8]) -> bool {
-    messages
-        .split(|byte| *byte == b'\n')
-        .all(|line| line.is_empty() || line.starts_with(b"warning: "))
+fn ask_limited(
+    cmd: &mut Command,
+    diff_exit: bool,
+    limit: usize,
+    patience: Duration,
+) -> Result<Answer, Failure> {
+    command::run(cmd, diff_exit, limit, |child, out, err| {
+        process::output(child, out, err, limit, patience)
+    })
 }
 
-fn full_id(id: &str) -> bool {
-    matches!(id.len(), 40 | 64) && id.bytes().all(|c| c.is_ascii_hexdigit())
+/// Ask about a repository, with the same answers as on a host.
+fn about<T>(
+    root: &Path,
+    command: &dyn Fn() -> Command,
+    question: impl FnOnce(Repository) -> Result<T, Failure>,
+) -> Result<T, String> {
+    let run = |cmd: &mut Command| ask(cmd, false);
+    question(Repository {
+        root,
+        command,
+        run: &run,
+    })
+    .map_err(explain)
+}
+
+fn check_filters(root: &Path, command: impl Fn() -> Command) -> Result<(), String> {
+    about(root, &command, |repository| repository.check_filters())
 }
 
 fn pathspec<'a>(root: &Path, file: Option<&'a Path>) -> Option<&'a Path> {
@@ -245,8 +166,6 @@ fn pathspec<'a>(root: &Path, file: Option<&'a Path>) -> Option<&'a Path> {
     // even a "." pathspec would hide some merges and empty commits from log.
     file.or_else(|| (!root.join(".git").exists()).then_some(Path::new(".")))
 }
-
-const PAGE: usize = 200;
 
 #[derive(Debug, Default)]
 pub(in crate::views) struct History {
@@ -277,7 +196,8 @@ pub(in crate::views) fn branch(root: &Path) -> Option<String> {
 pub(in crate::views) struct Cursor {
     // At a page break we only need destinations of unfinished edges.
     lanes: Vec<Option<String>>,
-    offset: usize,
+    /// How many commits are known.
+    pub offset: usize,
     last: String,
 }
 
@@ -353,70 +273,18 @@ pub(in crate::views) fn next_page(
     )
 }
 
-/// Whether the current branch has no commit yet. Git reports that with an error
-/// in its own language, so ask the references instead. A damaged reference
-/// keeps its error, and without an answer in time nobody can tell.
-fn unborn(root: &Path) -> Result<bool, String> {
-    let read = |args: &[&str]| match run(git(root).args(args)) {
-        Err(e) if e == late() => Err(e),
-        answer => Ok(answer.ok().map(|(out, _)| out)),
-    };
-    let Some(branch) = read(&["symbolic-ref", "--quiet", "HEAD"])? else {
-        return Ok(false);
-    };
-    if read(&["rev-parse", "--verify", "--quiet", "HEAD"])?.is_some() {
-        return Ok(false);
-    }
-    let path = read(&["rev-parse", "--git-path", branch.trim_end()])?;
-    Ok(path.is_some_and(|path| !root.join(path.trim_end_matches(['\r', '\n'])).is_file()))
-}
-
 fn history_page(root: &Path, file: Option<&Path>, cursor: Cursor) -> Result<Document, String> {
-    let output = match log(root, file, cursor.offset, Some("HEAD")) {
-        // Other branches can have commits.
-        Err(_) if unborn(root)? => log(root, file, cursor.offset, None),
-        output => output,
-    }?;
-    read_log(output, cursor)
+    let scope = pathspec(root, file);
+    let output = about(root, &|| git(root), |repository| {
+        repository.history(scope, cursor.offset)
+    })?;
+    read_log(text(output), cursor)
 }
 
-fn log(
-    root: &Path,
-    file: Option<&Path>,
-    offset: usize,
-    head: Option<&str>,
-) -> Result<(String, bool), String> {
-    let mut cmd = git(root);
-    // Revisit one row at a page boundary. Don't join two histories if the
-    // branch tips moved between requests. --parents rewrites the graph when
-    // a path limits the walk, so hidden ancestors don't leave dangling rails.
-    cmd.arg("log")
-        .arg(format!(
-            "--max-count={}",
-            PAGE + 1 + usize::from(offset > 0)
-        ))
-        .arg(format!("--skip={}", offset.saturating_sub(1)))
-        .args([
-            "--topo-order",
-            "--parents",
-            "--no-show-signature",
-            "--no-notes",
-            "--no-color",
-            "--decorate=full",
-            "--encoding=UTF-8",
-            "--date=format-local:%Y-%m-%d %H:%M",
-            "--format=%H%x00%P%x00%cd%x00%an%x00%D%x00%s",
-            "--branches",
-            "--remotes",
-            "--tags",
-        ])
-        .args(head)
-        .arg("--")
-        .args(pathspec(root, file));
-    run(&mut cmd)
-}
-
-fn read_log((mut log, truncated): (String, bool), mut cursor: Cursor) -> Result<Document, String> {
+pub(in crate::views) fn read_log(
+    (mut log, truncated): (String, bool),
+    mut cursor: Cursor,
+) -> Result<Document, String> {
     let overlap = cursor.offset > 0;
     if truncated {
         log.truncate(log.rfind('\n').unwrap_or(0));
@@ -500,62 +368,8 @@ pub(in crate::views) struct Change {
     pub row: usize,
 }
 
-/// Git for Windows sets up Git LFS for every user. Only repositories that ask
-/// for it run it, and only an administrator can change this entry.
-fn foreign_filter(scope: &str, key: &str, kinds: &[&str]) -> bool {
-    key.starts_with("filter.")
-        && kinds.iter().any(|kind| key.ends_with(kind))
-        && !(cfg!(windows) && scope == "system" && key.starts_with("filter.lfs."))
-}
-
-fn check_filters(command: impl Fn() -> Command) -> Result<(), String> {
-    // --no-ext-diff and --no-textconv do not disable clean filters.
-    let (list, truncated) =
-        run(command().args(["config", "-z", "--list", "--name-only", "--show-scope"]))?;
-    let mut fields = list.split_terminator('\0');
-    let mut filter = truncated;
-    let mut own = truncated;
-    while let (Some(scope), Some(key)) = (fields.next(), fields.next()) {
-        own |= scope == "local";
-        // Git 2.54 also runs hooks from configuration, and core.hooksPath does
-        // not disable them. Never run one that came with the repository.
-        if matches!(scope, "local" | "worktree")
-            && key.starts_with("hook.")
-            && key.ends_with(".command")
-        {
-            return Err(tr("Use Git in the terminal for this repository.").into());
-        }
-        filter |= foreign_filter(scope, key, &[".clean", ".process"]);
-    }
-    if !own {
-        // Git leaves out the settings of a repository that it does not trust.
-        // Usually it says so now. Else only a repository without any may go on.
-        let query = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
-        let (folder, _) = run(command().args(query))?;
-        let settings = Path::new(folder.trim_end_matches(['\r', '\n'])).join("config");
-        let none = match settings.metadata() {
-            Ok(file) => file.len() == 0,
-            Err(e) => e.kind() == io::ErrorKind::NotFound,
-        };
-        if !none {
-            return Err(tr("Use Git in the terminal for this repository.").into());
-        }
-    }
-    if filter {
-        return Err(tr(
-            "Cannot rule out a Git clean filter. Inspect working changes in a trusted Git client.",
-        )
-        .into());
-    }
-    Ok(())
-}
-
 /// Each line of the details is an element of its own.
 const DETAIL_ROWS: usize = 200;
-
-/// What the pane shows above the patch of a commit.
-const DETAILS: &str = "--format=Commit: %H%nParents: %P%nAuthor: %an <%ae>%nAuthor Date: %ad%n\
-    Committer: %cn <%ce>%nCommitter Date: %cd%n%n%B%x00";
 
 /// Rewrite the end of a date from Git, such as `+0200`, to `UTC+2`.
 fn utc(date: &str) -> String {
@@ -579,35 +393,16 @@ pub(super) fn diff(
     file: Option<&Path>,
     revision: Option<&str>,
 ) -> Result<Document, String> {
-    let mut cmd = git(root);
-    if let Some(id) = revision {
-        if !full_id(id) {
-            return Err(tr("Select a commit from Git history.").into());
-        }
-        cmd.args([
-            "show",
-            "--date=format:%Y-%m-%d %H:%M:%S %z",
-            DETAILS,
-            "--encoding=UTF-8",
-            "--no-show-signature",
-            "--no-notes",
-            "--diff-merges=first-parent",
-        ]);
-    } else {
-        check_filters(|| git(root))?;
-        cmd.arg("diff");
+    let scope = pathspec(root, file);
+    let output = about(root, &|| git(root), |repository| match revision {
+        Some(id) => repository.commit(scope, id),
+        None => repository.changes(scope),
+    })?;
+    let (mut text, truncated) = text(output);
+    if revision.is_none() {
+        text = without_pointers(text);
     }
-    let commit = revision.is_some();
-    let result = patch(cmd, root, file, &[revision.unwrap_or("HEAD")], commit);
-    if result.is_err() && !commit && unborn(root)? {
-        // Before the first commit, compare with an empty tree. Its ID depends
-        // on the hash of the repository.
-        let (tree, _) = run(git(root).args(["hash-object", "-t", "tree", "--stdin"]))?;
-        let mut cmd = git(root);
-        cmd.arg("diff");
-        return patch(cmd, root, file, &[tree.trim()], false);
-    }
-    result
+    Ok(patch_document(root, &text, truncated, revision.is_some()))
 }
 
 pub(super) fn compare(
@@ -616,12 +411,12 @@ pub(super) fn compare(
     from: &str,
     to: &str,
 ) -> Result<Document, String> {
-    if !full_id(from) || !full_id(to) {
-        return Err(tr("Select a commit from Git history.").into());
-    }
-    let mut cmd = git(root);
-    cmd.arg("diff");
-    patch(cmd, root, file, &[from, to], false)
+    let scope = pathspec(root, file);
+    let output = about(root, &|| git(root), |repository| {
+        repository.compare(scope, from, to)
+    })?;
+    let (text, truncated) = text(output);
+    Ok(patch_document(root, &text, truncated, false))
 }
 
 /// The full ID of a commit, branch or tag.
@@ -662,8 +457,12 @@ pub(in crate::views) fn is_pointer(lines: &[&str]) -> bool {
 }
 
 /// Without the filter of Git LFS, which never runs here, Git compares a file with
-/// its pointer. Say so in place of a patch that replaces every line.
-fn without_pointers(text: &str) -> String {
+/// its pointer. Say so in place of a patch that replaces every line. Only files on
+/// the disk have other contents than Git keeps.
+fn without_pointers(text: String) -> String {
+    if !text.contains(LFS_POINTER) {
+        return text;
+    }
     const FILE: &str = "\ndiff --git ";
     // The patch removes all lines of a pointer and keeps none. Those of any other
     // text, and further hunks, would be here too.
@@ -693,65 +492,54 @@ fn without_pointers(text: &str) -> String {
     text.split(FILE).map(file).collect::<Vec<_>>().join(FILE)
 }
 
-fn patch(
-    mut cmd: Command,
-    root: &Path,
-    file: Option<&Path>,
-    revisions: &[&str],
-    commit: bool,
-) -> Result<Document, String> {
-    cmd.args([
-        "--no-ext-diff",
-        "--no-textconv",
-        "--no-color",
-        "--relative",
-        "--raw",
-        "-z",
-        "--patch",
-        "--find-renames=50%",
-        "-l200",
-        // Only which commit of a submodule belongs here, not the files in it.
-        "--ignore-submodules=dirty",
-        "--submodule=short",
-    ])
-    .args(revisions)
-    .arg("--")
-    .args(pathspec(root, file));
-    let (mut text, truncated) = run(&mut cmd)?;
-    // Only files on the disk have other contents than Git keeps.
-    if !commit && revisions.len() == 1 && text.contains(LFS_POINTER) {
-        text = without_pointers(&text);
+/// The details of a commit for people, and the rest of its output.
+fn details(text: &str) -> (String, &str) {
+    let (message, rest) = text.split_once('\0').unwrap_or((text, ""));
+    let (fields, text) = message.split_once("\n\n").unwrap_or((message, ""));
+    let fields = fields
+        .lines()
+        // The first commit has no parents.
+        .filter(|line| *line != "Parents: ")
+        .map(|line| match line.split_once(" Date: ") {
+            Some((who @ ("Author" | "Committer"), date)) => {
+                format!("{who} Date: {}", utc(date))
+            }
+            _ => line.to_owned(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let message = format!("{fields}\n\n{text}").trim_end().to_owned();
+    (message, rest.trim_start_matches(['\0', '\n']))
+}
+
+/// What the answer of a host about a commit or a changed file has for people.
+pub(in crate::views) fn readable(text: String, commit: bool) -> String {
+    if !commit {
+        return raw_and_patch(&without_pointers(text)).1.to_owned();
     }
-    Ok(patch_document(root, &text, truncated, commit))
+    let (message, rest) = details(&text);
+    format!("{message}\n\n{}", raw_and_patch(rest).1)
+}
+
+/// The list of files and their patch.
+fn raw_and_patch(changes: &str) -> (&str, &str) {
+    changes.split_once("\0\0").unwrap_or(("", ""))
 }
 
 fn patch_document(root: &Path, text: &str, truncated: bool, commit: bool) -> Document {
     let mut patch = Patch::default();
     let mut clipped = truncated;
     let changes = if commit {
-        let (message, rest) = text.split_once('\0').unwrap_or((text, ""));
-        let (fields, text) = message.split_once("\n\n").unwrap_or((message, ""));
-        let fields = fields
-            .lines()
-            // The first commit has no parents.
-            .filter(|line| *line != "Parents: ")
-            .map(|line| match line.split_once(" Date: ") {
-                Some((who @ ("Author" | "Committer"), date)) => {
-                    format!("{who} Date: {}", utc(date))
-                }
-                _ => line.to_owned(),
-            })
-            .collect::<Vec<_>>()
-            .join("\n");
-        let mut details = lines(format!("{fields}\n\n{text}").trim_end(), false);
+        let (message, rest) = details(text);
+        let mut details = lines(&message, false);
         clipped |= details.truncated || details.rows.len() > DETAIL_ROWS;
         details.rows.truncate(DETAIL_ROWS);
         patch.message = details.rows;
-        rest.trim_start_matches(['\0', '\n'])
+        rest
     } else {
         text
     };
-    let (raw, body) = changes.split_once("\0\0").unwrap_or(("", ""));
+    let (raw, body) = raw_and_patch(changes);
     let mut records = raw.split_terminator('\0');
     let mut doc = lines(body, clipped);
     let mut sections = doc

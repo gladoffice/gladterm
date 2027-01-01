@@ -276,7 +276,9 @@ fn a_repository_of_another_account_opens_only_if_the_user_declared_it_safe() {
     fs::write(home.join(".gitconfig"), settings).unwrap();
     load_view(&root, None, View::History).unwrap();
     fs::write(home.join(".gitconfig"), "").unwrap();
-    git::SAFE_FOLDERS.lock().unwrap().as_mut().unwrap().0 -= git::SAFE_AGE;
+    let mut folders = gladterm_control::git::SAFE_FOLDERS.lock().unwrap();
+    folders.as_mut().unwrap().0 -= gladterm_control::git::SAFE_AGE;
+    drop(folders);
     assert!(error(View::History).contains("dubious ownership"));
 }
 

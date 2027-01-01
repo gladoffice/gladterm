@@ -180,28 +180,7 @@ pub fn trim_heap() {
     }
 }
 
-/// The time zone, and variables without which programs on Windows cannot
-/// start or find their libraries. They stay when a helper gets an environment of its own.
-pub fn needed() -> impl Iterator<Item = (&'static str, std::ffi::OsString)> {
-    let names: &[&str] = if cfg!(windows) {
-        &[
-            "PATH",
-            "PATHEXT",
-            "SystemRoot",
-            "SystemDrive",
-            "TEMP",
-            "TMP",
-        ]
-    } else {
-        // Git shows times in this zone.
-        &["TZ", "TZDIR"]
-    };
-    names
-        .iter()
-        .filter_map(|name| Some((*name, std::env::var_os(name)?)))
-}
-
-pub const NULL_DEVICE: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
+pub use gladterm_control::git::{NULL_DEVICE, needed};
 
 async fn read(
     pipe: impl AsyncRead + Unpin,

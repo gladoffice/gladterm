@@ -71,7 +71,7 @@ Files can open an existing **SSHFS** mount or a **GVfs SFTP** folder exposed as 
    fusermount3 -u "$HOME/work-project"
    ```
 
-While the server does not answer, everything that needs the folder waits, and continues when the server answers again. Terminals and local files keep working. On Linux, each waiting action can hold a background thread, and GladTerm adds more as needed. After 64 waiting actions, each further one can hold up terminals for a few seconds. Threads that GladTerm adds during such a wait or long work stay idle until you quit it.
+While the server does not answer, everything that needs the folder waits, and continues when the server answers again. Terminals and local files keep working. On Linux, each waiting action can hold a background thread, and GladTerm adds more as needed. After 64 waiting actions, each further one can hold up terminals for a few seconds. A terminal that gets no answer for four seconds disconnects. Its program keeps running, and **F5** connects again. Threads that GladTerm adds during such a wait or long work stay idle until you quit it.
 
 Content search reads files over the mount. Narrow the folder and use a file pattern to reduce transfers. Many small files can be especially slow on high-latency connections. A [filename index](index.md) can speed up repeated name searches but does not cache file contents.
 

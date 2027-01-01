@@ -173,6 +173,8 @@ impl Drag {
 pub struct Grid {
     pub metrics: Metrics,
     releases: std::collections::HashMap<String, Vec<u8>>,
+    /// The Return that is held down came too early after an error.
+    return_ignored: bool,
     hovered_link: Option<String>,
     hover_cell: Option<Cell>,
     selection: Option<Span>,

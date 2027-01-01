@@ -1754,6 +1754,10 @@ impl View {
     pub fn hides(&self) -> u64 {
         self.hides.load(Relaxed)
     }
+    /// Whether the user cannot know the last error yet.
+    pub fn just_warned(&self) -> bool {
+        self.warned.is_some_and(|at| at.elapsed() < NOTICED)
+    }
     /// The bytes of a paste. Typing goes on after a refused one, but a Return that
     /// was meant for the pasted text would run what is at the prompt.
     pub fn encode_paste(&mut self, text: &str, bracketed: bool) -> Result<Vec<u8>, &'static str> {
@@ -1762,9 +1766,7 @@ impl View {
     pub fn input(&self, data: Vec<u8>, target: Option<Foreground>, movement: bool) -> Accepted {
         // Nobody reads a message this fast, and Return would run what is left at
         // the prompt.
-        if matches!(data[..], [b'\r' | b'\n'])
-            && self.warned.is_some_and(|at| at.elapsed() < NOTICED)
-        {
+        if matches!(data[..], [b'\r' | b'\n']) && self.just_warned() {
             return Ok(());
         }
         self.send(

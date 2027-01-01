@@ -55,6 +55,7 @@ DRAWING = f"""<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
 </svg>
 """
 GBK = ("中文编码的文本\n" * 20).encode("gbk")
+OTHER = ("文本的编码\n" * 20).encode("gbk")
 # By name, xdotool adds a modifier.
 F5 = "71"
 UNKNOWN = b'{"error":"unknown variant `files`, expected one of `spawn`"}\n'
@@ -88,7 +89,11 @@ class Front:
                     if self.mode == "old":
                         client.sendall(UNKNOWN)
                         continue
-                held = {"slow": b'{"op":"list","path"', "start": b'"most":4194304}'}
+                held = {
+                    "slow": b'{"op":"list","path"',
+                    "first": b'{"op":"read","path"',
+                    "start": b'"most":4194304}',
+                }
                 if held.get(self.mode, b"no") in line:
                     while self.mode and not self.left(client):
                         sleep(0.02)
@@ -381,6 +386,33 @@ def exercise(front, accept, ssh_pid):
             wait("no helper", lambda: helpers() == 0)
             assert shown().startswith(wrong), "the choice is lost"
 
+            # A choice is for the file on screen and not for the one that loads.
+            row("gbk.txt").do_action(0)
+            wait("GBK", lambda: shown() == GBK.decode("gbk"))
+            front.mode = "first"
+            row("other-gbk.txt").do_action(0)
+            wait("a waiting helper", lambda: helpers() == 1)
+            press("Change Encoding")
+            press("Big5", Atspi.Role.TOGGLE_BUTTON)
+            wait("the chosen encoding", lambda: shown() == GBK.decode("big5"))
+            front.mode = None
+            wait("the other file", lambda: shown() not in ("", GBK.decode("big5")))
+            wait("no helper", lambda: helpers() == 0)
+            assert shown() == OTHER.decode("gbk"), "the choice of another file"
+
+            # It also counts if nothing else can read all of the text.
+            front.mode = "start"
+            row("utf16.txt").do_action(0)
+            wait("the start as ASCII", lambda: shown().startswith('"o"o'))
+            press("Change Encoding")
+            press("UTF-16LE", Atspi.Role.TOGGLE_BUTTON)
+            wait("the chosen encoding", lambda: shown().startswith("漢漢"))
+            assert "Partial preview" in everything()
+            front.mode = None
+            wait("all of it", lambda: "Partial preview" not in everything())
+            wait("no helper", lambda: helpers() == 0)
+            assert shown().startswith("漢漢"), "the text is gone"
+
             # Another encoding needs nothing from the host.
             row("gbk.txt").do_action(0)
             wait("GBK", lambda: "中文编码" in shown())
@@ -536,7 +568,10 @@ def main():
     (host / "long.txt").write_text(long)
     (host / "small.py").write_text("def one():\n    return 'one two'\n\n\none()\n")
     (host / "gbk.txt").write_bytes(GBK)
+    (host / "other-gbk.txt").write_bytes(OTHER)
     (host / "long-gbk.txt").write_bytes(GBK * 2000)
+    # Its first 256 KiB look like ASCII, and the zero at the end like no text.
+    (host / "utf16.txt").write_bytes(("漢" * (128 << 10) + "A").encode("utf-16-le"))
     (host / "only-here").touch()
     (host / "data.bin").write_bytes(b"\x7fELF" + bytes(4092))
     # Noise does not shrink, so this one comes in many parts.

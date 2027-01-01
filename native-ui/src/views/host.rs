@@ -4,9 +4,7 @@
 //! Each action has its own connection, so nothing runs on the host in between.
 mod preview;
 
-use super::{
-    chevron, data::Encoding, explorer, icons, image::Viewport, note, notice, status_bar, tip,
-};
+use super::{chevron, explorer, icons, image::Viewport, note, notice, status_bar, tip};
 use crate::{
     button::button,
     i18n::{msg, tr},
@@ -182,8 +180,6 @@ pub(crate) struct HostView {
     find: Option<Find>,
     /// The Find field that went away with its file.
     old_field: Option<FocusHandle>,
-    /// The one that the user chose for this file, until F5.
-    encoding: Option<Encoding>,
     /// Whether the list of encodings is open.
     encodings: bool,
     tree_error: Option<String>,
@@ -290,6 +286,12 @@ fn plain(text: &str) -> String {
     super::mark_directions(&text.replace(char::is_control, "�")).into_owned()
 }
 
+/// The same for a path. Its end matters most.
+fn plain_path(path: &str) -> String {
+    let start = path.char_indices().rev().nth(LONGEST - 1);
+    plain(&path[start.map_or(0, |(at, _)| at)..])
+}
+
 impl HostView {
     /// It loads nothing before it is visible.
     pub(crate) fn new(route: Route, host: Arc<str>, cx: &mut Context<Self>) -> Self {
@@ -315,7 +317,6 @@ impl HostView {
             viewport: Viewport::default(),
             find: None,
             old_field: None,
-            encoding: None,
             encodings: false,
             tree_error: None,
             file_error: None,
@@ -381,7 +382,9 @@ impl HostView {
     fn refresh(&mut self, cx: &mut Context<Self>) {
         self.look_again();
         self.anew = true;
-        self.encoding = None;
+        if let Some(file) = &mut self.file {
+            file.chosen = None;
+        }
         self.sync(cx);
     }
 
@@ -512,7 +515,7 @@ impl HostView {
 
     fn label(&self, path: &HostPath) -> String {
         let tree = self.tree.as_ref();
-        let path = tree.map(|tree| plain(&tree.root.folder.text(path)));
+        let path = tree.map(|tree| plain_path(&tree.root.folder.text(path)));
         format!("{}:{}", self.host, path.unwrap_or_default())
     }
 
@@ -575,12 +578,9 @@ impl HostView {
         let Some(tree) = &self.tree else {
             return;
         };
-        if self.asked.as_ref() != Some(&path) {
-            self.encoding = None;
-        }
         let (send, mut steps) = mpsc::unbounded();
         let (route, root) = (self.route.clone(), tree.root.clone());
-        let work = preview::fetch(route, root, path.clone(), self.encoding, send);
+        let work = preview::fetch(route, root, path.clone(), self.chosen(&path), send);
         let work = cx.background_spawn(work);
         self.asked = Some(path.clone());
         self.file_error = None;
@@ -610,10 +610,7 @@ impl HostView {
         self.reading = None;
         self.reached(done.as_ref().err());
         match done {
-            Ok(got) => {
-                self.show(path.clone(), got, cx);
-                self.keep_encoding(cx);
-            }
+            Ok(got) => self.show(path.clone(), got, cx),
             Err(error) => {
                 let text = self.explain(&error);
                 self.file_error = Some(if refused(&error) {
@@ -1018,6 +1015,14 @@ mod tests {
     fn a_text_of_the_host_has_a_limit() {
         assert_eq!(plain("a\nb"), "a�b");
         assert_eq!(plain(&"é".repeat(LONGEST + 1)), "é".repeat(LONGEST));
+    }
+
+    #[test]
+    fn a_long_path_keeps_its_end() {
+        assert_eq!(plain_path("/s/a\nb"), "/s/a�b");
+        let long = format!("{}/name", "/é".repeat(LONGEST));
+        let shown = plain_path(&long);
+        assert!(shown.ends_with("/é/name") && shown.chars().count() == LONGEST);
     }
 
     #[test]

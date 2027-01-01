@@ -15,7 +15,10 @@ use crate::{
         image::{self, Picture, Viewport},
         note, notice, strip,
     },
-    wire::host::{HostPath, Root, Start},
+    wire::{
+        host::{HostPath, Root, Start},
+        within,
+    },
 };
 use crop::Rope;
 use futures_channel::mpsc::UnboundedSender;
@@ -32,12 +35,14 @@ use std::io;
 
 /// Of a longer text only the start is shown.
 const TEXT: usize = 4 * 1024 * 1024;
+/// Seconds for all of a large file. 8 MiB fit if 14 KiB arrive in each.
+const TRANSFER: u64 = 600;
 
 /// What has arrived of a file.
 pub(super) struct Got {
-    pub size: u64,
-    bytes: Vec<u8>,
-    partial: bool,
+    start: Start,
+    /// The choice of the user that `text` follows, if it can.
+    chosen: Option<Encoding>,
     /// Missing if this is no text.
     text: Option<(Encoding, Rope)>,
     picture: Option<Picture>,
@@ -56,43 +61,55 @@ fn decode(bytes: &[u8], partial: bool, encoding: Option<Encoding>) -> Option<(En
 }
 
 impl Got {
-    fn new(start: Start, encoding: Option<Encoding>) -> Self {
-        let Start {
-            size,
-            bytes,
-            partial,
-        } = start;
-        let text =
-            decode(&bytes, partial, encoding).map(|(encoding, text)| (encoding, Rope::from(text)));
+    fn new(start: Start, chosen: Option<Encoding>) -> Self {
+        let text = decode(&start.bytes, start.partial, chosen);
+        let text = text.map(|(encoding, text)| (encoding, Rope::from(text)));
         let drawing = text.as_ref().map(|(_, text)| text);
-        let drawing = drawing.filter(|text| !partial && image::holds_svg(text));
+        let drawing = drawing.filter(|text| !start.partial && image::holds_svg(text));
         let picture = drawing.map(image::from_svg);
         Self {
-            size,
-            bytes,
-            partial,
+            start,
+            chosen,
             text,
             picture,
         }
     }
 
+    /// The user can choose another encoding while the bytes are on their way.
+    fn follow(self, chosen: Option<Encoding>) -> Self {
+        // A picture comes without its bytes.
+        if self.chosen == chosen || self.start.bytes.is_empty() {
+            return self;
+        }
+        Self::new(self.start, chosen)
+    }
+
     fn picture(size: u64, picture: Picture) -> Self {
         Self {
-            size,
-            bytes: Vec::new(),
-            partial: false,
+            start: Start {
+                size,
+                bytes: Vec::new(),
+                partial: false,
+            },
+            chosen: None,
             text: None,
             picture: Some(picture),
         }
     }
 }
 
-/// Wait until fewer than two large files are on their way. A host that hangs
-/// takes one place, and only until its time is over.
+/// Wait until fewer than two large files are on their way. A host that hangs or
+/// sends very slowly takes one place, and only until its time is over.
 async fn turn() -> MutexGuard<'static, ()> {
     static PLACES: [Mutex<()>; 2] = [const { Mutex::new(()) }; 2];
     let [one, two] = &PLACES;
     select(one.lock(), two.lock()).await.factor_first().0
+}
+
+/// The time counts from the start of the work, not of the wait.
+async fn in_turn<T>(seconds: u64, work: impl Future<Output = io::Result<T>>) -> io::Result<T> {
+    let _turn = turn().await;
+    within(seconds, work).await
 }
 
 pub(super) async fn fetch(
@@ -120,13 +137,15 @@ pub(super) async fn fetch(
             if !start.partial {
                 return Ok(Got::picture(size, image::from_bytes(&start.bytes)));
             }
-            let _turn = turn().await;
-            let mut files = open(&route, &root).await?;
-            let all = files.read(&path, MOST, |_| true, progress).await?;
+            let all = in_turn(TRANSFER, async {
+                let mut files = open(&route, &root).await?;
+                files.read(&path, MOST, |_| true, progress).await
+            });
+            let all = all.await?;
             return Ok(Got::picture(all.size, image::from_bytes(&all.bytes)));
         }
         let got = Got::new(start, encoding);
-        if got.text.is_none() || !got.partial || got.size > TEXT as u64 {
+        if got.text.is_none() || !got.start.partial || got.start.size > TEXT as u64 {
             return Ok(got);
         }
         // A drawing is not shown as text first.
@@ -134,11 +153,12 @@ pub(super) async fn fetch(
         if !drawing {
             let _ = steps.unbounded_send(Step::Start(got));
         }
-        let _turn = turn().await;
-        let mut files = open(&route, &root).await?;
-        // Again from its start, so that all of it is from one moment.
-        let all = files.read(&path, TEXT, |_| true, progress).await?;
-        Ok(Got::new(all, encoding))
+        let all = in_turn(TRANSFER, async {
+            let mut files = open(&route, &root).await?;
+            // Again from its start, so that all of it is from one moment.
+            files.read(&path, TEXT, |_| true, progress).await
+        });
+        Ok(Got::new(all.await?, encoding))
     };
     let all = all.await;
     let _ = steps.unbounded_send(Step::Done(all));
@@ -150,6 +170,8 @@ pub(super) struct Shown {
     bytes: Vec<u8>,
     partial: bool,
     text: Option<(Encoding, Entity<Draft>)>,
+    /// The encoding that the user chose for this file, until F5.
+    pub chosen: Option<Encoding>,
     picture: Option<Picture>,
     /// Whether the picture is on screen and not its source.
     pictured: bool,
@@ -186,8 +208,15 @@ impl HostView {
         self.file.as_ref()?.code()
     }
 
+    /// What the user chose for a file. Only the one on screen can have a choice.
+    pub(super) fn chosen(&self, path: &HostPath) -> Option<Encoding> {
+        self.file.as_ref().filter(|file| file.path == *path)?.chosen
+    }
+
     /// The same file stays where it was.
     pub(super) fn show(&mut self, path: HostPath, got: Got, cx: &mut Context<Self>) {
+        let chosen = self.chosen(&path);
+        let got = got.follow(chosen);
         let old = self.file.take();
         if let Some(old) = &old {
             old.release(cx);
@@ -214,27 +243,23 @@ impl HostView {
             };
             (encoding, code)
         });
+        if let (Some(chosen), Some((now, _))) = (chosen, &text)
+            && now.without_bom() != chosen
+        {
+            self.file_error = Some(data::decode_error(chosen).to_string());
+        }
         self.file = Some(Shown {
             path,
-            size: got.size,
-            bytes: got.bytes,
-            partial: got.partial,
+            size: got.start.size,
+            bytes: got.start.bytes,
+            partial: got.start.partial,
             text,
+            chosen,
             picture: got.picture,
             pictured,
         });
         self.mark_found(cx);
         cx.notify();
-    }
-
-    /// The user can choose one while the rest of the text is on its way.
-    pub(super) fn keep_encoding(&mut self, cx: &mut Context<Self>) {
-        let text = self.file.as_ref().and_then(|file| file.text.as_ref());
-        if let (Some(chosen), Some((now, _))) = (self.encoding, text)
-            && now.without_bom() != chosen
-        {
-            self.choose_encoding(chosen, cx);
-        }
     }
 
     fn choose_encoding(&mut self, encoding: Encoding, cx: &mut Context<Self>) {
@@ -249,7 +274,7 @@ impl HostView {
         };
         match data::text_in(encoding, &file.bytes, file.partial) {
             Some((encoding, text)) => {
-                self.encoding = Some(encoding.without_bom());
+                file.chosen = Some(encoding.without_bom());
                 *now = encoding;
                 code.update(cx, |code, cx| code.show_version(Rope::from(text), cx));
             }
@@ -528,5 +553,31 @@ impl HostView {
                     .child(code.clone()),
             )
             .children(open)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use async_io::{Timer, block_on};
+    use std::time::Duration;
+
+    #[test]
+    fn a_slow_transfer_gives_its_place_back() {
+        // Something arrives all the time, but never all of it in time.
+        let slow = || {
+            in_turn(1, async {
+                for _ in 0..40 {
+                    Timer::after(Duration::from_millis(50)).await;
+                }
+                Ok(())
+            })
+        };
+        let (one, two, next) =
+            block_on(async { futures_util::join!(slow(), slow(), in_turn(1, async { Ok(()) })) });
+        for slow in [one, two] {
+            assert_eq!(slow.unwrap_err().kind(), io::ErrorKind::TimedOut);
+        }
+        assert!(next.is_ok());
     }
 }

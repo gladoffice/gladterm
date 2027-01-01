@@ -317,7 +317,10 @@ async fn timed<T>(operation: impl Future<Output = io::Result<T>>) -> io::Result<
     within(4, operation).await
 }
 
-async fn within<T>(seconds: u64, operation: impl Future<Output = io::Result<T>>) -> io::Result<T> {
+pub(crate) async fn within<T>(
+    seconds: u64,
+    operation: impl Future<Output = io::Result<T>>,
+) -> io::Result<T> {
     let timeout = async {
         Timer::after(Duration::from_secs(seconds)).await;
         Err(io::Error::new(

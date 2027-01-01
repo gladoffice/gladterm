@@ -14,7 +14,7 @@ use crate::{
     theme::{Color, UiColors},
     wire::{
         SessionList,
-        host::{Files, HostFolder, HostPath, Listing, Root},
+        host::{Files, HostFolder, HostPath, LONGEST, Listing, Root},
     },
 };
 use futures_channel::mpsc;
@@ -283,9 +283,11 @@ async fn project(route: &Route, instance: &str, id: u64) -> io::Result<HostFolde
     HostFolder::new(folder).ok_or_else(|| io::Error::other(WINDOWS))
 }
 
-/// Never let a name of the host hide or reorder what stands beside it.
-fn plain(name: &str) -> String {
-    super::mark_directions(&name.replace(char::is_control, "�")).into_owned()
+/// Never let a text of the host hide or reorder what stands beside it, or take
+/// long to lay out.
+fn plain(text: &str) -> String {
+    let text: String = text.chars().take(LONGEST).collect();
+    super::mark_directions(&text.replace(char::is_control, "�")).into_owned()
 }
 
 impl HostView {
@@ -608,7 +610,10 @@ impl HostView {
         self.reading = None;
         self.reached(done.as_ref().err());
         match done {
-            Ok(got) => self.show(path.clone(), got, cx),
+            Ok(got) => {
+                self.show(path.clone(), got, cx);
+                self.keep_encoding(cx);
+            }
             Err(error) => {
                 let text = self.explain(&error);
                 self.file_error = Some(if refused(&error) {
@@ -1007,6 +1012,12 @@ mod tests {
         let folder = &tree.root.folder;
         let lines = tree.lines.iter();
         lines.map(|line| folder.text(&line.path)).collect()
+    }
+
+    #[test]
+    fn a_text_of_the_host_has_a_limit() {
+        assert_eq!(plain("a\nb"), "a�b");
+        assert_eq!(plain(&"é".repeat(LONGEST + 1)), "é".repeat(LONGEST));
     }
 
     #[test]

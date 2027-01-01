@@ -2,7 +2,7 @@
 //! their own without a way to a `Path`, so that nothing opens them here.
 use super::{Connection, decode_reply, within};
 use futures_lite::io::AsyncReadExt;
-use gladterm_control::files::{Entry, File, Opened, PART, Page, Part, Request, SHOWN};
+use gladterm_control::files::{Entry, File, Opened, PAGE, PART, Page, Part, Request, SHOWN};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     io,
@@ -12,6 +12,8 @@ use std::{
 
 /// Seconds for each answer. The disk of the host can be slow or gone.
 const ANSWER: u64 = 10;
+/// Bytes of a name or characters of a text from a host. Real ones are shorter.
+pub const LONGEST: usize = 4096;
 /// A part of a file that takes longer would be noticed while typing.
 const QUICK: Duration = Duration::from_millis(50);
 
@@ -135,13 +137,22 @@ impl Files {
         decode_reply(&self.0.ask(ANSWER, request).await?)
     }
 
+    async fn page(&mut self, request: &Request) -> io::Result<Page> {
+        let page: Page = self.ask(request).await?;
+        let fits = |entry: &Entry| entry.name.len() <= LONGEST;
+        if page.entries.len() > PAGE || !page.entries.iter().all(fits) {
+            return Err(invalid());
+        }
+        Ok(page)
+    }
+
     /// The first names, in pages, so that typed characters come between them.
     pub async fn list(&mut self, path: &HostPath) -> io::Result<Listing> {
         let path = path.0.clone();
-        let mut page: Page = self.ask(&Request::List { path }).await?;
+        let mut page = self.page(&Request::List { path }).await?;
         let mut entries = page.entries;
         while page.more && entries.len() < SHOWN {
-            page = self.ask(&Request::More).await?;
+            page = self.page(&Request::More).await?;
             if page.entries.is_empty() {
                 return Err(invalid());
             }
@@ -182,7 +193,8 @@ impl Files {
             let part: Part = decode_reply(&answer)?;
             waiting -= 1;
             let from = bytes.len();
-            if part.bytes > PART || from + part.bytes > most || !part.end && part.bytes == 0 {
+            // Only the last part can be short, so a file has few of them.
+            if part.bytes > PART || from + part.bytes > most || !part.end && part.bytes != PART {
                 return Err(invalid());
             }
             let start = Instant::now();
@@ -195,7 +207,8 @@ impl Files {
             }
             return Ok(Start {
                 size,
-                partial: (bytes.len() as u64) < size,
+                // The size of a file in /sys says nothing about its text.
+                partial: !part.end || size > most as u64,
                 bytes,
             });
         }
@@ -205,6 +218,61 @@ impl Files {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::wire::local;
+    use futures_lite::io::{AsyncWriteExt, BufReader};
+
+    /// A host that has sent its answers already. The other end stays open.
+    async fn host(answers: &str) -> (Files, impl Sized) {
+        let (client, mut peer) = local::pair().unwrap();
+        peer.write_all(answers.as_bytes()).await.unwrap();
+        (Files(Connection(BufReader::new(client))), peer)
+    }
+
+    #[test]
+    fn a_host_cannot_send_endless_names() {
+        let list = |names: Vec<String>| {
+            let entries = names.iter().map(|name| Entry {
+                name: name.clone(),
+                kind: gladterm_control::files::Kind::File,
+            });
+            let page = Page {
+                entries: entries.collect(),
+                more: false,
+                left_out: false,
+            };
+            let answer = serde_json::to_string(&page).unwrap() + "\n";
+            async_io::block_on(async {
+                let (mut files, _peer) = host(&answer).await;
+                files
+                    .list(&HostPath::default())
+                    .await
+                    .map(|l| l.entries.len())
+            })
+        };
+        assert_eq!(list(vec!["a".repeat(LONGEST)]).unwrap(), 1);
+        assert!(list(vec!["a".repeat(LONGEST + 1)]).is_err());
+        assert_eq!(list(vec!["a".into(); PAGE]).unwrap(), PAGE);
+        assert!(list(vec!["a".into(); PAGE + 1]).is_err());
+    }
+
+    #[test]
+    fn only_the_last_part_of_a_file_is_short() {
+        let read = |answers: &str| {
+            async_io::block_on(async {
+                let (mut files, _peer) = host(answers).await;
+                let path = HostPath::default().join("a");
+                files.read(&path, 2 * PART, |_| true, |_| ()).await
+            })
+        };
+        let short = r#"{"bytes":1,"end":false}"#;
+        let last = r#"{"bytes":1,"end":true}"#;
+        assert!(read(&format!("{{\"size\":2}}\n{short}\na{last}\nb")).is_err());
+        // A file in /sys is shorter than it says.
+        let whole = read(&format!("{{\"size\":4096}}\n{last}\nb")).unwrap();
+        assert!(whole.bytes == b"b" && !whole.partial);
+        let more = read(&format!("{{\"size\":99999}}\n{last}\nb")).unwrap();
+        assert!(more.partial);
+    }
 
     #[test]
     fn paths_of_a_host_keep_their_slashes_and_their_folder() {

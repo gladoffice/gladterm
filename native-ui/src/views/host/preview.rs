@@ -103,10 +103,12 @@ pub(super) async fn fetch(
     steps: UnboundedSender<Step>,
 ) {
     let all = async {
-        let mut files = open(&route, &root).await?;
         let is_text =
             |part: &[u8]| !image::is_raster(part) && decode(part, true, encoding).is_some();
+        // No helper waits on the host while this waits for its turn.
+        let mut files = open(&route, &root).await?;
         let start = files.read(&path, START, is_text, |_| ()).await?;
+        drop(files);
         let size = start.size;
         let progress = |read| {
             let _ = steps.unbounded_send(Step::Percent(read as u64 * 100 / size.max(1)));
@@ -115,7 +117,11 @@ pub(super) async fn fetch(
             if size > MOST as u64 {
                 return Ok(Got::picture(size, Picture::too_large()));
             }
+            if !start.partial {
+                return Ok(Got::picture(size, image::from_bytes(&start.bytes)));
+            }
             let _turn = turn().await;
+            let mut files = open(&route, &root).await?;
             let all = files.read(&path, MOST, |_| true, progress).await?;
             return Ok(Got::picture(all.size, image::from_bytes(&all.bytes)));
         }
@@ -129,6 +135,7 @@ pub(super) async fn fetch(
             let _ = steps.unbounded_send(Step::Start(got));
         }
         let _turn = turn().await;
+        let mut files = open(&route, &root).await?;
         // Again from its start, so that all of it is from one moment.
         let all = files.read(&path, TEXT, |_| true, progress).await?;
         Ok(Got::new(all, encoding))
@@ -218,6 +225,16 @@ impl HostView {
         });
         self.mark_found(cx);
         cx.notify();
+    }
+
+    /// The user can choose one while the rest of the text is on its way.
+    pub(super) fn keep_encoding(&mut self, cx: &mut Context<Self>) {
+        let text = self.file.as_ref().and_then(|file| file.text.as_ref());
+        if let (Some(chosen), Some((now, _))) = (self.encoding, text)
+            && now.without_bom() != chosen
+        {
+            self.choose_encoding(chosen, cx);
+        }
     }
 
     fn choose_encoding(&mut self, encoding: Encoding, cx: &mut Context<Self>) {
@@ -433,7 +450,13 @@ impl HostView {
             .gap_1()
             .px_2()
             .child(path_end(self.label(&file.path)).flex_1())
-            .child(div().flex_none().text_color(rgb(ui.muted)).child(size));
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(rgb(ui.muted))
+                    .child(size),
+            );
         if file.picture.is_some() && file.text.is_some() {
             let mode = |label, icon, picture| {
                 let selected = file.pictured == picture;

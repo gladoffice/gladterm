@@ -224,7 +224,7 @@ impl<V: Vt> Emulator<V> {
         let alt = self.vt.alternate();
         let rows = i32::from(self.vt.size().1);
         if !alt {
-            self.facts.info.prompts.retain_mut(|y| {
+            self.facts.prompts.retain_mut(|(y, _)| {
                 *y -= delta;
                 (-(history as i32)..rows).contains(y)
             });
@@ -242,20 +242,23 @@ impl<V: Vt> Emulator<V> {
 
     /// Line and column of the prompts and pictures on the primary screen.
     pub(super) fn spots(&self) -> Vec<(i32, usize)> {
-        let prompts = self.facts.info.prompts.iter().map(|y| (*y, 0));
+        let prompts = self.facts.prompts.iter().copied();
         prompts.chain(self.graphics.spots()).collect()
     }
 
     /// Put them where they are in a new width. Those without a row are gone.
     pub(super) fn move_spots(&mut self, spots: Vec<Option<output::Moved>>) {
         let mut spots = spots.into_iter();
-        let prompts = &mut self.facts.info.prompts;
-        prompts.retain_mut(|y| {
-            let spot = spots.next().flatten();
-            spot.map(|(now, _)| *y = now).is_some()
+        let prompts = &mut self.facts.prompts;
+        prompts.retain_mut(|(y, x)| {
+            let Some((row, column)) = spots.next().flatten() else {
+                return false;
+            };
+            (*y, *x) = (row, column.unwrap_or(*x));
+            true
         });
         // Two can meet in one row of a wider screen.
-        prompts.dedup();
+        prompts.dedup_by_key(|(y, _)| *y);
         self.graphics.move_spots(spots)
     }
 
@@ -373,12 +376,12 @@ impl<V: Vt> Emulator<V> {
             if !alt {
                 self.facts.hidden = history;
                 // They would slow every redraw of the program.
-                self.facts.hidden_prompts = std::mem::take(&mut self.facts.info.prompts);
+                self.facts.hidden_prompts = std::mem::take(&mut self.facts.prompts);
                 self.primary = Some(row);
                 return;
             }
             self.graphics.leave_alternate();
-            self.facts.info.prompts = std::mem::take(&mut self.facts.hidden_prompts);
+            self.facts.prompts = std::mem::take(&mut self.facts.hidden_prompts);
             let (history, top) = (self.facts.hidden, self.primary.take());
             if self.console {
                 let back = history as i32 - self.vt.history() as i32;
@@ -394,7 +397,7 @@ impl<V: Vt> Emulator<V> {
             }
             if top.is_none() {
                 // A new width moved these by an unknown number of rows.
-                self.facts.info.prompts.clear();
+                self.facts.prompts.clear();
                 self.graphics.clear(false, false);
                 self.graphics.clear(false, true);
             }
@@ -501,7 +504,7 @@ impl<V: Vt> Emulator<V> {
             }
             if scanner.escape.is_empty() {
                 let run = &data[..data.len().min(HISTORY_LIMIT)];
-                let n = if self.facts.info.prompts.is_empty() && !self.graphics.active() {
+                let n = if self.facts.prompts.is_empty() && !self.graphics.active() {
                     redraw_prefix(run)
                 } else {
                     memchr::memchr(27, run).unwrap_or(run.len())
@@ -509,7 +512,7 @@ impl<V: Vt> Emulator<V> {
                 self.ansi(&run[..n]);
                 // In insert mode every character moves the rest of its row.
                 let each = if self.vt.inserts() { self.columns() } else { 1 };
-                self.turn.work += n * each + self.facts.info.prompts.len();
+                self.turn.work += n * each + self.facts.prompts.len();
                 if n == run.len() {
                     data = &data[n..];
                     continue;
@@ -546,6 +549,7 @@ impl<V: Vt> Emulator<V> {
                         self.facts.reports.reset();
                         self.facts.notices.reset();
                         self.facts.hidden = 0;
+                        self.facts.prompts.clear();
                         self.facts.hidden_prompts.clear();
                         self.pixel_mouse = false;
                         self.may_switch_columns = false;
@@ -624,7 +628,7 @@ impl<V: Vt> Emulator<V> {
                     }
                     b']' => {
                         // Searching the marks of all prompts can cost the most.
-                        self.turn.work += 64 + buf.len() + self.facts.info.prompts.len();
+                        self.turn.work += 64 + buf.len() + self.facts.prompts.len();
                         self.osc_command(buf, end)
                     }
                     b'P' if end == 27 && sixel::starts(&buf[2..]) => self.sixel(&buf[2..]),
@@ -678,7 +682,7 @@ impl<V: Vt> Emulator<V> {
                 self.graphics.clear(alt, history);
                 if history {
                     if !alt {
-                        self.facts.info.prompts.retain(|y| *y >= 0)
+                        self.facts.prompts.retain(|(y, _)| *y >= 0)
                     }
                     let top = self.text().top();
                     self.ansi(data);
@@ -690,7 +694,7 @@ impl<V: Vt> Emulator<V> {
                     let cursor = self.vt.cursor();
                     // Prompts move to the history with their text.
                     self.ansi(V::CLEAR);
-                    self.facts.info.prompts.retain(|y| *y < 0);
+                    self.facts.prompts.retain(|(y, _)| *y < 0);
                     if self.vt.cursor() != cursor {
                         self.vt.move_to(cursor)
                     }
@@ -988,8 +992,12 @@ impl<V: Vt> Emulator<V> {
                 if self.mark_key.is_none(){self.mark_key=key.filter(|key|key.len()<=64).map(Into::into)}
                 // Jumps between prompts also find those of other shells.
                 if kind==Some("A"){
-                    let row=self.vt.cursor().1;
-                    if let Err(index)=self.facts.info.prompts.binary_search(&row){self.facts.info.prompts.insert(index,row)}
+                    let (column,row)=self.vt.cursor();
+                    let prompts=&mut self.facts.prompts;
+                    match prompts.binary_search_by_key(&row,|(y,_)|*y){
+                        Ok(index)=>prompts[index].1=column,
+                        Err(index)=>prompts.insert(index,(row,column)),
+                    }
                 }
                 // The output of a command must not pass for the end of it. The
                 // place where typing starts is safe right after our prompt.

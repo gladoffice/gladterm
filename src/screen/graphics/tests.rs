@@ -283,6 +283,26 @@ fn iterm_pictures_arrive_in_parts() {
 }
 
 #[test]
+fn a_prompt_behind_other_text_stays_with_it_in_a_new_width() {
+    for &engine in ENGINES {
+        let (mut screen, _) = open(engine, 80, 24);
+        // The output before the prompt has no line break at its end.
+        screen.advance(format!("{}\x1b]133;A\x07$ command", "x".repeat(50)).as_bytes());
+        for (cols, before) in [(40, 10), (20, 10), (60, 50), (80, 50)] {
+            screen.resize(Size(cols, 24)).unwrap();
+            screen.scroll(99);
+            let now = frame(&mut screen);
+            let prompts = &now.terminal.prompts;
+            assert_eq!(prompts.len(), 1, "{engine:?} {cols}");
+            let row = now.lines[prompts[0] as usize][0].1.as_str();
+            let (text, prompt) = row.split_once('$').unwrap_or_default();
+            assert_eq!(text, "x".repeat(before), "{engine:?} {cols}");
+            assert!(prompt.starts_with(" comm"), "{engine:?} {cols}");
+        }
+    }
+}
+
+#[test]
 fn prompts_and_pictures_stay_with_their_text_in_a_new_width() {
     for &engine in ENGINES {
         let (mut screen, _) = open(engine, 80, 24);

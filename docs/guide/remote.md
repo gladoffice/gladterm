@@ -36,12 +36,13 @@ Local and remote tabs can share a window. Check the SSH destination in the tab t
 
 ## Look at files on the host
 
-**Files on the host** shows the project of an SSH terminal without a mount. It is read-only. Choose it in the menu of the terminal's tab or in the command palette (**Ctrl+Shift+P**). Its title names the host.
+**Files on the host** shows the project of an SSH terminal without a mount and can edit its text files. Choose it in the menu of the terminal's tab or in the command palette (**Ctrl+Shift+P**). Its title names the host.
 
 - Select a folder to open it, or a file to read it. In the list, **Ctrl+C** copies the path on the host.
 - A text up to 4 MiB is shown in full. Its start appears first, and the bar at the bottom says how much of the rest is here. Of a longer text you see the first 256 KiB, marked as a partial preview.
 - Pictures up to 8 MiB open with the same zoom controls as in Editor. For an SVG drawing, the buttons **Text** and **Image** switch between its source and the picture. Files on this computer that a drawing names are not loaded. Other files have no preview.
-- The text has colors, line numbers and folding like in Editor, but nothing changes it: typing, pasting and cutting leave it alone. **Tab** moves the keyboard into the text and back. **Ctrl+C** copies what you selected. **Ctrl+F** finds text and **F3** goes to the next match. If the characters are wrong, choose another encoding above the text. **F5** goes back to the detected one.
+- The text has colors, line numbers and folding like in Editor. **Tab** moves the keyboard into the text, and **Esc** leads back. **Ctrl+C** copies what you selected. **Ctrl+F** finds text and **F3** goes to the next match. If the characters are wrong, choose another encoding above the text. **F5** goes back to the detected one.
+- You can edit a text that is shown in full. **Ctrl+S** or **Save** writes it back with its line endings and encoding, and **Discard** reads the file again. The bar at the bottom says **Read only** for everything else: a partial preview, a picture, a text whose encoding cannot give the same bytes again, and a file that is not yours, is write-protected or has hard links.
 - **Esc** first stops what still loads, then closes the Find bar, leaves the text and closes it.
 - A file that arrives over a slow line can delay typed characters a little. **Esc** or closing the view stops it.
 - **Parent folder** or **Backspace** leaves the project. Links are shown but never followed, so that nothing leads out of the open folder unnoticed.
@@ -50,6 +51,12 @@ Local and remote tabs can share a window. Check the SSH destination in the tab t
 - A folder shows at most 10,000 names, and the view says if some are missing. If the disk of the host does not answer within ten seconds, the view says so. Terminals keep working.
 - The host needs a GladTerm that has this feature, and its service must have started with it. Otherwise the view asks you to update. Windows hosts are not supported yet.
 - A window has one such view for each host and does not restore it. Closing the last terminal of the host leaves the view, and the view keeps the SSH connection. Phones and [paired devices](../remote.md#pair-without-ssh) cannot read files.
+
+**Unsaved text stays until you decide.** Another file, **Parent folder**, closing the view or the window and a restart ask first. Hiding the view keeps the text, and so does a drop. Nothing that arrives from the host takes its place.
+
+**If the file changed on the host,** saving writes nothing. Your text stays. **Copy** puts all of it in the clipboard, and **Reload** shows the file of the host instead. As with Editor, another program can still write between the last check and the replacement.
+
+**If the connection ends while saving,** the file has either the old text or all of the new one. If the view cannot tell which, it says so. Press **F5** to connect again and check. GladTerm never saves a second time by itself.
 
 ## Open a mounted remote folder
 

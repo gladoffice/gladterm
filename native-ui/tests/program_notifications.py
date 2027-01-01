@@ -17,6 +17,7 @@ from flow import (
     open_notifications,
     return_to_main,
     settings_window,
+    visible_windows,
     wait,
     x,
 )
@@ -156,6 +157,7 @@ def exercise(cli):
     sessions_on_the_desktop(cli, entries)
     sounds(cli, send, first, pane)
     settings_page(cli)
+    another_window(cli, send, replies, pane)
 
 
 class Agent:
@@ -360,6 +362,30 @@ def settings_page(cli):
     x("windowfocus", "--sync", child, "key", "ctrl+s")
     return_to_main(cli.wid)
     assert json.loads(SETTINGS.read_text())["notification_sound"] == "chime"
+
+
+def another_window(cli, send, replies, pane):
+    """Messages go along when their tab moves, and still lead to it."""
+
+    def titles(window):
+        entries = cli.json("notification", "list", "--window", window)["notifications"]
+        return {entry["title"]: entry["pane"] for entry in entries}
+
+    cli.text("notification", "clear")
+    cli.text("notification", "show", "Stays")
+    cli.text("notification", "show", "Of a script", "--pane", pane)
+    # A critical one stays in the list until the user opens it.
+    send("i=20:a=report:c=1:u=2;Of a program")
+    wait("the message", lambda: "Of a program" in titles(cli.window))
+    moved = cli.json("pane", "move", "--pane", pane, "--new-window")
+    assert list(titles(cli.window)) == ["Stays"]
+    there = {"Of a script": moved["pane"], "Of a program": moved["pane"]}
+    assert titles(moved["window"]) == there
+    child = next(w for w in visible_windows(cli.wid) if w != cli.wid)
+    x("windowfocus", "--sync", child, "sleep", 0.5)
+    x("key", "ctrl+shift+m", "sleep", 0.5, "key", "Return")
+    wait("only the other one", lambda: list(titles(moved["window"])) == ["Of a script"])
+    replies("i=20;", "i=20:p=close;")
 
 
 if __name__ == "__main__":

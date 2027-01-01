@@ -2,7 +2,7 @@
 //! notice never takes keyboard focus.
 use super::{
     Action, Tabs,
-    board::{Message, MessagePlace},
+    board::{Message, MessagePlace, Moving},
 };
 use crate::speech::Spoken;
 use crate::{
@@ -87,10 +87,7 @@ impl Tabs {
     /// GladTerm or a message that is more important.
     pub(super) fn show_notification(&mut self, message: &Message, cx: &mut Context<Self>) -> bool {
         let critical = message.urgency == Urgency::Critical;
-        let free = self.notice.as_ref().is_none_or(|notice| {
-            matches!(notice.subject, Subject::Message { .. })
-                && (critical || notice.expiry.is_some())
-        });
+        let free = self.has_room(critical);
         if free {
             let subject = Subject::Message {
                 number: message.number,
@@ -108,6 +105,40 @@ impl Tabs {
             self.set_notice(Some(notice), cx);
         }
         free
+    }
+
+    fn has_room(&self, critical: bool) -> bool {
+        self.notice.as_ref().is_none_or(|notice| {
+            matches!(notice.subject, Subject::Message { .. })
+                && (critical || notice.expiry.is_some())
+        })
+    }
+
+    /// Hand over the message in the window if it goes to another one. Its number
+    /// joins the others.
+    pub(super) fn release_notice(
+        &mut self,
+        moving: &Moving,
+        numbers: &mut Vec<u64>,
+    ) -> Option<Notice> {
+        self.notice.take_if(|notice| match &mut notice.subject {
+            Subject::Message { number, place, .. } => {
+                let goes = place.follow(moving);
+                numbers.extend(goes.then_some(*number));
+                goes
+            }
+            _ => false,
+        })
+    }
+
+    /// The clock of the other window does not reach this one.
+    pub(super) fn receive_notice(&mut self, notice: Notice, cx: &mut Context<Self>) {
+        let critical = notice.expiry.is_none();
+        if self.has_room(critical) {
+            let mut notice = Notice::result(notice.message, notice.subject, cx);
+            notice.expiry = notice.expiry.filter(|_| !critical);
+            self.set_notice(Some(notice), cx);
+        }
     }
 
     /// Hide a message that the user has opened.

@@ -52,7 +52,7 @@ impl Service {
     }
 }
 
-struct Shown {
+pub(super) struct Shown {
     service: Service,
     session: u64,
     /// As the service counts.
@@ -80,6 +80,16 @@ impl ProgramNotices {
     fn connected(&mut self, service: &Service) {
         self.shown
             .retain(|s| s.service.path != service.path || s.service == *service);
+    }
+
+    /// These messages go to another window, which answers their programs.
+    pub(super) fn release(&mut self, messages: &[u64]) -> Vec<Shown> {
+        let goes = |s: &mut Shown| messages.contains(&s.message);
+        self.shown.extract_if(.., goes).collect()
+    }
+
+    pub(super) fn receive(&mut self, shown: Vec<Shown>) {
+        self.shown.extend(shown);
     }
 
     pub(super) fn messages_of(&self, terminals: &[(Service, u64)]) -> Vec<u64> {
@@ -337,6 +347,17 @@ mod tests {
         notices.connected(&service("a", "new"));
         assert_eq!(notices.shown.len(), 1);
         assert!(notices.take(&b, 1, 1).is_some());
+
+        // In another window the program can still take its notification back.
+        let mut old = ProgramNotices {
+            shown: vec![shown("a", 1), shown("a", 2)],
+            ..Default::default()
+        };
+        let mut new = ProgramNotices::default();
+        new.receive(old.release(&[11, 99]));
+        let a = service("a", "old");
+        assert!(old.take(&a, 1, 1).is_none() && old.take(&a, 2, 1).is_some());
+        assert_eq!(new.take(&a, 1, 1).unwrap().message, 11);
     }
 }
 

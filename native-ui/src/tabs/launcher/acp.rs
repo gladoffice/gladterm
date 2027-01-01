@@ -15,21 +15,10 @@ impl Preset {
         Agent {
             id: self.program.into(),
             name: self.name.into(),
-            program: installed_as(self.program, cfg!(target_os = "linux")).into(),
+            program: self.program.into(),
             args: self.args.iter().map(|s| s.to_string()).collect(),
             ..Default::default()
         }
-    }
-}
-
-/// Some entries have the name of a download for Linux. Elsewhere, look for the
-/// command that the installers of these agents make.
-fn installed_as(program: &'static str, linux: bool) -> &'static str {
-    match program {
-        "duo-linux-x64" if !linux => "duo",
-        "pool-linux-amd64" if !linux => "pool",
-        "sigit-linux-amd64" if !linux => "sigit",
-        _ => program,
     }
 }
 
@@ -267,16 +256,6 @@ mod tests {
         assert_eq!(freehand.hint(), "Freehand ACP    freehand acp");
         let qoder = AGENTS.iter().find(|a| a.program == "qodercli").unwrap();
         assert_eq!(qoder.agent().hint(), "Qoder CLI ACP    qodercli --acp");
-    }
-
-    #[test]
-    fn names_of_linux_downloads_are_looked_for_on_linux_only() {
-        for agent in AGENTS {
-            assert_eq!(installed_as(agent.program, true), agent.program);
-            let elsewhere = installed_as(agent.program, false);
-            assert!(!elsewhere.contains("linux"), "{elsewhere}");
-        }
-        assert_eq!(installed_as("sigit-linux-amd64", false), "sigit");
     }
 
     #[test]

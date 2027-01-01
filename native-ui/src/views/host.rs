@@ -180,8 +180,8 @@ pub(crate) struct HostView {
     find: Option<Find>,
     /// The Find field that went away with its file.
     old_field: Option<FocusHandle>,
-    /// Whether the list of encodings is open.
-    encodings: bool,
+    /// The open list of encodings.
+    encodings: Option<preview::Encodings>,
     tree_error: Option<String>,
     file_error: Option<String>,
     /// The host could not be reached the last time.
@@ -317,7 +317,7 @@ impl HostView {
             viewport: Viewport::default(),
             find: None,
             old_field: None,
-            encodings: false,
+            encodings: None,
             tree_error: None,
             file_error: None,
             lost: false,
@@ -630,7 +630,7 @@ impl HostView {
         }
         self.file_error = None;
         self.drop_find(cx);
-        self.encodings = false;
+        self.encodings = None;
     }
 
     fn copy_path(&self, cx: &mut Context<Self>) {
@@ -941,6 +941,7 @@ impl Render for HostView {
             .track_focus(&self.focus)
             .role(Role::Group)
             .aria_label(self.label(&HostPath::default()))
+            .capture_key_down(cx.listener(Self::encoding_key))
             .capture_key_down(cx.listener(Self::tab))
             .on_key_down(cx.listener(Self::key))
             .on_mouse_down(

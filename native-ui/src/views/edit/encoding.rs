@@ -77,7 +77,7 @@ impl Edit {
             } else {
                 self.document.encoding.get() == encoding
             };
-            list = list.child(choice(encoding, active, cx).on_click(cx.listener(
+            list = list.child(choice(encoding, active, active, cx).on_click(cx.listener(
                 move |v, _, w, cx| {
                     w.focus(&v.editor_focus, cx);
                     let Some(edit) = v.editor_mut() else { return };
@@ -122,9 +122,14 @@ impl Edit {
 }
 
 /// A row in a list of encodings.
-pub(in crate::views) fn choice(encoding: Encoding, active: bool, cx: &App) -> Stateful<Div> {
+pub(in crate::views) fn choice(
+    encoding: Encoding,
+    active: bool,
+    marked: bool,
+    cx: &App,
+) -> Stateful<Div> {
     let label = encoding.label();
-    crate::button::reach(context_menu::row(label, "", active, true, None, cx))
+    crate::button::reach(context_menu::row(label, "", marked, true, None, cx))
         .role(gpui::Role::Button)
         .aria_label(label)
         .aria_toggled(active.into())

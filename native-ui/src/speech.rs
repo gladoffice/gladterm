@@ -667,6 +667,14 @@ impl Speech {
         self.said = Some((self.count, text));
     }
 
+    /// The pane is hidden. Keep only the last notice that the user heard.
+    pub fn rest(&mut self) {
+        *self = Self {
+            notice: self.notice.take(),
+            ..Self::default()
+        };
+    }
+
     /// Read a new notice once the user is there to hear it. Without one before,
     /// this pane has just begun to speak.
     fn notify(&mut self, notice: &str, heard: bool) {
@@ -712,6 +720,11 @@ impl Speech {
         let (id, text) = self.said.as_ref()?;
         Some(said(text.clone(), Live::Polite).id(("announcement", *id)))
     }
+}
+
+/// A reply with the name of its author, which does not count for the limit.
+pub(crate) fn reply(speaker: &str, text: &str) -> String {
+    format!("{speaker}: {}", excerpt(text))
 }
 
 fn excerpt(text: &str) -> String {
@@ -793,7 +806,7 @@ impl Client {
             // Messages that still load are not new either.
             speech.section = (!loading).then_some(end);
             if let Some(reply) = reply.filter(|_| !first && heard) {
-                speech.say(excerpt(&reply));
+                speech.say(reply);
             }
         } else {
             speech.section = None;
@@ -894,13 +907,21 @@ mod tests {
         assert_eq!(speech.said, Some((1, "Offline".into())));
         speech.notify("Offline", true);
         assert_eq!(speech.count, 1);
+        // The same after the tab was hidden.
+        speech.rest();
+        speech.notify("Offline", true);
+        assert!(speech.said.is_none());
+        speech.rest();
+        speech.notify("Connected", true);
+        assert_eq!(speech.said, Some((1, "Connected".into())));
     }
 
     #[test]
     fn a_reply_is_cut_after_characters() {
         let text = "字".repeat(SPOKEN_CHARS);
-        assert_eq!(excerpt(&text), text);
-        assert_eq!(excerpt(&format!("{text}字")), format!("{text}…"));
+        assert_eq!(reply("Claude", &text), format!("Claude: {text}"));
+        let long = format!("{text}字");
+        assert_eq!(reply("Claude", &long), format!("Claude: {text}…"));
     }
 
     #[test]

@@ -44,7 +44,7 @@ parts:
         amd64) digest=@linux-amd64.deb@ ;;
         arm64) digest=@linux-arm64.deb@ ;;
       esac
-      curl -fsSL --retry 3 -o gladterm.deb \
+      curl -fsSL --retry 3 --retry-all-errors -o gladterm.deb \
         "https://github.com/gladoffice/gladterm/releases/download/v@version@/gladterm-@version@-linux-$CRAFT_ARCH_BUILD_FOR.deb"
       echo "$digest  gladterm.deb" | sha256sum --check
     override-build: |

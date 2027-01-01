@@ -59,7 +59,17 @@ def unpack(name, checksum):
         part = VT / f"{file.name}.part"
         url = f"https://release.files.ghostty.org/libghostty-vt/{VERSION}/{file.name}"
         subprocess.run(
-            ("curl", "--fail", "--location", "--retry", "3", "-o", part, url),
+            (
+                "curl",
+                "--fail",
+                "--location",
+                "--retry",
+                "3",
+                "--retry-all-errors",
+                "-o",
+                part,
+                url,
+            ),
             check=True,
         )
         part.replace(file)

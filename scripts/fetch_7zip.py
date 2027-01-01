@@ -69,7 +69,17 @@ def download(name, checksum):
         part = file.with_name(f"{file.name}.part")
         url = f"https://github.com/{REPOSITORY}/releases/download/{VERSION}/{file.name}"
         subprocess.run(
-            ("curl", "--fail", "--location", "--retry", "3", "-o", part, url),
+            (
+                "curl",
+                "--fail",
+                "--location",
+                "--retry",
+                "3",
+                "--retry-all-errors",
+                "-o",
+                part,
+                url,
+            ),
             check=True,
         )
         part.replace(file)

@@ -10,7 +10,7 @@ case $arch in
     aarch64) digest=00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444 ;;
     *) exit 1 ;;
 esac
-curl -fsSL --retry 3 "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-$arch" -o runtime
+curl -fsSL --retry 3 --retry-all-errors "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-$arch" -o runtime
 echo "$digest  runtime" | sha256sum -c -
 mkdir AppDir
 cp -a "$usr" AppDir/

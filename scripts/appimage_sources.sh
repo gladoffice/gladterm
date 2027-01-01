@@ -5,7 +5,7 @@ mkdir -p "$1"
 cd "$1"
 
 fetch() {
-    curl -fsSL --retry 3 "$1" -o "$2"
+    curl -fsSL --retry 3 --retry-all-errors "$1" -o "$2"
     echo "$3  $2" | sha256sum -c -
 }
 

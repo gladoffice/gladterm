@@ -64,7 +64,17 @@ def unpack():
         part = file.with_name(f"{file.name}.part")
         url = f"https://ffmpeg.org/releases/{file.name}"
         subprocess.run(
-            ("curl", "--fail", "--location", "--retry", "3", "-o", part, url),
+            (
+                "curl",
+                "--fail",
+                "--location",
+                "--retry",
+                "3",
+                "--retry-all-errors",
+                "-o",
+                part,
+                url,
+            ),
             check=True,
         )
         part.replace(file)

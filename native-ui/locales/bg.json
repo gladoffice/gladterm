@@ -65,6 +65,7 @@
   "Always allowed": "Винаги разрешено",
   "Always blink": "Винаги да мига",
   "Always use scheme background": "Винаги да се използва фонът на цветовата схема",
+  "An incomplete file stays under this name. {}": "Под това име остава непълен файл. {}",
   "An agent asks for permission": "Агент иска разрешение",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Друг Claude Code изпраща събития тук. Използвайте терминала или стартирайте Claude Code в нов раздел.",
   "Another screenshot is in progress. Finish or cancel it first.": "Вече се прави друга екранна снимка. Първо я завършете или отменете.",
@@ -1215,6 +1216,7 @@
   "Save as…": "Запис като…",
   "Save changes to {}?": "Запис на промените в „{}“?",
   "Save everything in the current view as one tall picture, including scrollback.": "Запазване на цялото съдържание на текущия изглед, включително буфера за превъртане, като едно високо изображение.",
+  "Save image as…": "Запис на изображението като…",
   "Save or clear drafts in other tabs before resetting the layout.": "Запазете или изчистете черновите в другите раздели, преди да нулирате подредбата.",
   "Save or clear your draft before leaving Chat.": "Запишете или изчистете черновата, преди да напуснете чата.",
   "Save or discard your edits first.": "Първо запишете или отхвърлете промените.",
@@ -2077,5 +2079,7 @@
   "Move up": "Преместване нагоре",
   "Move down": "Преместване надолу",
   "Add or remove bookmark": "Добавяне или премахване на отметка",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Отбелязва файла в Редактор или папката във Файлове, според това кое е ползвано последно. Изпълнете отново, за да премахнете отметката."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Отбелязва файла в Редактор или папката във Файлове, според това кое е ползвано последно. Изпълнете отново, за да премахнете отметката.",
+  "Search stopped early. Matches can be missing.": "Търсенето спря преждевременно. Може да липсват съвпадения.",
+  "Ctrl+click to open on the host": "Ctrl + щракване за отваряне на хоста"
 }

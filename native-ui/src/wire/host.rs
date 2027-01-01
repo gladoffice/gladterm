@@ -1,5 +1,6 @@
 //! Folders and files on the host of an SSH session. Its paths have types of
 //! their own without a way to a `Path`, so that nothing opens them here.
+mod search;
 use super::{Connection, MAX_REPLY, decode_reply, within};
 use futures_lite::io::{AsyncBufReadExt, AsyncWriteExt};
 use gladterm_control::files::{
@@ -11,6 +12,8 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+
+pub use search::{Ended, Found};
 
 /// Seconds without a byte from the host. Its disk or the line can be gone.
 const ANSWER: u64 = 10;
@@ -27,6 +30,28 @@ pub struct HostFolder(Arc<str>);
 impl HostFolder {
     pub fn new(path: &str) -> Option<Self> {
         path.starts_with('/').then(|| Self(path.into()))
+    }
+
+    /// The file that a program in the folder `from` names. Nothing looks at the
+    /// disk, so `..` leads to the folder above in the text and never behind a link.
+    pub fn named(from: Option<&Self>, name: &str) -> Option<Self> {
+        let from = if name.starts_with('/') { "" } else { &from?.0 };
+        let mut names = Vec::new();
+        for part in from.split('/').chain(name.split('/')) {
+            match part {
+                "" | "." => {}
+                ".." => _ = names.pop(),
+                part => names.push(part),
+            }
+        }
+        (!names.is_empty()).then(|| Self(format!("/{}", names.join("/")).into()))
+    }
+
+    /// Where another path is in this folder, if it is inside.
+    pub fn place_of(&self, other: &Self) -> Option<HostPath> {
+        let rest = other.0.strip_prefix(self.0.trim_end_matches('/'))?;
+        let rest = rest.strip_prefix('/').filter(|rest| !rest.is_empty())?;
+        Some(HostPath(rest.into()))
     }
 
     /// The folder above and the name of this one in it.
@@ -70,6 +95,12 @@ impl HostPath {
     /// Only to show it. [`HostFolder::text`] has the whole path.
     pub fn text(&self) -> &str {
         &self.0
+    }
+
+    /// The folders on the way to it.
+    pub fn above(&self) -> impl Iterator<Item = Self> + '_ {
+        let ends = self.0.match_indices('/');
+        ends.map(|(at, _)| Self(self.0[..at].into()))
     }
 
     pub fn within(&self, folder: &Self) -> bool {
@@ -336,7 +367,7 @@ mod tests {
     /// A host that sends its answers without waiting for questions. It writes on
     /// its own, as a socket of macOS takes only 8 KB before someone reads. The
     /// thread's result keeps the other end open.
-    fn host(answers: &str) -> (Files, impl Sized + use<>) {
+    pub(super) fn host(answers: &str) -> (Files, impl Sized + use<>) {
         let (client, mut peer) = local::pair().unwrap();
         let answers = answers.to_owned();
         let sender = std::thread::spawn(move || {
@@ -411,6 +442,32 @@ mod tests {
     }
 
     #[test]
+    fn a_name_in_a_terminal_is_a_path_from_its_folder() {
+        let folder = |path: &str| HostFolder::new(path).unwrap();
+        let shop = folder("/srv/shop");
+        let named = |name: &str| HostFolder::named(Some(&shop), name).map(|f| f.0.to_string());
+        for (name, file) in [
+            ("src/a.rs", "/srv/shop/src/a.rs"),
+            ("./a\\b.rs", "/srv/shop/a\\b.rs"),
+            ("../x/./a", "/srv/x/a"),
+            ("/etc//hosts", "/etc/hosts"),
+            ("../../../../etc/hosts", "/etc/hosts"),
+        ] {
+            assert_eq!(named(name).unwrap(), file, "{name}");
+        }
+        assert_eq!(named("../.."), None);
+        // Only a whole path works without a folder.
+        assert!(HostFolder::named(None, "a").is_none());
+        assert!(HostFolder::named(None, "/a").is_some());
+        let place = |root: &str, file: &str| folder(root).place_of(&folder(file)).map(|p| p.0);
+        assert_eq!(place("/srv/shop", "/srv/shop/src/a").unwrap(), "src/a");
+        assert_eq!(place("/", "/srv/a").unwrap(), "srv/a");
+        for outside in ["/srv/shop2/a", "/srv/shop", "/srv", "/etc/a"] {
+            assert!(place("/srv/shop", outside).is_none(), "{outside}");
+        }
+    }
+
+    #[test]
     fn paths_of_a_host_keep_their_slashes_and_their_folder() {
         assert!(HostFolder::new("srv").is_none() && HostFolder::new("C:\\srv").is_none());
         let shop = HostFolder::new("/srv/shop").unwrap();
@@ -422,6 +479,8 @@ mod tests {
         assert_eq!(srv.text(&name), "/srv/shop");
         let (root, name) = srv.up().unwrap();
         assert_eq!((root.text(&name), root.up()), ("/srv".into(), None));
+        let above: Vec<_> = src.join("deep/a").above().collect();
+        assert_eq!(above, [src.clone(), src.join("deep")]);
         assert!(file.within(&src) && src.within(&src) && src.within(&HostPath::default()));
         assert!(!HostPath::default().join("src2").within(&src) && !src.within(&file));
     }

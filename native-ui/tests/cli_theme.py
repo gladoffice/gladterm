@@ -206,10 +206,12 @@ def two_windows(cli):
     color = "toolbar=#00ff00"
     cli.fails(MISSING, "theme", "mode", "light", "--window", 1)
     assert saved()["appearance"] == "dark"
-    # The other window is on top. It changes too and keeps the keyboard.
+    # The other window is beside this one. It changes too and keeps the keyboard.
+    x("windowmove", child, 810, 0)
     order = ["theme", "set", "--for", "interface", color, "--window", cli.window]
     cli.text(*order)
-    wait("the toolbar of both", lambda: count((0, 255, 0), SCREEN) > 2000)
+    wait("its toolbar", lambda: count((0, 255, 0), (0, 0, 810, 52)) > 2000)
+    wait("the other toolbar", lambda: count((0, 255, 0), (810, 0, 940, 52)) > 1000)
     assert focused() == child
 
 

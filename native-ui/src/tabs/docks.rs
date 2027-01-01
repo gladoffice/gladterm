@@ -39,8 +39,8 @@ pub enum Side {
 pub const EDGES: [Side; 3] = [Side::Left, Side::Right, Side::Bottom];
 
 enum Change {
-    Select(Side, usize),
-    Close(Side, usize),
+    Select(Side, Item),
+    Close(Side, Item),
 }
 
 impl Side {
@@ -204,8 +204,14 @@ impl Dock {
         self.visible().chain(self.active()).cloned().collect()
     }
 
+    /// The present key of a view. One from the last drawn frame can be gone.
+    pub(super) fn key(&self, item: &Item) -> Option<u64> {
+        let i = self.items.iter().position(|v| v == item)?;
+        Some(i as u64)
+    }
+
     fn index(&self, item: &Item) -> u64 {
-        self.items.iter().position(|v| v == item).unwrap() as u64
+        self.key(item).unwrap()
     }
 
     fn members(&self, key: u64) -> Vec<&Item> {
@@ -315,6 +321,15 @@ impl Dock {
         let group = self.group.as_mut().unwrap();
         group.tree.activate(key);
         group.selected = key;
+    }
+
+    /// Select a view of the last drawn frame, unless it is gone.
+    fn select_drawn(&mut self, item: &Item) -> bool {
+        let key = self.key(item);
+        if let Some(key) = key {
+            self.activate(key);
+        }
+        key.is_some()
     }
 
     pub(super) fn select(&mut self, item: Item) {
@@ -974,12 +989,13 @@ impl Tabs {
             return None;
         }
         let slot = &self.docks.slots[side as usize];
+        let shown = slot.items.get(key as usize)?;
         let members = slot.members(key);
         if members.contains(&item) {
             split?;
             return members.into_iter().find(|other| *other != item).cloned();
         }
-        Some(slot.items[key as usize].clone())
+        Some(shown.clone())
     }
 
     pub(super) fn drop_tool(
@@ -1223,13 +1239,13 @@ impl Tabs {
             return;
         }
         let side = match change {
-            Change::Select(side, i) => {
-                let dock = &mut self.docks.slots[side as usize];
-                dock.activate(i as u64);
+            Change::Select(side, view) => {
+                if !self.docks.slots[side as usize].select_drawn(&view) {
+                    return;
+                }
                 side
             }
-            Change::Close(side, i) => {
-                let view = self.docks.slots[side as usize].items[i].clone();
+            Change::Close(side, view) => {
                 self.agreed.clear();
                 return self.close_docked(side, view, w, cx);
             }
@@ -1237,7 +1253,27 @@ impl Tabs {
         self.show_dock(side, w, cx);
     }
 
+    /// Bring a view of the last drawn frame to the front. What is drawn must
+    /// follow at once, as a click on a hidden view does nothing.
+    fn select_docked(
+        &mut self,
+        side: Side,
+        view: &Item,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let found = self.docks.slots[side as usize].select_drawn(view);
+        if found {
+            self.refresh_layout(w, cx);
+        }
+        found
+    }
+
     fn close_docked(&mut self, side: Side, view: Item, w: &mut Window, cx: &mut Context<Self>) {
+        // It can also have closed while a question was open.
+        if self.docks.slots[side as usize].key(&view).is_none() {
+            return;
+        }
         let again = view.clone();
         if !self.answered(&Going::View(view.clone()), w, cx, move |tabs, w, cx| {
             tabs.close_docked(side, again.clone(), w, cx)
@@ -1289,7 +1325,7 @@ impl Tabs {
         let root = self.pane_bar(root, Some(item), None);
         root.child(self.render_tool(item, rect, cx))
             .when(cx.has_active_drag(), |root| {
-                root.child(self.dock_drop_area(side, key, rect, cx))
+                root.child(self.dock_drop_area(side, item, rect, cx))
             })
     }
 
@@ -1351,8 +1387,7 @@ impl Tabs {
     /// Close a tool wherever it is, and ask about unsaved text first.
     pub(super) fn close_item(&mut self, item: &Item, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(side) = self.docks.edge(item) {
-            let i = self.docks.slots[side as usize].index(item) as usize;
-            self.change_dock(Change::Close(side, i), w, cx);
+            self.change_dock(Change::Close(side, item.clone()), w, cx);
         } else if let Some(key) = self.tool_id(item) {
             self.request_close(Close::Pane(key), w, cx);
         }
@@ -1362,12 +1397,12 @@ impl Tabs {
         &mut self,
         side: Option<Side>,
         key: Option<u64>,
-        i: usize,
+        item: &Item,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if let Some(side) = side {
-            self.change_dock(Change::Close(side, i), w, cx);
+            self.change_dock(Change::Close(side, item.clone()), w, cx);
         } else if let Some(id) = key {
             self.choose_action(Action::Close(Close::Pane(id)), w, cx);
         }
@@ -1401,7 +1436,6 @@ impl Tabs {
             .font(crate::fonts::Face::Pane.current(cx))
             .text_size(crate::theme::pane_text(cx));
         let index = |i| side.map_or(i, |s| self.docks.slots[s as usize].index(items[i]) as usize);
-        let active = index(selected);
         for (pos, v) in items.iter().copied().enumerate() {
             let i = index(pos);
             let key = self.tool_id(v);
@@ -1410,6 +1444,7 @@ impl Tabs {
                 super::pane_drag::Source::View,
             );
             let title = gpui::SharedString::from(v.caption(cx));
+            let (closed, clicked) = (v.clone(), v.clone());
             let tab = super::pane_drag::draggable(
                 div()
                     .id(("view", i))
@@ -1442,12 +1477,12 @@ impl Tabs {
                         MouseButton::Middle,
                         cx.listener(move |tabs, _, w, cx| {
                             w.prevent_default();
-                            tabs.close_tool(side, key, i, w, cx)
+                            tabs.close_tool(side, key, &closed, w, cx)
                         }),
                     )
                     .on_click(cx.listener(move |tabs, _, w, cx| {
                         if let Some(side) = side {
-                            tabs.change_dock(Change::Select(side, i), w, cx);
+                            tabs.change_dock(Change::Select(side, clicked.clone()), w, cx);
                         } else if let Some(id) = key {
                             tabs.choose_action(Action::Select(id), w, cx);
                         }
@@ -1476,6 +1511,8 @@ impl Tabs {
                     }
                 })
         };
+        let item = items[selected];
+        let (menu, pinned, closed) = (item.clone(), item.clone(), item.clone());
         let header = div()
             .h(px(STRIP))
             .flex_none()
@@ -1489,13 +1526,13 @@ impl Tabs {
                     cx.listener(move |t, ev: &gpui::MouseDownEvent, w, cx| {
                         w.prevent_default();
                         cx.stop_propagation();
-                        t.docks.slots[s as usize].activate(active as u64);
-                        t.dock_menu(s, ev.position, w, cx);
+                        if t.select_docked(s, &menu, w, cx) {
+                            t.dock_menu(s, ev.position, w, cx);
+                        }
                     }),
                 )
             })
             .child(tabs);
-        let item = items[selected];
         let key = self.tool_id(item);
         let pin = if side.is_some() {
             "Unpin pane"
@@ -1515,8 +1552,10 @@ impl Tabs {
                         .aria_toggled(side.is_some().into())
                         .text_color(rgb(if side.is_some() { ui.link } else { ui.muted }))
                         .on_click(cx.listener(move |t, _, w, cx| {
-                            if let Some(s) = side {
-                                t.docks.slots[s as usize].activate(active as u64);
+                            if let Some(s) = side
+                                && !t.select_docked(s, &pinned, w, cx)
+                            {
+                                return;
                             }
                             t.choose_action(action.clone(), w, cx);
                         })),
@@ -1524,7 +1563,7 @@ impl Tabs {
             })
             .child(
                 button(crate::icon!("x", 16.), "Close view").on_click(
-                    cx.listener(move |t, _, w, cx| t.close_tool(side, key, active, w, cx)),
+                    cx.listener(move |t, _, w, cx| t.close_tool(side, key, &closed, w, cx)),
                 ),
             )
     }
@@ -1593,8 +1632,12 @@ impl Tabs {
                 },
             )
             .capture_any_mouse_down(cx.listener(move |tabs, _, w, cx| {
+                // It can be hidden or gone since the frame that the click hits.
+                if !tabs.tool_visible(&clicked) {
+                    w.prevent_default();
+                    return cx.stop_propagation();
+                }
                 tabs.activate_tool(&clicked, cx);
-                // It can have left this window since the frame that the click hits.
                 if let Item::Builtin(Kind::Files, _) = clicked
                     && let Some(pane) = tabs.docks.panes.get(&clicked)
                 {
@@ -1627,12 +1670,16 @@ impl Tabs {
         match item {
             Item::Sessions(_) => self.focus_sessions(w, cx),
             Item::Builtin(Kind::Files | Kind::Git, _) => {
-                w.focus(&self.docks.panes[item].focus, cx);
+                // A restored dock has its views only after the first terminal.
+                if let Some(pane) = self.docks.panes.get(item) {
+                    w.focus(&pane.focus, cx);
+                }
             }
             Item::Builtin(Kind::Editor, _) => {
                 // A held Enter that opened a file must not type into it.
                 self.swallow_held = true;
-                if let Some(focus) = self.docks.panes[item].view.read(cx).editor_focus() {
+                let pane = self.docks.panes.get(item);
+                if let Some(focus) = pane.and_then(|pane| pane.view.read(cx).editor_focus()) {
                     w.focus(&focus, cx);
                 }
             }
@@ -1784,6 +1831,27 @@ mod tests {
         dock.size = 400.;
         dock.put_back(EDITOR, &before, 800.);
         assert_eq!(dock.size, 400.);
+    }
+
+    #[test]
+    fn two_clicks_on_one_drawn_frame_reach_only_their_own_view() {
+        let other = Item::Sessions(3);
+        let sessions = Item::Sessions(4);
+        for closed in [&FILES, &sessions] {
+            let mut docks = docks(&[FILES, other.clone(), sessions.clone()]);
+            let dock = &mut docks.slots[0];
+            let drawn = dock.items.clone();
+            let tab = drawn.iter().find(|item| *item == closed).unwrap();
+            assert!(dock.select_drawn(tab));
+            dock.remove(tab);
+            let active = dock.active().cloned();
+            assert_eq!(dock.key(tab), None);
+            assert!(!dock.select_drawn(tab));
+            assert_eq!(dock.active(), active.as_ref());
+            // The others have moved, and their tabs still mean them.
+            assert!(dock.select_drawn(&other));
+            assert_eq!(dock.active(), Some(&other));
+        }
     }
 
     #[test]

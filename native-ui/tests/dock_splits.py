@@ -7,7 +7,7 @@ from pathlib import Path
 import classic
 from builtin_views import file_row, src_folder, text_at
 from crash import serve, window
-from editor import check_draft, keys
+from editor import check_draft, check_kept_draft, keys
 from flow import (
     capture,
     click,
@@ -185,7 +185,7 @@ def exercise(api):
         wait("Editor in the right dock", lambda: dividers() == [250, 794])
         drag(815, 68, 240, 390)
         wait("Editor beside Files", lambda: dividers() == [277, 560])
-        check_draft(source.read_text())
+        check_kept_draft(source.read_text())
         click(544, 68)  # Close Editor.
         wait("Files has its width again", lambda: dividers() == [250])
         assert len(api.call("list")["sessions"]) == 2

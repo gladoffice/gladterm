@@ -198,7 +198,8 @@ def terminals(listen):
     # The result differs from the command, which Orca can read as well.
     said = listen.step("Run a command", lambda: send("echo $((40+2))"), "42")
     assert sum("42" in line for line in said) == 1, said
-    long = "seq 1 200000; echo finished"
+    # Nor does this command have the word that it prints.
+    long = "seq 1 200000; echo fin''ished"
     said = listen.step("Run a long command", lambda: send(long), "finished", quiet=2)
     assert sum(map(len, said)) < 6000, "Orca reads the whole flood"
 

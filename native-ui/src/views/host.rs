@@ -4,15 +4,19 @@
 //! Each action has its own connection, so nothing runs on the host in between.
 mod git;
 mod preview;
+mod search;
 
-use super::{chevron, explorer, icons, image::Viewport, note, notice, status_bar, tip};
+use super::{
+    browser::tool, chevron, explorer, icons, image::Viewport, note, notice, status_bar, tip,
+};
 use crate::{
     button::button,
+    chat_view::Column,
     i18n::{msg, tr},
     tabs::{Route, path_end},
     theme::{Color, UiColors},
     wire::{
-        SessionList,
+        self, SessionList,
         host::{Files, HostFolder, HostPath, LONGEST, Listing, Root},
     },
 };
@@ -41,6 +45,17 @@ enum Place {
     /// The project of a session, or else its folder.
     Session(String, u64),
     Folder(HostFolder),
+    /// The folder of a file that this session names, and the file itself.
+    File(String, u64, Location),
+}
+
+/// A place in a file as a program in a terminal writes it.
+#[derive(Clone)]
+pub(crate) struct Location {
+    pub name: String,
+    pub line: usize,
+    /// In bytes.
+    pub column: usize,
 }
 
 /// Another place to go to, and what to select there.
@@ -180,10 +195,13 @@ pub(crate) struct HostView {
     /// Where a picture is and how large.
     viewport: Viewport,
     find: Option<Find>,
+    search: Option<search::Search>,
+    /// Where to go in the file that was asked for.
+    jump: Option<search::Jump>,
     /// The Find field that went away with its file.
     old_field: Option<FocusHandle>,
-    /// Whether the list of encodings is open.
-    encodings: bool,
+    /// The open list of encodings.
+    encodings: Option<preview::Encodings>,
     git: Git,
     tree_error: Option<String>,
     file_error: Option<String>,
@@ -191,7 +209,12 @@ pub(crate) struct HostView {
     pub(crate) lost: bool,
 }
 
-type Loaded = (Root, Vec<(HostPath, io::Result<Listing>)>);
+struct Loaded {
+    root: Root,
+    lists: Vec<(HostPath, io::Result<Listing>)>,
+    /// What [`Place::File`] has found.
+    file: Option<HostPath>,
+}
 
 /// Whether the host itself refused, and the connection goes on.
 fn refused(error: &io::Error) -> bool {
@@ -216,6 +239,7 @@ impl Load {
             let failed = |e: io::Error| io::Error::new(io::ErrorKind::NotConnected, e.to_string());
             self.route.ensure().await.map_err(failed)?;
         }
+        let mut file = None;
         let (mut files, root) = match (self.place, &self.known) {
             (Place::Folder(_), Some(known)) if !self.renew => {
                 (open(&self.route, known).await?, known.clone())
@@ -232,6 +256,12 @@ impl Load {
                 let folder = project(&self.route, &instance, id).await?;
                 Files::open(self.route.path(), &folder).await?
             }
+            (Place::File(instance, id, place), known) => {
+                let (files, root, path) =
+                    find(&self.route, known.as_ref(), &instance, id, &place.name).await?;
+                file = Some(path);
+                (files, root)
+            }
         };
         let paths = if self.known.as_ref() == Some(&root) {
             self.paths
@@ -245,7 +275,7 @@ impl Load {
                 list => lists.push((path, list)),
             }
         }
-        Ok((root, lists))
+        Ok(Loaded { root, lists, file })
     }
 }
 
@@ -264,22 +294,75 @@ async fn open(route: &Route, root: &Root) -> io::Result<Files> {
     }
 }
 
-async fn project(route: &Route, instance: &str, id: u64) -> io::Result<HostFolder> {
+async fn session(route: &Route, instance: &str, id: u64) -> io::Result<wire::Entry> {
     let list = SessionList::named(route.path()).await?;
     if list.instance != instance {
         return Err(io::Error::other(
             "Service changed. Reconnect this tab before opening a session.",
         ));
     }
-    let entry = list.entries.iter().find(|entry| entry.id == id);
-    let entry = entry.ok_or_else(|| io::Error::other("Session closed"))?;
-    let folder = entry.project().ok_or_else(|| {
-        io::Error::other(
-            "The folder of this terminal is unknown. Change to another folder there and try again.",
-        )
-    })?;
-    // Only Windows has paths without a slash in front.
-    HostFolder::new(folder).ok_or_else(|| io::Error::other(WINDOWS))
+    let entry = list.entries.into_iter().find(|entry| entry.id == id);
+    entry.ok_or_else(|| io::Error::other("Session closed"))
+}
+
+fn unknown() -> io::Error {
+    io::Error::other(
+        "The folder of this terminal is unknown. Change to another folder there and try again.",
+    )
+}
+
+/// Only Windows has paths without a slash in front.
+fn folder(path: &str) -> io::Result<HostFolder> {
+    HostFolder::new(path).ok_or_else(|| io::Error::other(WINDOWS))
+}
+
+async fn project(route: &Route, instance: &str, id: u64) -> io::Result<HostFolder> {
+    let entry = session(route, instance, id).await?;
+    folder(entry.project().ok_or_else(unknown)?)
+}
+
+/// Open the folder on screen, the project or else the folder of a file, whichever
+/// has the file first. Output chose the name, so no link in it is followed.
+async fn find(
+    route: &Route,
+    known: Option<&Root>,
+    instance: &str,
+    id: u64,
+    name: &str,
+) -> io::Result<(Files, Root, HostPath)> {
+    let entry = session(route, instance, id).await?;
+    let here = entry.current.as_deref().map(folder).transpose()?;
+    let file = HostFolder::named(here.as_ref(), name).ok_or_else(unknown)?;
+    let project = entry.project().map(|path| folder(path)).transpose()?;
+    if let Some(known) = known
+        && let Some(path) = known.folder.place_of(&file)
+    {
+        let (files, found) = Files::open(route.path(), &known.folder).await?;
+        return if found.folder == known.folder {
+            Ok((files, found, path))
+        } else {
+            Err(gone(&known.folder))
+        };
+    }
+    let inside = project.and_then(|root| root.place_of(&file).map(|path| (root, path)));
+    let (folder, path) = inside.or_else(|| file.up()).ok_or_else(unknown)?;
+    let elsewhere = async {
+        let (mut files, root) = Files::open(route.path(), &folder).await?;
+        if root.folder != folder {
+            return Err(io::Error::other("Links are not followed here."));
+        }
+        // The view stays where it is if there is nothing to show.
+        files.read(&path, 0, |_| true, |_| ()).await?;
+        Ok((files, root, path))
+    };
+    elsewhere.await.map_err(|error| {
+        if !refused(&error) {
+            return error;
+        }
+        let name = plain_path(&file.text(&HostPath::default()));
+        let why = tr(&plain(&error.to_string())).to_owned();
+        io::Error::other(msg("Cannot preview {}. {}", &[&name, &why]))
+    })
 }
 
 /// Never let a text of the host hide or reorder what stands beside it, or take
@@ -319,8 +402,10 @@ impl HostView {
             text_focus: cx.focus_handle(),
             viewport: Viewport::default(),
             find: None,
+            search: None,
+            jump: None,
             old_field: None,
-            encodings: false,
+            encodings: None,
             git: Git::default(),
             tree_error: None,
             file_error: None,
@@ -347,6 +432,24 @@ impl HostView {
         self.sync(cx);
     }
 
+    /// Go to a place in a file that the terminal of a session names.
+    pub(crate) fn show_location(
+        &mut self,
+        route: Route,
+        instance: String,
+        id: u64,
+        location: Location,
+        cx: &mut Context<Self>,
+    ) {
+        self.route = route;
+        self.session = (instance.clone(), id);
+        self.goal = Some(Goal {
+            place: Place::File(instance, id, location),
+            select: None,
+        });
+        self.sync(cx);
+    }
+
     fn go_to_session(&mut self) {
         let (instance, id) = self.session.clone();
         self.goal = Some(Goal {
@@ -368,8 +471,28 @@ impl HostView {
             self.anew = false;
             self.reading = None;
             self.git.loading = None;
+            self.forget_location();
+            self.stop_search();
         }
         self.sync(cx);
+    }
+
+    /// A later click or look goes elsewhere. The path would also mean another file
+    /// once the terminal is in another folder.
+    fn forget_location(&mut self) {
+        let waits = |goal: &Goal| matches!(goal.place, Place::File(..));
+        if self.goal.as_ref().is_some_and(waits) {
+            self.goal = None;
+            self.loading = None;
+        }
+    }
+
+    fn drop_location(&mut self, cx: &mut Context<Self>) {
+        let waited = self.loading.is_some();
+        self.forget_location();
+        if waited && self.loading.is_none() {
+            self.sync(cx);
+        }
     }
 
     /// All that is on screen comes from the host again.
@@ -385,6 +508,7 @@ impl HostView {
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.forget_location();
         self.look_again();
         self.anew = true;
         if let Some(file) = &mut self.file {
@@ -442,11 +566,12 @@ impl HostView {
         self.loading = None;
         self.anew = false;
         let goal = self.goal.take();
-        let again = std::mem::take(&mut self.stale) || goal.is_some();
+        let stale = std::mem::take(&mut self.stale);
+        let again = stale || goal.is_some();
         self.reached(result.as_ref().err());
         self.tree_error = None;
         cx.notify();
-        let (root, lists) = match result {
+        let Loaded { root, lists, file } = match result {
             Ok(loaded) => loaded,
             Err(error) => {
                 self.tree_error = Some(self.explain(&error));
@@ -456,6 +581,7 @@ impl HostView {
                 return;
             }
         };
+        let placed = self.position().is_some();
         let tree = match self.tree.take() {
             Some(tree) if tree.root == root => tree,
             _ => {
@@ -463,25 +589,46 @@ impl HostView {
                 self.scroll = Default::default();
                 self.close_file(cx);
                 self.git.forget();
+                // Its rows name files of the other folder.
+                self.close_search(cx);
                 Tree::new(root)
             }
         };
         let tree = self.tree.insert(tree);
+        if let Some(file) = &file {
+            tree.open.extend(file.above());
+        }
         if let Some((path, error)) = tree.accept(lists) {
             let (label, error) = (self.label(&path), self.explain(&error));
             self.tree_error = Some(msg("Cannot list {}. {}", &[&label, &error]));
         }
-        if let Some(select) = goal.and_then(|goal| goal.select) {
+        let (place, select) = goal.map_or((None, None), |goal| (Some(goal.place), goal.select));
+        if let Some(select) = select.or_else(|| file.clone()) {
             self.selected = Some(select);
+            self.reveal();
+        } else if !placed {
+            // The folder of a selected file has just arrived.
             self.reveal();
         }
         if again {
             self.list_git(cx);
+        }
+        if let (Some(path), Some(Place::File(_, _, place))) = (file, place) {
+            let jump = search::Jump {
+                path,
+                line: place.line,
+                column: Column::Bytes(place.column),
+            };
+            self.read_at(jump, cx);
+        } else if again {
             if let Some(path) = self.asked.clone() {
                 self.read(path, cx);
             } else if let Some(subject) = self.git.asked.clone() {
                 self.read_patch(subject, cx);
             }
+        }
+        if stale {
+            self.search_again(cx);
         }
         // Folders that were opened meanwhile.
         if self.tree.as_ref().is_some_and(|t| !t.missing().is_empty()) {
@@ -583,6 +730,7 @@ impl HostView {
 
     fn choose(&mut self, at: usize, cx: &mut Context<Self>) {
         self.select(at, cx);
+        self.drop_location(cx);
         let Some(Line { path, entry, .. }) = self.lines().get(at) else {
             return;
         };
@@ -606,6 +754,7 @@ impl HostView {
         self.asked = Some(path.clone());
         self.git.asked = None;
         self.percent = None;
+        self.jump = None;
         self.reading = Some(cx.spawn(async move |this, cx| {
             // Dropping it closes the connection.
             let _work = work;
@@ -624,8 +773,20 @@ impl HostView {
                 return;
             }
             // Do not shrink a text that is here in full.
-            Step::Start(_) if self.file.as_ref().is_some_and(|f| f.path == *path) => return,
-            Step::Start(got) => return self.show(path.clone(), got, cx),
+            Step::Start(got) if self.file.as_ref().is_some_and(|f| f.path == *path) => {
+                if self
+                    .file
+                    .as_ref()
+                    .is_some_and(|file| file.begins_with(&got))
+                {
+                    self.follow_jump(false, cx);
+                }
+                return;
+            }
+            Step::Start(got) => {
+                self.show(path.clone(), got, cx);
+                return self.follow_jump(false, cx);
+            }
             Step::Done(done) => done,
         };
         self.reading = None;
@@ -634,6 +795,7 @@ impl HostView {
             Ok(got) => {
                 self.file_error = None;
                 self.show(path.clone(), got, cx);
+                self.follow_jump(true, cx);
             }
             Err(error) => {
                 let text = self.explain(&error);
@@ -649,6 +811,7 @@ impl HostView {
     fn close_file(&mut self, cx: &mut gpui::App) {
         self.asked = None;
         self.reading = None;
+        self.jump = None;
         if let Some(file) = self.file.take() {
             file.release(cx);
         }
@@ -656,11 +819,12 @@ impl HostView {
         self.git.patch = None;
         self.file_error = None;
         self.drop_find(cx);
-        self.encodings = false;
+        self.encodings = None;
     }
 
     fn copy_path(&self, cx: &mut Context<Self>) {
-        if let Some(text) = self.chosen_git() {
+        let chosen = self.chosen_git().filter(|_| self.search.is_none());
+        if let Some(text) = chosen {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
             return;
         }
@@ -685,6 +849,7 @@ impl HostView {
             self.git.loading = None;
             self.reading = None;
             self.goal = None;
+            self.jump = None;
             self.stale = false;
             self.anew = false;
             self.asked = self.file.as_ref().map(|file| file.path.clone());
@@ -696,6 +861,8 @@ impl HostView {
             w.focus(&self.focus, cx);
         } else if self.file.is_some() || self.git.patch.is_some() || self.file_error.is_some() {
             self.close_file(cx);
+        } else if self.search.is_some() {
+            self.close_search(cx);
         } else {
             return false;
         }
@@ -707,8 +874,13 @@ impl HostView {
         self.loading.is_some() || self.reading.is_some() || self.git.loading.is_some()
     }
 
-    /// The text takes Tab for itself.
-    fn tab(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+    /// The text takes Tab for itself, and the field for a search the arrows.
+    fn capture_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        if self.search_key(e, w, cx) {
+            cx.stop_propagation();
+            w.prevent_default();
+            return;
+        }
         let mods = e.keystroke.modifiers;
         if e.keystroke.key != "tab" || !mods.is_subset_of(&Modifiers::shift()) {
             return;
@@ -799,8 +971,10 @@ impl HostView {
         let selected = self.selected.as_ref() == Some(&line.path);
         let name = plain(&line.entry.name);
         let path = line.path.clone();
+        // Another folder can have the same path in it.
+        let root = self.tree.as_ref().map(|tree| &tree.root.folder);
         div()
-            .id(("host-entry", at))
+            .id(format!("host-entry {root:?} {path:?}"))
             .role(Role::TreeItem)
             .aria_label(name.clone())
             .aria_level(line.depth)
@@ -901,6 +1075,15 @@ impl HostView {
                 let hint = tr("Parent folder").into();
                 bar.child(Self::tool("host-up", up, hint, ui, cx, Self::up))
             })
+            .children(folder.is_some().then(|| {
+                let search = crate::icons::search().size(px(15.));
+                tool(
+                    "Search files",
+                    div().child(search.text_color(rgb(ui.muted))),
+                    ui,
+                )
+                .on_click(cx.listener(|view, _, w, cx| view.open_search(w, cx)))
+            }))
             .child(Self::tool(
                 "host-refresh",
                 again,
@@ -981,7 +1164,8 @@ impl Render for HostView {
             .track_focus(&self.focus)
             .role(Role::Group)
             .aria_label(self.label(&HostPath::default()))
-            .capture_key_down(cx.listener(Self::tab))
+            .capture_key_down(cx.listener(Self::encoding_key))
+            .capture_key_down(cx.listener(Self::capture_key))
             .on_key_down(cx.listener(Self::key))
             .on_mouse_down(
                 MouseButton::Left,
@@ -1000,11 +1184,12 @@ impl Render for HostView {
             .text_color(rgb(ui.text))
             .child(self.bar(ui, cx))
             .children(errors)
-            .map(|pane| match self.git.mode {
-                Mode::Files => pane
+            .map(|pane| match (&self.search, self.git.mode) {
+                (Some(search), _) => pane.child(self.results(search, ui, cx)),
+                (None, Mode::Files) => pane
                     .child(self.tree(ui, cx))
                     .children(left_out.then(|| notice(ui, tr("Some names are not shown.")))),
-                Mode::Changes | Mode::History => pane.child(self.git_list(ui, cx)),
+                (None, Mode::Changes | Mode::History) => pane.child(self.git_list(ui, cx)),
             })
             .children(self.git.patch.as_ref().map(|p| self.patch(p, ui, cx)))
             .children(self.file.as_ref().map(|file| self.preview(file, ui, cx)))

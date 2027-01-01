@@ -30,11 +30,11 @@ mod reload;
 mod restart;
 mod scroll_shot;
 mod search_window;
-#[cfg(any(target_os = "macos", windows))]
 mod session_end;
 mod session_line;
 mod settings_window;
 mod surface;
+mod terminal_picture;
 mod titles;
 mod toolbar;
 pub(crate) use toolbar::edge_width;
@@ -48,7 +48,7 @@ use board::{MessagePlace, SessionPlace};
 use docks::Docks;
 use gladterm_control::commands::tab::TabColor;
 use layout::{Axis, Group};
-use std::{path::PathBuf, rc::Rc};
+use std::{path::PathBuf, rc::Rc, sync::Arc};
 use surface::{Drag, Geometry};
 pub(crate) use titles::{session_name, session_title};
 pub(crate) use toolbar::{menu_tip, path_end, plugin_tip, tip};
@@ -72,6 +72,7 @@ pub(crate) use reload::watch_settings;
 pub(super) use remote::Route;
 pub(crate) use restart::Handover;
 pub(crate) use resume::Memory;
+pub(crate) use terminal_picture::PictureUse;
 pub(crate) use workspace::SavedWindow;
 
 #[derive(Clone)]
@@ -81,6 +82,8 @@ pub enum Action {
     ConnectionLog(u64),
     OpenLocation(PathBuf, usize, usize),
     OpenPicture(PathBuf),
+    /// A picture of the terminal, as it was under the pointer.
+    UsePicture(Arc<gpui::RenderImage>, PictureUse),
     ChatPath(PathBuf, usize, usize),
     ChatArchive(PathBuf),
     Launch(Option<String>, Option<(Axis, bool)>),
@@ -105,6 +108,8 @@ pub enum Action {
     Unpin(docks::Side),
     MoveDock(docks::Side, docks::Side),
     Close(Close),
+    /// A place in a file on the host of an SSH terminal.
+    HostLocation(crate::views::host::Location),
 }
 
 #[derive(Clone, Copy)]
@@ -743,6 +748,7 @@ impl Tabs {
                         });
                 }
             }
+            Action::HostLocation(place) => self.location_on_host(place, window, cx),
             Action::OpenPicture(path) if !crate::views::fits(&path) => {
                 self.open_tall_picture(path, cx);
             }
@@ -750,6 +756,7 @@ impl Tabs {
                 self.ensure_views(crate::views::Kind::Editor, window, cx)
                     .update(cx, |views, cx| views.open_picture(path, cx));
             }
+            Action::UsePicture(image, how) => self.use_picture(image, how, window, cx),
             Action::ForegroundAcp => {
                 let Some((adapter, cwd)) = self
                     .active_page()
@@ -809,10 +816,10 @@ impl Tabs {
     }
 
     fn toggle_zoom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.zoomed = self
-            .zoomed
-            .is_none()
-            .then_some(self.groups[self.group].selected);
+        self.zoomed = match self.zoomed {
+            None => self.groups.get(self.group).map(|g| g.selected),
+            Some(_) => None,
+        };
         self.refresh_layout(window, cx);
     }
 

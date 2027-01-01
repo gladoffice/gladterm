@@ -65,6 +65,7 @@
   "Always allowed": "Permis întotdeauna",
   "Always blink": "Clipește mereu",
   "Always use scheme background": "Folosește întotdeauna fundalul schemei de culori",
+  "An incomplete file stays under this name. {}": "Un fișier incomplet rămâne cu acest nume. {}",
   "An agent asks for permission": "Un agent cere permisiunea",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Alt Claude Code trimite evenimente aici. Folosește terminalul sau pornește Claude Code într-o filă nouă.",
   "Another screenshot is in progress. Finish or cancel it first.": "Există deja o altă captură de ecran în curs. Mai întâi finalizeaz-o sau anuleaz-o.",
@@ -1215,6 +1216,7 @@
   "Save as…": "Salvează ca…",
   "Save changes to {}?": "Salvezi modificările din „{}”?",
   "Save everything in the current view as one tall picture, including scrollback.": "Salvează tot conținutul vizualizării curente, inclusiv istoricul de derulare, ca o singură imagine înaltă.",
+  "Save image as…": "Salvează imaginea ca…",
   "Save or clear drafts in other tabs before resetting the layout.": "Salvează sau șterge ciornele din celelalte file înainte de a reseta aranjamentul.",
   "Save or clear your draft before leaving Chat.": "Salvează sau golește ciorna înainte de a părăsi chatul.",
   "Save or discard your edits first.": "Mai întâi salvează modificările sau renunță la ele.",
@@ -2077,5 +2079,7 @@
   "Move up": "Mută în sus",
   "Move down": "Mută în jos",
   "Add or remove bookmark": "Adaugă sau elimină marcaj",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Marchează fișierul din Editor sau dosarul din Fișiere, după cum a fost folosit ultimul. Rulează din nou pentru a elimina marcajul."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Marchează fișierul din Editor sau dosarul din Fișiere, după cum a fost folosit ultimul. Rulează din nou pentru a elimina marcajul.",
+  "Search stopped early. Matches can be missing.": "Căutarea s-a oprit înainte de final. Pot lipsi potriviri.",
+  "Ctrl+click to open on the host": "Ctrl+clic pentru a deschide pe gazdă"
 }

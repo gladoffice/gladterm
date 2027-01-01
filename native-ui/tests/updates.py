@@ -105,7 +105,10 @@ def exercise(api, releases):
         press("GladTerm 99.0.0-beta.1 is available.")
         press("Dismiss this version")
         wait("hidden icon", lambda: not icon("99.0.0-beta.1"))
-        assert json.loads(STATE.read_text())["dismissed"] == "99.0.0-beta.1"
+        wait(
+            "saved dismissal",
+            lambda: json.loads(STATE.read_text())["dismissed"] == "99.0.0-beta.1",
+        )
     with window(2) as wid:
         title(wid, "Session 2")
         sleep(QUIET)

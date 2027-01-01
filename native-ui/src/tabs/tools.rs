@@ -88,8 +88,12 @@ impl Menu {
         }
     }
 
+    /// The rows of a level. A click can still name a level that has just closed.
     fn rows(&self, level: usize) -> &[Row] {
-        self.open[..level].iter().fold(&self.rows, |rows, &i| {
+        let Some(open) = self.open.get(..level) else {
+            return &[];
+        };
+        open.iter().fold(&self.rows, |rows, &i| {
             rows[i].children().unwrap_or_default()
         })
     }
@@ -143,6 +147,8 @@ impl Menu {
                 self.level -= 1;
             }
             ("escape", _) => return Key::Close,
+            // Windows has no command without a view to save.
+            _ if n == 0 => {}
             ("enter" | "right", Some(i)) => match &self.rows(level)[i].kind {
                 RowKind::Submenu(_) => {
                     self.open_at(level, i);
@@ -399,7 +405,7 @@ impl Tabs {
         };
         menu.pending = None;
         // A row can report a pointer that left before its menu closed.
-        if level > menu.open.len() || i >= menu.rows(level).len() {
+        if i >= menu.rows(level).len() {
             return;
         }
         menu.move_to(level, i);
@@ -420,7 +426,7 @@ impl Tabs {
                             last = now;
                             return true;
                         }
-                        if menu.open.len() >= level && i < menu.rows(level).len() {
+                        if i < menu.rows(level).len() {
                             menu.open_at(level, i);
                             cx.notify();
                         }
@@ -668,6 +674,25 @@ mod tests {
         assert_eq!(
             press(&mut menu, "escape right escape escape")[2..],
             [false, true]
+        );
+    }
+
+    #[test]
+    fn a_closed_level_has_no_rows() {
+        let mut menu = Menu::new(vec![row("shot", vec![row("area", vec![])])]);
+        press(&mut menu, "down right");
+        assert_eq!(menu.rows(1).len(), 1);
+        press(&mut menu, "left");
+        assert!(menu.rows(1).is_empty());
+    }
+
+    #[test]
+    fn an_empty_menu_only_closes() {
+        let mut menu = Menu::new(vec![]);
+        menu.cursor[0] = Some(0);
+        assert_eq!(
+            press(&mut menu, "enter right down up home end left escape"),
+            [false, false, false, false, false, false, false, true]
         );
     }
 

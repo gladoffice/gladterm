@@ -120,15 +120,18 @@ impl ImageEditor {
             .hover(move |button| button.bg(rgb(ui.hover)))
             .child(div().flex_1().min_w_0().truncate().child(family))
             .child(crate::icon!("chevron-down", 12.).flex_none())
-            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-            .on_hover(cx.listener(|editor, over: &bool, _, _| editor.over_font_button = *over))
-            .on_click(cx.listener(|editor, _, w, cx| {
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default());
+        let button = crate::button::opener(
+            button,
+            open,
+            cx.listener(|editor, _, w, cx| {
                 if editor.font_menu.is_some() {
                     editor.close_fonts(w, cx);
                 } else {
                     editor.open_fonts(w, cx);
                 }
-            }));
+            }),
+        );
         div()
             .relative()
             .flex_grow(1.)
@@ -161,8 +164,7 @@ impl ImageEditor {
             .gap_1()
             .capture_key_down(cx.listener(Self::font_key))
             .on_mouse_down_out(cx.listener(|editor, _, w, cx| {
-                // The button closes its own menu on click.
-                if !editor.over_font_button && !input_menu::active(w, cx) {
+                if !input_menu::active(w, cx) {
                     editor.close_fonts(w, cx);
                 }
             }))

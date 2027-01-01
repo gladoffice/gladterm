@@ -69,7 +69,7 @@ When you close the window, GladTerm saves the tab layout only for the daemon it 
 
 **Saved hosts.** `$XDG_CONFIG_HOME/gladterm/hosts.json` (by default `~/.config/gladterm/hosts.json`) stores only SSH destinations and socket paths. Local OpenSSH settings manage ports, private keys, and host trust. **Forget** removes a saved host and leaves open tabs connected. Use **Edit** to change the selected host. GladTerm saves entries by SSH destination. Detach existing tabs for that destination before changing its socket. Hostnames must start with an ASCII letter or digit and may contain ASCII letters, digits, periods, underscores, and hyphens. Paths also allow slashes.
 
-**Local and remote tools.** The shell runs on the host. **Files** and **Git** show projects on B, whether in a pane or a dock. [**Files on the host**](guide/remote.md#look-at-files-on-the-host) shows a project and its Git history on A and only reads. Chat launchers that depend on local events are available only in local tabs.
+**Local and remote tools.** The shell runs on the host. **Files** and **Git** show projects on B, whether in a pane or a dock. [**Files on the host**](guide/remote.md#look-at-files-on-the-host) shows a project and its Git history on A, searches it there and only reads. **Ctrl+click** on a path with a line number in an SSH terminal opens it there. Chat launchers that depend on local events are available only in local tabs.
 
 ## Pick up a running Claude Code or Codex session
 
@@ -105,7 +105,7 @@ On B, start [local Unix socket forwarding with OpenSSH](https://man.openbsd.org/
 ```bash
 local_dir=$(mktemp -d)
 printf '%s\n' "$local_dir/host"
-ssh -NTC -L "$local_dir/host:/tmp/host-dir/control" user@host
+ssh -NTC -oClearAllForwardings=no -L "$local_dir/host:/tmp/host-dir/control" user@host
 ```
 
 Open another terminal on B and set `sock` to the path printed on B. Run `list` first to check that the tunnel reaches the daemon. A local socket can exist even if the remote end is unreachable. The server must allow [StreamLocal forwarding](https://man.openbsd.org/sshd_config.5#AllowStreamLocalForwarding). If the server blocks it, contact the host administrator.

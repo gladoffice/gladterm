@@ -65,6 +65,7 @@
   "Always allowed": "Sempre permitido",
   "Always blink": "Piscar sempre",
   "Always use scheme background": "Usar sempre o fundo do esquema de cores",
+  "An incomplete file stays under this name. {}": "Permanece um ficheiro incompleto com este nome. {}",
   "An agent asks for permission": "Um agente pede permissão",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Outro Claude Code está a enviar eventos para aqui. Utilize o terminal ou inicie o Claude Code num novo separador.",
   "Another screenshot is in progress. Finish or cancel it first.": "Outra captura de ecrã em curso. Primeiro conclua-a ou cancele-a.",
@@ -1215,6 +1216,7 @@
   "Save as…": "Guardar como…",
   "Save changes to {}?": "Guardar as alterações em «{}»?",
   "Save everything in the current view as one tall picture, including scrollback.": "Guarde todo o conteúdo da vista atual, incluindo o histórico de deslocamento, como uma única imagem alta.",
+  "Save image as…": "Guardar imagem como…",
   "Save or clear drafts in other tabs before resetting the layout.": "Guarde ou apague os rascunhos dos outros separadores antes de repor a disposição.",
   "Save or clear your draft before leaving Chat.": "Guarde ou limpe o rascunho antes de sair da conversa.",
   "Save or discard your edits first.": "Guarde ou descarte primeiro as alterações.",
@@ -2077,5 +2079,7 @@
   "Move up": "Mover para cima",
   "Move down": "Mover para baixo",
   "Add or remove bookmark": "Adicionar ou remover marcador",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Marca o ficheiro no Editor ou a pasta em Ficheiros, consoante o que tiver sido usado em último lugar. Execute novamente para remover o marcador."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Marca o ficheiro no Editor ou a pasta em Ficheiros, consoante o que tiver sido usado em último lugar. Execute novamente para remover o marcador.",
+  "Search stopped early. Matches can be missing.": "A pesquisa parou antes do fim. Podem faltar correspondências.",
+  "Ctrl+click to open on the host": "Prima Ctrl e clique para abrir na máquina remota"
 }

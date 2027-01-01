@@ -850,7 +850,8 @@ impl Client {
         let blocked = blocker.is_some() && (!hidden || preview);
         let watching = self.view.watching();
         let activity = self.live_activity().unwrap();
-        let (status, color) = crate::tabs::activity_badge(activity, theme.ui());
+        let ui = theme.ui_on(theme.chat);
+        let (status, color) = crate::tabs::activity_badge(activity, ui);
         let detail = if self.frame.exit.is_some() {
             "Exited"
         } else if watching {
@@ -915,7 +916,6 @@ impl Client {
         let signal = Color(color);
         let detail = tr(detail);
         let chip = theme.chat.mix(signal, 13);
-        let ui = theme.ui_on(theme.chat);
         // Background and text of a label in this bar.
         let tint = |ink: u32, dark: (u32, u32)| {
             if theme.chat.is_light() {

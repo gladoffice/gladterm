@@ -1,0 +1,304 @@
+//! What the menu of a picture in the terminal does. The program sent only the
+//! pixels, so another program gets a file that GladTerm writes.
+use super::{
+    Tabs,
+    notice::{Notice, png_item},
+};
+use crate::platform::{
+    files::{self, NewPicture, Place},
+    text::copied,
+};
+use anyhow::{Context as _, Result, bail};
+use gpui::{ClipboardItem, Context, RenderImage, Window, prelude::*};
+use image::{ImageFormat, RgbaImage};
+use sha2::Digest as _;
+use std::{
+    fs,
+    io::{self, Cursor, Write as _},
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::{Duration, SystemTime},
+};
+
+#[derive(Clone, Copy)]
+pub(crate) enum PictureUse {
+    Open,
+    OpenDefault,
+    CopyImage,
+    CopyPath,
+    Save,
+}
+
+const PREFIX: &str = "terminal-picture-";
+/// A file stays this long after its last use, unless newer ones need the room.
+const AGE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+/// What was used in this time stays even without room, as it can be open.
+const RECENT: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+const ROOM: u64 = 256 << 20;
+
+/// The whole picture in its own size. The graphics card has blue first.
+fn png(image: &RenderImage) -> Result<Vec<u8>> {
+    let size = image.size(0);
+    let pixels = image.as_bytes(0).context("Invalid picture")?.to_vec();
+    let mut picture = RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, pixels)
+        .context("Invalid picture")?;
+    for pixel in picture.pixels_mut() {
+        pixel.0.swap(0, 2);
+    }
+    let mut out = Cursor::new(Vec::new());
+    picture.write_to(&mut out, ImageFormat::Png)?;
+    Ok(out.into_inner())
+}
+
+fn name() -> String {
+    let now = jiff::Timestamp::now().to_zoned(jiff::tz::TimeZone::system());
+    format!("{PREFIX}{}", now.strftime("%Y-%m-%d-%H%M%S"))
+}
+
+fn hash(png: &[u8]) -> String {
+    let hash = sha2::Sha256::digest(png);
+    hash[..8].iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// The hash in a name that `store` gave. A copy by the user has another name.
+fn stored(name: &str) -> Option<&str> {
+    let (time, hash) = name
+        .strip_prefix(PREFIX)?
+        .strip_suffix(".png")?
+        .rsplit_once('-')?;
+    let digits = |c: u8| if c.is_ascii_digit() { b'0' } else { c };
+    let time: Vec<_> = time.bytes().map(digits).collect();
+    let hex = |c: u8| matches!(c, b'0'..=b'9' | b'a'..=b'f');
+    (time == b"0000-00-00-000000" && hash.len() == 16 && hash.bytes().all(hex)).then_some(hash)
+}
+
+/// The file with this picture, which can be there from an earlier use. Files
+/// that somebody changed or named are never used or removed.
+fn store(png: &[u8], dir: &Path, room: u64) -> io::Result<PathBuf> {
+    files::create_private_dir(dir)?;
+    if !files::private_dir(dir) {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    let now = SystemTime::now();
+    let wanted = hash(png);
+    let (mut same, mut old) = (None, Vec::new());
+    for entry in fs::read_dir(dir)?.flatten() {
+        if let Some(hash) = entry.file_name().to_str().and_then(stored)
+            && let Ok(info) = entry.metadata()
+            && info.is_file()
+        {
+            let path = entry.path();
+            if hash == wanted && fs::read(&path).is_ok_and(|bytes| bytes == png) {
+                same = Some(path);
+            } else {
+                old.push((info.modified()?, info.len(), hash.to_owned(), path));
+            }
+        }
+    }
+    let path = if let Some(path) = same {
+        fs::File::options()
+            .write(true)
+            .open(&path)?
+            .set_modified(now)?;
+        path
+    } else {
+        // Only the user can read a temporary file, and it keeps its permissions.
+        let mut file = tempfile::NamedTempFile::new_in(dir)?;
+        file.write_all(png)?;
+        let path = dir.join(format!("{}-{wanted}.png", name()));
+        if let Err(e) = file.persist_noclobber(&path)
+            // Another click in the same second can have written it.
+            && !fs::read(&path).is_ok_and(|bytes| bytes == png)
+        {
+            return Err(e.error);
+        }
+        path
+    };
+    old.sort_by_key(|(time, ..)| std::cmp::Reverse(*time));
+    let mut sum = png.len() as u64;
+    for (time, size, name, path) in old {
+        sum += size;
+        let age = now.duration_since(time).unwrap_or_default();
+        if age > AGE || sum > room && age > RECENT {
+            sum -= size;
+            if fs::read(&path).is_ok_and(|bytes| hash(&bytes) == name) {
+                let _ = fs::remove_file(path);
+            }
+        }
+    }
+    Ok(path)
+}
+
+impl Tabs {
+    pub(super) fn use_picture(
+        &mut self,
+        image: Arc<RenderImage>,
+        how: PictureUse,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match how {
+            PictureUse::CopyImage => {
+                let item = cx.background_spawn(async move { Ok(png_item(png(&image)?)) });
+                return self.copy_item(item, cx);
+            }
+            PictureUse::Save => return self.save_terminal_picture(image, cx),
+            _ => {}
+        }
+        let file = cx.background_spawn(async move {
+            let dir = files::cache_dir()?.join("terminal-pictures");
+            Ok::<_, anyhow::Error>(store(&png(&image)?, &dir, ROOM)?)
+        });
+        let number = matches!(how, PictureUse::CopyPath).then(crate::grid::begin_copy);
+        cx.spawn_in(w, async move |tabs, cx| {
+            let file = file.await;
+            let _ = tabs.update_in(cx, |tabs, w, cx| match (file, how) {
+                (Err(e), _) => tabs.show_message(e.to_string(), cx),
+                (Ok(path), PictureUse::Open) => {
+                    tabs.perform_action(super::Action::OpenPicture(path), w, cx);
+                }
+                (Ok(path), PictureUse::OpenDefault) => tabs.open_tall_picture(path, cx),
+                // The user copied something else in the meantime.
+                _ if !number.is_some_and(crate::grid::is_last_copy) => {}
+                (Ok(path), _) => {
+                    let path = path.display().to_string();
+                    if copied(ClipboardItem::new_string(path.clone()), cx) {
+                        tabs.show_result(crate::i18n::msg("Copied {}", &[&path]), cx);
+                    } else {
+                        let busy = crate::i18n::tr("The clipboard is busy. Copy again.");
+                        tabs.show_message(busy.into(), cx);
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn save_terminal_picture(&mut self, image: Arc<RenderImage>, cx: &mut Context<Self>) {
+        let folder = cx.background_spawn(async {
+            files::pictures()
+                .or_else(std::env::home_dir)
+                .unwrap_or_default()
+        });
+        cx.spawn(async move |tabs, cx| {
+            let folder = folder.await;
+            let name = name() + ".png";
+            let Ok(picker) = tabs.update(cx, |_, cx| cx.prompt_for_new_path(&folder, Some(&name)))
+            else {
+                return;
+            };
+            let saved = cx.background_spawn(async move {
+                let Some(path) = picker.await.ok().transpose()?.flatten() else {
+                    return Ok(None);
+                };
+                if !files::dialog_confirmed(&path) && path.symlink_metadata().is_ok() {
+                    bail!(crate::i18n::tr(
+                        "That name is taken. Choose a different name."
+                    ));
+                }
+                // Many external drives cannot rename without replacing.
+                let place = Place::File {
+                    path,
+                    replace: true,
+                };
+                let mut new = NewPicture::create(&place)?;
+                new.file.write_all(&png(&image)?)?;
+                new.save().map(Some)
+            });
+            let saved = saved.await;
+            let _ = tabs.update(cx, |tabs, cx| {
+                let notice = match saved {
+                    Ok(None) => return,
+                    Ok(Some(path)) => Notice::created(path, cx),
+                    Err(e) => Notice::message(e.to_string()),
+                };
+                tabs.set_notice(Some(notice), cx);
+            });
+        })
+        .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn picture(pixels: &[[u8; 4]]) -> RenderImage {
+        let image = RgbaImage::from_raw(pixels.len() as u32, 1, pixels.concat()).unwrap();
+        RenderImage::new(vec![image::Frame::new(image)])
+    }
+
+    #[test]
+    fn a_file_has_all_pixels_with_their_transparency() {
+        let bytes = png(&picture(&[[1, 2, 3, 4], [0, 0, 255, 255], [9, 8, 7, 0]])).unwrap();
+        let image = image::load_from_memory(&bytes).unwrap();
+        assert_eq!((image.width(), image.height()), (3, 1));
+        let expected = [3, 2, 1, 4, 255, 0, 0, 255, 7, 8, 9, 0];
+        assert_eq!(image.as_rgba8().unwrap().as_raw(), &expected);
+    }
+
+    #[test]
+    fn a_picture_keeps_its_private_file_until_it_is_old_or_room_is_needed() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("new/pictures");
+        let first = store(b"first", &dir, 100).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = |path: &Path| path.metadata().unwrap().permissions().mode() & 0o777;
+            assert_eq!((mode(&dir), mode(&first)), (0o700, 0o600));
+        }
+        let second = store(b"other", &dir, 100).unwrap();
+        assert_ne!(first, second);
+        let age = |path: &Path, days: u64| {
+            let time = SystemTime::now() - Duration::from_secs(days * 24 * 60 * 60);
+            let file = fs::File::options().write(true).open(path).unwrap();
+            file.set_modified(time).unwrap();
+        };
+        // Another use makes a file new again.
+        age(&first, 40);
+        assert_eq!(store(b"first", &dir, 100).unwrap(), first);
+        age(&second, 29);
+        assert_eq!(store(b"first", &dir, 100).unwrap(), first);
+        assert!(second.exists());
+        // Changed files and those with another name belong to the user.
+        let edited = store(b"before", &dir, 100).unwrap();
+        fs::write(&edited, "after").unwrap();
+        let copy = second.with_file_name(format!(
+            "{}-edited.png",
+            second.file_stem().unwrap().display()
+        ));
+        fs::copy(&second, &copy).unwrap();
+        for path in [&edited, &copy, &second] {
+            age(path, 99);
+        }
+        store(b"first", &dir, 1).unwrap();
+        assert!(!second.exists() && edited.exists() && copy.exists());
+        assert!(fs::read(&edited).unwrap() == b"after");
+
+        // The oldest go first, but none of the last week.
+        let second = store(b"other", &dir, 100).unwrap();
+        age(&first, 9);
+        age(&second, 8);
+        let third = store(b"third", &dir, 10).unwrap();
+        assert!(!first.exists() && second.exists());
+        let fourth = store(b"larger than the room", &dir, 10).unwrap();
+        assert!(!second.exists() && third.exists() && fourth.exists());
+    }
+
+    #[test]
+    fn only_the_exact_names_of_stored_files_are_known() {
+        let good = "terminal-picture-2027-01-01-124705-0123456789abcdef.png";
+        assert_eq!(stored(good), Some("0123456789abcdef"));
+        for other in [
+            "terminal-picture-2027-01-01-124705.png",
+            "terminal-picture-2027-01-01-124705-0123456789abcdef-edited.png",
+            "terminal-picture-2027-01-01-124705-0123456789abcdef.jpg",
+            "terminal-picture-2027-01-01-124705-0123456789abcdeF.png",
+            "terminal-picture-2027-01-01-12470-0123456789abcdef.png",
+            "terminal-picture-holiday-0123456789abcdef.png",
+        ] {
+            assert_eq!(stored(other), None, "{other}");
+        }
+    }
+}

@@ -65,6 +65,7 @@
   "Always allowed": "Sempre permès",
   "Always blink": "Parpelleja sempre",
   "Always use scheme background": "Utilitza sempre el fons de l’esquema de colors",
+  "An incomplete file stays under this name. {}": "Queda un fitxer incomplet amb aquest nom. {}",
   "An agent asks for permission": "Un agent demana permís",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Un altre Claude Code envia esdeveniments aquí. Fes servir el terminal o inicia Claude Code en una pestanya nova.",
   "Another screenshot is in progress. Finish or cancel it first.": "Hi ha una altra captura de pantalla en curs. Primer completa-la o cancel·la-la.",
@@ -1215,6 +1216,7 @@
   "Save as…": "Anomena i desa…",
   "Save changes to {}?": "Vols desar els canvis a «{}»?",
   "Save everything in the current view as one tall picture, including scrollback.": "Desa tot el contingut de la vista actual, inclòs l’historial de desplaçament, com una sola imatge alta.",
+  "Save image as…": "Anomena i desa la imatge…",
   "Save or clear drafts in other tabs before resetting the layout.": "Desa o elimina els esborranys de les altres pestanyes abans de restablir la disposició.",
   "Save or clear your draft before leaving Chat.": "Desa o esborra l’esborrany abans de sortir del xat.",
   "Save or discard your edits first.": "Desa o descarta primer els canvis.",
@@ -2077,5 +2079,7 @@
   "Move up": "Mou amunt",
   "Move down": "Mou avall",
   "Add or remove bookmark": "Afegeix o elimina una adreça d’interès",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Afegeix a les adreces d’interès el fitxer de l’Editor o la carpeta de Fitxers, el que s’hagi fet servir últimament. Torna a executar-ho per eliminar-lo."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Afegeix a les adreces d’interès el fitxer de l’Editor o la carpeta de Fitxers, el que s’hagi fet servir últimament. Torna a executar-ho per eliminar-lo.",
+  "Search stopped early. Matches can be missing.": "La cerca s’ha aturat abans d’acabar. Hi poden faltar coincidències.",
+  "Ctrl+click to open on the host": "Fes Ctrl+clic per obrir a l’amfitrió"
 }

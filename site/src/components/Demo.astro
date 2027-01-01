@@ -336,7 +336,7 @@ const previews = [
         <button data-pane="running" aria-pressed="true">{t('Session')}</button>
       </div>
       <div class="panes">
-        <div class="files pane">
+        <div class="files pane" id="demo-files">
           <div class="pane-head">
             <div class="sides">
               {[
@@ -465,11 +465,12 @@ const previews = [
           class="divider"
           data-resize="files"
           role="separator"
+          aria-controls="demo-files"
           aria-orientation="vertical"
           aria-label={t('Resize Files')}
           tabindex="0"
         ></div>
-        <div class="editor pane">
+        <div class="editor pane" id="demo-editor">
           <div class="pane-head">
             <span title={t('Editor')}>
               <Icon icon={CodeXml} size={17} />
@@ -513,6 +514,7 @@ const previews = [
           class="divider"
           data-resize="editor"
           role="separator"
+          aria-controls="demo-editor"
           aria-orientation="vertical"
           aria-label={t('Resize Editor')}
           tabindex="0"

@@ -65,6 +65,7 @@
   "Always allowed": "Vedno dovoljeno",
   "Always blink": "Vedno utripaj",
   "Always use scheme background": "Vedno uporabi ozadje barvne sheme",
+  "An incomplete file stays under this name. {}": "Pod tem imenom ostaja nepopolna datoteka. {}",
   "An agent asks for permission": "Agent prosi za dovoljenje",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Sem pošilja dogodke drug Claude Code. Uporabite terminal ali zaženite Claude Code v novem zavihku.",
   "Another screenshot is in progress. Finish or cancel it first.": "Poteka že drug zajem zaslona. Najprej ga dokončajte ali prekličite.",
@@ -1215,6 +1216,7 @@
   "Save as…": "Shrani kot…",
   "Save changes to {}?": "Želite shraniti spremembe v datoteki »{}«?",
   "Save everything in the current view as one tall picture, including scrollback.": "Shrani vso vsebino trenutnega pogleda, vključno z zgodovino izpisa, kot eno visoko sliko.",
+  "Save image as…": "Shrani sliko kot…",
   "Save or clear drafts in other tabs before resetting the layout.": "Pred ponastavitvijo postavitve shranite ali počistite osnutke na drugih zavihkih.",
   "Save or clear your draft before leaving Chat.": "Pred odhodom iz klepeta shranite ali počistite osnutek.",
   "Save or discard your edits first.": "Najprej shranite ali zavrzite spremembe.",
@@ -2077,5 +2079,7 @@
   "Move up": "Premakni gor",
   "Move down": "Premakni dol",
   "Add or remove bookmark": "Dodaj ali odstrani zaznamek",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Doda zaznamek za datoteko v Urejevalniku ali mapo v Datotekah, glede na to, kaj je bilo uporabljeno nazadnje. Znova zaženite, da zaznamek odstranite."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Doda zaznamek za datoteko v Urejevalniku ali mapo v Datotekah, glede na to, kaj je bilo uporabljeno nazadnje. Znova zaženite, da zaznamek odstranite.",
+  "Search stopped early. Matches can be missing.": "Iskanje se je ustavilo predčasno. Nekateri zadetki morda manjkajo.",
+  "Ctrl+click to open on the host": "Ctrl+klik za odpiranje na gostitelju"
 }

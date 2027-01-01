@@ -313,6 +313,7 @@ for test in acp_status agy_chat appearance automation chat_earlier chat_forms ch
 done
 # These need stock CLIs or the packages and fixtures noted at the end of the line.
 GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/inline_chat.py
+GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/claude_pictures.py
 native-ui/tests/run.sh native-ui/tests/inline_codex.py "$(readlink -f "$(command -v codex)")"
 native-ui/tests/run.sh native-ui/tests/managed_shell.py claude "$(command -v claude)"
 GLADTERM_CLAUDE="$(command -v claude)" native-ui/tests/run.sh native-ui/tests/agent_workspaces.py  # Also needs OpenCode 2

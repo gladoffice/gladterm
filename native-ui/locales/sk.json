@@ -65,6 +65,7 @@
   "Always allowed": "Vždy povolené",
   "Always blink": "Vždy blikať",
   "Always use scheme background": "Vždy použiť pozadie farebnej schémy",
+  "An incomplete file stays under this name. {}": "Pod týmto názvom zostáva neúplný súbor. {}",
   "An agent asks for permission": "Agent žiada o povolenie",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Udalosti sem posiela aj iný Claude Code. Použite terminál alebo spustite Claude Code na novej karte.",
   "Another screenshot is in progress. Finish or cancel it first.": "Prebieha iné snímanie obrazovky. Najprv ho dokončite alebo zrušte.",
@@ -1215,6 +1216,7 @@
   "Save as…": "Uložiť ako…",
   "Save changes to {}?": "Uložiť zmeny v súbore „{}“?",
   "Save everything in the current view as one tall picture, including scrollback.": "Uložiť celý obsah aktuálneho zobrazenia vrátane histórie výstupu ako jeden vysoký obrázok.",
+  "Save image as…": "Uložiť obrázok ako…",
   "Save or clear drafts in other tabs before resetting the layout.": "Pred obnovením predvoleného rozloženia uložte alebo vymažte koncepty na ostatných kartách.",
   "Save or clear your draft before leaving Chat.": "Pred opustením chatu uložte alebo vymažte koncept.",
   "Save or discard your edits first.": "Najprv uložte alebo zahoďte úpravy.",
@@ -2077,5 +2079,7 @@
   "Move up": "Presunúť nahor",
   "Move down": "Presunúť nadol",
   "Add or remove bookmark": "Pridať alebo odstrániť záložku",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Pridá záložku na súbor v Editore alebo priečinok v Súboroch, podľa toho, čo ste použili naposledy. Opätovným spustením záložku odstránite."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Pridá záložku na súbor v Editore alebo priečinok v Súboroch, podľa toho, čo ste použili naposledy. Opätovným spustením záložku odstránite.",
+  "Search stopped early. Matches can be missing.": "Hľadanie sa skončilo predčasne. Niektoré zhody môžu chýbať.",
+  "Ctrl+click to open on the host": "Podržte Ctrl a kliknutím otvorte na hostiteľovi"
 }

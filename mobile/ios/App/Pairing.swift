@@ -147,9 +147,7 @@ struct AddHost: View {
         Task {
             defer { busy = false }
             do {
-                let fingerprint = try await Task.detached {
-                    try hostFingerprint(host: address, port: number)
-                }.value
+                let fingerprint = try await blocking { try hostFingerprint(host: address, port: number) }
                 let result = Host(host: address, port: number, user: account, fingerprint: fingerprint)
                 if let previous = savedHosts.first(where: {
                     $0.port == number && $0.user == account && $0.host.lowercased() == address.lowercased()

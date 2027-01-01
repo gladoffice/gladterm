@@ -65,6 +65,7 @@
   "Always allowed": "Vienmēr atļauts",
   "Always blink": "Vienmēr mirgot",
   "Always use scheme background": "Vienmēr izmantot krāsu shēmas fonu",
+  "An incomplete file stays under this name. {}": "Ar šo nosaukumu paliek nepilnīga datne. {}",
   "An agent asks for permission": "Aģents lūdz atļauju",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Šurp notikumus sūta cits Claude Code. Izmantojiet termināli vai palaidiet Claude Code jaunā cilnē.",
   "Another screenshot is in progress. Finish or cancel it first.": "Notiek cita ekrānuzņēmuma uzņemšana. Vispirms pabeidziet vai atceliet to.",
@@ -1215,6 +1216,7 @@
   "Save as…": "Saglabāt kā…",
   "Save changes to {}?": "Vai saglabāt izmaiņas datnē “{}”?",
   "Save everything in the current view as one tall picture, including scrollback.": "Saglabājiet visu pašreizējā skata saturu, tostarp ritināšanas vēsturi, kā vienu garu attēlu.",
+  "Save image as…": "Saglabāt attēlu kā…",
   "Save or clear drafts in other tabs before resetting the layout.": "Pirms izkārtojuma atiestatīšanas saglabājiet vai dzēsiet melnrakstus citās cilnēs.",
   "Save or clear your draft before leaving Chat.": "Pirms aiziešanas no tērzēšanas saglabājiet vai notīriet melnrakstu.",
   "Save or discard your edits first.": "Vispirms saglabājiet vai atmetiet izmaiņas.",
@@ -2077,5 +2079,7 @@
   "Move up": "Pārvietot augšup",
   "Move down": "Pārvietot lejup",
   "Add or remove bookmark": "Pievienot vai noņemt grāmatzīmi",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Pievieno grāmatzīmi datnei Redaktorā vai mapei Datnēs atkarībā no tā, kas lietots pēdējais. Palaidiet vēlreiz, lai noņemtu grāmatzīmi."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Pievieno grāmatzīmi datnei Redaktorā vai mapei Datnēs atkarībā no tā, kas lietots pēdējais. Palaidiet vēlreiz, lai noņemtu grāmatzīmi.",
+  "Search stopped early. Matches can be missing.": "Meklēšana apstājās pirms beigām. Dažas atbilstības var trūkt.",
+  "Ctrl+click to open on the host": "Nospiediet Ctrl un klikšķiniet, lai atvērtu resursdatorā"
 }

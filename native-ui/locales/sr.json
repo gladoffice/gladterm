@@ -65,6 +65,7 @@
   "Always allowed": "Увек дозвољено",
   "Always blink": "Увек трепери",
   "Always use scheme background": "Увек користи позадину шеме боја",
+  "An incomplete file stays under this name. {}": "Под овим именом остаје непотпуна датотека. {}",
   "An agent asks for permission": "Агент тражи дозволу",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Други Claude Code шаље догађаје овде. Користите терминал или покрените Claude Code у новој картици.",
   "Another screenshot is in progress. Finish or cancel it first.": "Друго снимање екрана је већ у току. Прво га довршите или откажите.",
@@ -1215,6 +1216,7 @@
   "Save as…": "Сачувај као…",
   "Save changes to {}?": "Сачувати измене у датотеци „{}“?",
   "Save everything in the current view as one tall picture, including scrollback.": "Сачувај сав садржај тренутног приказа, укључујући претходни излаз, као једну високу слику.",
+  "Save image as…": "Сачувај слику као…",
   "Save or clear drafts in other tabs before resetting the layout.": "Сачувајте или обришите нацрте на другим картицама пре враћања распореда на подразумевано.",
   "Save or clear your draft before leaving Chat.": "Сачувајте или очистите нацрт пре напуштања ћаскања.",
   "Save or discard your edits first.": "Прво сачувајте или одбаците измене.",
@@ -2077,5 +2079,7 @@
   "Move up": "Помери нагоре",
   "Move down": "Помери надоле",
   "Add or remove bookmark": "Додај или уклони обележивач",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Обележава датотеку у Уређивачу или фасциклу у Датотекама, зависно од тога шта је последње коришћено. Покрените поново да бисте уклонили обележивач."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Обележава датотеку у Уређивачу или фасциклу у Датотекама, зависно од тога шта је последње коришћено. Покрените поново да бисте уклонили обележивач.",
+  "Search stopped early. Matches can be missing.": "Претрага је прекинута пре краја. Нека подударања можда недостају.",
+  "Ctrl+click to open on the host": "Држите Ctrl и кликните да бисте отворили на домаћину"
 }

@@ -903,7 +903,7 @@ class Panes(unittest.TestCase):
             wait("target closed", lambda: visible_windows(wid) == [wid])
             x("windowraise", wid, "windowfocus", wid)
             open_row(58, 1)
-            check_draft("# GladTerm\n")
+            check_kept_draft("# GladTerm\n")
             open_row(58, 2)
             check_draft("second file")
 

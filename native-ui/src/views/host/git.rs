@@ -243,7 +243,9 @@ async fn patch(route: Route, root: Root, subject: Subject) -> io::Result<(Rope, 
 }
 
 impl HostView {
-    fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
+    pub(super) fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
+        // It stands in the place of the list.
+        self.close_search(cx);
         if self.git.mode == mode {
             return;
         }
@@ -325,6 +327,7 @@ impl HostView {
         self.asked = None;
         self.git.asked = Some(subject.clone());
         self.percent = None;
+        self.jump = None;
         self.reading = Some(cx.spawn(async move |this, cx| {
             let result = work.await;
             let _ = this.update(cx, |view, cx| {
@@ -370,6 +373,7 @@ impl HostView {
             return;
         };
         self.select_git(at, cx);
+        self.drop_location(cx);
         match (subject, &self.git.list) {
             // All of it is new, so there is no patch.
             (Subject::File(path), Some(List::Changes(changes)))
@@ -426,7 +430,7 @@ impl HostView {
             ("History", crate::icon!("clock", 16.), Mode::History),
         ];
         switch(2., cx).children(modes.map(|(label, icon, to)| {
-            let selected = self.git.mode == to;
+            let selected = self.search.is_none() && self.git.mode == to;
             mode(label, icon, 24., selected, cx)
                 .aria_toggled(selected.into())
                 .on_click(cx.listener(move |view, _, _, cx| view.set_mode(to, cx)))

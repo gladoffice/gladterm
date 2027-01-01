@@ -4,8 +4,9 @@ use super::{
     Access, Action, LaunchOrigin, Placement, Route, Tabs,
     control::{Launch, ask::agent_title},
     launcher::terminal,
+    notice::Notice,
     preview::Which,
-    program_notices::Service,
+    program_notices::{Service, Shown},
     session_line::About,
     session_name,
     titles::{Mark, shown_path},
@@ -130,7 +131,35 @@ pub struct MessagePlace {
     local: bool,
 }
 
+/// The panes that go to another window.
+pub(super) struct Moving<'a> {
+    /// Their new keys.
+    pub panes: &'a HashMap<u64, u64>,
+    /// The new pane of each terminal in them.
+    pub terminals: Vec<(SessionPlace, u64)>,
+}
+
+/// The messages that go with them, for the list, of programs, and in the window.
+pub(super) struct Luggage {
+    messages: Vec<Message>,
+    shown: Vec<Shown>,
+    notice: Option<Notice>,
+}
+
 impl MessagePlace {
+    /// Go along with the terminal, or with the pane if it has none.
+    pub(super) fn follow(&mut self, moving: &Moving) -> bool {
+        let to = match &self.terminal {
+            Some(own) => {
+                let mut all = moving.terminals.iter();
+                all.find(|(terminal, _)| terminal == own).map(|(_, to)| to)
+            }
+            None => moving.panes.get(&self.pane),
+        };
+        self.pane = *to.unwrap_or(&self.pane);
+        to.is_some()
+    }
+
     /// Session numbers of another computer mean nothing here.
     fn session(&self) -> Option<u64> {
         let local = self.terminal.as_ref().filter(|_| self.local);
@@ -811,11 +840,15 @@ impl Tabs {
 
     /// The pane that shows a session.
     pub(super) fn pane_showing(&self, instance: &str, id: u64, cx: &App) -> Option<u64> {
-        let (key, _) = self.pages.iter().find(|(_, page)| {
+        self.panes_showing(instance, id, cx).next()
+    }
+
+    fn panes_showing(&self, instance: &str, id: u64, cx: &App) -> impl Iterator<Item = u64> {
+        let pages = self.pages.iter().filter(move |(_, page)| {
             let view = &page.read(cx).view;
             view.id == id && view.instance == instance
-        })?;
-        Some(*key)
+        });
+        pages.map(|(key, _)| *key)
     }
 
     /// The path of the service of a session, and whether a window controls it,
@@ -1289,8 +1322,13 @@ impl Tabs {
         self.mark_notifications_read(&[number], cx);
         self.hide_notification(number, cx);
         // The terminal can have a new pane, and another one its old pane.
+        // Of several panes with it, the message belongs to the one it came from.
         let pane = match &place.terminal {
-            Some((instance, id)) => self.pane_showing(instance, *id, cx),
+            Some((instance, id)) => {
+                let panes: Vec<_> = self.panes_showing(instance, *id, cx).collect();
+                let own = panes.contains(&place.pane).then_some(place.pane);
+                own.or(panes.first().copied())
+            }
             None => Some(place.pane),
         };
         match pane.filter(|pane| self.groups.iter().any(|g| g.tree.contains(*pane))) {
@@ -1360,6 +1398,43 @@ impl Tabs {
             self.changed(event, || json!({"ids":removed}));
         }
         removed
+    }
+
+    /// Hand over the messages of terminals that go to another window.
+    pub(super) fn release_messages(&mut self, moving: &Moving) -> Luggage {
+        let mut messages = Vec::new();
+        for mut message in std::mem::take(&mut self.messages.list) {
+            if message.place.follow(moving) {
+                messages.push(message);
+            } else {
+                self.messages.list.push_back(message);
+            }
+        }
+        let mut numbers: Vec<_> = messages.iter().map(|m| m.number).collect();
+        let notice = self.release_notice(moving, &mut numbers);
+        Luggage {
+            messages,
+            shown: self.program_notices.release(&numbers),
+            notice,
+        }
+    }
+
+    /// The other side, once the terminals are here.
+    pub(super) fn receive_messages(&mut self, luggage: Luggage, cx: &mut Context<Self>) {
+        let list = &mut self.messages.list;
+        list.extend(luggage.messages);
+        list.make_contiguous()
+            .sort_by_key(|m| std::cmp::Reverse(m.number));
+        while list.len() > KEPT
+            && let Some(mut old) = list.pop_back()
+        {
+            old.withdraw(cx);
+        }
+        if let Some(notice) = luggage.notice {
+            self.receive_notice(notice, cx);
+        }
+        self.program_notices.receive(luggage.shown);
+        self.close_program_notices(cx);
     }
 
     /// The window closes, and its messages with it.
@@ -1809,6 +1884,31 @@ mod tests {
                 break;
             }
         }
+    }
+
+    #[test]
+    fn a_message_goes_with_its_terminal_or_else_with_its_pane() {
+        let panes = HashMap::from([(4, 1), (5, 2)]);
+        let moving = Moving {
+            panes: &panes,
+            terminals: vec![(("new".into(), 7), 1)],
+        };
+        let follow = |pane, terminal: Option<(&str, u64)>| {
+            let mut place = MessagePlace {
+                pane,
+                terminal: terminal.map(|(instance, id)| (instance.into(), id)),
+                local: true,
+            };
+            (place.follow(&moving), place.pane)
+        };
+        assert_eq!(follow(4, Some(("new", 7))), (true, 1));
+        // The terminal has had another pane since.
+        assert_eq!(follow(3, Some(("new", 7))), (true, 1));
+        assert_eq!(follow(5, None), (true, 2));
+        // Its old pane shows another terminal, or one of another service.
+        assert_eq!(follow(4, Some(("new", 8))), (false, 4));
+        assert_eq!(follow(4, Some(("old", 7))), (false, 4));
+        assert_eq!(follow(6, None), (false, 6));
     }
 
     #[test]

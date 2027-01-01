@@ -54,6 +54,8 @@ final class Session: ObservableObject {
     private var operation: Task<Void, Never>?
     // The host has not confirmed the last input.
     private var writing = false
+    // Why the session ended, until the running request is over.
+    private var ended: String?
 
     /// The app goes to the background. No typed text stays behind.
     func stop() {
@@ -98,7 +100,7 @@ final class Session: ObservableObject {
         }
         Task {
             await operation?.value
-            if self.link === link, leaving != nil { list(notice: running ? notice : nil) }
+            if self.link === link, leaving != nil { list(notice: running ? ended ?? notice : nil) }
         }
     }
 
@@ -244,10 +246,12 @@ final class Session: ObservableObject {
                 // in place of what the host says to that one without a session.
                 var waited = false
                 if case MobileError.Rejected = error {
+                    ended = message(error)
                     while busy {
                         await operation?.value
                         waited = true
                     }
+                    ended = nil
                 }
                 guard !Task.isCancelled, terminal?.id == id else { return }
                 if waited { notice = nil }

@@ -11,7 +11,6 @@ use ::image::{Frame, RgbaImage};
 use gpui::{App, Context, RenderImage};
 use md5::{Digest, Md5};
 use std::{
-    env,
     fmt::Write as _,
     fs::File,
     io::{self, BufWriter, Cursor, Read, Seek, Write as _},
@@ -203,12 +202,8 @@ impl Cache {
         if !cfg!(target_os = "linux") {
             return None;
         }
-        let root = env::var_os("XDG_CACHE_HOME")
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-            .or_else(|| Some(env::home_dir()?.join(".cache")))?;
         Some(Self {
-            root: root.join("thumbnails"),
+            root: files::cache_home()?.join("thumbnails"),
         })
     }
 

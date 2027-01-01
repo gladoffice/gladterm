@@ -1216,6 +1216,7 @@
   "Save as…": "Įrašyti kaip…",
   "Save changes to {}?": "Įrašyti failo „{}“ pakeitimus?",
   "Save everything in the current view as one tall picture, including scrollback.": "Įrašykite visą dabartinio rodinio turinį, įskaitant slinkimo istoriją, kaip vieną aukštą paveikslą.",
+  "Save image as…": "Įrašyti paveikslą kaip…",
   "Save or clear drafts in other tabs before resetting the layout.": "Prieš atkurdami numatytąjį išdėstymą įrašykite arba ištrinkite kitose kortelėse esančius juodraščius.",
   "Save or clear your draft before leaving Chat.": "Prieš išeidami iš pokalbio įrašykite arba išvalykite juodraštį.",
   "Save or discard your edits first.": "Pirma įrašykite arba atmeskite pakeitimus.",
@@ -2082,5 +2083,7 @@
   "Move up": "Perkelti aukštyn",
   "Move down": "Perkelti žemyn",
   "Add or remove bookmark": "Pridėti arba pašalinti žymelę",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Pažymi failą Rengyklėje arba aplanką Failuose, atsižvelgiant į tai, kas naudota paskiausiai. Paleiskite dar kartą, kad pašalintumėte žymelę."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Pažymi failą Rengyklėje arba aplanką Failuose, atsižvelgiant į tai, kas naudota paskiausiai. Paleiskite dar kartą, kad pašalintumėte žymelę.",
+  "Search stopped early. Matches can be missing.": "Paieška sustojo anksčiau laiko. Gali trūkti atitikmenų.",
+  "Ctrl+click to open on the host": "Atverti serveryje laikant Ctrl ir spustelėjus"
 }

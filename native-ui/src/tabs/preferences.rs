@@ -1540,7 +1540,12 @@ impl Editor {
         let activate = cx.listener(move |tabs: &mut SettingsWindow, _, w, cx| {
             tabs.activate_preference(control, w, cx)
         });
-        self.mark(control, el.on_click(activate))
+        let open = match control {
+            Control::Language => self.languages.is_some(),
+            Control::Spectrum => self.spectrum.is_some(),
+            _ => self.menu.is_some_and(|(menu, _)| menu.control() == control),
+        };
+        self.mark(control, crate::button::opener(el, open, activate))
     }
 
     fn choices(

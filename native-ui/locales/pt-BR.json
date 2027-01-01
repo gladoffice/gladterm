@@ -1216,6 +1216,7 @@
   "Save as…": "Salvar como…",
   "Save changes to {}?": "Salvar as alterações em “{}”?",
   "Save everything in the current view as one tall picture, including scrollback.": "Salve todo o conteúdo da visualização atual, incluindo o histórico de rolagem, como uma única imagem alta.",
+  "Save image as…": "Salvar imagem como…",
   "Save or clear drafts in other tabs before resetting the layout.": "Salve ou apague os rascunhos das outras abas antes de redefinir o layout.",
   "Save or clear your draft before leaving Chat.": "Salve ou limpe o rascunho antes de sair do chat.",
   "Save or discard your edits first.": "Salve ou descarte as alterações primeiro.",
@@ -2082,5 +2083,7 @@
   "Move up": "Mover para cima",
   "Move down": "Mover para baixo",
   "Add or remove bookmark": "Adicionar ou remover favorito",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Adiciona aos favoritos o arquivo no Editor ou a pasta em Arquivos, o que tiver sido usado por último. Execute de novo para remover o favorito."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Adiciona aos favoritos o arquivo no Editor ou a pasta em Arquivos, o que tiver sido usado por último. Execute de novo para remover o favorito.",
+  "Search stopped early. Matches can be missing.": "A busca parou antes do fim. Podem faltar correspondências.",
+  "Ctrl+click to open on the host": "Segure Ctrl e clique para abrir no host"
 }

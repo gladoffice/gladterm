@@ -230,7 +230,7 @@ class Primary(Desktop):
         self.start(
             "sh",
             "-ec",
-            r"""stty raw -echo; tee bytes & exec cat "$HOME/trigger" """,
+            r"""stty raw -echo; cat "$HOME/trigger" & exec cat >bytes""",
         )
 
         def copy(target, text):
@@ -268,7 +268,8 @@ class Primary(Desktop):
             x("windowfocus", wid)
             sleep(0.5)
             self.assertEqual(clipboard(), "delayed")
-            self.assertEqual(path.read_bytes(), b"")
+            x("key", "z")
+            wait("nothing but the key", lambda: path.read_bytes() == b"z")
 
         # The session still holds the background copy. A new window ignores it.
         # The clipboard needs a new owner because the first window is gone.

@@ -1216,6 +1216,7 @@
   "Save as…": "Lagre som…",
   "Save changes to {}?": "Lagre endringene i «{}»?",
   "Save everything in the current view as one tall picture, including scrollback.": "Lagre alt i gjeldende visning, inkludert rullehistorikken, som ett høyt bilde.",
+  "Save image as…": "Lagre bilde som…",
   "Save or clear drafts in other tabs before resetting the layout.": "Lagre eller slett utkast i andre faner før du nullstiller oppsettet.",
   "Save or clear your draft before leaving Chat.": "Lagre eller tøm utkastet før du forlater chatten.",
   "Save or discard your edits first.": "Lagre eller forkast endringene først.",
@@ -2082,5 +2083,7 @@
   "Move up": "Flytt opp",
   "Move down": "Flytt ned",
   "Add or remove bookmark": "Legg til eller fjern bokmerke",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Bokmerk filen i Tekstredigering eller mappen i Filer, alt etter hva som sist ble brukt. Kjør på nytt for å fjerne bokmerket."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Bokmerk filen i Tekstredigering eller mappen i Filer, alt etter hva som sist ble brukt. Kjør på nytt for å fjerne bokmerket.",
+  "Search stopped early. Matches can be missing.": "Søket stoppet før det var ferdig. Treff kan mangle.",
+  "Ctrl+click to open on the host": "Ctrl+klikk for å åpne på verten"
 }

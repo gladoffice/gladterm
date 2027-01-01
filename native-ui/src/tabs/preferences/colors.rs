@@ -159,7 +159,10 @@ impl SettingsWindow {
         self.edit_preferences(w, cx, |p, _, _| {
             p.menu = None;
             p.cursor = Some(Control::Spectrum);
-            p.spectrum = Some(Spectrum::new(*p.color()));
+            // An open one still knows the color from before.
+            if p.spectrum.is_none() {
+                p.spectrum = Some(Spectrum::new(*p.color()));
+            }
         });
     }
 

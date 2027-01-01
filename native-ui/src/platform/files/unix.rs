@@ -263,10 +263,7 @@ impl<'a> SearchRoot<'a> {
             .open(path)?;
         // Inspect the opened root, even if a parent link or ".." masked it.
         let absolute = system::real_path(&directory)?;
-        if ["/proc", "/sys", "/dev"]
-            .iter()
-            .any(|base| absolute.starts_with(base))
-        {
+        if gladterm_control::search::is_virtual(&absolute) {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
         Ok(Self { path, directory })

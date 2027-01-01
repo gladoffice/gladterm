@@ -4,16 +4,17 @@ use std::{
     io,
     os::unix::fs::OpenOptionsExt,
     path::Path,
+    thread,
+    time::{Duration, Instant},
 };
 
 /// Take the result of a lock for saving. If the file system has no locks, the
-/// result is a lock of this computer instead, which all such files share. Without
-/// that one the save goes on, because it still compares the file before it
-/// replaces it.
+/// result is a lock of this computer instead, which all such files share.
 pub fn or_local(lock: Result<Option<File>, TryLockError>) -> Result<Option<File>, TryLockError> {
     match lock {
         Err(TryLockError::Error(error)) if missing(&error) => {
-            Ok(crate::runtime_dir().and_then(|dir| local(&dir)).ok())
+            let dir = crate::runtime_dir().map_err(TryLockError::Error)?;
+            local(&dir, Duration::from_secs(2)).map(Some)
         }
         lock => lock,
     }
@@ -26,16 +27,28 @@ fn missing(error: &io::Error) -> bool {
     Errno::from_io_error(error).is_some_and(|e| missing.contains(&e))
 }
 
-/// Wait for the save of another process. It only compares and renames meanwhile.
-fn local(dir: &Path) -> io::Result<File> {
+/// Wait for the save of another process. It only compares and renames meanwhile,
+/// but its drive can stop answering.
+fn local(dir: &Path, patience: Duration) -> Result<File, TryLockError> {
+    let file = open(dir).map_err(TryLockError::Error)?;
+    let end = Instant::now() + patience;
+    loop {
+        match file.try_lock() {
+            Err(TryLockError::WouldBlock) if Instant::now() < end => {
+                thread::sleep(Duration::from_millis(20));
+            }
+            result => return result.map(|()| file),
+        }
+    }
+}
+
+fn open(dir: &Path) -> io::Result<File> {
     crate::private_dir(dir)?;
     let mut options = File::options();
     options.create(true).truncate(false).write(true).mode(0o600);
-    let file = options
+    options
         .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
-        .open(dir.join("save.lock"))?;
-    file.lock()?;
-    Ok(file)
+        .open(dir.join("save.lock"))
 }
 
 #[cfg(test)]
@@ -56,14 +69,13 @@ mod tests {
     }
 
     #[test]
-    fn two_processes_share_the_local_lock() -> io::Result<()> {
-        let folder = tempfile::tempdir()?;
+    fn two_processes_share_the_local_lock() -> Result<(), TryLockError> {
+        let folder = tempfile::tempdir().unwrap();
         let dir = folder.path().join("private");
-        let first = local(&dir)?;
-        let second = File::options().write(true).open(dir.join("save.lock"))?;
-        assert!(matches!(second.try_lock(), Err(TryLockError::WouldBlock)));
+        let local = |time| local(&dir, Duration::from_millis(time));
+        let first = local(0)?;
+        assert!(matches!(local(50), Err(TryLockError::WouldBlock)));
         drop(first);
-        second.try_lock()?;
-        Ok(())
+        local(0).map(drop)
     }
 }

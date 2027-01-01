@@ -247,7 +247,20 @@ class Archives(ProjectDesktop):
             # "Show all files", which the menu does not cover.
             result = (775, 300, 872, 322)
             wait("result", lambda: text_at(result))
+
+            def error(top):
+                """Whether the icon here has the color of errors, not of a match."""
+                icon = screen().crop((80, top, 96, top + 16))
+                red, _, blue = max((rgb for _, rgb in icon.getcolors()), key=sum)
+                return red > blue if max(red, blue) > 120 else None
+
+            # Only the missing file. Its triangle has a base, the cross has none.
+            wait("missing", lambda: error(340) and text_at((82, 353, 94, 355)))
+            self.assertIsNone(error(368))
             capture("checksums-verify")
+            click(766, 311)
+            wait("both files", lambda: error(340) is False and error(368))
+            self.assertTrue(text_at((82, 381, 94, 383)))
             keys("Escape")
             wait("dialog closed", lambda: not text_at(result))
             click(370, 340)

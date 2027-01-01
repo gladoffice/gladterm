@@ -868,6 +868,12 @@ fn create(root: &Path, path: &Path, relative: &Path, source: &Source) -> Result<
     .map_err(|error| msg("Cannot save {}. {}", &[&path.display(), &error]))
 }
 
+/// Whether a new file of `ours`, as user and group, can take the place of one
+/// with this mode and owner. Special permission bits would not survive.
+fn may_replace(mode: u32, owner: (u32, u32), ours: (u32, u32)) -> bool {
+    mode & 0o7200 == 0o200 && owner == ours
+}
+
 fn persist(
     root: &Path,
     path: &Path,
@@ -896,10 +902,9 @@ fn persist(
         }
         let mut temp = tempfile::NamedTempFile::new_in(target.parent().unwrap())?;
         let replacement = temp.as_file().info()?;
+        let owner = |file: &Metadata| (file.uid(), file.gid());
         if metadata.nlink() != 1
-            || metadata.mode() & 0o7200 != 0o200
-            || metadata.uid() != replacement.uid()
-            || metadata.gid() != replacement.gid()
+            || !may_replace(metadata.mode(), owner(&metadata), owner(&replacement))
         {
             return Err(io::Error::other(tr(
                 "Save a writable file you own without hard links or special permissions.",

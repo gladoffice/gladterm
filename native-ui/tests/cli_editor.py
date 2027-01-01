@@ -269,7 +269,8 @@ def exercise(cli):
     cli.fails(FAILED, "editor", "picture", a)
 
     # Rich text opens as text and is converted only for its preview.
-    if shutil.which("soffice") and shutil.which("pdftoppm"):
+    poppler = shutil.which("pdfinfo") and shutil.which("pdftoppm")
+    if poppler and (shutil.which("soffice") or shutil.which("libreoffice")):
         rich = ROOT / "a.rtf"
         rich.write_text(r"{\rtf1 One\page Two}")
         cli.json("file", "open", rich, "--keep")
@@ -280,10 +281,12 @@ def exercise(cli):
         wait("page 2", lambda: cli.json("editor", "show", rich)["page"] == 2)
         assert cli.json("editor", "set", rich, "--preview", "off")["shows"] == "text"
         cli.text("editor", "close", rich)
+    else:
+        print("Skipped the preview of rich text without LibreOffice or Poppler.")
 
     # A command for a page that still loads leaves the document alone that is
     # shown in its place meanwhile.
-    if shutil.which("pdftoppm"):
+    if poppler:
         slow, picture = ROOT / "slow.pdf", ROOT / "a.png"
         slow.write_bytes(slow_pdf())
         Image.new("RGB", (40, 40), "red").save(picture)
@@ -299,6 +302,8 @@ def exercise(cli):
         first.wait(30)
         cli.text("editor", "close", slow)
         cli.text("editor", "close", picture)
+    else:
+        print("Skipped the slow PDF file without Poppler.")
 
     # A sound plays without the keyboard.
     sound = ROOT / "a.wav"

@@ -20,6 +20,7 @@ from editor import clipboard
 from flow import CLI, capture, title, wait, x
 from host_files import (
     BUTTON,
+    ENTRY,
     F5,
     GBK,
     HOME,
@@ -39,13 +40,14 @@ from host_files import (
     shown,
     shows,
 )
-from screen_reader import everything, find
+from screen_reader import everything, find, focused
 from sessions import close_window
 
 ENDED = "The connection ended while saving."
 CHANGED = "The file changed on workstation."
 FIRST = "Save or discard your edits first."
 QUESTION = "Save changes to "
+RESULT = Atspi.Role.LIST_ITEM
 
 
 class Saving(Front):
@@ -447,6 +449,58 @@ def refused(reason, *args):
     assert done.returncode and reason in done.stderr, done
 
 
+def other_places():
+    """A match and a path in the terminal also lead away from an edited text."""
+    path = HOST / "other.txt"
+    mine = "my other\n"
+    edit("other.txt", "other\n", "my ")
+    asked = QUESTION + "other.txt?"
+    press("Search files")
+    wait("the field", lambda: focused(find(ENTRY, "Search files")))
+    x("type", "locked")
+    wait("a match", lambda: find(RESULT, "locked.txt:1: locked"))
+    x("key", "Return")
+    shows(asked)
+    answer("Cancel")
+    sleep(0.3)
+    assert shown() == mine and edited()
+    # A match in the same file only moves the caret.
+    press("Search files")
+    x("key", "ctrl+a")
+    x("type", "other")
+    wait("its own match", lambda: find(RESULT, "other.txt:1: other"))
+    x("key", "Return")
+    wait("no helper", lambda: helpers() == 0)
+    assert shown() == mine and edited() and asked not in everything()
+    wait("the field again", lambda: focused(find(ENTRY, "Search files")))
+    x("key", "Escape")
+    wait("the tree", lambda: find(ROW, "other.txt"))
+
+    # A click in the terminal says why nothing else opens.
+    x("mousemove", 600, 500, "click", 1)
+    x("type", "clear; echo ./locked.txt:1; echo ../away/there.txt:1")
+    x("key", "Return")
+    away = HOST.parent / "away"
+    away.mkdir()
+    (away / "there.txt").write_text("there\n")
+    sleep(1)
+    for line in range(2):
+        x("keydown", "Control_L", "mousemove", 290, 73 + 18 * line)
+        sleep(0.2)
+        x("click", 1, "keyup", "Control_L")
+        shows(FIRST)
+        wait("no helper", lambda: helpers() == 0)
+        assert shown() == mine and edited() and find(ROW, "other.txt")
+        x("key", F5)
+        wait("no message", lambda: FIRST not in everything())
+        wait("no helper", lambda: helpers() == 0)
+        assert shown() == mine and edited()
+    capture("host-save-places")
+    assert path.read_bytes() == b"other\n"
+    discard()
+    wait("the old text", lambda: shown() == "other\n" and not edited())
+
+
 def leave(front, wid):
     """Each way to leave an edited text asks, and Cancel keeps it."""
     path = HOST / "other.txt"
@@ -614,6 +668,7 @@ def main():
                 old_host(front)
                 lost_encoding(front)
                 conflicts(front, wid)
+                other_places()
                 leave(front, wid)
                 cuts(front, ssh_pid)
             # The terminal took the keyboard when it went offline.

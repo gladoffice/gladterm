@@ -83,6 +83,12 @@ def exercise():
             (fingerprints,) = contents.glob("*.paths")
             assert file.read_bytes() not in fingerprints.read_bytes()
 
+            def files():
+                """The number of files in the content index, after its format."""
+                return int.from_bytes(fingerprints.read_bytes()[8:16], "little")
+
+            assert files() == 2
+
             keys("alt+a")
             wait("enable automatic updates", automatic)
             keys("alt+a")
@@ -99,6 +105,7 @@ def exercise():
                 lambda: (
                     json.loads(policy.read_text())["excluded"] == [str(excluded)]
                     and fingerprints.exists()
+                    and files() == 1
                     and snapshot.exists()
                     and b"example.txt" not in snapshot.read_bytes()
                 ),

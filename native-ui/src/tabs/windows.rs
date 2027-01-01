@@ -1,8 +1,13 @@
 //! Open a desktop before moving its contents. A failed window creation
 //! leaves the source layout and all live connections untouched.
 use super::{
-    Client, Group, Panel, Placement, Tabs, child_window::centered, control::Launch,
-    cross_window::Landing, docks::Item, pane_drag::Source,
+    Client, Group, Panel, Placement, Tabs,
+    board::{Luggage, Moving},
+    child_window::centered,
+    control::Launch,
+    cross_window::Landing,
+    docks::Item,
+    pane_drag::Source,
 };
 use crate::views::{Follow, Kind};
 use gpui::{Context, Entity, Task, Window, WindowBounds, WindowHandle, prelude::*};
@@ -29,6 +34,7 @@ type Contents = (
     Vec<(u64, Entity<Client>)>,
     // The last one is the terminal that Files followed.
     Vec<(Item, Entity<crate::views::Views>, Option<Follow>)>,
+    Luggage,
 );
 
 impl Tabs {
@@ -244,13 +250,14 @@ impl Tabs {
         if !self.can_move_view(cx) || self.dialog.is_some() {
             return None;
         }
-        let (clients, panes, background) = owner
+        let (clients, panes, messages, background) = owner
             .update(cx, |from, old, cx| {
                 let background = whole
                     && matches!(source, Source::View(key)
                     if from.tab_with(key) != Some(from.group));
-                let (clients, panes) = from.move_contents(source, whole, old, self, cx)?;
-                Some((clients, panes, background))
+                let (clients, panes, messages) =
+                    from.move_contents(source, whole, old, self, cx)?;
+                Some((clients, panes, messages, background))
             })
             .ok()??;
         let moved: Vec<_> = clients.iter().map(|(_, page)| page.clone()).collect();
@@ -266,6 +273,7 @@ impl Tabs {
             self.attach_client(id, page.clone(), w, cx);
             self.follow_resumed(id, &page, w, cx);
         }
+        self.receive_messages(messages, cx);
         for (item, view, last) in panes {
             self.bind_pane(item.clone(), view, w, cx);
             if let Some(pane) = self.docks.panes.get_mut(&item) {
@@ -422,6 +430,14 @@ impl Tabs {
             page.update(cx, |p, cx| p.hide(old, cx));
             clients.push((ids[&id], page));
         }
+        let terminals = clients.iter().map(|(id, page)| {
+            let view = &page.read(cx).view;
+            ((view.instance.clone(), view.id), *id)
+        });
+        let messages = self.release_messages(&Moving {
+            panes: &ids,
+            terminals: terminals.collect(),
+        });
         let mut panes = Vec::new();
         let mut moved = Vec::new();
         if let Some((side, item)) = pinned {
@@ -464,6 +480,6 @@ impl Tabs {
             dest.primary_instance.clone_from(&self.primary_instance);
         }
         dest.groups.push(group);
-        Some((clients, panes))
+        Some((clients, panes, messages))
     }
 }

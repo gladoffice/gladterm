@@ -4,8 +4,9 @@
 //! refuses a request without one. KDE closes Wayland windows first, which ask
 //! by themselves.
 use async_channel::{Receiver, Sender};
+use async_io::Timer;
 use gpui::{App, AppContext as _};
-use std::env;
+use std::{env, time::Duration};
 use zbus::Connection;
 
 const NAME: &str = "org.gnome.SessionManager";
@@ -48,7 +49,19 @@ async fn follow<F: Future<Output = zbus::Result<Connection>>>(
     connect: impl Fn() -> F,
 ) {
     let mut held: Option<(Connection, u32, &'static str)> = None;
-    while let Ok(mut reason) = reasons.recv().await {
+    let mut refused = None;
+    loop {
+        let again = async {
+            match refused {
+                Some(_) => _ = Timer::after(Duration::from_secs(30)).await,
+                None => std::future::pending().await,
+            }
+            Ok(refused)
+        };
+        let Ok(mut reason) = futures_lite::future::or(reasons.recv(), again).await else {
+            return;
+        };
+        refused = None;
         while let Ok(newer) = reasons.try_recv() {
             reason = newer;
         }
@@ -60,8 +73,11 @@ async fn follow<F: Future<Output = zbus::Result<Connection>>>(
                 Ok((bus, cookie)) => Some((bus, cookie, reason)),
                 // This desktop has no such service.
                 Err(zbus::Error::MethodError(name, ..)) if name.as_str() == UNKNOWN => return,
-                // Keep the old one. The next change of the work tries again.
-                Err(_) => continue,
+                // Keep the old one and try again.
+                Err(_) => {
+                    refused = Some(reason);
+                    continue;
+                }
             },
             None => None,
         };

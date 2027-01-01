@@ -1216,6 +1216,7 @@
   "Save as…": "Zapisz jako…",
   "Save changes to {}?": "Zapisać zmiany w pliku „{}”?",
   "Save everything in the current view as one tall picture, including scrollback.": "Zapisz całą zawartość bieżącego widoku, łącznie z buforem przewijania, jako jeden wysoki obraz.",
+  "Save image as…": "Zapisz obraz jako…",
   "Save or clear drafts in other tabs before resetting the layout.": "Zapisz lub usuń szkice na innych kartach przed zresetowaniem układu.",
   "Save or clear your draft before leaving Chat.": "Przed opuszczeniem czatu zapisz lub wyczyść szkic.",
   "Save or discard your edits first.": "Najpierw zapisz lub odrzuć zmiany.",
@@ -2082,5 +2083,7 @@
   "Move up": "Przenieś w górę",
   "Move down": "Przenieś w dół",
   "Add or remove bookmark": "Dodaj lub usuń zakładkę",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Dodaje zakładkę do pliku w Edytorze lub folderu w Plikach, zależnie od tego, czego użyto ostatnio. Uruchom ponownie, aby usunąć zakładkę."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Dodaje zakładkę do pliku w Edytorze lub folderu w Plikach, zależnie od tego, czego użyto ostatnio. Uruchom ponownie, aby usunąć zakładkę.",
+  "Search stopped early. Matches can be missing.": "Wyszukiwanie zakończyło się przed czasem. Może brakować wyników.",
+  "Ctrl+click to open on the host": "Przytrzymaj Ctrl i kliknij, aby otworzyć na hoście"
 }

@@ -13,7 +13,7 @@ use std::{
     env, fs, io,
     path::{Component, Path, PathBuf, Prefix},
     sync::{LazyLock, mpsc},
-    time::SystemTime,
+    time::{Duration, Instant, SystemTime},
 };
 #[cfg(windows)]
 pub use system::*;
@@ -45,67 +45,11 @@ pub fn backup(path: &Path, bytes: &[u8]) -> io::Result<()> {
     publish(file, &copy)
 }
 
-pub const RULE_FILE_LIMIT: u64 = 1024 * 1024;
+pub use gladterm_control::search::RULE_FILE_LIMIT;
 
-/// Refuse a folder whose rule files could block the walker or fill the memory.
-/// The walker opens them itself, so a file can still change after this check.
+/// See [`gladterm_control::search::check_rules`].
 pub fn check_rules(folder: &Path, parents: bool, dot_ignore: bool) -> io::Result<()> {
-    use io::{BufRead, Read};
-
-    fn check_file(path: &Path, pointer: bool) -> io::Result<Option<String>> {
-        let Ok(m) = fs::metadata(path) else {
-            return Ok(None);
-        };
-        if m.is_dir() {
-            return Ok(None);
-        }
-        let kind = io::ErrorKind::InvalidData;
-        let invalid = || io::Error::new(kind, format!("{}: {kind}", path.display()));
-        if !m.is_file() || m.len() > RULE_FILE_LIMIT {
-            return Err(invalid());
-        }
-        if !pointer && m.len() != 0 {
-            return Ok(None);
-        }
-        let Ok(mut file) = open_source(path) else {
-            return Ok(None);
-        };
-        // A virtual file can report zero bytes even when it produces data.
-        if m.len() == 0 {
-            return match file.read(&mut [0])? {
-                0 => Ok(None),
-                _ => Err(invalid()),
-            };
-        }
-        let mut lines = io::BufReader::new(file.take(RULE_FILE_LIMIT)).lines();
-        Ok(lines.next().and_then(Result::ok))
-    }
-
-    let check = |dir: &Path| {
-        check_file(&dir.join(".gitignore"), false)?;
-        if dot_ignore {
-            check_file(&dir.join(".ignore"), false)?;
-        }
-        // Match ignore's resolve_git_commondir, including its relative paths.
-        let mut git = dir.join(".git");
-        if let Some(line) = check_file(&git, true)?
-            && let Some(real) = line.strip_prefix("gitdir: ").map(Path::new)
-            && let Some(common) = check_file(&real.join("commondir"), true)?
-        {
-            git = if common.starts_with('.') {
-                real.join(common)
-            } else {
-                common.into()
-            };
-        }
-        check_file(&git.join("info/exclude"), false)?;
-        Ok(())
-    };
-    if parents {
-        folder.canonicalize()?.ancestors().try_for_each(check)
-    } else {
-        check(folder)
-    }
+    gladterm_control::search::check_rules(folder, parents, dot_ignore, |path| open_source(path))
 }
 
 /// Use the folder from Settings. An empty value means Pictures/GladTerm.
@@ -140,6 +84,21 @@ pub enum Place {
     Folder(String),
     /// Exactly this file. Replace an existing one only if asked to.
     File { path: PathBuf, replace: bool },
+}
+
+/// Whether the save dialog asked before it gave the path of an existing file.
+#[cfg(not(target_os = "macos"))]
+pub fn dialog_confirmed(_: &Path) -> bool {
+    true
+}
+
+/// From macOS 15 on, GPUI can take an ending off the chosen name: `a.png.png`
+/// gives `a.png`. The dialog asked about the longer name then. Only names with
+/// one dot can come from that.
+#[cfg(target_os = "macos")]
+pub fn dialog_confirmed(path: &Path) -> bool {
+    let name = path.file_name().unwrap_or_default().as_encoded_bytes();
+    name.iter().filter(|&&c| c == b'.').count() != 1 || !objc2::available!(macos = 15.0)
 }
 
 /// A picture that appears under its name only once it is complete.
@@ -227,6 +186,29 @@ pub fn state_dir() -> io::Result<PathBuf> {
     Ok(root.join(gladterm_control::app_id()?))
 }
 
+/// Where programs of the user keep files that can go at any time.
+pub fn cache_home() -> Option<PathBuf> {
+    if cfg!(windows) {
+        return state_home();
+    }
+    env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| {
+            let folder = if cfg!(target_os = "macos") {
+                "Library/Caches"
+            } else {
+                ".cache"
+            };
+            Some(env::home_dir()?.join(folder))
+        })
+}
+
+pub fn cache_dir() -> io::Result<PathBuf> {
+    let root = cache_home().ok_or_else(|| io::Error::other("Cache folder unavailable."))?;
+    Ok(root.join(gladterm_control::app_id()?))
+}
+
 /// Write a small file of the state folder. Only the user can read a temporary
 /// file, and it keeps its permissions.
 pub fn write_state(path: &Path, state: &impl serde::Serialize) -> io::Result<()> {
@@ -299,12 +281,32 @@ fn in_order(work: Work) {
 /// One process at a time reads and replaces such a file. A folder without locks,
 /// as on some network drives, still remembers it.
 pub fn lock_state(path: &Path) -> io::Result<fs::File> {
-    fs::create_dir_all(path.parent().unwrap())?;
-    let mut options = fs::File::options();
-    let file = options.create(true).truncate(false).write(true);
-    let file = file.open(path.with_extension("lock"))?;
+    let file = lock_of(path)?;
     let _ = file.lock();
     Ok(file)
+}
+
+/// The same with a limit, and without the lock only where `lock_to_save` allows it.
+pub fn lock_state_within(path: &Path, limit: Duration) -> io::Result<fs::File> {
+    let file = lock_of(path)?;
+    let start = Instant::now();
+    loop {
+        match lock_to_save(&file) {
+            Ok(other) => return Ok(other.unwrap_or(file)),
+            Err(fs::TryLockError::WouldBlock) if start.elapsed() < limit => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(fs::TryLockError::WouldBlock) => return Err(io::ErrorKind::TimedOut.into()),
+            Err(fs::TryLockError::Error(e)) => return Err(e),
+        }
+    }
+}
+
+fn lock_of(path: &Path) -> io::Result<fs::File> {
+    fs::create_dir_all(path.parent().unwrap())?;
+    let mut options = fs::File::options();
+    let options = options.create(true).truncate(false).write(true);
+    options.open(path.with_extension("lock"))
 }
 
 /// Folders that programs look for by path. Moving one breaks these programs.
@@ -368,6 +370,7 @@ fn standard_in(home: &Path, user_dirs: &str) -> Vec<PathBuf> {
         .collect();
     // Files can show the same folder at the target of a link.
     let real = canonicalize(home).unwrap_or_else(|_| home.to_owned());
+    let mounts = system::mount_points();
     for i in 0..folders.len() {
         let folder = folders[i].clone();
         if let Ok(target) = fs::read_link(&folder)
@@ -378,6 +381,7 @@ fn standard_in(home: &Path, user_dirs: &str) -> Vec<PathBuf> {
         if let Ok(inside) = folder.strip_prefix(home) {
             folders.push(real.join(inside));
         }
+        folders.push(resolve_with(&mounts, &folder));
     }
     folders
 }
@@ -759,9 +763,12 @@ mod tests {
         let home = root.join("home");
         std::os::unix::fs::symlink(&real, &home)?;
         std::os::unix::fs::symlink("/data/music", real.join("Music"))?;
+        std::os::unix::fs::symlink(&real, root.join("alias"))?;
         let dirs = "# comment\nXDG_DESKTOP_DIR=\"$HOME/My \\$ Desktop\"\n\
                     XDG_MUSIC_DIR=\"$HOME/Music\"\nXDG_VIDEOS_DIR=\"/data/videos\"\n";
-        let folders = standard_in(&home, dirs);
+        let alias = root.join("alias/vault");
+        let dirs = format!("{dirs}XDG_DOCUMENTS_DIR=\"{}\"\n", alias.display());
+        let folders = standard_in(&home, &dirs);
         for path in [
             home.clone(),
             real.clone(),
@@ -770,6 +777,7 @@ mod tests {
             real.join("My $ Desktop"),
             "/data/music".into(),
             "/data/videos".into(),
+            real.join("vault"),
         ] {
             assert!(folders.contains(&path), "{}", path.display());
         }

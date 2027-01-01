@@ -7,7 +7,7 @@ import shutil
 import signal
 import subprocess as sp
 import unittest
-from contextlib import chdir, contextmanager
+from contextlib import chdir, contextmanager, suppress
 from itertools import groupby, pairwise
 from pathlib import Path
 from time import monotonic, sleep
@@ -79,6 +79,10 @@ def wait(what, test, *, timeout=30):
     deadline = monotonic() + timeout
     while not (value := test()):
         if monotonic() >= deadline:
+            # CI keeps the pictures of a failed run.
+            with suppress(OSError, KeyError):
+                name = "".join(c if c.isalnum() else "-" for c in str(what))
+                screen().save(ROOT / "native-ui/target" / f"failed-{name[:60]}.png")
             raise TimeoutError(what)
         sleep(0.06)
     return value

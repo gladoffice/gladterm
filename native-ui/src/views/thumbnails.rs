@@ -60,24 +60,37 @@ pub(crate) fn chat<V: 'static>(picture: &Picture, side: u32, cx: &mut Context<V>
     }
 }
 
-/// All pixels of a picture of a message.
+/// All pixels of a picture of a message, or of the first frame of an animation.
 pub(crate) fn whole_chat(picture: &Picture) -> anyhow::Result<Arc<RenderImage>> {
-    let shown = match picture {
-        Picture::File { path, .. } => {
-            let mut file = files::open_no_follow(&path.canonicalize()?)?;
-            let bytes = image::read_small(&file)?;
-            file.rewind()?;
-            match inspection::mime(&bytes).and_then(|mime| media::still(&file, mime)) {
-                Some(photo) => photo.map_err(anyhow::Error::msg)?,
-                None => image::from_bytes(&bytes),
-            }
+    match picture {
+        Picture::File { path, .. } => whole_file(path),
+        Picture::Kept { .. } => whole(&picture.bytes().context("Invalid picture")?),
+    }
+}
+
+/// The same for a file.
+pub(crate) fn whole_file(path: &Path) -> anyhow::Result<Arc<RenderImage>> {
+    let mut file = files::open_no_follow(&path.canonicalize()?)?;
+    let bytes = image::read_small(&file)?;
+    file.rewind()?;
+    match inspection::mime(&bytes).and_then(|mime| media::still(&file, mime)) {
+        Some(photo) => {
+            let photo = photo.map_err(anyhow::Error::msg)?;
+            photo.still().context("Invalid picture")
         }
-        Picture::Kept { .. } => {
-            let bytes = picture.bytes().context("Invalid picture")?;
-            image::from_bytes(&bytes)
-        }
+        None => whole(&bytes),
+    }
+}
+
+fn whole(bytes: &[u8]) -> anyhow::Result<Arc<RenderImage>> {
+    // Only a drawing grows to this size.
+    let side = if image::is_raster(bytes) {
+        u32::MAX
+    } else {
+        1536
     };
-    shown.still().context("Invalid picture")
+    let image = image::small(bytes, side).map_err(|e| anyhow::anyhow!(e.message()))?;
+    Ok(Arc::new(rendered(image)))
 }
 
 /// Call this before the rows of a redraw ask for their pictures.
@@ -455,6 +468,23 @@ mod tests {
             (0..3).all(|i| pixel[i].abs_diff(expected[i]) < 12),
             "{pixel:?} instead of {expected:?}"
         );
+    }
+
+    #[test]
+    fn a_whole_picture_is_the_first_frame_even_of_a_long_animation() {
+        let side = 4096_u16.to_le_bytes();
+        let mut gif = b"GIF89a".to_vec();
+        gif.extend([side, side].concat());
+        gif.extend([0x80, 0, 0, 255, 0, 0, 0, 0, 0]);
+        for _ in 0..3 {
+            // One pixel on a canvas of 64 MiB.
+            gif.extend([0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0]);
+        }
+        gif.push(0x3b);
+        assert!(image::from_bytes(&gif).still().is_none());
+        let whole = whole(&gif).unwrap();
+        assert_eq!((whole.frame_count(), whole.size(0).width.0), (1, 4096));
+        assert_eq!(whole.as_bytes(0).unwrap()[..4], [0, 0, 255, 255]);
     }
 
     #[test]

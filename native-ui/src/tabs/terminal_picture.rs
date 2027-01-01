@@ -111,6 +111,27 @@ fn png(image: &RenderImage) -> Result<Vec<u8>> {
     Ok(out.into_inner())
 }
 
+/// A saved picture as a PNG. Most are one already, and a tall screenshot can be
+/// too large to decode.
+pub(super) fn file_png(path: &Path) -> Result<Vec<u8>> {
+    let bytes = fs::read(path)?;
+    if matches!(image::guess_format(&bytes), Ok(ImageFormat::Png)) {
+        return Ok(bytes);
+    }
+    png(&*crate::views::whole_picture(path)?)
+}
+
+/// Fail if another program has taken the name. `confirmed` is whether the user
+/// agreed to replace a file that was there before.
+fn check_free(path: &Path, confirmed: bool) -> Result<()> {
+    if !confirmed && path.symlink_metadata().is_ok() {
+        bail!(crate::i18n::tr(
+            "That name is taken. Choose a different name."
+        ));
+    }
+    Ok(())
+}
+
 fn name() -> String {
     let now = jiff::Timestamp::now().to_zoned(jiff::tz::TimeZone::system());
     format!("{PREFIX}{}", now.strftime("%Y-%m-%d-%H%M%S"))
@@ -255,23 +276,21 @@ impl Tabs {
                 let Some(path) = picker.await.ok().transpose()?.flatten() else {
                     return Ok(None);
                 };
+                let confirmed = path.symlink_metadata().is_ok() && files::dialog_confirmed(&path);
+                check_free(&path, confirmed)?;
                 let mut from: Box<dyn Read> = match picture.file()? {
                     Some(file) => Box::new(fs::File::open(file)?),
                     None => Box::new(Cursor::new(picture.png()?)),
                 };
-                // Right before the save, as another program can take the name.
-                if !files::dialog_confirmed(&path) && path.symlink_metadata().is_ok() {
-                    bail!(crate::i18n::tr(
-                        "That name is taken. Choose a different name."
-                    ));
-                }
                 // Many external drives cannot rename without replacing.
                 let place = Place::File {
-                    path,
+                    path: path.clone(),
                     replace: true,
                 };
                 let mut new = NewPicture::create(&place)?;
                 io::copy(&mut from, &mut new.file)?;
+                // Right before the save, as another program can take the name.
+                check_free(&path, confirmed)?;
                 new.save().map(Some)
             });
             let saved = saved.await;
@@ -369,6 +388,32 @@ mod tests {
         ] {
             assert_eq!(stored(other), None, "{other}");
         }
+    }
+
+    #[test]
+    fn a_name_taken_during_the_save_is_not_replaced() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("a.png");
+        assert!(check_free(&path, false).is_ok());
+        fs::write(&path, "another program").unwrap();
+        assert!(check_free(&path, false).is_err());
+        assert!(check_free(&path, true).is_ok());
+    }
+
+    #[test]
+    fn a_saved_picture_is_copied_as_png() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("photo.jpg");
+        let photo = image::RgbImage::from_pixel(3, 2, image::Rgb([255; 3]));
+        photo.save(&path).unwrap();
+        let copy = file_png(&path).unwrap();
+        assert_eq!(image::guess_format(&copy).unwrap(), ImageFormat::Png);
+        let copy = image::load_from_memory(&copy).unwrap();
+        assert_eq!((copy.width(), copy.height()), (3, 2));
+        // The bytes of a PNG stay, even if they could not be decoded.
+        let bytes = b"\x89PNG\r\n\x1a\nlarge";
+        fs::write(&path, bytes).unwrap();
+        assert_eq!(file_png(&path).unwrap(), bytes);
     }
 
     #[test]

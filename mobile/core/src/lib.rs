@@ -379,10 +379,13 @@ fn read_reply(stream: impl BufRead, bytes: &mut Vec<u8>) -> Result<()> {
 
 impl Transport {
     fn request<T: DeserializeOwned>(&mut self, request: Value) -> Result<T> {
-        let limit = match request["op"].as_str() {
-            Some("watch" | "claim" | "release" | "live") => SCREEN,
+        let op = request["op"].as_str().unwrap_or_default();
+        let limit = match op {
+            "watch" | "claim" | "release" | "live" => SCREEN,
             _ => ANSWER,
         };
+        // The host may have taken the input before its answer went missing.
+        let input = matches!(op, "send" | "press");
         let mut bytes = request.to_string().into_bytes();
         bytes.push(b'\n');
         match self {
@@ -406,11 +409,15 @@ impl Transport {
             }
         }
         if !bytes.ends_with(b"\n") {
+            if input {
+                return Err(lost(io::Error::from(io::ErrorKind::UnexpectedEof)));
+            }
             return Err(disconnected(
                 "Host connection closed. Check the program in the authorization line and update GladTerm on the host.",
             ));
         }
-        match serde_json::from_slice(&bytes).map_err(unreadable)? {
+        let reply = serde_json::from_slice(&bytes);
+        match reply.map_err(|e| if input { lost(e) } else { unreadable(e) })? {
             Reply::Result(result) => Ok(result),
             Reply::Error(reason) => Err(MobileError::Rejected { reason }),
         }
@@ -738,6 +745,29 @@ mod tests {
             Err(MobileError::Disconnected { .. })
         ));
         assert_eq!(requests(&sent).len(), 3);
+    }
+
+    #[test]
+    fn input_without_a_whole_answer_may_have_arrived() {
+        for answer in ["", "{\"result\":null}", "{}\n", "garbage\n"] {
+            for key in [None, Some(TerminalKey::Enter)] {
+                let replies = format!(
+                    "{{\"result\":{{\"text\":\"$\",\"revision\":2,\"offset\":0,\"controlled\":true}}}}\n{answer}"
+                );
+                let (phone, sent) = fixture(replies.leak().as_bytes());
+                phone.claim().unwrap();
+                let result = match key {
+                    Some(key) => phone.press(key, 2),
+                    None => phone.send("x".into(), 2),
+                };
+                assert!(
+                    matches!(result, Err(MobileError::Disconnected { reason })
+                        if reason.contains("Sent input may have taken effect.")),
+                    "{answer}"
+                );
+                assert_eq!(requests(&sent).len(), 2);
+            }
+        }
     }
 
     #[test]

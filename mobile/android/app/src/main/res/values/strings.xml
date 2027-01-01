@@ -82,6 +82,7 @@
     <string name="last_screen">Session ended. Showing the last screen.</string>
     <string name="selection_hint">Press and hold to select and copy. Drag to see the rest of the screen.</string>
     <string name="single_line">Single line</string>
+    <string name="unsent">Not sent. Press and hold to copy.</string>
     <string name="send">Send</string>
     <string name="invalid_input">Use one line without control characters, up to 4095 bytes.</string>
     <string name="draft_hint">Send or clear your draft before pressing Enter.</string>
@@ -104,6 +105,7 @@
 
     <!-- Sent by the host in English. Match src/bin/gladterm/mobile.rs. -->
     <string name="host_session_gone">This session is no longer available. Go back and refresh the session list.</string>
+    <string name="host_busy">This terminal is busy with its output. Try again.</string>
     <string name="host_not_live">Return to the live screen and check the latest output before sending.</string>
     <string name="host_not_sent">The screen changed or the terminal cannot accept input. Check it and try again.</string>
     <string name="host_select_session">Select a terminal from the session list first.</string>

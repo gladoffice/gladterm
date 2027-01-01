@@ -2052,5 +2052,7 @@
   "Empty window": "Leeres Fenster",
   "Chat welcome page": "Chat-Willkommensseite",
   "Tab title": "Tab-Titel",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Mit Git LFS gespeichert. Die Zeilen lassen sich hier nicht vergleichen."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Mit Git LFS gespeichert. Die Zeilen lassen sich hier nicht vergleichen.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

@@ -60,19 +60,19 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         model = Controller(lifecycleScope, this)
         setContent {
-            if (Build.VERSION.SDK_INT < 33) ProtectPreview(model.page is Page.Terminal)
+            if (Build.VERSION.SDK_INT < 33) ProtectPreview(model.page is Page.Terminal || model.unsent.isNotEmpty())
             MaterialTheme(colorScheme = colors) { Manager(model) }
         }
     }
 
     override fun onStop() {
-        model.disconnect()
+        model.stop()
         super.onStop()
     }
 }
 
 // Before Android 13, only a secure window hides its content in the recent apps
-// preview. It also blocks screenshots, so limit it to an open terminal.
+// preview. It also blocks screenshots, so limit it to terminals and typed text.
 @Composable
 private fun ComponentActivity.ProtectPreview(active: Boolean) {
     DisposableEffect(active) {
@@ -115,6 +115,7 @@ private fun Manager(model: Controller) {
                     Page.Home -> TextButton(onClick = model::key) { Text(stringResource(R.string.device_key)) }
                     is Page.Sessions -> TextButton(onClick = { model.refresh(page.host) }) { Text(stringResource(R.string.refresh)) }
                     is Page.Terminal -> when {
+                        model.leaving -> Unit
                         page.screen.controlled -> TextButton(onClick = { model.control(page) }) { Text(stringResource(R.string.release)) }
                         page.writable && page.screen.exit == null ->
                             OutlinedButton(onClick = { model.control(page) }) { Text(stringResource(R.string.take_control)) }
@@ -139,6 +140,7 @@ private fun Manager(model: Controller) {
                 is Page.Offline -> Sections {
                     Text(page.host.connectionTitle(), color = colors.primary)
                     Text(page.reason, Modifier.announced())
+                    model.unsent.forEach { Unsent(it) }
                     if (page.host == null) {
                         Hint(stringResource(R.string.pair_again))
                         Primary(R.string.pair_new, onClick = model::back)
@@ -205,6 +207,7 @@ private fun Sessions(page: Page.Sessions, model: Controller) {
         Hint(stringResource(R.string.no_sessions))
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+        items(model.unsent) { Unsent(it) }
         items(catalog.entries, key = { it.id.toString() }) { entry ->
             Surface(onClick = { model.watch(page, entry.id) }, shape = RoundedCornerShape(16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {

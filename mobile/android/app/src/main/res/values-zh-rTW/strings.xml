@@ -80,6 +80,7 @@
     <string name="last_screen">會話已結束，顯示最後一屏。</string>
     <string name="selection_hint">長按選擇並複製。拖動檢視螢幕其餘部分。</string>
     <string name="single_line">單行輸入</string>
+    <string name="unsent">Not sent. Press and hold to copy.</string>
     <string name="send">傳送</string>
     <string name="invalid_input">請使用不含控制字元的單行文字，最多4095位元組。</string>
     <string name="draft_hint">先發送或清空草稿，再按回車。</string>
@@ -101,6 +102,7 @@
     <string name="key_escape">Esc</string>
 
     <string name="host_session_gone">會話已不可用，請返回並重新整理會話列表。</string>
+    <string name="host_busy">This terminal is busy with its output. Try again.</string>
     <string name="host_not_live">請回到即時畫面，核對最新內容後再發送。</string>
     <string name="host_not_sent">畫面已變化或終端暫不可寫，請核對後重試。</string>
     <string name="host_select_session">請先在會話列表選擇一個終端。</string>

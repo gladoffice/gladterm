@@ -239,6 +239,9 @@ for mode in ("normal", "application"):
         print(sys.stdin.buffer.read(3).hex(), end="\r\n", flush=True)
 for _ in range(4):
     print(sys.stdin.buffer.read(1).hex(), end="\r\n", flush=True)
+print("\x1b[>1ukitty", end="\r\n", flush=True)
+for length in (5, 7):
+    print(sys.stdin.buffer.read(length).hex(), end="\r\n", flush=True)
 """
     session = client.call(
         "spawn", argv=["python3", "-I", "-c", program], cols=44, rows=20
@@ -274,6 +277,10 @@ for _ in range(4):
             ("interrupt", b"\x03"),
         ]:
             press(name, key)
+        if "kitty" not in frame["text"]:
+            frame = wait_for("kitty")
+        press("escape", b"\x1b[27u")
+        press("interrupt", b"\x1b[99;5u")
 
 
 def interrupt(path, client):

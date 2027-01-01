@@ -2052,5 +2052,7 @@
   "Empty window": "Boş pencere",
   "Chat welcome page": "Sohbet karşılama sayfası",
   "Tab title": "Sekme başlığı",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Git LFS ile kaydedildi. Satırları burada karşılaştırılamaz."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Git LFS ile kaydedildi. Satırları burada karşılaştırılamaz.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

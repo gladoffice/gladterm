@@ -2052,5 +2052,7 @@
   "Empty window": "Üres ablak",
   "Chat welcome page": "Csevegés üdvözlőoldala",
   "Tab title": "Lap címe",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Git LFS-sel tárolva. A sorai itt nem hasonlíthatók össze."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Git LFS-sel tárolva. A sorai itt nem hasonlíthatók össze.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

@@ -51,6 +51,7 @@
 "sessions.empty" = "Aucune session. Ouvrez un terminal dans GladTerm sur l’hôte.";
 "session.leave" = "Quitter la session et libérer le contrôle";
 "session.connecting" = "Connexion…";
+"session.closed" = "Connexion fermée. Reconnectez-vous et sélectionnez à nouveau une session.";
 "session.reconnect" = "Se reconnecter";
 "session.reconnect.hint" = "La session reprendra en lecture seule. GladTerm ne renverra pas vos saisies précédentes.";
 "session.ended" = "Terminée";
@@ -64,6 +65,7 @@
 
 "input.invalid" = "Envoyez une seule ligne sans caractères de contrôle, de 4095 octets au maximum.";
 "input.placeholder" = "Une ligne, sans Entrée";
+"input.unsent" = "Not sent. Press and hold to copy.";
 "input.send" = "Envoyer";
 "input.escape" = "Échap";
 "input.interrupt" = "Ctrl+C";
@@ -96,6 +98,7 @@
 "pair.retry" = "Ouvrez le partage sur votre ordinateur et scannez un nouveau code pour vous reconnecter.";
 
 "This session is no longer available. Go back and refresh the session list." = "Cette session n’est plus disponible. Revenez en arrière et actualisez la liste des sessions.";
+"This terminal is busy with its output. Try again." = "This terminal is busy with its output. Try again.";
 "Return to the live screen and check the latest output before sending." = "Revenez à l’écran en direct et vérifiez les dernières lignes avant d’envoyer.";
 "The screen changed or the terminal cannot accept input. Check it and try again." = "L’écran a changé ou le terminal n’accepte pas la saisie. Vérifiez-le et réessayez.";
 "Select a terminal from the session list first." = "Sélectionnez d’abord un terminal dans la liste des sessions.";

@@ -2052,5 +2052,7 @@
   "Empty window": "Prázdne okno",
   "Chat welcome page": "Uvítacia stránka Chatu",
   "Tab title": "Názov karty",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Uložené pomocou Git LFS. Riadky tu nemožno porovnať."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Uložené pomocou Git LFS. Riadky tu nemožno porovnať.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

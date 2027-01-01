@@ -31,7 +31,12 @@ final class PairingTests: XCTestCase {
         app.buttons["Reconnect"].tap()
         XCTAssertTrue(app.buttons["Reconnect"].waitForExistence(timeout: 20))
         XCTAssertTrue(text("local network access").exists)
-        XCTAssertFalse(text("scan a new code").exists)
+        // An expired code looks the same, so the way to a new one is there as well.
+        XCTAssertTrue(text("scan a new code").exists)
+        let back = app.buttons.matching(NSPredicate(format: "label == 'Back to hosts'"))
+        XCTAssertEqual(back.count, 2)
+        back.element(boundBy: 1).tap()
+        XCTAssertTrue(app.buttons["joinShare"].waitForExistence(timeout: 5))
     }
 
     func testBackgroundClearsUnsubmittedInvitationAfterRotation() {
@@ -171,8 +176,14 @@ final class PairingTests: XCTestCase {
             XCTAssertFalse(app.buttons["Enter"].isEnabled)
         }
         app.buttons["Send"].tap()
-        // The computer revokes the share as soon as it has this text.
+        expect("text 你好")
+        draft.tap()
+        draft.typeText("kept")
+        app.buttons["Release"].tap()
+        // The computer revokes the share as soon as it has control again.
         expect("Open sharing on your computer")
+        expect("Not sent")
+        expect("kept")
     }
 
     func testHostFormShowsValidationInFrench() {

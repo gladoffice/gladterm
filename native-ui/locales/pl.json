@@ -2052,5 +2052,7 @@
   "Empty window": "Puste okno",
   "Chat welcome page": "Strona powitalna Czatu",
   "Tab title": "Tytuł karty",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Zapisano za pomocą Git LFS. Wierszy nie można tutaj porównać."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Zapisano za pomocą Git LFS. Wierszy nie można tutaj porównać.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

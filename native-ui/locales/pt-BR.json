@@ -2052,5 +2052,7 @@
   "Empty window": "Janela vazia",
   "Chat welcome page": "Página de boas-vindas do Chat",
   "Tab title": "Título da aba",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Salvo com Git LFS. Não é possível comparar as linhas aqui."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Salvo com Git LFS. Não é possível comparar as linhas aqui.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

@@ -158,6 +158,21 @@ impl Key<'_> {
         Some(seq.into_bytes())
     }
 
+    /// What the desktop sends for a short press of this key. Only the desktop
+    /// itself sees presses and releases apart.
+    #[allow(dead_code)]
+    pub fn pressed(&self, modes: Modes) -> Option<Vec<u8>> {
+        let mut data = self
+            .enhanced(modes, Event::Press)
+            .or_else(|| self.plain(modes))
+            .or_else(|| {
+                let text = self.text.filter(|_| !self.control && !self.platform)?;
+                Some(text.as_bytes().to_vec())
+            })?;
+        data.extend(self.enhanced(modes, Event::Release).unwrap_or_default());
+        Some(data)
+    }
+
     /// The bytes every terminal sends. `None` for a key that types plain text.
     pub fn plain(&self, modes: Modes) -> Option<Vec<u8>> {
         let modifier = self.modifiers();

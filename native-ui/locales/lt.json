@@ -2052,5 +2052,7 @@
   "Empty window": "Tuščias langas",
   "Chat welcome page": "Pokalbio pasveikinimo puslapis",
   "Tab title": "Kortelės antraštė",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Saugoma naudojant „Git LFS“. Eilučių čia palyginti negalima."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Saugoma naudojant „Git LFS“. Eilučių čia palyginti negalima.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

@@ -2052,5 +2052,7 @@
   "Empty window": "Leeg venster",
   "Chat welcome page": "Welkomstpagina van Chat",
   "Tab title": "Tabbladtitel",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Opgeslagen met Git LFS. De regels kunnen hier niet worden vergeleken."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Opgeslagen met Git LFS. De regels kunnen hier niet worden vergeleken.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

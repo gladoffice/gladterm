@@ -45,15 +45,33 @@ final class Session: ObservableObject {
     @Published private(set) var retry = false
     @Published var notice: String?
     @Published var draft = ""
+    // Drafts that lost their connection. They stay until the person leaves this host.
+    @Published private(set) var unsent: [String] = []
+    // From the tap on Back until the terminal is gone. Nothing can be typed then.
+    @Published private(set) var leaving: Task<Void, Never>?
 
     private var link: Link?
     private var operation: Task<Void, Never>?
+    // The host has not confirmed the last input.
+    private var writing = false
+
+    /// The app goes to the background. No typed text stays behind.
+    func stop() {
+        disconnect()
+        unsent = []
+    }
 
     func disconnect() {
         operation?.cancel()
-        notice = nil
+        leaving?.cancel()
+        leaving = nil
+        notice = writing ? String(localized:
+            "Connection lost. Reconnect and check the screen. Sent input may have taken effect.") : nil
+        writing = false
         link = nil
         catalog = nil
+        // A field that goes away can still write its text after this.
+        if terminal != nil, !draft.isEmpty { unsent.append(draft) }
         terminal = nil
         draft = ""
         busy = false
@@ -67,8 +85,27 @@ final class Session: ObservableObject {
 
     func sessions() { list(notice: nil) }
 
+    /// Let a running request finish, so that its result is known. A host that does not
+    /// answer in time cannot hold the person here.
+    func leave() {
+        guard leaving == nil, let link else { return }
+        let running = busy
+        leaving = Task {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard !Task.isCancelled else { return }
+            disconnect()
+            if notice == nil { notice = String(localized: "session.closed") }
+        }
+        Task {
+            await operation?.value
+            if self.link === link, leaving != nil { list(notice: running ? notice : nil) }
+        }
+    }
+
     private func list(notice: String?) {
         perform({ try await $0.run { try $0.sessions() } }) { result in
+            self.leaving?.cancel()
+            self.leaving = nil
             self.terminal = nil
             self.draft = ""
             self.catalog = result
@@ -77,20 +114,22 @@ final class Session: ObservableObject {
     }
 
     func watch(_ id: UInt64) {
-        perform({ try await $0.run { try $0.watch(id: id) } }) { self.terminal = (id, $0) }
+        perform({ try await $0.run { try $0.watch(id: id) } }) {
+            self.draft = ""
+            self.terminal = (id, $0)
+        }
     }
 
     func update(_ action: @escaping (Mobile) throws -> Snapshot) {
         guard let id = terminal?.id else { return }
-        perform({ try await $0.run(action) }) { frame in
-            if !frame.controlled { self.draft = "" }
-            self.terminal = (id, frame)
-        }
+        perform({ try await $0.run(action) }) { self.terminal = (id, $0) }
     }
 
-    func sendDraft(revision: UInt64) {
-        guard !busy, link != nil, terminal != nil, !draft.isEmpty else { return }
-        let text = draft
+    /// Send TEXT, unless the draft is no longer exactly that. Equal strings can still
+    /// have different bytes.
+    func send(_ text: String, revision: UInt64) {
+        guard !busy, link != nil, terminal != nil, !text.isEmpty,
+              text.utf8.elementsEqual(draft.utf8) else { return }
         // The field stays enabled to keep the keyboard open. Take the text out so
         // it cannot be sent twice. Put it back only if the host refuses it.
         draft = ""
@@ -104,7 +143,8 @@ final class Session: ObservableObject {
 
     private func write(_ action: @escaping (Mobile) throws -> Void,
                        refused: @escaping () -> Void = {}) {
-        guard let id = terminal?.id else { return }
+        guard !busy, let id = terminal?.id else { return }
+        writing = true
         perform({ link in
             try await link.run { client -> Result<Snapshot?, Error> in
                 try action(client)
@@ -113,13 +153,17 @@ final class Session: ObservableObject {
                 return Result { try client.poll() }
             }
         }, apply: { result in
+            self.writing = false
             switch result {
             case .success(let screen):
                 if let screen { self.terminal = (id, screen) }
             case .failure(let error):
                 self.pollFailed(error)
             }
-        }, refused: refused)
+        }, refused: {
+            self.writing = false
+            refused()
+        })
     }
 
     private func perform<T>(_ action: @escaping (Link) async throws -> T,
@@ -152,11 +196,17 @@ final class Session: ObservableObject {
     private func pollFailed(_ error: Error) {
         let reason = message(error)
         if case MobileError.Rejected = error {
-            // Only this session is gone. A one-time connection cannot be reopened.
-            list(notice: reason)
+            // Only this session is gone. Its last screen stays, and with it a draft.
+            guard let (id, screen) = terminal else { return list(notice: reason) }
+            guard screen.exit == nil else { return }
+            terminal = (id, Snapshot(text: screen.text, revision: screen.revision,
+                                     offset: screen.offset, controlled: false, exit: ""))
+            // An action may just have found the same and given the reason.
+            if notice == nil { notice = reason }
         } else {
             disconnect()
-            notice = reason
+            // An input that waits behind a poll matters more than its reason.
+            if notice == nil { notice = reason }
         }
     }
 
@@ -190,13 +240,19 @@ final class Session: ObservableObject {
                     terminal = (id, screen)
                 }
             } catch {
-                // The host gives this reason once. Show it after any running request ends.
+                // The host gives this reason once. Show it after any running request ends,
+                // in place of what the host says to that one without a session.
+                var waited = false
                 if case MobileError.Rejected = error {
-                    while busy { await operation?.value }
+                    while busy {
+                        await operation?.value
+                        waited = true
+                    }
                 }
                 guard !Task.isCancelled, terminal?.id == id else { return }
+                if waited { notice = nil }
+                // After the end of the session this only keeps the connection open.
                 pollFailed(error)
-                return
             }
         }
     }

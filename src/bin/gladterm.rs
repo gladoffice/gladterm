@@ -11,6 +11,10 @@ mod desktop_shell;
 mod edit;
 #[path = "gladterm/guide.rs"]
 mod guide;
+/// A paired phone sends single keys only.
+#[allow(dead_code)]
+#[path = "../../shared/input.rs"]
+mod input;
 #[cfg(windows)]
 #[allow(dead_code)]
 #[path = "../job.rs"]

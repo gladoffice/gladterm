@@ -155,10 +155,10 @@ class Paired(unittest.TestCase):
             device()(className="android.widget.EditText").click()
             wait(keyboard)
 
-    def lost(self, code):
-        """Nothing typed is left, and the old invitation is worth nothing."""
+    def lost(self, code, kept=True):
+        """The draft can only be copied, and the old invitation is worth nothing."""
         find("Disconnected")
-        assert not shown("unsent") and "unsent" not in self.text()
+        assert shown("unsent") is kept and "unsent" not in self.text()
         click("Back to pairing")
         paste(code)
         find("Could not connect")
@@ -326,6 +326,47 @@ class Paired(unittest.TestCase):
             click("Enter")
             wait(lambda: self.text() != before)
 
+    def test_a_draft_outlives_control_and_the_session(self):
+        with share(self.path) as (process, code):
+            self.control(code)
+            self.edit()
+            ime(commit="exit")
+            with paused(process):
+                click("Release")
+                ime(commit=" 0")
+                time.sleep(1)
+            find("Read only")
+            find("Not sent")
+            find("exit 0")
+            assert not self.controlled()
+            click("Take control")
+            find("In control")
+            self.assertEqual(draft(), "exit 0")
+            click("Send")
+            find("$ exit 0")
+            wait(lambda: "exit" not in draft())
+            self.edit()
+            ime(commit="unsent")
+            # Another window ends the session. The phone keeps the text.
+            self.client.call("close", id=1)
+            find("Not sent")
+            find("unsent")
+            click("Back")
+            find("Control allowed")
+
+    def test_back_leaves_a_computer_that_does_not_answer(self):
+        with share(self.path) as (process, code):
+            self.control(code)
+            self.edit()
+            ime(commit="unsent")
+            with paused(process):
+                click("Left arrow")
+                click("Back")
+                find("Not sent")
+                find("Sent input may have taken effect")
+                find("unsent")
+            click("Back to pairing")
+
     def test_airplane_mode(self):
         with share(self.path) as (process, code):
             self.control(code)
@@ -374,7 +415,7 @@ class Paired(unittest.TestCase):
             wait(lambda: not self.controlled(), timeout=24)
             process.wait(timeout=5)
             self.launch()
-            self.lost(code)
+            self.lost(code, kept=False)
 
     def test_revocation(self):
         with share(self.path) as (process, code):

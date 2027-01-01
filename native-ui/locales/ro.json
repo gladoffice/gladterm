@@ -2052,5 +2052,7 @@
   "Empty window": "Fereastră goală",
   "Chat welcome page": "Pagina de întâmpinare din Chat",
   "Tab title": "Titlul filei",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Salvat cu Git LFS. Liniile nu pot fi comparate aici."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Salvat cu Git LFS. Liniile nu pot fi comparate aici.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

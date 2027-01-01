@@ -2052,5 +2052,7 @@
   "Empty window": "Tühi aken",
   "Chat welcome page": "Vestluse tervitusleht",
   "Tab title": "Kaardi pealkiri",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Salvestatud Git LFS-iga. Selle ridu ei saa siin võrrelda."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Salvestatud Git LFS-iga. Selle ridu ei saa siin võrrelda.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

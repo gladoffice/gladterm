@@ -2052,5 +2052,7 @@
   "Empty window": "Prazno okno",
   "Chat welcome page": "Pozdravna stran Klepeta",
   "Tab title": "Naslov zavihka",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Shranjeno z Git LFS. Vrstic tukaj ni mogoče primerjati."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Shranjeno z Git LFS. Vrstic tukaj ni mogoče primerjati.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

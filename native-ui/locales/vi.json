@@ -2052,5 +2052,7 @@
   "Empty window": "Cửa sổ trống",
   "Chat welcome page": "Trang chào mừng của Trò chuyện",
   "Tab title": "Tiêu đề thẻ",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Được lưu bằng Git LFS. Không thể so sánh các dòng ở đây."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Được lưu bằng Git LFS. Không thể so sánh các dòng ở đây.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

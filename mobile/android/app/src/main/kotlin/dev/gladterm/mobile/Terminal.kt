@@ -50,16 +50,13 @@ fun ColumnScope.Terminal(page: Page.Terminal, model: Controller) {
         view.keepScreenOn = awake
         onDispose { view.keepScreenOn = false }
     }
-    val typing = frame.controlled && frame.exit == null && frame.offset == 0u
-    // A draft survives rotation, but never disconnect, release, or activity recreation.
-    val draft = remember(typing) { mutableStateOf(TextFieldValue()) }
     val short = shortScreen()
     // Rotation only places these parts differently. An editor that moves to another
     // parent loses its focus, which closes the keyboard and ends a composition.
     Layout(content = {
         Screen(frame)
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Footer(page, model, draft)
+            Footer(page, model)
             if (short) Status(page)
         }
         if (!short) Status(page)
@@ -126,27 +123,37 @@ private fun Screen(frame: Snapshot) {
 }
 
 @Composable
-private fun Footer(page: Page.Terminal, model: Controller, draft: MutableState<TextFieldValue>) {
+private fun Footer(page: Page.Terminal, model: Controller) {
     val frame = page.screen
     if (frame.offset > 0u) {
         val lines = frame.offset.toInt()
         Row(verticalAlignment = Alignment.CenterVertically) {
             Hint(pluralStringResource(R.plurals.scrollback, lines, lines), Modifier.weight(1f))
-            if (frame.controlled) {
+            if (frame.controlled && !model.leaving) {
                 TextButton(onClick = { model.live(page) }) { Text(stringResource(R.string.to_bottom)) }
             }
         }
-    } else if (frame.controlled && frame.exit == null) {
-        Controls(page, model, draft)
+    } else if (frame.controlled && frame.exit == null && !model.leaving) {
+        Controls(page, model)
+        return
     } else {
         Hint(stringResource(if (frame.exit != null) R.string.last_screen else R.string.selection_hint),
             Modifier.padding(vertical = 14.dp))
     }
+    if (model.draft.text.isNotEmpty()) Unsent(model.draft.text)
+}
+
+/** Typed text that has nowhere to go now. It can still be copied. */
+@Composable
+fun Unsent(text: String) {
+    OutlinedTextField(value = text, onValueChange = {}, readOnly = true,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), singleLine = true,
+        label = { Text(stringResource(R.string.unsent)) }, shape = RoundedCornerShape(14.dp))
 }
 
 @Composable
-private fun Controls(page: Page.Terminal, model: Controller, draft: MutableState<TextFieldValue>) {
-    var input by draft
+private fun Controls(page: Page.Terminal, model: Controller) {
+    var input by model::draft
     // Do not wait for the end of a composition. Some keyboards also mark an
     // ordinary word, and Send types exactly the text that is visible.
     val valid = remember(input.text) {

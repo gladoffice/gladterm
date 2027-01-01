@@ -2052,5 +2052,7 @@
   "Empty window": "Tomt fönster",
   "Chat welcome page": "Välkomstsida i Chatt",
   "Tab title": "Fliktitel",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Sparad med Git LFS. Raderna kan inte jämföras här."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Sparad med Git LFS. Raderna kan inte jämföras här.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

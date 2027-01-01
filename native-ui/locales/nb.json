@@ -2052,5 +2052,7 @@
   "Empty window": "Tomt vindu",
   "Chat welcome page": "Velkomstside i Chat",
   "Tab title": "Fanetittel",
-  "Stored with Git LFS. Its lines cannot be compared here.": "Lagret med Git LFS. Linjene kan ikke sammenlignes her."
+  "Stored with Git LFS. Its lines cannot be compared here.": "Lagret med Git LFS. Linjene kan ikke sammenlignes her.",
+  "Connection {}   ·   {}": "Connection {}   ·   {}",
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
 }

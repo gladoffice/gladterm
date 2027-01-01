@@ -19,11 +19,10 @@ struct HostView: View {
         VStack(spacing: 10) {
             HStack(spacing: 12) {
                 Button {
-                    if session.terminal != nil { session.sessions() } else { close() }
+                    if session.terminal != nil { session.leave() } else { close() }
                 } label: {
                     Image("chevron-left").frame(width: 44, height: 44)
                 }.accessibilityLabel(session.terminal == nil ? Text("hosts.back") : Text("session.leave"))
-                    .disabled(session.busy && session.terminal != nil)
                 VStack(alignment: .leading, spacing: 3) {
                     (session.terminal.map { Text(verbatim: "PTY \($0.id)") } ?? Text("sessions.title"))
                         .font(.headline)
@@ -48,6 +47,9 @@ struct HostView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }.frame(maxHeight: 80)
             }
+            if session.terminal == nil, session.catalog == nil, !session.unsent.isEmpty {
+                ScrollView { kept }.frame(maxHeight: 160)
+            }
             if let (id, frame) = session.terminal {
                 GeometryReader { area in
                     monitor(frame, size: area.size)
@@ -64,8 +66,13 @@ struct HostView: View {
                     Button("hosts.back", action: close).buttonStyle(PrimaryAction())
                 } else {
                     Button("session.reconnect") { session.connect(destination) }.buttonStyle(PrimaryAction())
-                    // iOS can refuse the first connection while it still asks.
-                    if case .share = destination { Text("pair.waiting") }
+                    // iOS can refuse the first connection while it still asks. A code
+                    // that has expired looks the same from here.
+                    if case .share = destination {
+                        Text("pair.waiting")
+                        Text("pair.retry")
+                        Button("hosts.back", action: close).buttonStyle(.bordered)
+                    }
                     else {
                         Text("session.reconnect.hint")
                             .foregroundColor(.secondary).font(.footnote)
@@ -83,10 +90,11 @@ struct HostView: View {
         }
         .onChange(of: awake) { UIApplication.shared.isIdleTimerDisabled = $0 }
         .onChange(of: phase) { phase in
-            if phase == .background { session.disconnect() }
+            if phase == .background { session.stop() }
         }
         .announces(session.notice)
-        .announces(session.retry ? String(localized: "pair.waiting") : nil)
+        .announces(session.retry
+                   ? String(localized: "pair.waiting") + " " + String(localized: "pair.retry") : nil)
     }
 
     private func sessions(_ catalog: Catalog) -> some View {
@@ -98,6 +106,7 @@ struct HostView: View {
                     Label(LocalizedStringKey(catalog.writable ? "sessions.controlAllowed" : "access.readOnly"),
                           image: catalog.writable ? "keyboard" : "eye")
                 }.font(.subheadline).foregroundColor(.sky).padding(.vertical, 8)
+                kept
                 if catalog.entries.isEmpty {
                     Text("sessions.empty")
                         .font(.subheadline).foregroundColor(.secondary)
@@ -143,7 +152,9 @@ struct HostView: View {
     }
 
     private func monitor(_ frame: Snapshot, size: CGSize) -> some View {
-        VStack(spacing: 10) {
+        let leaving = session.leaving != nil
+        let typing = frame.controlled && frame.exit == nil && frame.offset == 0 && !leaving
+        return VStack(spacing: 10) {
             HStack {
                 Label(LocalizedStringKey(frame.controlled ? "session.inControl" : "access.readOnly"),
                       image: frame.controlled ? "keyboard" : "eye")
@@ -155,7 +166,7 @@ struct HostView: View {
                 } else if session.catalog?.writable == true, frame.exit == nil {
                     Button("session.takeControl") { session.update { try $0.claim() } }
                 }
-            }.font(.subheadline).buttonStyle(.bordered).disabled(session.busy)
+            }.font(.subheadline).buttonStyle(.bordered).disabled(session.busy || leaving)
             ScrollViewReader { reader in
                 // The prompt is at the end. Show it first and above the keyboard.
                 let showEnd = {
@@ -180,19 +191,37 @@ struct HostView: View {
                     Text("session.history").font(.footnote).foregroundColor(.secondary)
                     if frame.controlled {
                         Button("session.live") { session.update { try $0.live() } }
-                            .disabled(session.busy)
+                            .disabled(session.busy || leaving)
                     }
                 }
-            } else if frame.controlled, frame.exit == nil {
+            } else if typing {
                 // Keep one editor through rotation and keyboard resizing.
                 ScrollView { input(frame.revision) }
                     .frame(maxHeight: min(controlsHeight, size.height * 0.50))
             }
+            if !typing, !session.draft.isEmpty { unsent(session.draft) }
         }
     }
 
+    private var kept: some View {
+        ForEach(Array(session.unsent.enumerated()), id: \.offset) { unsent($0.element) }
+    }
+
+    /// Typed text that has nowhere to go now. It can still be copied.
+    private func unsent(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("input.unsent").font(.caption).foregroundColor(.secondary)
+            Text(verbatim: text).textSelection(.enabled).lineLimit(3)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
+            .background(Color.panel, in: RoundedRectangle(cornerRadius: 10))
+    }
+
     private func input(_ revision: UInt64) -> some View {
-        let valid = validDraft(text: session.draft)
+        let draft = session.draft
+        let valid = validDraft(text: draft)
+        // Send belongs to the text that it began with, too. Compare bytes, because
+        // equal strings can have different ones.
+        let sending = Array("\(revision) \(draft)".utf8)
         return VStack(spacing: 6) {
             if !valid {
                 Text("input.invalid")
@@ -209,9 +238,9 @@ struct HostView: View {
                         field = $0.object as? UITextField
                         sendAsTyped(field)
                     }
-                fresh(revision) {
+                fresh(sending) {
                     // Ignore the tap while an input method still composes the text.
-                    if field?.markedTextRange == nil { session.sendDraft(revision: revision) }
+                    if field?.markedTextRange == nil { session.send(draft, revision: revision) }
                 } label: { Text("input.send") }
                     .buttonStyle(.borderedProminent).foregroundColor(.canvas)
                     .disabled(session.busy || !valid || session.draft.isEmpty)
@@ -255,11 +284,11 @@ struct HostView: View {
         }.accessibilityLabel(Text(label))
     }
 
-    /// A button for one screen. The next screen replaces it, which cancels a held touch.
+    /// A button for what is shown now. The next screen replaces it, which cancels a held touch.
     /// VoiceOver keeps its place, because the element around the button stays.
-    private func fresh<Content: View>(_ revision: UInt64, action: @escaping () -> Void,
+    private func fresh<Content: View>(_ shown: some Hashable, action: @escaping () -> Void,
                                       @ViewBuilder label: () -> Content) -> some View {
-        HStack { Button(action: action, label: label).id(revision) }
+        HStack { Button(action: action, label: label).id(shown) }
             .accessibilityElement(children: .combine)
             .accessibilityAction(.default, action)
     }

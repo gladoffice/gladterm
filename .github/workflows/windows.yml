@@ -13,6 +13,9 @@ on:
       - control/**
       - native/**
       - native-ui/**
+      - packaging/windows/gladterm.ico
+      - packaging/windows/gladterm.manifest
+      - packaging/windows/resources.rs
       - pair/**
       - plugins/**
       - scripts/build_ffmpeg.py
@@ -111,7 +114,7 @@ jobs:
         id: programs
         with:
           path: target/programs
-          key: programs-${{ matrix.os }}-${{ hashFiles('Cargo.*', 'build.rs', 'src/**', 'assets/**', 'control/**', 'native/**', 'native-ui/**', 'pair/**', 'plugins/**', 'scripts/build_ffmpeg.py', 'scripts/build_ghostty.py', 'scripts/fetch_7zip.py', 'shared/**', 'shell/**', 'vendor/**') }}
+          key: programs-${{ matrix.os }}-${{ hashFiles('Cargo.*', 'build.rs', 'src/**', 'assets/**', 'control/**', 'native/**', 'native-ui/**', 'packaging/windows/resources.rs', 'packaging/windows/gladterm.ico', 'packaging/windows/gladterm.manifest', 'pair/**', 'plugins/**', 'scripts/build_ffmpeg.py', 'scripts/build_ghostty.py', 'scripts/fetch_7zip.py', 'shared/**', 'shell/**', 'vendor/**') }}
       - if: steps.programs.outputs.cache-hit != 'true'
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
       - if: steps.programs.outputs.cache-hit != 'true'

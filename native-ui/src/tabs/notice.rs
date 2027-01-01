@@ -2,7 +2,7 @@
 //! notice never takes keyboard focus.
 use super::{
     Action, Tabs,
-    board::{Message, MessagePlace},
+    board::{Message, MessagePlace, Moving},
 };
 use crate::speech::Spoken;
 use crate::{
@@ -18,7 +18,10 @@ use gpui::{
     ClipboardItem, Context, Image, ImageFormat, MouseButton, Role, Task, accesskit::Live, div,
     prelude::*, px, relative, rgb,
 };
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 enum Subject {
     Plain,
@@ -33,11 +36,31 @@ enum Subject {
     },
 }
 
+/// Reads all bytes, so build it in the background.
+pub(super) fn png_item(bytes: Vec<u8>) -> ClipboardItem {
+    Image::from_bytes(ImageFormat::Png, bytes).into()
+}
+
+struct Expiry {
+    at: Instant,
+    _clock: Task<()>,
+}
+
+impl Expiry {
+    fn new(at: Instant, cx: &Context<Tabs>) -> Self {
+        let clock = cx.spawn(async move |this, cx| {
+            async_io::Timer::at(at).await;
+            let _ = this.update(cx, |tabs, cx| tabs.set_notice(None, cx));
+        });
+        Self { at, _clock: clock }
+    }
+}
+
 pub(super) struct Notice {
     message: String,
     subject: Subject,
     // Errors, warnings and work in progress stay.
-    expiry: Option<Task<()>>,
+    expiry: Option<Expiry>,
 }
 
 impl Notice {
@@ -49,14 +72,17 @@ impl Notice {
         }
     }
 
+    /// A new picture, with what can be done with it.
+    pub(super) fn created(path: PathBuf, cx: &Context<Tabs>) -> Self {
+        let message = msg("Created {}", &[&path.display()]);
+        Self::result(message, Subject::Picture(path), cx)
+    }
+
     fn result(message: String, subject: Subject, cx: &Context<Tabs>) -> Self {
         Self {
             message,
             subject,
-            expiry: Some(cx.spawn(async |this, cx| {
-                async_io::Timer::after(Duration::from_secs(10)).await;
-                let _ = this.update(cx, |tabs, cx| tabs.set_notice(None, cx));
-            })),
+            expiry: Some(Expiry::new(Instant::now() + Duration::from_secs(10), cx)),
         }
     }
 }
@@ -87,10 +113,7 @@ impl Tabs {
     /// GladTerm or a message that is more important.
     pub(super) fn show_notification(&mut self, message: &Message, cx: &mut Context<Self>) -> bool {
         let critical = message.urgency == Urgency::Critical;
-        let free = self.notice.as_ref().is_none_or(|notice| {
-            matches!(notice.subject, Subject::Message { .. })
-                && (critical || notice.expiry.is_some())
-        });
+        let free = self.has_room(critical);
         if free {
             let subject = Subject::Message {
                 number: message.number,
@@ -108,6 +131,38 @@ impl Tabs {
             self.set_notice(Some(notice), cx);
         }
         free
+    }
+
+    fn has_room(&self, critical: bool) -> bool {
+        self.notice.as_ref().is_none_or(|notice| {
+            matches!(notice.subject, Subject::Message { .. })
+                && (critical || notice.expiry.is_some())
+        })
+    }
+
+    /// Hand over the message in the window if it goes to another one. Its number
+    /// joins the others.
+    pub(super) fn release_notice(
+        &mut self,
+        moving: &Moving,
+        numbers: &mut Vec<u64>,
+    ) -> Option<Notice> {
+        self.notice.take_if(|notice| match &mut notice.subject {
+            Subject::Message { number, place, .. } => {
+                let goes = place.follow(moving);
+                numbers.extend(goes.then_some(*number));
+                goes
+            }
+            _ => false,
+        })
+    }
+
+    /// The clock of the other window does not reach this one. The time stays.
+    pub(super) fn receive_notice(&mut self, mut notice: Notice, cx: &mut Context<Self>) {
+        if self.has_room(notice.expiry.is_none()) {
+            notice.expiry = notice.expiry.map(|old| Expiry::new(old.at, cx));
+            self.set_notice(Some(notice), cx);
+        }
     }
 
     /// Hide a message that the user has opened.
@@ -208,17 +263,25 @@ impl Tabs {
     }
 
     fn copy_picture(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        let read = cx.background_spawn(async move { std::fs::read(path) });
+        let read = cx.background_spawn(async move { Ok(png_item(std::fs::read(path)?)) });
+        self.copy_item(read, cx);
+    }
+
+    /// Copy a picture once its file or its pixels are read.
+    pub(super) fn copy_item(
+        &mut self,
+        read: Task<anyhow::Result<ClipboardItem>>,
+        cx: &mut Context<Self>,
+    ) {
         let number = crate::grid::begin_copy();
         cx.spawn(async move |this, cx| {
-            let bytes = read.await;
+            let item = read.await;
             let _ = this.update(cx, |tabs, cx| {
-                let notice = match bytes {
+                let notice = match item {
                     // The user copied something else in the meantime.
                     Ok(_) if !crate::grid::is_last_copy(number) => return,
-                    Ok(bytes) => {
-                        let image = Image::from_bytes(ImageFormat::Png, bytes);
-                        if copied(ClipboardItem::new_image(&image), cx) {
+                    Ok(item) => {
+                        if copied(item, cx) {
                             Notice::result(tr("Image copied.").into(), Subject::Plain, cx)
                         } else {
                             Notice::message(tr("The clipboard is busy. Copy again.").into())

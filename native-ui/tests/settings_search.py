@@ -148,6 +148,12 @@ def exercise(api):
         return_to_main(wid)
         saved = json.loads(config.read_text())
         assert (saved["wheel_lines"], saved["ui_size"]) == (8, 15), saved
+        # The key of a page also works in the search field.
+        x("key", "ctrl+comma")
+        settings_window(wid)
+        wait("form again", preview)
+        x("key", "ctrl+f", "ctrl+shift+h")
+        wait("Connect to host", lambda: not preview())
         assert saved["editor_wrap"] is False
         assert saved["editor_size"] == 15 and not saved["editor_ligatures"]
         assert not saved["ui_ligatures"] and saved["chat_ligatures"]

@@ -4,6 +4,7 @@ import { Marked } from 'marked';
 import sharp from 'sharp';
 
 const origin = 'https://gladterm.com';
+const pages = 'http://127.0.0.1:4393';
 const paths = readdirSync('dist', { recursive: true })
   .filter((x) => x.endsWith('index.html'))
   // A guide without a translation shows the English text and is no page of its own.
@@ -199,6 +200,30 @@ test('read every guide from the AI index and follow its absolute links', async (
   expect(await (await request.get('/index.md')).text()).toContain(origin + '/llms.txt');
 });
 
+test('serve redirects and headers like Cloudflare Pages', async ({ request }) => {
+  for (const [from, to] of [
+    ['/docs/daily', '/docs/linux-release/'],
+    ['/fr/docs/daily/', '/fr/docs/linux-release/'],
+  ]) {
+    const moved = await request.get(pages + from, { maxRedirects: 0 });
+    expect(moved.status()).toBe(301);
+    expect(moved.headers().location).toBe(to);
+    expect((await request.get(pages + to)).status()).toBe(200);
+  }
+  const style = readdirSync('dist/_astro').find((name) => name.endsWith('.css'));
+  for (const [path, expected] of [
+    ['/', { 'content-security-policy': "frame-ancestors 'none'" }],
+    ['/zh/docs/theme/', { 'content-security-policy': "frame-ancestors 'none'" }],
+    ['/install.sh', { 'cache-control': 'no-cache', 'content-type': 'text/plain; charset=utf-8' }],
+    ['/docs/theme/index.md', { 'content-type': 'text/markdown; charset=utf-8', 'x-robots-tag': 'noindex' }],
+    ['/_astro/' + style, { 'cache-control': 'public, max-age=31536000, immutable' }],
+  ]) {
+    const response = await request.get(pages + path, { maxRedirects: 0 });
+    expect(response.status(), path).toBe(200);
+    expect(response.headers(), path).toMatchObject(expected);
+  }
+});
+
 test('load icons from the website and recover from a missing page', async ({ page, request }) => {
   const manifest = await (await request.get('/site.webmanifest')).json();
   for (const icon of manifest.icons) {
@@ -206,7 +231,8 @@ test('load icons from the website and recover from a missing page', async ({ pag
     const { width, height } = await sharp(await file.body()).metadata();
     expect(width + 'x' + height).toBe(icon.sizes);
   }
-  await page.goto('/404.html');
+  const missing = await page.goto(pages + '/fr/docs/no-such-guide/');
+  expect(missing.status()).toBe(404);
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
   const vector = await request.get(
     await page.locator('link[type="image/svg+xml"]').getAttribute('href'),

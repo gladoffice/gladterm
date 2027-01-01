@@ -91,13 +91,20 @@ impl Lists {
         }
     }
 
-    fn follow(&mut self, from: &Path, to: &Path) {
-        let new = |mark: &Bookmark| {
-            let path = relocated(&mark.path, (from, Some(to)));
-            // JSON cannot hold a name that is not UTF-8.
-            path.filter(|path| path.to_str().is_some())
-        };
-        for marks in [&mut self.folders, &mut self.files] {
+    /// `folder` tells what moved. That of a link is not known.
+    fn follow(&mut self, from: &Path, to: &Path, folder: Option<bool>) {
+        for (marks, folders) in [(&mut self.folders, true), (&mut self.files, false)] {
+            // Without the kind, do not decide which of two bookmarks is right.
+            if folder.is_none() && marks.iter().any(|mark| mark.path == to) {
+                continue;
+            }
+            let new = |mark: &Bookmark| {
+                // One of the other kind was for something that is gone.
+                let goes = |folder| folder == (folders || mark.path != from);
+                let path = relocated(&mark.path, (from, Some(to)));
+                // JSON cannot hold a name that is not UTF-8.
+                path.filter(|path| folder.is_none_or(goes) && path.to_str().is_some())
+            };
             // A bookmark at the destination was for something that is gone.
             let taken: HashSet<_> = marks.iter().filter_map(new).collect();
             marks.retain(|mark| !taken.contains(&mark.path));
@@ -236,15 +243,20 @@ pub(crate) fn refresh(cx: &App) {
 }
 
 /// Bookmarks go along with what moves. Those of deleted items stay.
-pub(super) fn relocate(moves: &[Relocation<'_>], cx: &mut Context<Views>) {
+pub(super) fn relocate(
+    moves: &[Relocation<'_>],
+    folders: &[Option<bool>],
+    cx: &mut Context<Views>,
+) {
     let moves: Vec<_> = moves
         .iter()
-        .filter_map(|&(from, to)| Some((from.to_owned(), to?.to_owned())))
+        .zip(folders)
+        .filter_map(|(&(from, to), folder)| Some((from.to_owned(), to?.to_owned(), *folder)))
         .collect();
     if !moves.is_empty() {
         let follow = move |lists: &mut Lists| {
-            for (from, to) in &moves {
-                lists.follow(from, to);
+            for (from, to, folder) in &moves {
+                lists.follow(from, to, *folder);
             }
         };
         save(follow, Views::bookmark_failed, cx);
@@ -330,6 +342,7 @@ pub(super) fn rows<C: Clone + 'static>(
         let row = rows.push(label, "", Some(open(path.clone())));
         row.full = Some(full.into());
         row.path = place.map(Into::into);
+        row.target = Some(path.clone());
         row.gone = gone;
         row.submenu = Some(Box::new(more));
     }
@@ -622,7 +635,7 @@ mod tests {
             folders: vec![mark("old"), mark("other"), mark("old/sub")],
             files: vec![mark("old/a"), mark("older"), mark("new/a")],
         };
-        lists.follow(&root.join("old"), &root.join("new"));
+        lists.follow(&root.join("old"), &root.join("new"), Some(true));
         let root = root.as_path();
         let folders = ["new", "other", "new/sub"].map(|name| root.join(name));
         assert_eq!(paths(&lists.folders), folders);
@@ -631,10 +644,38 @@ mod tests {
         let files = ["new/a", "older"].map(|name| root.join(name));
         assert_eq!(paths(&lists.files), files);
         lists.files.insert(0, mark("last/a"));
-        lists.follow(&root.join("new"), &root.join("last"));
+        lists.follow(&root.join("new"), &root.join("last"), None);
         let files = ["last/a", "older"].map(|name| root.join(name));
         assert_eq!(paths(&lists.files), files);
         assert_eq!(lists.files[0].name.as_deref(), Some("old/a"));
+    }
+
+    #[test]
+    fn only_bookmarks_of_what_moved_go_along() {
+        let root = std::env::temp_dir();
+        let marks = || {
+            let mark = |name| Bookmark {
+                path: root.join(name),
+                name: None,
+            };
+            vec![mark("a"), mark("b"), mark("a/c")]
+        };
+        let lists = Lists {
+            folders: marks(),
+            files: marks(),
+        };
+        let (a, b) = (root.join("a"), root.join("b"));
+        let (mut file, mut folder) = (lists.clone(), lists.clone());
+        file.follow(&a, &b, Some(false));
+        assert_eq!(file.folders, lists.folders);
+        assert_eq!(paths(&file.files), [&b, &a.join("c")]);
+        folder.follow(&a, &b, Some(true));
+        assert_eq!(paths(&folder.folders), [&b, &b.join("c")]);
+        assert_eq!(paths(&folder.files), [&a, &b, &b.join("c")]);
+        // Nobody knows what a link leads to, so neither bookmark goes away.
+        let mut link = lists.clone();
+        link.follow(&a, &b, None);
+        assert_eq!(link, lists);
     }
 
     #[test]
@@ -672,14 +713,16 @@ mod tests {
             let inside = menu.submenu_key(&event);
             (inside, menu.key(&event).flatten())
         };
+        // All have the same texts, as `/work` with the name `shop` and `/work/shop`.
         let rows = |names: &[Choice]| {
             let mut rows = Actions::wide(Default::default());
             rows.push("Bookmarks", "", None);
             for name in names {
                 let mut more = Actions::wide(Default::default());
+                more.push("Rename", "", Some("rename"));
                 more.push("Remove", "", Some("remove"));
-                let row = rows.push(*name, "", Some(*name));
-                row.full = Some((*name).into());
+                let row = rows.push("shop", "", Some(*name));
+                row.target = Some(name.into());
                 row.submenu = Some(Box::new(more));
             }
             rows
@@ -692,15 +735,49 @@ mod tests {
         assert_eq!(press(&mut menu, "enter"), (false, Some("a")));
         for key in ["right", "menu", "shift-f10"] {
             assert_eq!(press(&mut menu, key), (true, None));
+            press(&mut menu, "down");
+            assert_eq!(press(&mut menu, "enter"), (true, Some("remove")));
+            // A check of the targets draws the same rows again.
+            menu.replace(0..3, rows(&["a", "b"]));
             assert_eq!(press(&mut menu, "enter"), (true, Some("remove")));
             assert_eq!(press(&mut menu, "left"), (true, None));
         }
+        press(&mut menu, "right");
         menu.replace(0..3, rows(&["b", "a"]));
         assert_eq!(press(&mut menu, "enter").1, Some("a"));
         menu.replace(0..3, rows(&["b"]));
-        assert_eq!(press(&mut menu, "enter").1, Some("other"));
+        assert_eq!(press(&mut menu, "enter").1, None);
+        press(&mut menu, "up");
         menu.replace(0..2, Actions::wide(Default::default()));
         assert_eq!(press(&mut menu, "enter").1, Some("other"));
         assert_eq!(press(&mut menu, "right"), (false, None));
+    }
+
+    #[test]
+    fn a_second_return_after_a_move_to_the_end_removes_nothing() {
+        // A filter shows only this one, so its row stays where it is.
+        let rows = |last: bool| {
+            let mut more = Actions::wide(Default::default());
+            more.push("Move down", "", (!last).then_some("down"));
+            more.push("Remove", "", Some("remove"));
+            let mut rows = Actions::wide(Default::default());
+            let row = rows.push("a", "", Some("a"));
+            row.target = Some("a".into());
+            row.submenu = Some(Box::new(more));
+            rows
+        };
+        let mut menu = rows(false);
+        let press = |menu: &mut Actions<_>, key| {
+            menu.key(&gpui::KeyDownEvent {
+                keystroke: gpui::Keystroke::parse(key).unwrap(),
+                is_held: false,
+                prefer_character_input: false,
+            })
+        };
+        press(&mut menu, "down");
+        press(&mut menu, "right");
+        assert_eq!(press(&mut menu, "enter"), Some(Some("down")));
+        menu.replace(0..1, rows(true));
+        assert_eq!(press(&mut menu, "enter"), Some(Some("a")));
     }
 }

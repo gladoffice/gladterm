@@ -66,6 +66,7 @@
 "input.invalid" = "Envoyez une seule ligne sans caractères de contrôle, de 4095 octets au maximum.";
 "input.placeholder" = "Une ligne, sans Entrée";
 "input.unsent" = "Non envoyé. Appuyez longuement pour copier.";
+"input.unconfirmed" = "Envoi incertain. Appuyez longuement pour copier.";
 "input.send" = "Envoyer";
 "input.escape" = "Échap";
 "input.interrupt" = "Ctrl+C";

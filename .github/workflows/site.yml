@@ -22,6 +22,7 @@ on:
       - scripts/install-web.sh
       - scripts/version.py
       - scripts/logo-kit.mjs
+      - .github/attested.sh
       - .github/workflows/site.yml
   push:
     branches: ['**']
@@ -32,6 +33,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  attestations: read
   contents: read
 
 jobs:
@@ -86,6 +88,14 @@ jobs:
               exit 0
             fi
           done <<< "$links"
+          # install.sh has these checksums. They must be those of the built archives.
+          version=$(jq -r .version ../packaging/linux.json)
+          for cpu in x86_64 aarch64; do
+            file=$RUNNER_TEMP/gladterm-$version-linux-$cpu.tar.gz
+            gh release download "v$version" --repo "$GITHUB_REPOSITORY" --pattern "${file##*/}" --output "$file"
+            echo "$(jq -r ".sha256.$cpu" ../packaging/linux.json)  $file" | sha256sum -c
+            ../.github/attested.sh "v$version" "$file"
+          done
           echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Deploy the tested site to Cloudflare Pages
         if: steps.downloads.outputs.ready == 'true'

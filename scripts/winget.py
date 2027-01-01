@@ -5,6 +5,7 @@ A release can lack the ARM64 installer. The manifest then leaves it out.
 """
 
 import argparse
+import hashlib
 import re
 from pathlib import Path
 
@@ -26,6 +27,8 @@ def write(installers, output):
             raise SystemExit("Pass one installer of the same version for each CPU.")
         fields[file] = name
         fields[f"{arch.upper()}_SHA256"] = digest.upper()
+    if "VERSION" not in fields:
+        raise SystemExit("There is no installer.")
     fields["URL"] = (
         f"https://github.com/gladoffice/gladterm/releases/download/v{fields['VERSION']}"
     )
@@ -43,11 +46,14 @@ def main():
     parser.add_argument("packages", type=Path, help="folder with the installers")
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    lines = [
-        file.read_text("utf-8").split()
-        for file in args.packages.glob("gladterm-*-windows-*-setup.exe.sha256")
-    ]
-    write({name: digest for digest, name in lines}, args.output)
+    installers = args.packages.glob("gladterm-*-windows-*-setup.exe")
+    write(
+        {
+            file.name: hashlib.sha256(file.read_bytes()).hexdigest()
+            for file in installers
+        },
+        args.output,
+    )
 
 
 if __name__ == "__main__":

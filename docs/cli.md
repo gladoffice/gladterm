@@ -106,6 +106,8 @@ gladterm skill --install claude
 gladterm skill --install codex
 ```
 
+After an update of GladTerm, run the command again to install its current text. It replaces only a file that GladTerm installed and nobody changed. If you edited yours, move `skills/gladterm/SKILL.md` in the folder of the agent, normally `~/.claude` or `~/.codex`, to another place. Then install again and add your changes to the new file.
+
 ## Windows and tabs
 
 ```sh

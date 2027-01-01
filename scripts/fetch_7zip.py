@@ -6,6 +6,7 @@ archive that only 7-Zip reads, so install 7-Zip to fetch that one.
 """
 
 import argparse
+import filecmp
 import hashlib
 import json
 import os
@@ -13,7 +14,6 @@ import platform
 import shutil
 import subprocess
 import tarfile
-import tempfile
 import urllib.request
 from pathlib import Path
 
@@ -110,19 +110,32 @@ def terms(text):
     return text[text.index("Redistributions in binary form") :].strip()
 
 
-def fetch(target, folder):
+def fetch(target, folder, optional):
     file = download(*TARGETS[target])
+    # The programs of earlier versions stay here too, so that they are known.
+    work = file.parent / file.name.partition(".")[0]
+    work.mkdir(exist_ok=True)
+    names = unpack(file, work)
+    # Text mode reads the line ends of Windows too.
+    if terms((work / "License.txt").read_text()) not in LICENSE.read_text():
+        raise SystemExit(f"The license has changed. Review {LICENSE}.")
+    for name in names:
+        # NOTICE.md allows another build in its place.
+        if (folder / name).exists() and not any(
+            filecmp.cmp(known, folder / name, shallow=False)
+            for known in file.parent.glob(f"*/{name}")
+        ):
+            message = f"Move {folder / name} away to use the 7-Zip of GladTerm. This script did not put it there."
+            if not optional:
+                raise SystemExit(message)
+            print(message)
+            return
     folder.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=file.parent) as work:
-        names = unpack(file, Path(work))
-        # Text mode reads the line ends of Windows too.
-        if terms(Path(work, "License.txt").read_text()) not in LICENSE.read_text():
-            raise SystemExit(f"The license has changed. Review {LICENSE}.")
-        for name in names:
-            # Never write into a program that is running.
-            part = folder / f"{name}.part"
-            shutil.copy(Path(work, name), part)
-            part.replace(folder / name)
+    for name in names:
+        # Never write into a program that is running.
+        part = folder / f"{name}.part"
+        shutil.copy(work / name, part)
+        part.replace(folder / name)
 
 
 def check():
@@ -144,6 +157,9 @@ def main():
         "--check", action="store_true", help="fail if a newer release is available"
     )
     parser.add_argument(
+        "--optional", action="store_true", help="go on if another build is there"
+    )
+    parser.add_argument(
         "folder", nargs="?", type=Path, default=ROOT / "native-ui/target/release"
     )
     args = parser.parse_args()
@@ -152,7 +168,7 @@ def main():
     elif args.target not in TARGETS:
         parser.error(f"There is no 7-Zip for {args.target}.")
     else:
-        fetch(args.target, args.folder)
+        fetch(args.target, args.folder, args.optional)
 
 
 if __name__ == "__main__":

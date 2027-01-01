@@ -67,7 +67,11 @@ def main():
                 text = text.replace(f"@{name}@", values)
         write(args.output / template, text)
     winget.write(
-        {name: digest for name, digest in known.items() if name.endswith("-setup.exe")},
+        {
+            name: homebrew_cask.checked(known, name)
+            for cpu in ("x86_64", "aarch64")
+            if (name := f"gladterm-{version}-windows-{cpu}-setup.exe") in known
+        },
         args.output / "winget",
     )
     aur = args.output / "aur"

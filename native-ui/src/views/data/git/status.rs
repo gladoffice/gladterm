@@ -235,7 +235,7 @@ pub(in crate::views) fn of(file: &Path) -> Option<Marks> {
 }
 
 fn query(top: &Path, root: &Path, scope: &OsStr) -> Option<Snapshot> {
-    check_filters(|| git(root)).ok()?;
+    check_filters(root, || git(root)).ok()?;
     let mut cmd = git(root);
     if let Some(setting) = global_excludes(root) {
         cmd.arg("-c").arg(setting);

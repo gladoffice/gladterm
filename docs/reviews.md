@@ -35,6 +35,17 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Findings | None. |
 | Run on Linux | A local server that drops its first answer: curl failed before and completes the file after. The builds themselves were not run again on this computer. |
 
+### 2027-01-01 · Last repairs of beta.1
+
+| | |
+|---|---|
+| Change | `809acd8c` erases whole characters in programs that read lines. `49708511` and `61b4dfd8` start programs with default signals. `3ece8e37`, `d0bf740c` and `6b62ceb4` ignore clicks and drops on panes and views that are gone. `ef79f6ac` sends a message to Codex that ends with a skill or a name. `a679c965` stops the website installer where no release can start. |
+| Models | Claude Opus 5.6 wrote them. Codex (`gpt-6.3-astra`) read each area after the first version. |
+| Findings | P1: a click on an old header of a dock could end the window, and a hangup could reach a new program before it had its own session. Both were repaired. The others were P2. |
+| Second check | Codex read the last repair of each area, too. It found one older gap: Codex can take a slash command of more than 1,000 characters as plain text. |
+| Run on GitHub | The checks for Linux, Windows (x64 and ARM64) and macOS (Apple silicon and Intel), and the packages, pass on `157bf5c0` or on `ef79f6ac`, which differs in one comment of a test. |
+| Known | The installer check stopped at a style rule of ShellCheck until `f95b1d76`, so it ran only on that commit. |
+
 ### 2027-01-01 · Clicks in the frame after a pane changed
 
 | | |

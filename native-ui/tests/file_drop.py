@@ -140,12 +140,15 @@ def exercise(cli):
     carry([first.as_uri()], (300, 400), back=True, name="drop-terminal")
     assert received.read_bytes() == before, received.read_bytes()
     assert documents() == []
-    # Neither text nor a file of another computer is a drop.
-    for uri in ("plain text", "file://host.example/etc/hostname"):
-        carry([uri], (300, 400), back=True)
-    assert received.read_bytes() == before, received.read_bytes()
     (HOME / "plain").touch()
     sleep(0.4)
+    # Neither text nor a file of another computer is a drop.
+    places = tabs()
+    for uri in ("plain text", "file://host.example/etc/hostname"):
+        carry([uri], (300, 400))
+        sleep(0.9)  # GTK shows the refused drag flying back.
+    assert received.read_bytes() == before, received.read_bytes()
+    assert documents() == [] and not views("files") and tabs() == places
 
     # The left edge of a terminal. The keyboard goes to the document.
     carry([first.as_uri()], (60, 420), name="drop-edge", clear=(480, 300, 930, 850))

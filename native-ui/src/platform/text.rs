@@ -342,6 +342,9 @@ impl PlatformTextSystem for Text {
 }
 
 #[cfg(test)]
+mod right_to_left;
+
+#[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     // GPUI has an attribute of the same name.

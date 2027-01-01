@@ -38,6 +38,11 @@ fn terminal(size: Size) -> io::Result<(Pty, File)> {
             }
             e => e.into(),
         })?;
+    // Our input is UTF-8. Without this Backspace erases one byte of a character
+    // for programs that read whole lines. A program can still turn it off.
+    let mut modes = termios::tcgetattr(&user)?;
+    modes.input_modes |= termios::InputModes::IUTF8;
+    termios::tcsetattr(&user, termios::OptionalActions::Now, &modes)?;
     fs::fcntl_setfl(&controller, fs::OFlags::NONBLOCK)?;
     // SAFETY: AsyncFd exclusively owns the File until the pump drops it.
     let master = unsafe { AsyncFd::register(File::from(controller))? };
@@ -54,7 +59,20 @@ pub fn spawn(mut cmd: Command, size: Size) -> io::Result<(Pty, Child)> {
     // SAFETY: only async-signal-safe syscalls between fork and exec.
     unsafe {
         cmd.pre_exec(|| {
+            // First leave the group of the service. Its signals would end this child,
+            // once the defaults are back.
             process::setsid()?;
+            // Whoever started the service can have ignored or blocked signals, as
+            // nohup does. Programs would inherit that and outlive their terminal.
+            // The two signals that nobody can change only return an error.
+            for signal in 1..32 {
+                libc::signal(signal, libc::SIG_DFL);
+            }
+            let mut none = std::mem::zeroed();
+            libc::sigemptyset(&mut none);
+            if libc::sigprocmask(libc::SIG_SETMASK, &none, std::ptr::null_mut()) < 0 {
+                return Err(io::Error::last_os_error());
+            }
             process::ioctl_tiocsctty(BorrowedFd::borrow_raw(0))?;
             Ok(())
         });

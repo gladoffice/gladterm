@@ -65,6 +65,7 @@
   "Always allowed": "Her zaman izinli",
   "Always blink": "Her zaman yanıp sön",
   "Always use scheme background": "Her zaman renk düzeninin arka planını kullan",
+  "An incomplete file stays under this name. {}": "Bu adla eksik bir dosya kaldı. {}",
   "An agent asks for permission": "Bir aracı izin istiyor",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Başka bir Claude Code buraya olay gönderiyor. Terminali kullanın veya Claude Code’u yeni bir sekmede başlatın.",
   "Another screenshot is in progress. Finish or cancel it first.": "Başka bir ekran görüntüsü alma işlemi sürüyor. Önce onu tamamlayın veya iptal edin.",
@@ -1215,6 +1216,7 @@
   "Save as…": "Farklı kaydet…",
   "Save changes to {}?": "“{}” dosyasındaki değişiklikler kaydedilsin mi?",
   "Save everything in the current view as one tall picture, including scrollback.": "Geri kaydırma geçmişi dahil, geçerli görünümdeki her şeyi tek bir uzun görsel olarak kaydedin.",
+  "Save image as…": "Görseli farklı kaydet…",
   "Save or clear drafts in other tabs before resetting the layout.": "Düzeni sıfırlamadan önce diğer sekmelerdeki taslakları kaydedin veya temizleyin.",
   "Save or clear your draft before leaving Chat.": "Sohbetten ayrılmadan önce taslağınızı kaydedin veya temizleyin.",
   "Save or discard your edits first.": "Önce değişikliklerinizi kaydedin veya değişikliklerden vazgeçin.",
@@ -2075,5 +2077,7 @@
   "Move up": "Yukarı taşı",
   "Move down": "Aşağı taşı",
   "Add or remove bookmark": "Yer imi ekle veya kaldır",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "En son hangisi kullanıldıysa Düzenleyici’deki dosyaya veya Dosyalar’daki klasöre yer imi koyar. Yer imini kaldırmak için yeniden çalıştırın."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "En son hangisi kullanıldıysa Düzenleyici’deki dosyaya veya Dosyalar’daki klasöre yer imi koyar. Yer imini kaldırmak için yeniden çalıştırın.",
+  "Search stopped early. Matches can be missing.": "Arama erken durdu. Bazı eşleşmeler eksik olabilir.",
+  "Ctrl+click to open on the host": "Ana makinede açmak için Ctrl tuşuna basılı tutup tıklayın"
 }

@@ -5,6 +5,7 @@ use super::{
     settings_window::SettingsWindow,
 };
 use crate::{
+    button::pressable,
     i18n::{msg, tr},
     packages::{self, Found, Place, State},
     theme::{Preferences, UiColors},
@@ -280,9 +281,10 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
     };
     let switched = id.clone();
     let toggle = switch(format!("package-{id}"), name.clone(), on, ui);
-    let toggle = toggle.on_click(cx.listener(move |settings, _, _, cx| {
+    let press = cx.listener(move |settings, (), _, cx| {
         settings.switch_package(switched.clone(), !on, cx);
-    }));
+    });
+    let toggle = pressable(toggle, move |w, cx| press(&(), w, cx));
     let mut details = div().flex_1().min_w_0().flex().flex_col();
     details = match package {
         Ok(package) => {
@@ -311,13 +313,14 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
                     let label = part_label(part);
                     let toggle = switch(key, format!("{name}: {label}"), owns, ui);
                     let choice = if owns { String::new() } else { id.clone() };
+                    let press = cx.listener(move |settings, (), _, cx| {
+                        settings.choose_part(part, choice.clone(), cx);
+                    });
                     div()
                         .flex()
                         .items_center()
                         .gap_2()
-                        .child(toggle.on_click(cx.listener(move |settings, _, _, cx| {
-                            settings.choose_part(part, choice.clone(), cx);
-                        })))
+                        .child(pressable(toggle, move |w, cx| press(&(), w, cx)))
                         .child(label)
                 }))
                 .when(!package.events.is_empty(), |details| {
@@ -330,13 +333,14 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
                     let name = name.clone();
                     let label = format!("{} · {name}", tr("Import theme"));
                     let key = SharedString::from(format!("theme-{id}/{name}"));
-                    crate::button::button(key, label.clone())
+                    let press = cx.listener(move |settings, (), w, cx| {
+                        settings.plugin_theme(&folder, &name, w, cx);
+                    });
+                    let button = crate::button::button(key, label.clone())
                         .text_color(rgb(ui.link))
                         .child(label)
-                        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                        .on_click(cx.listener(move |settings, _, w, cx| {
-                            settings.plugin_theme(&folder, &name, w, cx);
-                        }))
+                        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default());
+                    pressable(button, move |w, cx| press(&(), w, cx))
                 }))
         }
         Err(_) => details.child(crate::speech::text(id.clone())),
@@ -357,15 +361,15 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
         .child(details.id(SharedString::from(format!("plugin-{id}"))))
         .when(failed, |row| {
             let id = SharedString::from(format!("reload-{reloaded}"));
-            row.child(
-                crate::button::colors(crate::button::button(id, tr("Reload")), ui, false)
-                    .flex_none()
-                    .px_3()
-                    .rounded_md()
-                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .on_click(move |_, _, cx| packages::reload(&reloaded, cx))
-                    .child(tr("Reload")),
-            )
+            let button = crate::button::colors(crate::button::button(id, tr("Reload")), ui, false)
+                .flex_none()
+                .px_3()
+                .rounded_md()
+                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                .child(tr("Reload"));
+            row.child(pressable(button, move |_, cx| {
+                packages::reload(&reloaded, cx)
+            }))
         })
 }
 

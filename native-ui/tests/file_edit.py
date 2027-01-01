@@ -77,6 +77,12 @@ def paste(text):
     keys("ctrl+a", "ctrl+v")
 
 
+def question():
+    """Which document it asks about. There are no buttons and no keys during a save."""
+    button = count(classic.ACCENT, (672, 440, 732, 510)) > 500
+    return button and screen().crop((200, 376, 690, 420)).tobytes()
+
+
 def code_menu(choice, *navigation):
     # Open below the last line with space for every row and the window margin.
     y = 282
@@ -904,15 +910,18 @@ class FileEdit(ProjectDesktop):
             self.source.write_text("fn external() {}")
             click(924, 69)
             title(wid, "Unsaved changes")
+
+            def red():
+                return count((255, 178, 181), (195, 365, 740, 520))
+
+            # "Don't save" has the same color. The reason is a longer text.
+            button = wait("buttons", red)
             keys("Return")
-            wait(
-                "save error inside prompt",
-                lambda: count((255, 178, 181), (195, 365, 740, 520)) > 2,
-            )
+            wait("save error inside prompt", lambda: red() > 2 * button)
             capture_view("unsaved-conflict")
             keys("Escape")
             title(wid, f"Session {self.sid}")
-            check_draft("fn local() {}")
+            check_kept_draft("fn local() {}")
             self.assertEqual(self.source.read_text(), "fn external() {}")
             click(380, 380)
 
@@ -1059,11 +1068,6 @@ class FileEdit(ProjectDesktop):
             wait("new document", lambda: text_at((625, 170, 745, 192)))
             paste("fn keep_me() {}")
 
-            def question():
-                """What it asks. There are no buttons and no keys during a save."""
-                button = count(classic.ACCENT, (672, 440, 732, 510)) > 500
-                return button and screen().crop((200, 376, 690, 420)).tobytes()
-
             click(924, 69)
             title(wid, "Unsaved changes")
             second = wait("question about the second document", question)
@@ -1120,10 +1124,13 @@ class FileEdit(ProjectDesktop):
             before = screen().crop(bounds)
             first = self.source.rename("src/first.rs")
             wait("rename appears in Files", lambda: screen().crop(bounds) != before)
+            second = wait("question about the second file", question)
             keys("Return")
             wait("saved second file", lambda: other.read_text() == "fn second() {}")
-            title(wid, "Unsaved changes")
-            x("sleep", 0.5)  # Keys are ignored until the first save has finished.
+            wait(
+                "question about the renamed file",
+                lambda: question() not in (False, second),
+            )
             keys("Return")
             wait("saved renamed file", lambda: first.read_text() == "fn first() {}")
             title(wid, f"Session {self.sid}")
@@ -1504,17 +1511,28 @@ class FileEdit(ProjectDesktop):
         original = self.source.read_bytes()
         with self.project_window():
             self.edit_code()
+
+            def picker():
+                return count(classic.TOOLBAR, (730, 505, 910, 826)) > 10000
+
             click(873, 852)  # UTF-8
-            wait(
-                "encoding picker",
-                lambda: count(classic.TOOLBAR, (730, 505, 910, 826)) > 10000,
-            )
+            wait("encoding picker", picker)
+            click(873, 852)
+            x("sleep", 0.5)
+            self.assertFalse(picker(), "the button of an open list closes it")
+            click(873, 852)
+            wait("encoding picker again", picker)
+            keys("Down", "Escape")
+            wait("Escape closes the list", lambda: not picker())
+            check_draft(original.decode())
+            click(873, 852)
+            wait("encoding picker after Escape", picker)
             click(876, 465)  # Convert
             wait(
                 "conversion options",
                 lambda: count(classic.SELECTED, (826, 357, 927, 381)) > 500,
             )
-            click(777, 433)  # UTF-8 BOM
+            keys("Down", "Return")  # From UTF-8 to UTF-8 BOM
             wait("encoding change is pending", lambda: toolbar() != self.clean)
             self.assertEqual(self.source.read_bytes(), original)
             keys("ctrl+s")

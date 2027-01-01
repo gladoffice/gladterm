@@ -65,6 +65,7 @@
   "Always allowed": "Altijd toegestaan",
   "Always blink": "Altijd knipperen",
   "Always use scheme background": "Altijd de achtergrond van het kleurenschema gebruiken",
+  "An incomplete file stays under this name. {}": "Er blijft een onvolledig bestand met deze naam staan. {}",
   "An agent asks for permission": "Een agent vraagt om toestemming",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Een andere Claude Code stuurt gebeurtenissen hierheen. Gebruik de terminal of start Claude Code in een nieuw tabblad.",
   "Another screenshot is in progress. Finish or cancel it first.": "Er loopt al een andere schermafbeelding. Voltooi of annuleer die eerst.",
@@ -1215,6 +1216,7 @@
   "Save as…": "Opslaan als…",
   "Save changes to {}?": "Wijzigingen in ‘{}’ opslaan?",
   "Save everything in the current view as one tall picture, including scrollback.": "Alles in de huidige weergave, inclusief de scrollgeschiedenis, opslaan als één hoge afbeelding.",
+  "Save image as…": "Afbeelding opslaan als…",
   "Save or clear drafts in other tabs before resetting the layout.": "Sla concepten in andere tabbladen op of wis ze voordat je de indeling terugzet.",
   "Save or clear your draft before leaving Chat.": "Sla je concept op of wis het voordat je de chat verlaat.",
   "Save or discard your edits first.": "Sla je wijzigingen eerst op of verwerp ze.",
@@ -2075,5 +2077,7 @@
   "Move up": "Omhoog verplaatsen",
   "Move down": "Omlaag verplaatsen",
   "Add or remove bookmark": "Bladwijzer toevoegen of verwijderen",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Maak een bladwijzer van het bestand in Editor of de map in Bestanden, naargelang wat het laatst is gebruikt. Voer opnieuw uit om de bladwijzer te verwijderen."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Maak een bladwijzer van het bestand in Editor of de map in Bestanden, naargelang wat het laatst is gebruikt. Voer opnieuw uit om de bladwijzer te verwijderen.",
+  "Search stopped early. Matches can be missing.": "Zoeken is voortijdig gestopt. Er kunnen resultaten ontbreken.",
+  "Ctrl+click to open on the host": "Ctrl+klik om op de host te openen"
 }

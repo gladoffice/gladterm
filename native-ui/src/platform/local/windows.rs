@@ -47,6 +47,8 @@ impl Listener {
         loop {
             match self.socket.accept() {
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => self.ready.readable().await?,
+                // The client has already gone. Windows documents a reset for it.
+                Err(e) if e.kind() == io::ErrorKind::ConnectionReset => {}
                 result => return adopt(result?.0),
             }
         }

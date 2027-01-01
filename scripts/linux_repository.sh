@@ -6,6 +6,9 @@
 set -euo pipefail
 umask 022
 usage='Usage: scripts/linux_repository.sh PACKAGES OUTPUT KEY'
+for tool in apt-ftparchive createrepo_c gpg sqv; do
+    command -v "$tool" > /dev/null || { echo "Install $tool first. See docs/packaging.md." >&2; exit 1; }
+done
 packages=$(realpath "${1:?$usage}")
 output=${2:?$usage}
 key=${3:?$usage}

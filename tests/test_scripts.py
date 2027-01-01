@@ -96,6 +96,23 @@ class Scripts(unittest.TestCase):
             fetch(optional=False)
         self.assertEqual(program.read_text(), "mine")
 
+    def test_a_repository_names_a_missing_tool(self):
+        tools = self.temp / "bin"
+        tools.mkdir()
+        for name in ("apt-ftparchive", "createrepo_c", "gpg"):
+            (tools / name).touch(0o755)
+        script = ROOT / "scripts/linux_repository.sh"
+        output = self.temp / "repository"
+        done = subprocess.run(
+            ["/bin/bash", script, self.temp, output, "KEY"],
+            env={"PATH": str(tools)},
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        self.assertIn("Install sqv first", done.stderr)
+        self.assertFalse(output.exists())
+
     def test_a_package_needs_the_checksum_of_its_archive(self):
         archive = self.temp / "gladterm-1.0.0-linux-x86_64.tar.gz"
         other = self.temp / "gladterm-1.0.0-linux-aarch64.tar.gz"

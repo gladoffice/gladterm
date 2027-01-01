@@ -847,6 +847,8 @@ pub(crate) struct Chat {
     /// The dialog of the program on screen as a form.
     pub form: Option<Box<chat_view::FormView>>,
     pub lookup: chat_view::Lookup,
+    /// The conversation that the form and the lookup belong to.
+    pub asked_in: Option<SessionKey>,
     /// A form was just answered. The log does not say so yet.
     pub answered: Option<Task<()>>,
     pub retrying: bool,
@@ -926,6 +928,7 @@ impl Chat {
             original: Default::default(),
             form: None,
             lookup: Default::default(),
+            asked_in: None,
             answered: None,
             retrying: false,
             other_dialog: false,
@@ -1998,7 +2001,7 @@ impl Client {
         async move {
             group.is_some_and(|group| {
                 Claude::strays(group, named)
-                    || asked_in.is_some_and(|session| Claude::left(group, session))
+                    || asked_in.is_some_and(|key| named != asked_in && Claude::left(group, key))
             }) || match revision {
                 Review::Log(r) => log.is_some_and(|log| !r.matches(&log)),
                 Review::Transcript(t) => !t.current(),

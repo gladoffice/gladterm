@@ -46,6 +46,25 @@ impl Spectrum {
         Color(byte(rgb.r) << 16 | byte(rgb.g) << 8 | byte(rgb.b))
     }
 
+    /// The arrows change the shade, and with Alt the hue. Shift makes the steps
+    /// small. Returns whether the key was one of them.
+    pub(crate) fn step(&mut self, key: &str, mods: Modifiers) -> bool {
+        let step = if mods.shift { 0.01 } else { 0.05 };
+        let step = match key {
+            "left" | "down" => -step,
+            "right" | "up" => step,
+            _ => return false,
+        };
+        if mods.alt {
+            self.hue = (self.hue + step).rem_euclid(1.);
+        } else if matches!(key, "left" | "right") {
+            self.saturation = (self.saturation + step).clamp(0., 1.);
+        } else {
+            self.value = (self.value + step).clamp(0., 1.);
+        }
+        true
+    }
+
     /// Stop following the pointer.
     pub(crate) fn release(&mut self) -> bool {
         self.drag.take().is_some()
@@ -192,7 +211,6 @@ impl Editor {
         let Some(s) = &mut self.spectrum else {
             return false;
         };
-        let step = if mods.shift { 0.01 } else { 0.05 };
         match key {
             "escape" => {
                 let original = s.original;
@@ -200,21 +218,7 @@ impl Editor {
                 self.hex.update(cx, |f, cx| f.set_text(original.into(), cx));
             }
             "enter" | "space" | "tab" => self.spectrum = None,
-            "left" | "right" | "up" | "down" => {
-                let step = if matches!(key, "left" | "down") {
-                    -step
-                } else {
-                    step
-                };
-                if mods.alt {
-                    s.hue = (s.hue + step).rem_euclid(1.);
-                } else if matches!(key, "left" | "right") {
-                    s.saturation = (s.saturation + step).clamp(0., 1.);
-                } else {
-                    s.value = (s.value + step).clamp(0., 1.);
-                }
-                self.paint(cx);
-            }
+            _ if s.step(key, mods) => self.paint(cx),
             _ => return false,
         }
         cx.notify();
@@ -339,6 +343,26 @@ fn stop_drag(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_arrows_change_shade_and_hue_within_their_limits() {
+        let mut s = Spectrum::new(Color(0xff0000));
+        let (none, alt) = (Modifiers::default(), Modifiers::alt());
+        assert!(!s.step("a", none));
+        // The brightest red has no more to give.
+        assert!(s.step("up", none) && s.step("right", none));
+        assert_eq!(s.color(), Color(0xff0000));
+        assert!(s.step("down", none));
+        assert_eq!(s.color(), Color(0xf20000));
+        assert!(s.step("up", none) && s.step("left", none));
+        assert_eq!(s.color(), Color(0xff0d0d));
+        // The hue goes round.
+        s = Spectrum::new(Color(0xff0000));
+        assert!(s.step("left", alt));
+        assert_eq!(s.color(), Color(0xff004d));
+        assert!(s.step("right", alt) && s.step("right", alt));
+        assert_eq!(s.color(), Color(0xff4d00));
+    }
+
     #[test]
     fn spectrum_preserves_hex_values_including_gray_and_black() {
         for value in [

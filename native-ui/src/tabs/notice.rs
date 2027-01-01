@@ -18,7 +18,10 @@ use gpui::{
     ClipboardItem, Context, Image, ImageFormat, MouseButton, Role, Task, accesskit::Live, div,
     prelude::*, px, relative, rgb,
 };
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 enum Subject {
     Plain,
@@ -38,11 +41,26 @@ pub(super) fn png_item(bytes: Vec<u8>) -> ClipboardItem {
     Image::from_bytes(ImageFormat::Png, bytes).into()
 }
 
+struct Expiry {
+    at: Instant,
+    _clock: Task<()>,
+}
+
+impl Expiry {
+    fn new(at: Instant, cx: &Context<Tabs>) -> Self {
+        let clock = cx.spawn(async move |this, cx| {
+            async_io::Timer::at(at).await;
+            let _ = this.update(cx, |tabs, cx| tabs.set_notice(None, cx));
+        });
+        Self { at, _clock: clock }
+    }
+}
+
 pub(super) struct Notice {
     message: String,
     subject: Subject,
     // Errors, warnings and work in progress stay.
-    expiry: Option<Task<()>>,
+    expiry: Option<Expiry>,
 }
 
 impl Notice {
@@ -64,10 +82,7 @@ impl Notice {
         Self {
             message,
             subject,
-            expiry: Some(cx.spawn(async |this, cx| {
-                async_io::Timer::after(Duration::from_secs(10)).await;
-                let _ = this.update(cx, |tabs, cx| tabs.set_notice(None, cx));
-            })),
+            expiry: Some(Expiry::new(Instant::now() + Duration::from_secs(10), cx)),
         }
     }
 }
@@ -142,12 +157,10 @@ impl Tabs {
         })
     }
 
-    /// The clock of the other window does not reach this one.
-    pub(super) fn receive_notice(&mut self, notice: Notice, cx: &mut Context<Self>) {
-        let critical = notice.expiry.is_none();
-        if self.has_room(critical) {
-            let mut notice = Notice::result(notice.message, notice.subject, cx);
-            notice.expiry = notice.expiry.filter(|_| !critical);
+    /// The clock of the other window does not reach this one. The time stays.
+    pub(super) fn receive_notice(&mut self, mut notice: Notice, cx: &mut Context<Self>) {
+        if self.has_room(notice.expiry.is_none()) {
+            notice.expiry = notice.expiry.map(|old| Expiry::new(old.at, cx));
             self.set_notice(Some(notice), cx);
         }
     }

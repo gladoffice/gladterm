@@ -100,6 +100,7 @@ enum Choice {
 pub(super) struct Menu {
     /// None until it is read, and without a history.
     files: Option<Vec<PathBuf>>,
+    loading: bool,
     initial: String,
     text: String,
     actions: Actions<Choice>,
@@ -232,6 +233,7 @@ impl Views {
                     return;
                 };
                 menu.files = found;
+                menu.loading = false;
                 // Until now only the bookmarks were there.
                 let others = menu.others(cx);
                 let end = menu.actions.len();
@@ -258,7 +260,7 @@ impl Views {
                 let rows = menu.rows(cx);
                 let shown = menu.actions.len();
                 menu.actions.replace(0..shown, rows);
-                if shown > 0 && menu.actions.is_empty() {
+                if shown > 0 && menu.actions.is_empty() && !menu.loading {
                     v.nav.recent = None;
                 }
                 cx.notify();
@@ -274,6 +276,7 @@ impl Views {
         self.menu = None;
         let mut menu = Box::new(Menu {
             files: None,
+            loading: true,
             initial: text.clone(),
             text,
             actions: Actions::wide(Default::default()),

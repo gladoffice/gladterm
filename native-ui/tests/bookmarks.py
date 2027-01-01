@@ -23,13 +23,22 @@ def listed(kind, *expected):
     wait(f"{kind}: {expected}", lambda: saved(kind) == list(expected))
 
 
-def folder(cli, path):
-    cli.text("file", "folder", path)
+def address(cli, path):
     wait(
-        f"Files in {path.name}",
+        f"Files in {path}",
         lambda: cli.json("file", "views")["views"][0]["folder"] == str(path),
     )
+
+
+def folder(cli, path):
+    cli.text("file", "folder", path)
+    address(cli, path)
     x("sleep", 0.5)
+
+
+def in_editor(cli, path):
+    documents = cli.json("editor", "list")["documents"]
+    return any(d["visible"] and d["path"] == str(path) for d in documents)
 
 
 def open_menu(at=(28, 143)):
@@ -145,10 +154,7 @@ def change(cli):
     keys("Down", "Return")
     wait(
         "first.rs in Editor",
-        lambda: any(
-            d["visible"] and d["path"] == str(WORK / "first.rs")
-            for d in cli.json("editor", "list")["documents"]
-        ),
+        lambda: in_editor(cli, WORK / "first.rs"),
     )
     # The right button takes the keys to its row, away from Clear history.
     open_menu(EDITOR)
@@ -183,8 +189,58 @@ def restarted(cli):
     listed("folders", ("store", "Work"), ("lib", None))
 
 
+def save(**marks):
+    SAVED.write_text(json.dumps({"folders": [], "files": []} | marks))
+
+
+def edited(cli):
+    """What the file holds can change between two looks at it."""
+    shop = WORK / "shop"
+    shop.mkdir()
+    cli.text("dock", "show", "files")
+    folder(cli, HOME.resolve())
+
+    # The first two rows look the same. The keys stay on the one that moves.
+    work = {"path": str(WORK), "name": "shop"}
+    marks = [work, {"path": str(shop)}, {"path": str(WORK / "store")}]
+    save(folders=marks)
+    open_menu()
+    capture("bookmark-same-names")
+    keys("Down", "Menu", "Down", "Return")
+    listed("folders", ("shop", None), ("work", "shop"), ("store", None))
+    x("sleep", 0.3)
+    keys("Return")
+    address(cli, WORK)
+    open_menu()
+    keys("Down", "Down", "Menu", "Down", "Down", "Return")
+    listed("folders", ("shop", None), ("store", None), ("work", "shop"))
+    x("sleep", 0.3)
+    keys("Up", "Return")
+    address(cli, WORK / "store")
+
+    # A file takes only its own bookmark along.
+    gone = [{"path": str(WORK / name)} for name in ("one", "two")]
+    save(folders=gone, files=gone[:1])
+    (WORK / "one").touch()
+    cli.text("file", "rename", WORK / "one", "two")
+    listed("files", ("two", None))
+    listed("folders", ("one", None), ("two", None))
+
+    # The recent files still come when another program removes the last bookmark.
+    for name in ("first.rs", "second.rs"):
+        cli.text("file", "open", WORK / name, "--focus")
+        x("sleep", 0.8)
+    open_menu(EDITOR)
+    keys("Escape", "Escape")
+    save()
+    open_menu(EDITOR)
+    keys("Down", "Return")
+    wait("first.rs from the history", lambda: in_editor(cli, WORK / "first.rs"))
+
+
 if __name__ == "__main__":
     assert APP.exists()
     main(change)
     main(restarted)
+    main(edited)
     print("Bookmarks were added, named, moved, followed, kept and opened again.")

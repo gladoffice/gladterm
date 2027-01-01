@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import sharp from 'sharp';
 
 let problems, allowed;
@@ -12,6 +12,11 @@ function watch(context) {
   });
   context.on('response', (response) => {
     if (response.status() >= 400) problems.push(response.status() + ' ' + response.url());
+  });
+  context.on('requestfailed', (request) => {
+    // Leaving a page cancels what it still loads.
+    const { errorText } = request.failure();
+    if (errorText !== 'net::ERR_ABORTED') problems.push(errorText + ' ' + request.url());
   });
   context.on('weberror', (event) => problems.push(event.error().stack));
   context.on('console', (message) => {
@@ -828,7 +833,7 @@ test('keep search open while an input method uses Enter and Escape', async ({ pa
 
 test('show the antenna signal when the 3D robot cannot download', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.route(/\/robot\.[^/]+\.js$/, (route) => route.abort());
+  await page.route(/\/robot\.[^/]+\.js$/, (route) => route.abort('aborted'));
   await page.goto('/');
   const antenna = page.locator('.mascot .antenna');
   for (let i = 0; i < 2; i++) {
@@ -937,11 +942,10 @@ test('copy installation commands and verify the script at the URL in the command
   const source = await response.text();
   expect(source).toMatch(/^#!\/bin\/sh\n/);
   expect(source).toContain(`version='${pins.version}'`);
-  for (const arch of ['x86_64', 'aarch64']) {
-    const digest = pins.sha256[arch];
-    expect(digest).toMatch(/^[0-9a-f]{64}$/);
-    expect(source).toContain(`Linux/${arch}) digest='${digest}'`);
-  }
+  const { x86_64, aarch64 } = pins.sha256;
+  expect(source.match(/\b[0-9a-f]{64}\b/g)).toEqual([x86_64, aarch64]);
+  expect(source).toContain(`Linux/x86_64) digest='${x86_64}'`);
+  expect(source).toContain(`Linux/aarch64) digest='${aarch64}'`);
 });
 
 test('recommend a published Linux build only for a recognized 64-bit platform', async ({ page }) => {
@@ -1372,14 +1376,17 @@ test('keep the guide and its section when changing the language', async ({ page 
 });
 
 test('a guide without a translation shows the English text with a note', async ({ page }) => {
-  const name = readdirSync('dist/fr/docs', { recursive: true }).find(
-    (file) =>
-      file.endsWith('/index.html') &&
-      readFileSync('dist/fr/docs/' + file, 'utf8').includes('<article lang="en"'),
+  const name = readdirSync('dist/docs').find(
+    (name) => existsSync(`../docs/${name}.md`) && !existsSync(`../docs/i18n/fr/${name}.md`),
   );
   test.skip(!name, 'Every guide has a French translation.');
-  const path = '/docs/' + name.slice(0, -10);
+  const path = '/docs/' + name + '/';
+  const article = page.locator('article');
+  await page.goto(path);
+  const english = await article.innerText();
   await page.goto('/fr' + path);
+  await expect(article).toHaveAttribute('lang', 'en');
+  expect(await article.innerText()).toBe(english);
   // Search engines get the English address.
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
     'href',
@@ -1419,14 +1426,17 @@ test('translated guides keep the sections and links of the English guides', asyn
     expect(guide.versions).toEqual(english.versions);
     expect(guide.versions).toContain('https://gladterm.com' + prefix + path);
   }
-  const [, prefix, path] = paths[0];
+  const [, prefix, path] = paths.find(([, , path]) => path !== '/docs/');
   await page.goto(prefix + path);
   const heading = page.locator('article h1');
-  await page.getByRole('searchbox').fill(await heading.innerText());
+  const title = await heading.innerText();
+  await page.goto(prefix + '/docs/');
+  await page.getByRole('searchbox').fill(title);
   const result = page.locator('#results a').first();
   await expect(result).toHaveAttribute('href', new RegExp('^' + prefix + path + '(#|$)'));
   await result.click();
   await expect(page).toHaveURL(({ pathname }) => pathname === prefix + path);
+  await expect(heading).toHaveText(title);
 });
 
 test('open languages by hover or Tab and browse them with arrow keys', async ({ page }) => {
@@ -1717,6 +1727,37 @@ test('resize Editor in the demo while Files is closed', async ({ page }) => {
   await announced();
   await divider.press('ArrowRight');
   expect(await width()).toBeCloseTo(start, 0);
+});
+
+test('the dividers of the demo stay within the limits they announce', async ({ page }) => {
+  await page.goto('/#tour');
+  const demo = page.locator('.screen');
+  for (const width of [761, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    for (const name of ['files', 'editor']) {
+      await page.locator('#restore-layout').evaluate((button) => button.click());
+      const divider = demo.locator('[data-resize=' + name + ']');
+      const pane = demo.locator('#' + (await divider.getAttribute('aria-controls')));
+      const size = async () => (await pane.boundingBox()).width;
+      const value = async (key) => Number(await divider.getAttribute('aria-value' + key));
+      const start = await size();
+      await divider.press('ArrowRight');
+      // Whole pixels may take half a pixel.
+      expect(await size(), name + ' at ' + width).toBeGreaterThan(start - 0.6);
+      await divider.hover();
+      await page.mouse.down();
+      await page.mouse.move(width, 500);
+      expect(await value('now')).toBe(await value('max'));
+      await page.mouse.move(0, 500);
+      expect(await value('now')).toBe(await value('min'));
+      await page.mouse.up();
+      expect(await size()).toBeCloseTo(145, 0);
+    }
+  }
+  await page.locator('[data-show=split]').click();
+  const divider = demo.getByLabel('Resize Editor');
+  await expect(divider).toHaveAttribute('aria-valuemin', '20');
+  await expect(divider).toHaveAttribute('aria-valuemax', '70');
 });
 
 test('an ended shell stays empty after restoring the layout', async ({ page }) => {

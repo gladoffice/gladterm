@@ -217,8 +217,11 @@ test('serve redirects and headers like Cloudflare Pages', async ({ request }) =>
     ['/install.sh', { 'cache-control': 'no-cache', 'content-type': 'text/plain; charset=utf-8' }],
     ['/docs/theme/index.md', { 'content-type': 'text/markdown; charset=utf-8', 'x-robots-tag': 'noindex' }],
     ['/_astro/' + style, { 'cache-control': 'public, max-age=31536000, immutable' }],
-  ])
-    expect((await request.get(pages + path)).headers(), path).toMatchObject(expected);
+  ]) {
+    const response = await request.get(pages + path, { maxRedirects: 0 });
+    expect(response.status(), path).toBe(200);
+    expect(response.headers(), path).toMatchObject(expected);
+  }
 });
 
 test('load icons from the website and recover from a missing page', async ({ page, request }) => {

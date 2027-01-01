@@ -3,16 +3,19 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
-const click = (selector) => (page) => page.locator(selector).click();
+const click = (selector, opened) => async (page) => {
+  await page.locator(selector).click();
+  if (opened) await expect(page.locator(opened)).toBeVisible();
+};
 // Each kind of page, and the parts of the home page and its demo that appear on demand.
 const kinds = [
   ['/', click('.language summary')],
   ['/', click('[data-mode=terminal]')],
   ['/', click('[data-show=session]')],
   // The open window covers a part of this button.
-  ['/', click('#demo-notifications'), '#find-in-conversation'],
-  ['/', click('[data-panel=layout]')],
-  ['/', click('[data-panel=chat]')],
+  ['/', click('#demo-notifications', '.picker'), '#find-in-conversation'],
+  ['/', click('[data-panel=layout]', '.sample .layout')],
+  ['/', click('[data-panel=chat]', '.sample-chat')],
   // The demo has its own switch and starts dark.
   ['/', click('#demo-colors')],
   [

@@ -320,9 +320,15 @@ impl Views {
         let here = w.is_window_active() && self.editor_focus.is_focused(w);
         let click = self.documents.plays.take();
         if click.is_some_and(|click| plays(click.elapsed(), here)) && self.track().is_some() {
-            // Starting changes other Editors, which can be drawn already.
-            cx.defer_in(w, |views, _, cx| {
-                if views.set_preview(true, cx).is_ok() && views.viewport.player.playing.is_none() {
+            // Starting changes other Editors, which can be drawn already. A key that
+            // was waiting for this drawing can lead elsewhere before.
+            let document = self.editor_focus.clone();
+            cx.defer_in(w, move |views, w, cx| {
+                if views.check_shown(&document).is_ok()
+                    && document.is_focused(w)
+                    && views.set_preview(true, cx).is_ok()
+                    && views.viewport.player.playing.is_none()
+                {
                     views.start_sound(cx);
                 }
             });

@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2027-01-02 · One rule for Markdown in Chat, and videos in Chat
+
+| | |
+|---|---|
+| Code read | `d2acd169` to `b9fcc355`: your own messages are formatted like replies. `05ecf22e` to `80a2b163`: previews of videos that Claude Code sends |
+| Models | Codex (`gpt-6.3-astra`) read the first twice and the second three times. Claude Opus 5.6 wrote the code and the repairs. |
+| Findings | Thirteen about Markdown, among them a panic after a pasted carriage return, much work for a message with tens of thousands of lines, and pictures missing below a table. Twelve about videos, most of them about a video that starts to play after you went elsewhere. |
+| Outcome | The button that showed your own messages in another way than replies is gone, with about 250 lines. Eight findings about Markdown were repaired. The first repair of the videos brought new faults, one of which could lose unsaved text, so it was replaced by a smaller design: Editor decides when it draws the video. The last finding about it, a key pressed in the same moment, was repaired without another reading. |
+| Known and left | A copied selection has the formatted text, as in replies. A message is shown up to its first 65,000 bytes or 2,000 lines. **Copy** gives all of it, but for a conversation read from a transcript without blank lines at its end and with a replacement character for a lone carriage return. |
+
 ### 2027-01-01 · Changes from the first trial of the beta
 
 | | |

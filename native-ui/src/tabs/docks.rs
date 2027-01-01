@@ -964,12 +964,13 @@ impl Tabs {
             return None;
         }
         let slot = &self.docks.slots[side as usize];
+        let shown = slot.items.get(key as usize)?;
         let members = slot.members(key);
         if members.contains(&item) {
             split?;
             return members.into_iter().find(|other| *other != item).cloned();
         }
-        Some(slot.items[key as usize].clone())
+        Some(shown.clone())
     }
 
     pub(super) fn drop_tool(
@@ -1220,9 +1221,6 @@ impl Tabs {
                 side
             }
             Change::Close(side, view) => {
-                if self.docks.slots[side as usize].key(&view).is_none() {
-                    return;
-                }
                 self.agreed.clear();
                 return self.close_docked(side, view, w, cx);
             }
@@ -1230,7 +1228,27 @@ impl Tabs {
         self.show_dock(side, w, cx);
     }
 
+    /// Bring a view of the last drawn frame to the front. What is drawn must
+    /// follow at once, as a click on a hidden view does nothing.
+    fn select_docked(
+        &mut self,
+        side: Side,
+        view: &Item,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let found = self.docks.slots[side as usize].select_drawn(view);
+        if found {
+            self.refresh_layout(w, cx);
+        }
+        found
+    }
+
     fn close_docked(&mut self, side: Side, view: Item, w: &mut Window, cx: &mut Context<Self>) {
+        // It can also have closed while a question was open.
+        if self.docks.slots[side as usize].key(&view).is_none() {
+            return;
+        }
         let again = view.clone();
         if !self.answered(&Going::View(view.clone()), w, cx, move |tabs, w, cx| {
             tabs.close_docked(side, again.clone(), w, cx)
@@ -1485,7 +1503,7 @@ impl Tabs {
                     cx.listener(move |t, ev: &gpui::MouseDownEvent, w, cx| {
                         w.prevent_default();
                         cx.stop_propagation();
-                        if t.docks.slots[s as usize].select_drawn(&menu) {
+                        if t.select_docked(s, &menu, w, cx) {
                             t.dock_menu(s, ev.position, w, cx);
                         }
                     }),
@@ -1512,7 +1530,7 @@ impl Tabs {
                         .text_color(rgb(if side.is_some() { ui.link } else { ui.muted }))
                         .on_click(cx.listener(move |t, _, w, cx| {
                             if let Some(s) = side
-                                && !t.docks.slots[s as usize].select_drawn(&pinned)
+                                && !t.select_docked(s, &pinned, w, cx)
                             {
                                 return;
                             }
@@ -1618,12 +1636,16 @@ impl Tabs {
         match item {
             Item::Sessions(_) => self.focus_sessions(w, cx),
             Item::Builtin(Kind::Files | Kind::Git, _) => {
-                w.focus(&self.docks.panes[item].focus, cx);
+                // A restored dock has its views only after the first terminal.
+                if let Some(pane) = self.docks.panes.get(item) {
+                    w.focus(&pane.focus, cx);
+                }
             }
             Item::Builtin(Kind::Editor, _) => {
                 // A held Enter that opened a file must not type into it.
                 self.swallow_held = true;
-                if let Some(focus) = self.docks.panes[item].view.read(cx).editor_focus() {
+                let pane = self.docks.panes.get(item);
+                if let Some(focus) = pane.and_then(|pane| pane.view.read(cx).editor_focus()) {
                     w.focus(&focus, cx);
                 }
             }

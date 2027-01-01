@@ -200,17 +200,21 @@ impl Tabs {
     }
     pub(super) fn cycle(&mut self, reverse: bool, w: &mut Window, cx: &mut Context<Self>) {
         let panes = self.unzoomed_panes(w);
-        let here = panes
-            .iter()
-            .position(|p| p.0 == self.groups[self.group].selected)
-            .unwrap();
+        let selected = self.groups.get(self.group).map(|g| g.selected);
+        let Some(here) = panes.iter().position(|p| Some(p.0) == selected) else {
+            return;
+        };
         let step = if reverse { panes.len() - 1 } else { 1 };
         let id = panes[(here + step) % panes.len()].0;
         self.zoomed = None;
         self.panel = None;
         self.select_view(id, w, cx)
     }
+    /// A click or command can name a pane that has closed since. It does nothing.
     pub(super) fn select_view(&mut self, id: u64, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(group) = self.tab_with(id) else {
+            return;
+        };
         self.current = self.pages.iter().position(|p| p.0 == id);
         if self.current.is_some() {
             self.last_terminal = Some(id);
@@ -223,11 +227,7 @@ impl Tabs {
         {
             self.last_tab = Some(previous.selected);
         }
-        self.group = self
-            .groups
-            .iter()
-            .position(|g| g.tree.contains(id))
-            .unwrap();
+        self.group = group;
         self.groups[self.group].selected = id;
         self.groups[self.group].tree.activate(id);
         self.title(w, cx);

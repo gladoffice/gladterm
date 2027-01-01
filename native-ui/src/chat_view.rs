@@ -464,7 +464,8 @@ impl Selection {
             let block = layout.visible(blocks, row).unwrap();
             let range = self.within(row, 0..block.text.len());
             // A drag can end at the very start of the next message.
-            let outside = range.is_empty() && !block.text.is_empty();
+            let inside = parts.last().is_some_and(|(last, _)| *last == section);
+            let outside = range.is_empty() && !block.text.is_empty() && !inside;
             if block.style == "separator" || outside {
                 continue;
             }
@@ -1412,6 +1413,11 @@ impl ChatView {
                 .when(speaking.is_some(), |s| {
                     s.spoken(block.text.replace('\t', " · "))
                 });
+            let table = if tiles.is_empty() {
+                table.into_any_element()
+            } else {
+                self.picture_strip(row, table, tiles, cx).into_any_element()
+            };
             return self
                 .bubble(row, section.unwrap(), table, bubbles, window, cx)
                 .into_any();
@@ -1840,6 +1846,8 @@ mod tests {
         );
         assert_eq!(copy((4, 5), (3, 0)), "Hi\nthere");
         assert_eq!(copy((3, 0), (6, 0)), "Hi\nthere");
+        // The line end before the last position belongs to it in one message.
+        assert_eq!(copy((3, 0), (4, 0)), "Hi\n");
     }
 
     #[test]

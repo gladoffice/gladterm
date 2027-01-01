@@ -119,7 +119,7 @@ def new_chat(api, fixture, gate, edit):
     wait("replacement queued", lambda: queued(third))
     x("sleep", 0.5, "key", "F6")
     wait("back in Chat", chat_active)
-    expected = [first, f"Not sent   ·   {second}", "Sent from terminal"]
+    expected = [first, second, "Sent from terminal"]
     copied(expected)
     gate.set()
     wait("Claude received only the replacement", lambda: received(third))

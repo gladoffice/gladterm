@@ -985,6 +985,17 @@ fn a_prompt_looks_the_same_from_the_window_and_from_the_worker() {
 }
 
 #[test]
+fn a_carriage_return_ends_a_line_of_a_prompt() {
+    let lines = super::prompt("**a**\r> b\r\nc\0");
+    let texts: Vec<_> = lines.iter().map(|(block, _)| &*block.text).collect();
+    assert_eq!(texts, ["**a**", "> b", "c "]);
+    for (_, line) in lines {
+        let marker = |(_, ink): &(_, Ink)| matches!(ink, Ink::Marker(_));
+        assert!(!line.spans.iter().skip(1).any(marker));
+    }
+}
+
+#[test]
 fn typed_text_without_markdown_stays_as_it_is() {
     for text in [
         "",

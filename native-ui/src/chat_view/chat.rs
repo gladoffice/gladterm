@@ -130,9 +130,12 @@ fn split_queue<'a>(
     let mut cards = Vec::new();
     let mut rest = Vec::new();
     for text in queue.iter().rev() {
+        let shown = crate::worker::prompt_text(text);
         let card = sections.iter().enumerate().rev().find(|(i, s)| {
             let lines = blocks[s.start..s.start + s.count].iter().map(|b| &*b.text);
-            s.id.starts_with("user-") && !cards.contains(i) && lines.eq(text.split('\n'))
+            s.id.starts_with("user-")
+                && !cards.contains(i)
+                && crate::worker::notice::same(&shown, &lines.collect::<Vec<_>>().join("\n"))
         });
         match card {
             Some((i, _)) => cards.push(i),
@@ -1818,5 +1821,20 @@ mod tests {
         let (cards, rest) = split_queue(&queue, &sections, &blocks);
         assert_eq!(cards, [2, 0]);
         assert_eq!(rest, ["continue"]);
+        // Claude leaves out empty lines at the ends of a message.
+        let blocks = ["", "Go on", " "].map(|text| Block {
+            text: text.into(),
+            style: "body".into(),
+            links: vec![],
+        });
+        let sections = [Section {
+            count: 3,
+            ..sections[0].clone()
+        }];
+        let queue = ["Go on".to_owned()];
+        assert_eq!(split_queue(&queue, &sections, &blocks).0, [0]);
+        // The card has the same line ends as any prompt.
+        let queue = ["\rGo on\r\n".to_owned()];
+        assert_eq!(split_queue(&queue, &sections, &blocks).0, [0]);
     }
 }

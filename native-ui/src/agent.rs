@@ -1,6 +1,6 @@
 //! Read-only projections of selected, user-provided event streams.
 //! Never classify text as a command, permission request or lifecycle event.
-use super::{Height, MAX_BLOCKS, Screen, paragraph, profile::Harness};
+use super::{Height, MAX_BLOCKS, MAX_PAGES, Screen, paragraph, profile::Harness};
 use crate::{
     history::{self, Held},
     i18n::{msg, tr},
@@ -92,11 +92,15 @@ pub(crate) enum Wanted {
 }
 
 /// A prompt in the view with its lines. One typed in the terminal has no size limit.
-fn prompt_text(full: &str) -> String {
+/// It gets no more rows than the longest reply can show.
+pub(crate) fn prompt_text(full: &str) -> String {
     let shown = &full[..full.floor_char_boundary(MAX_TEXT)];
     let mut text = shown.replace("\r\n", "\n");
     text = text.replace(['\r', '\u{2029}'], "\n").replace('\0', " ");
-    if shown.len() < full.len() {
+    let rest = text.match_indices('\n').nth(MAX_BLOCKS * MAX_PAGES - 1);
+    let end = rest.map_or(text.len(), |(end, _)| end);
+    if shown.len() < full.len() || end < text.len() {
+        text.truncate(end);
         text.push_str(" …");
     }
     text
@@ -1536,6 +1540,14 @@ mod tests {
         super::super::validate(&screen, 1).unwrap();
         screen.sections.last_mut().unwrap().id = "message-0".into();
         assert!(super::super::validate(&screen, 1).is_err());
+    }
+
+    #[test]
+    fn a_prompt_has_no_more_rows_than_the_longest_reply() {
+        let most = MAX_BLOCKS * MAX_PAGES;
+        let whole = "x\n".repeat(most - 1) + "x";
+        assert_eq!(prompt_text(&whole), whole);
+        assert_eq!(prompt_text(&"x\n".repeat(32767)), whole + " …");
     }
 
     #[test]

@@ -305,8 +305,9 @@ impl Painter {
     }
 }
 
-/// The lines of a prompt that only the window knows, as `chat` would show them.
+/// The lines of a prompt that only the window knows, as the worker would show them.
 pub fn prompt(text: &str) -> Vec<(Block, Line)> {
+    let text = super::prompt_text(text);
     let blocks = text
         .split('\n')
         .map(|line| super::paragraph(line.into(), "body"));

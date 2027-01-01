@@ -2,7 +2,6 @@
 //! the queue in Terminal doesn't undo that hook or change its ordinal.
 use super::{Chat, Client, Context, Conversation, Detector, Duration, Harness};
 use crate::{
-    i18n::msg,
     platform::transcript::{QueueBookmark, QueueResult},
     wire::Frame,
     worker::rich,
@@ -57,9 +56,6 @@ impl Scan {
                 {
                     sent.bookmark = None;
                     sent.withdrawn = result == QueueResult::Withdrawn;
-                    if sent.withdrawn {
-                        sent.shown = rich::prompt(&msg("Not sent   ·   {}", &[&sent.text]));
-                    }
                 }
             }
         }

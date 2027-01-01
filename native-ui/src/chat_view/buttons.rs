@@ -743,10 +743,12 @@ impl Client {
                 };
                 let wanted = if let Some(serial) = partial {
                     Wanted::Message(serial)
-                } else if s.id.starts_with("user-")
-                    && !self.chat.as_ref().unwrap().knows(&s.id, &text)
-                {
+                } else if s.id.starts_with("user-") {
                     // The view can cut a long one.
+                    let sent = self.chat.as_ref().unwrap().sent_text(&s.id, &text);
+                    if let Some(sent) = sent.map(str::to_owned) {
+                        return self.take_message(sent, take, w, cx);
+                    }
                     Wanted::Prompt {
                         id: s.id.clone(),
                         shown: text.clone(),

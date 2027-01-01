@@ -1244,10 +1244,12 @@ impl Chat {
         }
     }
 
-    /// Whether this is all of a prompt that this tab sent.
-    pub(crate) fn knows(&self, id: &str, text: &str) -> bool {
-        let mut sent = self.sent.iter();
-        sent.any(|s| s.text == text && id == format!("user-{}", s.index))
+    /// All of a prompt that this tab sent. The view can show less of it.
+    pub(crate) fn sent_text(&self, id: &str, shown: &str) -> Option<&str> {
+        let sent = self.sent.iter();
+        let mut same = sent.filter(|s| id == format!("user-{}", s.index));
+        same.find(|s| crate::worker::prompt_text(&s.text) == shown)
+            .map(|s| &*s.text)
     }
 
     /// Fill in what this tab sent. Everything below moves with its lines.
@@ -1270,6 +1272,9 @@ impl Chat {
             doc.blocks.splice(old.clone(), blocks);
             lines.splice(old, looks);
             doc.sections[i].count = count;
+            if sent.withdrawn {
+                doc.sections[i].title = msg("Not sent   ·   {}", &[&tr("You")]);
+            }
             for section in &mut doc.sections[i + 1..] {
                 section.start = section.start + count - before;
             }
@@ -2613,6 +2618,19 @@ pub(crate) mod tests {
         assert_eq!(lines.len(), 4);
         assert_eq!(lines[1].display.as_ref().unwrap().text, "新的追问");
         assert_eq!(edits, [(0, "above".into()), (3, "below".into())].into());
+        // A message that was taken back says so above its own text.
+        chat.sent[1].withdrawn = true;
+        let text = "# 新的追问\nsrc/main.rs:2";
+        chat.populate(&mut doc, &mut lines, &mut edits);
+        assert!(doc.sections[1].title.contains(tr("You")) && doc.sections[1].title != "You");
+        assert_eq!(doc.blocks[1].text, "# 新的追问");
+        assert_eq!(chat.sent_text("user-1", text), Some(text));
+        assert_eq!(chat.sent_text("user-0", text), None);
+        // Copy has all of a message that the view cuts.
+        let long = "x\r\n".repeat(32767);
+        chat.remember(3, long.clone());
+        let shown = crate::worker::prompt_text(&long);
+        assert_eq!(chat.sent_text("user-3", &shown), Some(&*long));
     }
 
     #[test]

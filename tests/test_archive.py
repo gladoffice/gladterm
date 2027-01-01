@@ -154,9 +154,37 @@ class Install(unittest.TestCase):
             self.assertTrue(inside.exists() and outside.exists())
         self.assertFalse((self.installed / "gladterm").exists())
 
+    def forget(self):
+        """Leave no record, as 1.0.0-alpha.1, whose notices the script knows."""
+        record = self.installed / "installed.sha256"
+        notice = next(x for x in record.read_text().split("\n") if "NOTICE.md" in x)
+        script = self.archive / "scripts/install.sh"
+        text = script.read_text().replace("recorded='", f"recorded='{notice}\n")
+        script.write_text(text)
+        record.unlink()
+
+    def test_an_edited_file_stops_the_removal_without_a_record(self):
+        self.install(self.archive)
+        self.forget()
+        (self.installed / "gladtermd").write_text("built from source")
+        for name in ("gladterm-bashrc", "ui/app.py", "LICENSE"):
+            file = self.installed / name
+            original = file.read_bytes()
+            file.write_text("mine")
+            before = sorted(self.home.rglob("*"))
+            result = self.run_script(self.archive, "--uninstall")
+            self.assertIn(f"Nothing was removed, because {file}", result.stderr)
+            self.assertEqual(sorted(self.home.rglob("*")), before)
+            self.assertEqual(file.read_text(), "mine")
+            file.write_bytes(original)
+        for name in ("7zz", "ffmpeg", "THIRD-PARTY-LICENSES.txt"):
+            (self.installed / name).unlink()
+        self.install(self.archive, "--uninstall")
+        self.assertFalse(self.installed.exists())
+
     def test_an_installation_without_a_record(self):
         self.install(self.archive)
-        (self.installed / "installed.sha256").unlink()
+        self.forget()
         names = ["7zz", "THIRD-PARTY-LICENSES.txt", "ffmpeg"]
         for name in names:
             (self.installed / name).write_text("unknown")

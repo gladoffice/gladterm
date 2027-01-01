@@ -33,7 +33,8 @@ fi
 # NOTICE.md allows another build of these two.
 programs=(7zz ffmpeg)
 shared=("${programs[@]}" "${checkout_notices[@]##*/}" "${archive_notices[@]}")
-own=("${bins[@]}" gladterm-ui gladterm.desktop gladterm.svg "${notices[@]}" lucide-license
+built=("${bins[@]}" gladterm-ui gladterm.desktop)
+own=("${built[@]}" gladterm.svg "${notices[@]}" lucide-license
      "${other_licenses[@]}" "${font_licenses[@]}" "${shell_files[@]}" "${gtk_files[@]}")
 if [[ -f Cargo.toml ]]; then
     notices+=("${checkout_notices[@]}")
@@ -88,7 +89,30 @@ add9d7531d1b21646317a8958e38fc727506fa39d24bdecb44154d943c82753a  LOBE-LICENSE
 625f0f619133f89bbbb2abe37369613dfa1885eba1e50d02170deb62bb42cb6b  OpenCode-MIT.txt
 1db0ef638a5527da6b45c0c24b824104429d6e72c566634a6306b0ea896a1ace  libghostty-vt.txt
 752daf2fb234ca4a1fa372c073fe127f44b7b90fd2529ae44273a64f9d53da7a  LICENSE-APACHE
-efa1224931b98468f5005f77285457f8d2eab0a77a15941aa10abbab1ae9a74e  LICENSE-zed-xim'
+efa1224931b98468f5005f77285457f8d2eab0a77a15941aa10abbab1ae9a74e  LICENSE-zed-xim
+cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30  LICENSE
+1f6f20a12630e403bd272980976b530dd02437f1cac65aed87dcfe4e9260daab  NOTICE.md
+b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57  lucide-license
+13ac45973594f2148873afe39491c521d9ee1a336003aed354114053c8cacf50  gladterm.svg
+f69aec2ad43f9ee015675ce3c0da092c58af590367757929cc56fc15570ef6ab  theme-licenses.txt
+d19843da1154a6673b0d1fe7a2bd036e630a3059e1261b274cda2abdfb27f57f  7-Zip.txt
+991a56058a01e37032bdc6018f9e15272e73f8f8324dbfc04d178c49c70681f4  FFmpeg.txt
+d66c377db5070ef1442d47519a558300e21791bebec2efa56efc6bfbf6e2c643  CascadiaCode-OFL.txt
+055f91395bbf674dc6e1ef4a06ca5bd43d6080eb34dfb53be0831aa950457722  Geist-OFL.txt
+d741e57d5f865e294df801f96b7b5161a88b211df65887e4358d271c9fc5fb4f  IBMPlexSans-OFL.txt
+262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a  Inter-OFL.txt
+60d55f23c6ce05a81099a762cb67ca2c9b6ea251c7912720998b4c89ebfd4faa  JetBrainsMono-OFL.txt
+bae3beff9e15f1a680c2764c4bbdb25b995b9bf539aeaf8467482a495c75ad0c  JuliaMono-OFL.txt
+6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2  NotoColorEmoji-OFL.txt
+fcac737e761ec63dbfbdce11030a1780161920d80315edba9c8beff1c2bac5a2  SourceHanSans-OFL.txt
+84a7a98c82140fb12c37fe42b93805baa16024cb3e5acc599b7ffe612c55d847  SymbolsNerdFont-LICENSE.txt
+b400acb1a0d46650a3177332d5ee331668be7c8101e54aa9c48af736902df39d  gladterm-chat.sh
+890d4625f62560cf51b48f0833c8df13557a5fbbc75c2456be9fddf0d178519e  gladterm-bashrc
+c304a8246a22d6b681d6d3fe66a267a69fcc4b0b3f89a6439af4c880cc1dae7f  gladterm-zsh/.zshenv
+e1ee3a1ad3c66ca4d8be25c59c723ba22a58e4778a70445c466153908d0c7fab  ui/app.py
+1ba9a3bb591f3c525c6aaa13ebf69c76df789b9426718fb013e5c126477b1ddc  ui/grid.py
+7d94d72b9440d336de418475075badbb810fb610c0a8a69cabcf4a6523b3113d  ui/style.css
+dc8c68806f326b198c67b299e0f262a4b2ca40d70eef1d8a572cb6c5115cdd01  ui/wire.py'
 if [[ -e $record || -L $record ]]; then
     # A list of the user must not decide what goes away.
     [[ -f $record && ! -L $record && $(head -n 1 -- "$record") == "$header" ]] \
@@ -108,10 +132,12 @@ taken() {
     [[ -L $dir/$1 ]] || { [[ -e $dir/$1 ]] && ! ours "$1" && ! cmp -s "$stage/$1" "$dir/$1"; }
 }
 # The first program file that is not the recorded one. The installer of
-# 1.0.0-alpha.1 replaces them and leaves the record as it was.
+# 1.0.0-alpha.1 replaces them and leaves the record as it was. Nobody knows the
+# programs of an installation without a record, which can be built from source.
 changed() {
     local file
     for file in "${own[@]}"; do
+        if [[ ! -f $record && -L $cli && " ${built[*]} " == *" $file "* ]]; then continue; fi
         if [[ -e $dir/$file || -L $dir/$file ]] && ! ours "$file"; then
             printf '%s\n' "$file"
             return
@@ -129,17 +155,15 @@ if [[ -e $dir || -L $dir ]]; then
 fi
 
 if (( $# )); then
-    if [[ -f $record ]]; then
-        file=$(changed)
-        # Without its links, the rest would block every later installation.
-        [[ -z $file ]] || die "Nothing was removed, because $dir/$file has changed since the installation. An older installer can do that. Run this installer without --uninstall to replace it, then uninstall again."
-    fi
+    file=$(changed)
+    # Without its links, the rest would block every later installation.
+    [[ -z $file ]] || die "Nothing was removed, because $dir/$file has changed since the installation. An older installer can do that. Run this installer without --uninstall to replace it, then uninstall again."
     rm -f -- "$cli" "$desktop" "$icon"
     for file in "${own[@]}" "${shared[@]}"; do
         if ours "$file"; then rm -- "$dir/$file"; fi
     done
     if [[ ! -f $record ]]; then
-        for file in "${own[@]}"; do rm -f -- "$dir/$file"; done
+        for file in "${built[@]}"; do rm -f -- "$dir/$file"; done
     fi
     rm -f -- "$record"
     for path in "$dir/ui" "$dir/plugins" "$dir/gladterm-zsh" "$dir"; do
@@ -200,7 +224,8 @@ Exec="$exe" open --ui gpui
 DESKTOP
 
 sums=$(cd "$stage" && find . -type f -printf '%P\0' | sort -z | xargs -0 sha256sum)
-mapfile -t staged < <(cut -c67- <<< "$sums")
+names=$(cut -c67- <<< "$sums")
+mapfile -t staged <<< "$names"
 printf '%s\n' "$header" "$sums" > "$stage/installed.sha256"
 
 # Another program does its work. An old notice would hide the current licenses.

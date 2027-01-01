@@ -266,6 +266,12 @@ def exercise(daemon, api):
 
         quiet = reconnect()
         assert received.read_bytes() == b""
+        x("key", "F6")
+        wait("terminal without a message", lambda: not chat_active())
+        plain = footer()
+        x("key", "F6")
+        wait("Chat with the draft", ready)
+        check_kept_draft(DRAFT)
         # The terminal has a message as soon as it is written. F6 before the hook
         # reports it keeps the text, says so and sends nothing again.
         x("key", "End", "Return")
@@ -274,7 +280,7 @@ def exercise(daemon, api):
         x("key", "F6")
         wait("original terminal", lambda: not chat_active())
         unknown = footer()
-        assert unknown != quiet, "Nothing says that the message is unconfirmed"
+        assert unknown not in (quiet, plain), "Nothing says that the message is unconfirmed"
         hook("UserPromptSubmit")
         hook("Stop")
         x("key", "F6")

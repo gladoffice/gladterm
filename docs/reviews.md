@@ -26,6 +26,15 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2027-01-01 · The last changes of beta.2 and the packages of the website
+
+| | |
+|---|---|
+| Code read | `eb79ec14..4f56ec42`: newer packages of the website, two of them major versions, bold text beside Chinese, Japanese and Korean letters, shorter paths in Chat on Windows, and five tests |
+| Models | Codex (`gpt-6.3-astra`) read them. Claude Opus 5.6 wrote the repairs. |
+| Findings | Five. The new rule for bold text could break code and addresses that contain two asterisks, which no page has, and took too long for very long paragraphs. Without a known folder, a tool line on Windows lost its first backslash. Two tests were less strict than before. |
+| Outcome | Four were repaired. One test still waits up to five seconds for a port to close, because another process can hold it for a moment. |
+
 ### 2027-01-01 · The joined changes of beta.2
 
 | | |

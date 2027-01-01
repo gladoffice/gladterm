@@ -117,19 +117,14 @@ class PictureMenu(Desktop):
             wait("iTerm2 picture", lambda: cells(20, 6).getpixel((4, 4))[2] > 150)
 
             # Without Shift, the click belongs to the program.
-            # A busy computer can still be painting the new window.
-            last = None
+            # The status bar shows the size of the terminal only for a moment.
+            def terminal():
+                return screen().crop((0, 0, 940, 830)).tobytes()
 
-            def settled():
-                nonlocal last
-                before, last = last, screen().tobytes()
-                return before == last
-
-            wait("a quiet window", settled)
-            still = screen()
+            still = terminal()
             x("mousemove", LEFT + 3 * CELL, TOP + 6 * LINE + 5, "click", 3)
             sleep(0.5)
-            self.assertEqual(screen().tobytes(), still.tobytes())
+            self.assertEqual(terminal(), still)
 
             at = menu(21, 7, 7, "shift")
             capture(f"picture-menu-{self.engine}")

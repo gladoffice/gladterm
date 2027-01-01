@@ -4,6 +4,7 @@
 use std::{
     env, fs,
     os::windows::{ffi::OsStrExt, process::CommandExt},
+    path::Path,
     process::{Command, Stdio},
     ptr,
 };
@@ -26,7 +27,17 @@ fn run() -> Result<(), String> {
     // They would fail on a pipe that nobody reads any more.
     let log = env::temp_dir().join(format!("gladterm-start-{}.log", std::process::id()));
     let errors = fs::File::create(&log).map_err(|e| format!("{}: {e}", log.display()))?;
-    let status = Command::new(&program)
+    let mut command = Command::new(&program);
+    // Explorer starts a program in the folder of that program. This is no project,
+    // and Windows does not let anybody delete the working folder of a program.
+    let real = |folder: &Path| fs::canonicalize(folder).ok();
+    if let Some(own) = program.parent().and_then(real)
+        && env::current_dir().is_ok_and(|folder| real(&folder) == Some(own))
+        && let Some(home) = env::home_dir()
+    {
+        command.current_dir(home);
+    }
+    let status = command
         .args(env::args_os().skip(1))
         .stdin(Stdio::null())
         .stdout(Stdio::null())

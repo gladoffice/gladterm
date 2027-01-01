@@ -1382,6 +1382,9 @@ impl Answer {
     }
 }
 
+/// The most bytes in one input.
+pub const MAX_INPUT: usize = 128 * 1024;
+pub const TOO_LONG: &str = "Paste in chunks smaller than 128 KiB.";
 /// How many requests can wait for the service.
 const WAITING: usize = 128;
 
@@ -1626,9 +1629,9 @@ impl View {
             return Err("Disconnected. Reattach to the session.".into());
         }
         if let Command::Input { data, .. } = &msg
-            && data.len() > 128 * 1024
+            && data.len() > MAX_INPUT
         {
-            return Err("Paste in chunks smaller than 128 KiB.".into());
+            return Err(TOO_LONG.into());
         }
         self.commands.try_send((msg, completion)).map_err(|_| {
             "Queue full. Some input was lost. Check the line before pressing Enter.".into()
@@ -1750,6 +1753,11 @@ impl View {
     /// How often the tab was hidden.
     pub fn hides(&self) -> u64 {
         self.hides.load(Relaxed)
+    }
+    /// The bytes of a paste. Typing goes on after a refused one, but a Return that
+    /// was meant for the pasted text would run what is at the prompt.
+    pub fn encode_paste(&mut self, text: &str, bracketed: bool) -> Result<Vec<u8>, &'static str> {
+        crate::grid::paste(text, bracketed).inspect_err(|_| self.saw_error())
     }
     pub fn input(&self, data: Vec<u8>, target: Option<Foreground>, movement: bool) -> Accepted {
         // Nobody reads a message this fast, and Return would run what is left at
@@ -2497,6 +2505,17 @@ mod tests {
         assert!(sent.ends_with(&typed.map(String::from)));
         // The program saw where the movement began.
         assert_eq!(sent[0], "\x1b[<35;1;1M");
+    }
+
+    #[test]
+    fn a_return_after_a_refused_paste_runs_nothing() {
+        let (mut view, _writer) = View::unconnected(Access::Control);
+        let long = "a".repeat(200 * 1024);
+        assert_eq!(view.encode_paste(&long, true), Err(TOO_LONG));
+        view.input(b"\r".into(), None, false).unwrap();
+        assert_eq!(view.commands.len(), 0);
+        view.input(b"a".into(), None, false).unwrap();
+        assert_eq!(view.commands.len(), 1);
     }
 
     #[test]

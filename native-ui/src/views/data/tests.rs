@@ -381,6 +381,7 @@ fn history_follows_merge_tracks_across_pages_and_picks_the_first_parent_diff() {
     drop(input);
     assert!(import.wait().unwrap().success());
     run_git(root, &["tag", "test-release"]);
+    run_git(root, &["config", "log.diffMerges", "combined"]);
     let first = load_view(root, None, View::History).unwrap();
     assert_eq!(first.rows.len(), 200);
     let history = first.history.unwrap();
@@ -485,6 +486,50 @@ fn a_type_change_does_not_shift_the_files_after_it() {
         assert_eq!(file.path, name);
         assert!(doc.rows[file.row].text.ends_with(&format!("b/{name}")));
     }
+}
+
+#[test]
+fn a_change_of_too_many_files_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    run_git(root, &["init", "-q"]);
+    // Their list alone is longer than the limit.
+    let folder = "a folder with a long name ".repeat(4);
+    fs::create_dir(root.join(folder.trim())).unwrap();
+    let write = |text: &str| {
+        for n in 0..BYTES / 128 {
+            fs::write(root.join(folder.trim()).join(n.to_string()), text).unwrap();
+        }
+    };
+    write("first\n");
+    run_git(root, &["add", "--all"]);
+    run_git(root, &["commit", "-qm", "Import"]);
+    write("second\n");
+    let history = load_view(root, None, View::History).unwrap();
+    let first = history.rows[0].commit.clone().unwrap();
+    let worktree = load_view(root, None, View::Diff(None)).unwrap();
+    run_git(root, &["commit", "-qam", "Format"]);
+    let history = load_view(root, None, View::History).unwrap();
+    let second = history.rows[0].commit.clone().unwrap();
+    let commit = load_view(root, None, View::Diff(Some(first.clone()))).unwrap();
+    let message = &commit.patch.as_ref().unwrap().message;
+    assert!(message.iter().any(|row| row.text == "Import"));
+    let compare = load_view(root, None, View::Compare(first, second)).unwrap();
+    for doc in [worktree, commit, compare] {
+        assert!(doc.truncated);
+        assert_eq!(doc.rows.len(), 1);
+        assert!(doc.rows[0].text.contains("too many changes"));
+        assert!(doc.patch.unwrap().unlisted.is_some());
+    }
+    // A message alone can be too long too.
+    let message = format!("Long\n\n{}", "word\n".repeat(BYTES / 4));
+    fs::write(root.join("message"), message).unwrap();
+    run_git(root, &["commit", "--allow-empty", "-qF", "message"]);
+    let history = load_view(root, None, View::History).unwrap();
+    let id = history.rows[0].commit.clone();
+    let doc = load_view(root, None, View::Diff(id)).unwrap();
+    assert!(doc.truncated && doc.rows.is_empty());
+    assert!(doc.patch.unwrap().unlisted.is_none());
 }
 
 #[test]

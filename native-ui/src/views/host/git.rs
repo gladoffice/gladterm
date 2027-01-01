@@ -237,7 +237,8 @@ async fn patch(route: Route, root: Root, subject: Subject) -> io::Result<(Rope, 
         Subject::File(path) => files.git_change(path).await?,
         Subject::Commit(id) => files.git_commit(id).await?,
     };
-    let text = log::readable(output.text, matches!(subject, Subject::Commit(_)));
+    let commit = matches!(subject, Subject::Commit(_));
+    let text = log::readable(output.text, output.truncated, commit);
     Ok((Rope::from(text), output.truncated))
 }
 
@@ -663,6 +664,19 @@ mod tests {
         assert!(git.next(COMMITS).is_none() && git.is_cut());
         git.replace(list(history(0, COMMITS, false)));
         assert!(!git.is_cut());
+    }
+
+    #[test]
+    fn a_list_of_files_that_was_cut_is_not_an_empty_patch() {
+        let cut = ":100644 100644 a b M\0file".to_owned();
+        assert!(log::readable(cut.clone(), true, false).contains("too many changes"));
+        let commit = format!("Commit: a\n\nSubject\n\0\n{cut}");
+        let text = log::readable(commit, true, true);
+        assert!(text.contains("Subject") && text.contains("too many changes"));
+        // Of a message that was cut, nobody knows the files.
+        let text = log::readable("Commit: a\n\nlong".into(), true, true);
+        assert!(text.ends_with("long\n\n"));
+        assert_eq!(log::readable(String::new(), false, false), "");
     }
 
     #[test]

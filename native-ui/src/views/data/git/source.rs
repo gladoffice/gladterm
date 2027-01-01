@@ -2,8 +2,8 @@
 //! the reviewed index, never on a directory selected by the file browser.
 mod operations;
 use super::{
-    Document, check_filters, git, git_base, patch_document, process, run, run_limited, run_output,
-    tr, without_hooks,
+    Document, about, check_filters, git, git_base, patch_document, process, run, run_limited,
+    run_output, tr, without_hooks,
 };
 use crate::platform::files::{self, MetadataExt};
 use gladterm_control::git::{STATUS, foreign_filter, with_own_settings as config};
@@ -344,12 +344,8 @@ impl Repo {
         {
             return Err(unsupported());
         }
-        let common = read(command(&self.root).args([
-            "rev-parse",
-            "--path-format=absolute",
-            "--git-common-dir",
-        ]))?;
-        let hooks = Path::new(common.trim_end_matches('\n')).join("hooks");
+        let git = || command(&self.root);
+        let hooks = about(&self.root, &git, |git| git.shared_folder())?.join("hooks");
         let hook_names: &[&str] = if commit {
             &[
                 "pre-commit",
@@ -613,6 +609,79 @@ mod tests {
         hook("pre-push");
         Repo::load(root).unwrap().apply(&commit).unwrap();
         assert_eq!(git_at(root, &["log", "-1", "--format=%s"]), "Update\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_old_git_never_skips_a_hook_and_shows_every_commit() {
+        use std::os::unix::fs::PermissionsExt;
+        let script = |path: &Path, text: &str| {
+            fs::write(path, format!("#!/bin/sh\n{text}\n")).unwrap();
+            fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        // The PATH belongs to a process of its own.
+        let Some(ancient) = std::env::var_os("GLADTERM_TEST_OLD_GIT") else {
+            let bin = tempdir().unwrap();
+            let ancient = bin.path().join("ancient");
+            // What Git 2.30 answers, and Git 2.25 once that file exists.
+            script(
+                &bin.path().join("git"),
+                &format!(
+                    r#"case " $* " in
+*" --path-format="*) echo --path-format=absolute; echo .git; exit ;;
+*" --diff-merges=first-parent "*) echo "fatal: unknown value" >&2; exit 128 ;;
+*" --show-scope "*) [ ! -e '{}' ] || {{ echo "error: unknown option \`show-scope'
+usage: git config" >&2; exit 129; }} ;;
+esac
+exec '{}' "$@""#,
+                    ancient.display(),
+                    super::super::program().display()
+                ),
+            );
+            let path = std::env::var_os("PATH").unwrap();
+            let path = [bin.path().to_owned()]
+                .into_iter()
+                .chain(std::env::split_paths(&path));
+            let status = Command::new(std::env::current_exe().unwrap())
+                .env("PATH", std::env::join_paths(path).unwrap())
+                .env("GLADTERM_TEST_OLD_GIT", &ancient)
+                .args([
+                    "--exact",
+                    "views::data::git::source::tests::an_old_git_never_skips_a_hook_and_shows_every_commit",
+                ])
+                .status()
+                .unwrap();
+            assert!(status.success());
+            assert!(ancient.exists());
+            return;
+        };
+        let dir = repository();
+        let root = dir.path();
+        fs::create_dir(root.join("sub")).unwrap();
+        fs::write(root.join("sub/file"), "text\n").unwrap();
+        git_at(root, &["add", "sub/file"]);
+        let commit = Action::Commit("Update".into());
+        let hook = root.join(".git/hooks/pre-commit");
+        fs::create_dir_all(hook.parent().unwrap()).unwrap();
+        script(&hook, "exit 1");
+        assert_eq!(Repo::load(root).unwrap().apply(&commit), Err(unsupported()));
+        fs::remove_file(&hook).unwrap();
+        Repo::load(root).unwrap().apply(&commit).unwrap();
+        script(&root.join(".git/hooks/post-checkout"), "exit 1");
+        let create = Action::Create("topic".into());
+        assert_eq!(Repo::load(root).unwrap().apply(&create), Err(unsupported()));
+        let id = git_at(root, &["rev-parse", "HEAD"]);
+        let shown = super::super::diff(root, None, Some(id.trim())).unwrap();
+        assert!(shown.rows.iter().any(|row| row.text == "+text"));
+        // A repository without settings of its own, from a folder inside.
+        fs::write(root.join(".git/config"), "").unwrap();
+        check_filters(&root.join("sub"), || command(&root.join("sub"))).unwrap();
+        fs::write(&ancient, "").unwrap();
+        let error = Repo::load(root).err().unwrap();
+        assert!(
+            error.contains("2.26") && !error.contains("usage"),
+            "{error}"
+        );
     }
 
     #[test]

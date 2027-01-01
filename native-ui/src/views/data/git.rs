@@ -2,7 +2,7 @@
 use super::{BYTES, Document, Row, display, lines};
 use crate::{
     i18n::{msg, tr},
-    platform::process,
+    platform::{files, process},
 };
 use gladterm_control::git::{self as command, Answer, Failure, PAGE, Repository, full_id};
 #[cfg(windows)]
@@ -151,6 +151,7 @@ fn about<T>(
     let run = |cmd: &mut Command| ask(cmd, false);
     question(Repository {
         root,
+        resolve: files::canonicalize,
         command,
         run: &run,
     })
@@ -172,6 +173,8 @@ pub(in crate::views) struct History {
     pub graph: Vec<Node>,
     pub columns: usize,
     pub next: Option<Cursor>,
+    /// Why older commits did not load.
+    pub failure: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -356,6 +359,8 @@ pub(in crate::views) struct Patch {
     pub split: Vec<SplitLine>,
     pub highlights: Vec<Option<std::ops::Range<usize>>>,
     pub message: Vec<Row>,
+    /// Why the files are missing. Their list alone can exceed the limit.
+    pub unlisted: Option<&'static str>,
     pub files: Vec<Change>,
 }
 
@@ -513,17 +518,25 @@ fn details(text: &str) -> (String, &str) {
 }
 
 /// What the answer of a host about a commit or a changed file has for people.
-pub(in crate::views) fn readable(text: String, commit: bool) -> String {
+pub(in crate::views) fn readable(text: String, truncated: bool, commit: bool) -> String {
     if !commit {
-        return raw_and_patch(&without_pointers(text)).1.to_owned();
+        return raw_and_patch(&without_pointers(text), truncated)
+            .1
+            .to_owned();
     }
     let (message, rest) = details(&text);
-    format!("{message}\n\n{}", raw_and_patch(rest).1)
+    format!("{message}\n\n{}", raw_and_patch(rest, truncated).1)
 }
 
-/// The list of files and their patch.
-fn raw_and_patch(changes: &str) -> (&str, &str) {
-    changes.split_once("\0\0").unwrap_or(("", ""))
+/// The list of files, their patch, and why both are missing if the list alone
+/// exceeded the limit. After a message that did, nobody knows the files.
+fn raw_and_patch(changes: &str, truncated: bool) -> (&str, &str, Option<&'static str>) {
+    if let Some((raw, patch)) = changes.split_once("\0\0") {
+        return (raw, patch, None);
+    }
+    let text = (truncated && !changes.is_empty())
+        .then(|| tr("Git returned too many changes. Use Git in the terminal."));
+    ("", text.unwrap_or(""), text)
 }
 
 fn patch_document(root: &Path, text: &str, truncated: bool, commit: bool) -> Document {
@@ -539,7 +552,8 @@ fn patch_document(root: &Path, text: &str, truncated: bool, commit: bool) -> Doc
     } else {
         text
     };
-    let (raw, body) = raw_and_patch(changes);
+    let (raw, body);
+    (raw, body, patch.unlisted) = raw_and_patch(changes, truncated);
     let mut records = raw.split_terminator('\0');
     let mut doc = lines(body, clipped);
     let mut sections = doc

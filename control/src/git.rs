@@ -231,6 +231,13 @@ pub fn run(
                     "This folder is not in a Git repository. Choose another folder.".into(),
                 );
             }
+            // Its usage follows, which helps nobody here.
+            _ if err.starts_with(b"error: unknown option") => {
+                return Err(Failure::Other(
+                    "Cannot start Git. Check the folder and Git installation. {}",
+                    vec!["Git 2.26 or later is needed.".into()],
+                ));
+            }
             _ if !err.is_empty() => {
                 return Err(Failure::Git(String::from_utf8_lossy(&err).trim().into()));
             }
@@ -274,6 +281,8 @@ pub fn foreign_filter(scope: &str, key: &str, kinds: &[&str]) -> bool {
 /// Questions about one repository.
 pub struct Repository<'a> {
     pub root: &'a Path,
+    /// A path without links.
+    pub resolve: fn(&Path) -> io::Result<PathBuf>,
     /// A new command in this folder.
     pub command: &'a dyn Fn() -> Command,
     pub run: &'a dyn Fn(&mut Command) -> Result<Answer, Failure>,
@@ -308,10 +317,7 @@ impl Repository<'_> {
         if !own {
             // Git leaves out the settings of a repository that it does not trust.
             // Usually it says so now. Else only a repository without any may go on.
-            let (folder, _) =
-                self.ask(&["rev-parse", "--path-format=absolute", "--git-common-dir"])?;
-            let folder = String::from_utf8_lossy(&folder);
-            let settings = Path::new(folder.trim_end_matches(['\r', '\n'])).join("config");
+            let settings = self.shared_folder()?.join("config");
             let none = match settings.metadata() {
                 Ok(file) => file.len() == 0,
                 Err(e) => e.kind() == io::ErrorKind::NotFound,
@@ -327,6 +333,17 @@ impl Repository<'_> {
             );
         }
         Ok(())
+    }
+
+    /// The folder with the settings and hooks that linked worktrees share. Git before
+    /// 2.31 cannot give its full path: it prints that option and reports no error.
+    pub fn shared_folder(&self) -> Result<PathBuf, Failure> {
+        let (folder, truncated) = self.ask(&["rev-parse", "--git-common-dir"])?;
+        let folder = String::from_utf8(folder).ok().filter(|_| !truncated);
+        let folder = folder.ok_or(UNSUPPORTED)?;
+        // Windows would take a `..` after a link from the place of the link.
+        let root = (self.resolve)(self.root).map_err(|e| Failure::Git(e.to_string()))?;
+        Ok(root.join(folder.trim_end_matches(['\r', '\n'])))
     }
 
     /// Whether the current branch has no commit yet. Git reports that with an error
@@ -403,13 +420,18 @@ impl Repository<'_> {
             return Err("Select a commit from Git history.".into());
         }
         let args = [
+            // The repository can choose another way for -m.
+            "-c",
+            "log.diffMerges=first-parent",
             "show",
             "--date=format:%Y-%m-%d %H:%M:%S %z",
             DETAILS,
             "--encoding=UTF-8",
             "--no-show-signature",
             "--no-notes",
-            "--diff-merges=first-parent",
+            // Git before 2.31 has no --diff-merges=first-parent.
+            "-m",
+            "--first-parent",
         ];
         self.patch(&args, &[id], scope)
     }

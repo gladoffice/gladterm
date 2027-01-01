@@ -155,7 +155,6 @@ impl Views {
                     page.doc = doc;
                     // Older commits that still load belong to the old list.
                     v.git_panel.loading = None;
-                    v.git_panel.failure = None;
                     cx.notify();
                 }
             });

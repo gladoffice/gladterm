@@ -144,6 +144,7 @@ pub(super) fn answer(
     let once = |cmd: &mut Command| run(cmd, false);
     let repository = Repository {
         root: path,
+        resolve: |path| path.canonicalize(),
         command: &command,
         run: &once,
     };

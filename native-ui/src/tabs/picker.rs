@@ -5,6 +5,7 @@ use super::{
     settings_window::SettingsWindow,
 };
 use crate::{
+    button::pressable,
     i18n::{msg, tr},
     packages::{self, Found, Place, State},
     theme::{Preferences, UiColors},
@@ -280,9 +281,10 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
     };
     let switched = id.clone();
     let toggle = switch(format!("package-{id}"), name.clone(), on, ui);
-    let toggle = toggle.on_click(cx.listener(move |settings, _, _, cx| {
+    let press = cx.listener(move |settings, (), _, cx| {
         settings.switch_package(switched.clone(), !on, cx);
-    }));
+    });
+    let toggle = pressable(toggle, move |w, cx| press(&(), w, cx));
     let mut details = div().flex_1().min_w_0().flex().flex_col();
     details = match package {
         Ok(package) => {
@@ -311,13 +313,14 @@ fn package_row(found: &Found, ui: UiColors, cx: &Context<SettingsWindow>) -> Div
                     let label = part_label(part);
                     let toggle = switch(key, format!("{name}: {label}"), owns, ui);
                     let choice = if owns { String::new() } else { id.clone() };
+                    let press = cx.listener(move |settings, (), _, cx| {
+                        settings.choose_part(part, choice.clone(), cx);
+                    });
                     div()
                         .flex()
                         .items_center()
                         .gap_2()
-                        .child(toggle.on_click(cx.listener(move |settings, _, _, cx| {
-                            settings.choose_part(part, choice.clone(), cx);
-                        })))
+                        .child(pressable(toggle, move |w, cx| press(&(), w, cx)))
                         .child(label)
                 }))
                 .when(!package.events.is_empty(), |details| {

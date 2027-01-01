@@ -397,6 +397,13 @@ def exercise(api):
         bar = (926, 210, 934, 680)
         wait("its scroll bar", lambda: len(screen().crop(bar).getcolors()) > 1)
         capture("plugin-long-list")
+        # A screen reader can press a switch below the visible part.
+        last = named("More8", *SWITCHES)
+        place = Atspi.Component.get_extents(last, Atspi.CoordType.WINDOW)
+        assert place.y > bar[3], place.y
+        before = enabled()
+        assert last.do_action(0)
+        wait("More8 on", lambda: enabled() != before)
 
 
 if __name__ == "__main__":

@@ -22,7 +22,6 @@ from crash import shell, window
 from editor import clipboard, set_clipboard
 from flow import (
     CLI,
-    ROOT,
     SOCKET,
     Connection,
     capture,
@@ -47,6 +46,8 @@ SHOP = HOME / "shop/app"
 HOST = HOME / "host-shop/app"
 ENTRY = Atspi.Role.ENTRY
 ROW, BUTTON = Atspi.Role.TREE_ITEM, Atspi.Role.BUTTON
+# Two parts of a transfer.
+PARTS = "".join(f"part {i}\n" for i in range(4000))
 # About 1.3 MiB.
 LINES = 120_000
 PINK, GREEN = (255, 0, 200), (0, 200, 90)
@@ -84,7 +85,7 @@ class Front:
 
     def ask(self, client, service):
         with contextlib.suppress(OSError):
-            for line in client.makefile("rb"):
+            for line in self.requests(client):
                 if line.startswith(b'{"op":"files"'):
                     self.files += 1
                     if self.mode == "old":
@@ -101,6 +102,15 @@ class Front:
                 service.sendall(line)
             service.shutdown(socket.SHUT_RDWR)
 
+    def requests(self, client):
+        """Whole lines, and at once the spaces that a window sends between them."""
+        line = b""
+        while byte := client.recv(1):
+            line += byte
+            if byte == b"\n" or not line.strip():
+                yield line
+                line = b""
+
     def left(self, client):
         with contextlib.suppress(BlockingIOError):
             return not client.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT)
@@ -108,17 +118,23 @@ class Front:
     def copy(self, service, client):
         with contextlib.suppress(OSError):
             while data := service.recv(65536):
+                if self.mode == "trickle" and data.startswith(b'{"bytes":'):
+                    # The helper has sent all of this part and waits for the next
+                    # request. The first pause is inside the line before the part.
+                    self.mode = None
+                    for end in [9, *[3000] * 9]:
+                        client.sendall(data[:end])
+                        data = data[end:]
+                        sleep(7)
                 client.sendall(data)
             client.shutdown(socket.SHUT_RDWR)
 
 
 def helpers():
-    """Those of this checkout. Another test can run at the same time."""
     rows = sp.check_output(["ps", "-Ao", "args="], text=True).splitlines()
-    return sum(
-        row.startswith(f"{ROOT}/") and "/gladterm --internal-files " in row
-        for row in rows
-    )
+    # Tests in other folders can run at the same time.
+    ours = [row for row in rows if row.startswith(f"{CLI[0].parent}/")]
+    return sum("/gladterm --internal-files " in row for row in ours)
 
 
 def shows(text):
@@ -417,6 +433,16 @@ def exercise(front, accept, ssh_pid):
             wait("all of it", lambda: "Partial preview" not in everything())
             wait("no helper", lambda: helpers() == 0)
             assert shown().startswith("漢漢"), "the text is gone"
+
+            # A part can take longer than the helper waits for a silent window.
+            (HOST / "other-gbk.txt").write_text(PARTS)
+            front.mode = "trickle"
+            row("other-gbk.txt").do_action(0)
+            slow = lambda: shown().startswith("part 0\n")
+            wait("the slow text", slow, timeout=100)
+            press("Copy")
+            wait("both parts", lambda: clipboard() == PARTS)
+            wait("no helper", lambda: helpers() == 0)
 
             # Another encoding needs nothing from the host.
             row("gbk.txt").do_action(0)

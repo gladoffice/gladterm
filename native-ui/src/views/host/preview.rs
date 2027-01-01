@@ -18,10 +18,7 @@ use crate::{
         image::{self, Picture, Viewport},
         note, notice, strip,
     },
-    wire::{
-        host::{HostPath, Root, Start},
-        within,
-    },
+    wire::host::{HostPath, Root, Start},
 };
 use crop::Rope;
 use futures_channel::mpsc::UnboundedSender;
@@ -35,9 +32,6 @@ use gpui::{
     div, prelude::*, px, relative, rgb,
 };
 use std::io;
-
-/// Seconds for all of a large file. 8 MiB fit if 14 KiB arrive in each.
-const TRANSFER: u64 = 600;
 
 /// What has arrived of a file.
 pub(super) struct Got {
@@ -126,18 +120,17 @@ impl Got {
     }
 }
 
-/// Wait until fewer than two large files are on their way. A host that hangs or
-/// sends very slowly takes one place, and only until its time is over.
+/// Wait until fewer than two large files are on their way. A host that hangs
+/// loses its place because every read has a time limit.
 async fn turn() -> MutexGuard<'static, ()> {
     static PLACES: [Mutex<()>; 2] = [const { Mutex::new(()) }; 2];
     let [one, two] = &PLACES;
     select(one.lock(), two.lock()).await.factor_first().0
 }
 
-/// The time counts from the start of the work, not of the wait.
-async fn in_turn<T>(seconds: u64, work: impl Future<Output = io::Result<T>>) -> io::Result<T> {
+async fn in_turn<T>(work: impl Future<Output = io::Result<T>>) -> io::Result<T> {
     let _turn = turn().await;
-    within(seconds, work).await
+    work.await
 }
 
 pub(super) async fn fetch(
@@ -155,8 +148,8 @@ pub(super) async fn fetch(
         let start = files.read(&path, START, is_text, |_| ()).await?;
         drop(files);
         let size = start.size;
-        let progress = |read| {
-            let _ = steps.unbounded_send(Step::Percent(read as u64 * 100 / size.max(1)));
+        let progress = |percent| {
+            let _ = steps.unbounded_send(Step::Percent(percent));
         };
         if image::is_raster(&start.bytes) {
             if size > MOST as u64 {
@@ -165,7 +158,7 @@ pub(super) async fn fetch(
             if !start.partial {
                 return Ok(Got::picture(size, image::from_bytes(&start.bytes)));
             }
-            let all = in_turn(TRANSFER, async {
+            let all = in_turn(async {
                 let mut files = open(&route, &root).await?;
                 files.read(&path, MOST, |_| true, progress).await
             });
@@ -181,7 +174,7 @@ pub(super) async fn fetch(
         if !drawing {
             let _ = steps.unbounded_send(Step::Start(got));
         }
-        let all = in_turn(TRANSFER, async {
+        let all = in_turn(async {
             let mut files = open(&route, &root).await?;
             // Again from its start, so that all of it is from one moment.
             files.read(&path, TEXT, |_| true, progress).await
@@ -607,7 +600,7 @@ impl HostView {
 mod tests {
     use super::*;
     use async_io::{Timer, block_on};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     #[test]
     fn only_a_text_that_saves_to_the_same_bytes_can_be_edited() {
@@ -634,21 +627,19 @@ mod tests {
     }
 
     #[test]
-    fn a_slow_transfer_gives_its_place_back() {
-        // Something arrives all the time, but never all of it in time.
-        let slow = || {
-            in_turn(1, async {
-                for _ in 0..40 {
-                    Timer::after(Duration::from_millis(50)).await;
-                }
-                Ok(())
-            })
+    fn a_file_waits_for_a_place_until_another_ends() {
+        let pause = |ms| async move {
+            Timer::after(Duration::from_millis(ms)).await;
+            Ok(Instant::now())
         };
-        let (one, two, next) =
-            block_on(async { futures_util::join!(slow(), slow(), in_turn(1, async { Ok(()) })) });
-        for slow in [one, two] {
-            assert_eq!(slow.unwrap_err().kind(), io::ErrorKind::TimedOut);
-        }
-        assert!(next.is_ok());
+        let (short, long, next) = block_on(async {
+            futures_util::join!(
+                in_turn(pause(100)),
+                in_turn(pause(1000)),
+                in_turn(async { Ok(Instant::now()) })
+            )
+        });
+        let next = next.unwrap();
+        assert!(short.unwrap() <= next && next < long.unwrap());
     }
 }

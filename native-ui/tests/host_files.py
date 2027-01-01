@@ -400,6 +400,19 @@ def exercise(front, accept, ssh_pid):
             wait("no helper", lambda: helpers() == 0)
             assert shown() == OTHER.decode("gbk"), "the choice of another file"
 
+            # It also counts if nothing else can read all of the text.
+            front.mode = "start"
+            row("utf16.txt").do_action(0)
+            wait("the start as ASCII", lambda: shown().startswith('"o"o'))
+            press("Change Encoding")
+            press("UTF-16LE", Atspi.Role.TOGGLE_BUTTON)
+            wait("the chosen encoding", lambda: shown().startswith("漢漢"))
+            assert "Partial preview" in everything()
+            front.mode = None
+            wait("all of it", lambda: "Partial preview" not in everything())
+            wait("no helper", lambda: helpers() == 0)
+            assert shown().startswith("漢漢"), "the text is gone"
+
             # Another encoding needs nothing from the host.
             row("gbk.txt").do_action(0)
             wait("GBK", lambda: "中文编码" in shown())
@@ -557,6 +570,8 @@ def main():
     (host / "gbk.txt").write_bytes(GBK)
     (host / "other-gbk.txt").write_bytes(OTHER)
     (host / "long-gbk.txt").write_bytes(GBK * 2000)
+    # Its first 256 KiB look like ASCII, and the zero at the end like no text.
+    (host / "utf16.txt").write_bytes(("漢" * (128 << 10) + "A").encode("utf-16-le"))
     (host / "only-here").touch()
     (host / "data.bin").write_bytes(b"\x7fELF" + bytes(4092))
     # Noise does not shrink, so this one comes in many parts.

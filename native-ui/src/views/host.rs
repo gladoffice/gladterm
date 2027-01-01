@@ -604,10 +604,7 @@ impl HostView {
         self.reading = None;
         self.reached(done.as_ref().err());
         match done {
-            Ok(got) => {
-                self.show(path.clone(), got, cx);
-                self.keep_encoding(cx);
-            }
+            Ok(got) => self.show(path.clone(), got, cx),
             Err(error) => {
                 let text = self.explain(&error);
                 self.file_error = Some(if refused(&error) {

@@ -2067,6 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "Spojení se při ukládání přerušilo. Stisknutím F5 zkontrolujete soubor na {}.",
   "The file changed on {}. Your text is still here and not saved.": "Soubor na {} se změnil. Váš text je stále zde a není uložený.",
   "Your text was not saved. Save it again.": "Váš text se neuložil. Uložte ho znovu.",
+  "You have edited this text. This may be another line.": "Tento text jste upravili. Může to být jiný řádek.",
   "Some characters of this text do not exist in {}.": "Některé znaky tohoto textu v kódování {} neexistují.",
   "Files over 4 MiB cannot be saved here.": "Soubory větší než 4 MiB zde nelze uložit.",
   "This file is still being saved. Try again in a moment.": "Tento soubor se stále ukládá. Zkuste to za chvíli znovu.",

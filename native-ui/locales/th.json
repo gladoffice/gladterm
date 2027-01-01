@@ -2067,6 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "การเชื่อมต่อขาดระหว่างบันทึก กด F5 เพื่อตรวจสอบไฟล์บน {}",
   "The file changed on {}. Your text is still here and not saved.": "ไฟล์บน {} เปลี่ยนไป ข้อความของคุณยังอยู่ที่นี่และยังไม่ได้บันทึก",
   "Your text was not saved. Save it again.": "ข้อความของคุณไม่ได้รับการบันทึก บันทึกอีกครั้ง",
+  "You have edited this text. This may be another line.": "คุณแก้ไขข้อความนี้แล้ว บรรทัดนี้อาจเป็นบรรทัดอื่น",
   "Some characters of this text do not exist in {}.": "อักขระบางตัวในข้อความนี้ไม่มีใน {}",
   "Files over 4 MiB cannot be saved here.": "บันทึกไฟล์ที่ใหญ่กว่า 4 MiB ที่นี่ไม่ได้",
   "This file is still being saved. Try again in a moment.": "ไฟล์นี้ยังบันทึกอยู่ ลองอีกครั้งในอีกสักครู่",

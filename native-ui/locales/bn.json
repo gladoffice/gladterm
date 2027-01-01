@@ -2067,6 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "সংরক্ষণের সময় সংযোগ বিচ্ছিন্ন হয়েছে। {}-এর ফাইলটি যাচাই করতে F5 টিপুন।",
   "The file changed on {}. Your text is still here and not saved.": "{}-এর ফাইলটি বদলেছে। আপনার লেখা এখনো এখানে আছে, সংরক্ষিত হয়নি।",
   "Your text was not saved. Save it again.": "আপনার লেখা সংরক্ষিত হয়নি। আবার সংরক্ষণ করুন।",
+  "You have edited this text. This may be another line.": "আপনি এই লেখা সম্পাদনা করেছেন। এটি অন্য লাইন হতে পারে।",
   "Some characters of this text do not exist in {}.": "এই লেখার কিছু অক্ষর {}-এ নেই।",
   "Files over 4 MiB cannot be saved here.": "4 MiB-এর বড় ফাইল এখানে সংরক্ষণ করা যায় না।",
   "This file is still being saved. Try again in a moment.": "ফাইলটি এখনো সংরক্ষিত হচ্ছে। একটু পরে আবার চেষ্টা করুন।",

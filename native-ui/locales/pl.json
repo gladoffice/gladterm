@@ -2067,6 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "Połączenie zostało przerwane podczas zapisywania. Naciśnij F5, aby sprawdzić plik na {}.",
   "The file changed on {}. Your text is still here and not saved.": "Plik na {} uległ zmianie. Twój tekst nadal tu jest i nie został zapisany.",
   "Your text was not saved. Save it again.": "Twój tekst nie został zapisany. Zapisz go ponownie.",
+  "You have edited this text. This may be another line.": "Ten tekst został przez Ciebie zmieniony. To może być inny wiersz.",
   "Some characters of this text do not exist in {}.": "Niektóre znaki tego tekstu nie istnieją w {}.",
   "Files over 4 MiB cannot be saved here.": "Plików większych niż 4 MiB nie można tu zapisać.",
   "This file is still being saved. Try again in a moment.": "Ten plik jest jeszcze zapisywany. Spróbuj ponownie za chwilę.",

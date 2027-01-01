@@ -2067,6 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "Koneksi terputus saat menyimpan. Tekan F5 untuk memeriksa berkas di {}.",
   "The file changed on {}. Your text is still here and not saved.": "Berkas di {} berubah. Teks Anda masih di sini dan belum disimpan.",
   "Your text was not saved. Save it again.": "Teks Anda tidak tersimpan. Simpan lagi.",
+  "You have edited this text. This may be another line.": "Anda telah mengedit teks ini. Ini mungkin baris lain.",
   "Some characters of this text do not exist in {}.": "Beberapa karakter teks ini tidak ada dalam {}.",
   "Files over 4 MiB cannot be saved here.": "Berkas di atas 4 MiB tidak dapat disimpan di sini.",
   "This file is still being saved. Try again in a moment.": "Berkas ini masih disimpan. Coba lagi sebentar lagi.",

@@ -2067,6 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "Соединение прервалось во время сохранения. Нажмите F5, чтобы проверить файл на {}.",
   "The file changed on {}. Your text is still here and not saved.": "Файл на {} изменился. Ваш текст остался здесь и не сохранён.",
   "Your text was not saved. Save it again.": "Ваш текст не сохранён. Сохраните его ещё раз.",
+  "You have edited this text. This may be another line.": "Вы изменили этот текст. Возможно, это другая строка.",
   "Some characters of this text do not exist in {}.": "Некоторых символов этого текста нет в {}.",
   "Files over 4 MiB cannot be saved here.": "Файлы больше 4 MiB здесь сохранить нельзя.",
   "This file is still being saved. Try again in a moment.": "Этот файл ещё сохраняется. Повторите попытку чуть позже.",

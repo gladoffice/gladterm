@@ -2067,6 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "Veza je prekinuta tijekom spremanja. Pritisnite F5 za provjeru datoteke na {}.",
   "The file changed on {}. Your text is still here and not saved.": "Datoteka na {} se promijenila. Vaš je tekst i dalje ovdje i nije spremljen.",
   "Your text was not saved. Save it again.": "Vaš tekst nije spremljen. Spremite ga ponovno.",
+  "You have edited this text. This may be another line.": "Uredili ste ovaj tekst. Ovo može biti drugi redak.",
   "Some characters of this text do not exist in {}.": "Neki znakovi ovog teksta ne postoje u {}.",
   "Files over 4 MiB cannot be saved here.": "Datoteke veće od 4 MiB ne mogu se ovdje spremiti.",
   "This file is still being saved. Try again in a moment.": "Ova se datoteka još sprema. Pokušajte ponovno za trenutak.",

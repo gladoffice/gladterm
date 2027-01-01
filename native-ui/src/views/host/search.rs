@@ -9,6 +9,7 @@ use crate::{
     views::{browser::tool, explorer, strip},
     wire::host::{Found, HostPath},
 };
+use crop::Rope;
 use futures_channel::mpsc;
 use futures_util::StreamExt;
 use gladterm_control::{
@@ -50,7 +51,31 @@ pub(super) struct Search {
 pub(super) struct Jump {
     pub path: HostPath,
     pub line: usize,
-    pub column: Column,
+    /// Bytes before the place in its line.
+    pub column: usize,
+    /// What stands there, and the bytes of it before the place.
+    pub text: Option<(String, usize)>,
+}
+
+/// Said only if the text has edits. Otherwise the number of the line is right.
+const MOVED: &str = "You have edited this text. This may be another line.";
+const MISSING: &str = "Not in the part that is shown. The file is longer.";
+
+/// Lines before and after a place where its text is looked for.
+const NEAR: usize = 1000;
+
+/// The nearest line that has the text of a place, and the column there.
+fn nearest(file: &Rope, jump: &Jump) -> Option<(usize, usize)> {
+    let (text, before) = jump.text.as_ref()?;
+    let look = |line: usize| {
+        let index = line.checked_sub(1).filter(|at| *at < file.line_len())?;
+        let found = file.line(index).to_string();
+        let same = jump.column.checked_sub(*before);
+        let same = same.filter(|at| found.get(*at..).is_some_and(|end| end.starts_with(text)));
+        Some((line, same.or_else(|| found.find(text))? + before))
+    };
+    (0..=NEAR)
+        .find_map(|away| look(jump.line + away).or_else(|| look(jump.line.checked_sub(away)?)))
 }
 
 /// A complex pattern takes a while, so call this off the UI thread. Without a
@@ -312,7 +337,8 @@ impl HostView {
             let jump = Jump {
                 path,
                 line: found.line,
-                column: Column::Bytes(found.column),
+                column: found.column,
+                text: Some((found.text.clone(), found.matched.start)),
             };
             self.selected = Some(jump.path.clone());
             self.leave_for(jump.path.clone(), Some(jump), w, cx);
@@ -327,21 +353,35 @@ impl HostView {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let other = self.file.as_ref().is_some_and(|file| file.path != path);
+        let here = self.shows(&path);
         let go = move |view: &mut Self, given_up, cx: &mut Context<Self>| match jump {
+            Some(jump) if here => view.move_to(jump, cx),
             Some(jump) => view.read_at(jump, given_up, cx),
-            None => view.read(path, given_up, cx),
+            None => view.read_text(path, given_up, cx),
         };
-        if other {
-            self.leave(w, cx, go);
-        } else {
+        if here {
             go(self, None, cx);
+        } else {
+            self.leave(w, cx, go);
         }
+    }
+
+    /// Go to a place in the text on screen, also during a save.
+    pub(super) fn move_to(&mut self, jump: Jump, cx: &mut Context<Self>) {
+        if self.asked.as_ref() != Some(&jump.path) {
+            self.reading = None;
+            self.ask_for_shown();
+        }
+        self.git.asked = None;
+        self.jump = Some(jump);
+        // The rest of the text can still be on its way.
+        self.follow_jump(self.reading.is_none(), cx);
+        cx.notify();
     }
 
     /// Read a file and go to a place in it as soon as that is here.
     pub(super) fn read_at(&mut self, jump: Jump, given_up: Option<Stamp>, cx: &mut Context<Self>) {
-        self.read(jump.path.clone(), given_up, cx);
+        self.read_text(jump.path.clone(), given_up, cx);
         // Nothing is read during a save.
         self.jump = self.reading.is_some().then_some(jump);
     }
@@ -349,12 +389,15 @@ impl HostView {
     /// The text on screen is from after the click. Unless it is `all`, the rest
     /// can still have the place.
     pub(super) fn follow_jump(&mut self, all: bool, cx: &mut Context<Self>) {
+        let edited = self.protected(cx);
         let (Some(jump), Some(file)) = (&self.jump, &mut self.file) else {
             return;
         };
         if jump.path != file.path {
             return;
         }
+        let old = |error: &mut String| [MOVED, MISSING].map(tr).contains(&error.as_str());
+        self.file_error.take_if(old);
         let partial = file.is_partial();
         // A drawing has the place only in its source.
         file.show_source();
@@ -364,13 +407,17 @@ impl HostView {
             jump.line < lines || !partial && all
         });
         if let Some(code) = here {
-            let (line, column) = (jump.line, jump.column);
+            let found = nearest(code.read(cx).file(), jump);
+            if edited && found.is_none() && jump.text.is_some() {
+                self.file_error = Some(tr(MOVED).to_owned());
+            }
+            let (line, column) = found.unwrap_or((jump.line, jump.column));
+            let column = Column::Bytes(column);
             code.update(cx, |code, cx| code.jump_to_location(line, column, cx));
         } else if !all {
             return;
         } else if partial {
-            self.file_error =
-                Some(tr("Not in the part that is shown. The file is longer.").to_owned());
+            self.file_error = Some(tr(MISSING).to_owned());
         }
         self.jump = None;
     }
@@ -640,6 +687,46 @@ impl HostView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_place_moves_with_its_text() {
+        let jump = |line, column, text: &str, before| Jump {
+            path: HostPath::default(),
+            line,
+            column,
+            text: Some((text.into(), before)),
+        };
+        let file = Rope::from("new\r\n\r\n  let a = a;\r\nlet b;\r\n  let a = a;\r\n");
+        // The second `a`, whose line has moved down by two.
+        assert_eq!(
+            nearest(&file, &jump(1, 10, "  let a = a;", 10)),
+            Some((3, 10))
+        );
+        assert_eq!(
+            nearest(&file, &jump(5, 10, "  let a = a;", 10)),
+            Some((5, 10))
+        );
+        assert_eq!(
+            nearest(&file, &jump(9, 10, "  let a = a;", 10)),
+            Some((5, 10))
+        );
+        // A part of a line stays where it was, or else moves in it.
+        assert_eq!(nearest(&file, &jump(3, 10, "a", 0)), Some((3, 10)));
+        assert_eq!(nearest(&file, &jump(4, 9, "t b", 2)), Some((4, 4)));
+        assert_eq!(nearest(&file, &jump(3, 0, "gone", 0)), None);
+        assert_eq!(nearest(&Rope::new(), &jump(1, 0, "a", 0)), None);
+        let text = None;
+        assert_eq!(
+            nearest(
+                &file,
+                &Jump {
+                    text,
+                    ..jump(1, 0, "", 0)
+                }
+            ),
+            None
+        );
+    }
 
     #[test]
     fn the_match_stays_marked_when_a_line_of_the_host_is_made_harmless() {

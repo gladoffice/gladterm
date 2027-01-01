@@ -2067,6 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "انقطع الاتصال أثناء الحفظ. اضغط F5 للتحقق من الملف على {}.",
   "The file changed on {}. Your text is still here and not saved.": "تغيّر الملف على {}. ما زال نصك هنا ولم يُحفظ.",
   "Your text was not saved. Save it again.": "لم يُحفظ نصك. احفظه مرة أخرى.",
+  "You have edited this text. This may be another line.": "لقد عدّلت هذا النص. قد يكون هذا سطرًا آخر.",
   "Some characters of this text do not exist in {}.": "بعض محارف هذا النص غير موجودة في {}.",
   "Files over 4 MiB cannot be saved here.": "لا يمكن هنا حفظ الملفات الأكبر من 4 MiB.",
   "This file is still being saved. Try again in a moment.": "ما زال هذا الملف قيد الحفظ. حاول مرة أخرى بعد لحظة.",

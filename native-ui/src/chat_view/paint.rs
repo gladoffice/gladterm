@@ -4,7 +4,7 @@ use crate::worker::rich::Ink;
 use gpui::{FontStyle, FontWeight, HighlightStyle, StyledText, combine_highlights, rgb};
 use std::ops::Range;
 
-fn highlight(ink: Ink) -> HighlightStyle {
+fn highlight(ink: Ink, light: bool) -> HighlightStyle {
     let mut style = HighlightStyle::default();
     let color = match ink {
         Ink::Marker(_) => unreachable!("markers are separate elements"),
@@ -19,8 +19,13 @@ fn highlight(ink: Ink) -> HighlightStyle {
                 style.strikethrough = Some(Default::default());
             }
             if font.code {
-                style.background_color = Some(rgb(0x243b56).into());
-                0xa6d6ff
+                let (back, ink) = if light {
+                    (0xd3e0ec, 0x07598c)
+                } else {
+                    (0x243b56, 0xa6d6ff)
+                };
+                style.background_color = Some(rgb(back).into());
+                ink
             } else {
                 return style;
             }
@@ -86,7 +91,7 @@ pub(super) fn fragment(
                 .map(move |(range, _)| (range, family.clone()))
         })
         .collect();
-    let runs = runs.map(|(range, ink)| (range, highlight(ink)));
+    let runs = runs.map(|(range, ink)| (range, highlight(ink, light)));
     let text = StyledText::new(part);
     let text = if selected.is_empty() {
         text.with_highlights(runs)

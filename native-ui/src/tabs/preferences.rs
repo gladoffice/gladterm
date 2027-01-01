@@ -751,13 +751,9 @@ impl super::Tabs {
             sound::keep(&options.notification_sound, None, cx);
         }
         let plugins = old.enabled_plugins != options.enabled_plugins;
-        let parts = old.plugin_parts != options.plugin_parts;
         cx.set_global(options);
         if plugins {
             crate::packages::sync(cx);
-        }
-        if parts {
-            cx.refresh_windows();
         }
         if icons {
             Icons::install(cx);

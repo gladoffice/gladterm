@@ -298,6 +298,8 @@ pub(crate) struct Draft {
     /// A password, and whether it is shown. A button switches that.
     secret: Option<bool>,
     field_face: Face,
+    /// The card below the field, if it is dark in a light theme, too.
+    pub(crate) card: Option<crate::theme::UiColors>,
 }
 
 #[derive(Clone, Copy)]
@@ -427,6 +429,7 @@ impl Draft {
             localized: false,
             secret: None,
             field_face: Face::Interface,
+            card: None,
         }
     }
 
@@ -525,6 +528,13 @@ impl Draft {
         };
         self.buffer.replace(None, text);
         self.changed(cx);
+    }
+
+    /// Insert text that starts on a line of its own.
+    pub fn insert_line(&mut self, text: &str, cx: &mut Context<Self>) {
+        let start = self.buffer.selection().start;
+        let inside = start > 0 && self.buffer.text.byte(start - 1) != b'\n';
+        self.insert(&format!("{}{text}", if inside { "\n" } else { "" }), cx);
     }
 
     fn one_line(&self) -> bool {
@@ -1058,7 +1068,11 @@ impl Render for Draft {
         if self.stage.is_some() {
             return self.render_stage(cx);
         }
-        let theme = *crate::theme::Theme::get(cx);
+        let mut theme = *crate::theme::Theme::get(cx);
+        if let Some(card) = self.card.filter(|_| theme.input.is_light()) {
+            theme.input = crate::theme::Color(card.control);
+            theme.accent = crate::theme::Color(card.accent);
+        }
         let light = theme.input.is_light();
         let marker = if light && theme.accent.is_light() {
             theme.accent.mix(crate::theme::Color(0x082439), 65).0
@@ -1156,6 +1170,7 @@ impl Render for Draft {
         let entity = cx.entity();
         let scroll = self.scroll.clone();
         let reveal = std::mem::take(&mut self.reveal);
+        let drawn = scroll.offset().x;
         let clipped = path && scroll.max_offset().x > px(0.);
         let at_end = index == buf.text.len();
         let last_caret = self.last_caret.clone();
@@ -1187,7 +1202,7 @@ impl Render for Draft {
                             offset.x = end;
                             scroll.set_offset(offset);
                             window.request_animation_frame();
-                        } else if clipped != (end < px(0.)) {
+                        } else if clipped != (end < px(0.)) || drawn != end {
                             window.request_animation_frame();
                         }
                     } else if reveal {
@@ -1326,7 +1341,22 @@ impl Render for Draft {
                         )
                     })
                     .child(cursor),
-            );
+            )
+            .when(clipped && !self.focus.is_focused(window), |s| {
+                s.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        // It stays at the edge while the text is scrolled.
+                        .left(-self.scroll.offset().x)
+                        .h_full()
+                        .pl_3()
+                        .flex()
+                        .items_center()
+                        .bg(rgb(theme.input.0))
+                        .child("…"),
+                )
+            });
         let extra = if let Some(shown) = self.secret {
             Some(if shown {
                 (tr("Hide password"), crate::icon!("eye-off", 14.))

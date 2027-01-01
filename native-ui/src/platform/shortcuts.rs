@@ -558,7 +558,7 @@ mod tests {
             "Settings",
             "Ctrl+1 Ctrl+2 Ctrl+3 Ctrl+4 Ctrl+5 Ctrl+6 Ctrl+7 Ctrl+8 Ctrl+9 Ctrl+0 Ctrl+F Ctrl+S \
              Ctrl+V Ctrl+Enter Alt+1 Alt+2 Alt+3 Alt+4 Alt+5 Alt+6 Alt+7 Alt+8 Alt+A Alt+B Alt+D \
-             Alt+E Alt+O Alt+R Alt+V Alt+Shift+R",
+             Alt+E Alt+I Alt+O Alt+R Alt+S Alt+V Alt+Shift+R",
         ),
     ];
 

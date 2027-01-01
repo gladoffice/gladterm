@@ -367,6 +367,7 @@ impl Grid {
         bounds: Bounds<Pixels>,
         below: bool,
         still: bool,
+        budget: &mut usize,
         w: &mut Window,
     ) -> Option<Duration> {
         let m = self.metrics;
@@ -391,12 +392,6 @@ impl Grid {
             }
             let (data, next) = picture.frame(still);
             wake = [wake, next].into_iter().flatten().min();
-            // A stretched single texel would sample its neighbors in the sprite atlas.
-            if let Some(&[b, g, r, a]) = data.as_bytes(0) {
-                let color = gpui::rgba(u32::from_be_bytes([r, g, b, a]));
-                w.paint_quad(gpui::fill(area.intersect(&bounds), color));
-                continue;
-            }
             let [left, top, w_part, h_part] = view.part;
             let whole = view.part == [0., 0., p.width as f32, p.height as f32];
             let (clip, full) = if whole {
@@ -410,6 +405,32 @@ impl Grid {
                 );
                 (area.intersect(&bounds), full)
             };
+            // The graphics chip blends enlarged pixels with each other and with the
+            // neighbors in the sprite atlas. Draw those of a tiny picture one by one.
+            let (cols, rows, scale) = (p.width as usize, p.height as usize, w.scale_factor());
+            let side = (full.size.width / cols as f32).min(full.size.height / rows as f32);
+            let count = cols * rows;
+            if (count == 1 || count <= 256.min(*budget) && side * scale >= px(2.))
+                && let Some(bytes) = data.as_bytes(0)
+            {
+                let edge = |x: usize, y: usize| {
+                    let at = |from: Pixels, size: Pixels, i: usize, n: usize| {
+                        ((from + size * (i as f32 / n as f32)) * scale).round() / scale
+                    };
+                    point(
+                        at(full.origin.x, full.size.width, x, cols),
+                        at(full.origin.y, full.size.height, y, rows),
+                    )
+                };
+                for (i, &[b, g, r, a]) in bytes.as_chunks().0.iter().enumerate() {
+                    let (x, y) = (i % cols, i / cols);
+                    let cell = Bounds::from_corners(edge(x, y), edge(x + 1, y + 1));
+                    let color = gpui::rgba(u32::from_be_bytes([r, g, b, a]));
+                    w.paint_quad(gpui::fill(cell.intersect(&clip), color));
+                }
+                *budget -= count.min(*budget);
+                continue;
+            }
             // The graphics chip can refuse a long side. The text, the links and the
             // cursor are still to be drawn, so leave only this picture out.
             let _ = w.paint_image(clip, full, Default::default(), data.clone(), 0, false);

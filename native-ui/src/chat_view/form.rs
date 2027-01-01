@@ -308,7 +308,10 @@ impl FormView {
 
     fn fill(&self, cx: &mut Context<Client>) {
         let text = self.picks.text.clone();
+        let card =
+            (self.form.kind == Kind::Permission).then(|| permission_colors(Theme::get(cx).ui()));
         self.text.update(cx, |field, cx| {
+            field.card = card;
             if field.text() != text {
                 field.set_text(text, cx);
             }

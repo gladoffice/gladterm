@@ -1,3 +1,4 @@
+// Modified by GladTerm for file drags to other programs. See NOTICE.md.
 mod client;
 mod clipboard;
 mod display;

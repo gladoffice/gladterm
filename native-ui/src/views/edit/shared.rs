@@ -449,7 +449,6 @@ impl Views {
     }
 
     /// Every unsaved document, also if another window shows it.
-    #[cfg(any(target_os = "macos", windows))]
     pub(crate) fn unsaved_stamps(&self, cx: &App) -> Vec<Stamp> {
         self.dirty_edits(cx)
             .filter_map(|(_, _, focus)| self.stamp(focus, cx))

@@ -121,6 +121,18 @@ When closing a local managed Chat tab with an unsent message, choose **Keep draf
 
 Closing the last tab keeps your pinned docks. A window closes by itself when its last tab and dock are closed or moved to another window. A kept draft or an unsaved file keeps it open. The last open window stays. There, choose **New terminal** to start a shell or **Show sidebar** to open **Files**, **Git** and **Sessions** on the left. With docks open, the empty middle offers **New terminal** too if it has the room. Press **Ctrl+Shift+O** to open **Sessions**. Select a session and press **Enter** to reattach, or use **Ctrl+Shift+T** to start a new shell. To [restore a split later](#restore-a-window), close the entire window while the panes are still open.
 
+### Log out of Linux with unsaved work
+
+In GNOME, unsaved work holds back a logout, restart or shutdown that you start from the system menu. This covers edited documents, commit messages, Chat drafts, edits in Settings and running file operations. The question of GNOME lists GladTerm with the reason, for example **Unsaved changes**. Choose **Cancel**, save or discard your work and log out again. GNOME counts down in its question, usually from 60 seconds, and then goes on. **The text is lost if you do not cancel in time.** Work from the last second may not count yet. GladTerm never keeps the computer from sleeping.
+
+| Desktop | What happens |
+|---|---|
+| GNOME | It asks as above, if GladTerm has an entry in the menu of applications. An AppImage without one is not listed. |
+| KDE Plasma on Wayland | It closes every window first, so GladTerm asks its usual questions. KDE offers to cancel the logout after 10 seconds. Recent versions log out after two more minutes. |
+| Others, and KDE Plasma on X11 | Do not rely on a question. Save first. |
+
+These rules come from the source code of the desktops. Nobody has tried them in a real session yet. Nothing protects against a crash, a forced shutdown or a loss of power. A logout does not save the layout. Closing the window does, and [running agents](../agents.md#continuing-after-a-restart) save it about every 15 seconds.
+
 ### Reopen a closed tab
 
 Press **Ctrl+Alt+Shift+T** or right-click any tab and choose **Reopen last closed**. Whatever you closed last returns: a tab, a pane of a tab, or a view of a dock. Repeat to go further back. Each window remembers the last 10 of them together, in memory only.

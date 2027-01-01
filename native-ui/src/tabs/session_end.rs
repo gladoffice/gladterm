@@ -1,13 +1,21 @@
 //! The user signs out, restarts or shuts down. Unsaved work and running file
 //! operations refuse. The user can still stay or end the session all the same,
-//! so the questions here close nothing by themselves.
+//! so the questions here close nothing by themselves. Linux does not ask the
+//! program. There GladTerm says in advance that it has unsaved work.
+#[cfg(not(target_os = "linux"))]
+use super::{Panel, unsaved::open};
 use super::{
-    Panel, Tabs,
+    Tabs,
     settings_window::SettingsWindow,
-    unsaved::{Going, Work, open},
+    unsaved::{Going, Work},
 };
 use crate::i18n::tr;
-use gpui::{App, Context, Window, WindowHandle};
+#[cfg(target_os = "linux")]
+use crate::{chat_view::Draft, platform::session_end, views::Views};
+use gpui::{App, WindowHandle};
+#[cfg(not(target_os = "linux"))]
+use gpui::{Context, Window};
+#[cfg(not(target_os = "linux"))]
 use std::time::Instant;
 
 fn main_windows(cx: &App) -> Vec<WindowHandle<Tabs>> {
@@ -15,24 +23,97 @@ fn main_windows(cx: &App) -> Vec<WindowHandle<Tabs>> {
     windows.iter().filter_map(|w| w.downcast()).collect()
 }
 
+/// Whether the end of the session would lose unsaved work, and whether it would
+/// cut off a file operation.
+fn at_stake(cx: &App) -> (bool, bool) {
+    let mut unsaved = SettingsWindow::edited(cx).is_some();
+    let mut busy = false;
+    for main in main_windows(cx) {
+        if let Ok(tabs) = main.read(cx) {
+            unsaved |= tabs.replacing(cx) || !tabs.work_at_stake(cx).is_empty();
+            busy |= (tabs.docks.panes.values()).any(|pane| pane.view.read(cx).busy());
+        }
+    }
+    (unsaved, busy)
+}
+
+fn reason((unsaved, busy): (bool, bool)) -> Option<&'static str> {
+    if unsaved {
+        return Some(tr("Unsaved changes"));
+    }
+    busy.then(|| tr("Updating files…"))
+}
+
+impl Tabs {
+    /// What the end of the session would lose here, without what the user gave
+    /// up when it was about to end before. All windows go at once, so another
+    /// one does not keep a document.
+    fn work_at_stake(&self, cx: &App) -> Vec<Work> {
+        let mut work = self.unsaved(&Going::Window, cx);
+        for editor in self.going_editors(&Going::Window) {
+            let stamps = editor.read(cx).unsaved_stamps(cx).into_iter();
+            work.extend(stamps.map(Work::Document));
+        }
+        #[cfg(not(target_os = "linux"))]
+        return open(work, &self.given_up.at(Instant::now()));
+        #[cfg(target_os = "linux")]
+        work
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl Tabs {
+    /// Ask the desktop to hold back a logout as long as something would be lost.
+    /// Everything that can be unsaved, and whatever saves or drops it, notifies
+    /// one of these views.
+    pub(crate) fn hold_session(cx: &mut App) {
+        let (changed, changes) = async_channel::bounded(1);
+        watch::<Self>(&changed, cx);
+        watch::<Draft>(&changed, cx);
+        watch::<Views>(&changed, cx);
+        watch::<SettingsWindow>(&changed, cx);
+        watch::<super::search_window::SearchWindow>(&changed, cx);
+        cx.on_window_closed(move |_, _| _ = changed.try_send(()))
+            .detach();
+        let hold = session_end::inhibitor(cx);
+        cx.spawn(async move |cx| {
+            let mut held = None;
+            while changes.recv().await.is_ok() {
+                // Look once while somebody types.
+                async_io::Timer::after(std::time::Duration::from_secs(1)).await;
+                let next = cx.update(|cx| reason(at_stake(cx)));
+                if held != next {
+                    held = next;
+                    let _ = hold.try_send(next);
+                }
+            }
+        })
+        .detach();
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn watch<T: 'static>(changed: &async_channel::Sender<()>, cx: &mut App) {
+    let changed = changed.clone();
+    cx.observe_new::<T>(move |_, _, cx| {
+        let changed = changed.clone();
+        cx.observe_self(move |_, _| _ = changed.try_send(()))
+            .detach();
+    })
+    .detach();
+}
+
+#[cfg(not(target_os = "linux"))]
 impl Tabs {
     /// Why the session cannot end now, if anything would be lost. The windows
     /// with unsaved work then ask about it.
     pub(crate) fn stops_session(cx: &mut App) -> Option<&'static str> {
-        let mut unsaved = SettingsWindow::edited(cx).is_some();
-        let mut busy = false;
-        for main in main_windows(cx) {
-            let _ = main.update(cx, |tabs, _, cx| {
-                unsaved |= tabs.search_saving(cx) || !tabs.work_at_stake(cx).is_empty();
-                busy |= (tabs.docks.panes.values()).any(|pane| pane.view.read(cx).busy());
-            });
-        }
-        if unsaved {
+        let stake = at_stake(cx);
+        if stake.0 {
             // Answer the system first.
             cx.defer(Self::ask_about_work);
-            return Some(tr("Unsaved changes"));
         }
-        busy.then(|| tr("Updating files…"))
+        reason(stake)
     }
 
     fn ask_about_work(cx: &mut App) {
@@ -41,6 +122,8 @@ impl Tabs {
         }
         let mut asked = false;
         for main in main_windows(cx) {
+            // A replacement that is being saved only shows.
+            let _ = main.update(cx, |tabs, _, cx| tabs.search_saving(cx));
             asked |= main.update(cx, Self::ask_and_stay).unwrap_or(false);
         }
         if asked {
@@ -104,18 +187,6 @@ impl Tabs {
             }
         }
         true
-    }
-
-    /// What the end of the session would lose here, without what the user gave
-    /// up when it was about to end before. All windows go at once, so another
-    /// one does not keep a document.
-    fn work_at_stake(&self, cx: &App) -> Vec<Work> {
-        let mut work = self.unsaved(&Going::Window, cx);
-        for editor in self.going_editors(&Going::Window) {
-            let stamps = editor.read(cx).unsaved_stamps(cx).into_iter();
-            work.extend(stamps.map(Work::Document));
-        }
-        open(work, &self.given_up.at(Instant::now()))
     }
 
     /// Keep the layout and the conversations of all windows. The session ends

@@ -1,8 +1,8 @@
 //! Folders and files that the user keeps at hand, in the order of the user. One
 //! private file holds both lists for all windows. Drawing uses the copy in memory.
 use super::{
-    Kind, Views, data::Entry, display_path, filename, msg, project::short_path, recent_files::has,
-    tip, tr, transfer::Relocation, transfer::relocated,
+    Kind, Views, data::Entry, display_path, filename, msg, project::short_path,
+    recent_files::path_has, tip, tr, transfer::Relocation, transfer::relocated,
 };
 use crate::{
     context_menu::Actions,
@@ -22,16 +22,10 @@ const NAME: &str = "bookmarks.json";
 /// In each list.
 const MOST: usize = 100;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum List {
     Folders,
     Files,
-}
-
-impl List {
-    fn of(is_dir: bool) -> Self {
-        if is_dir { Self::Folders } else { Self::Files }
-    }
 }
 
 #[derive(Clone)]
@@ -98,17 +92,18 @@ impl Lists {
     }
 
     fn follow(&mut self, from: &Path, to: &Path) {
+        let new = |mark: &Bookmark| {
+            let path = relocated(&mark.path, (from, Some(to)));
+            // JSON cannot hold a name that is not UTF-8.
+            path.filter(|path| path.to_str().is_some())
+        };
         for marks in [&mut self.folders, &mut self.files] {
-            for mark in marks.iter_mut() {
-                let new = relocated(&mark.path, (from, Some(to)));
-                // JSON cannot hold a name that is not UTF-8.
-                if let Some(new) = new.filter(|path| path.to_str().is_some()) {
-                    mark.path = new;
-                }
+            // A bookmark at the destination was for something that is gone.
+            let taken: HashSet<_> = marks.iter().filter_map(new).collect();
+            marks.retain(|mark| !taken.contains(&mark.path));
+            for mark in marks {
+                mark.path = new(mark).unwrap_or_else(|| mark.path.clone());
             }
-            // The target can have had a bookmark before.
-            let mut seen = HashSet::new();
-            marks.retain(|mark| seen.insert(mark.path.clone()));
         }
     }
 
@@ -127,16 +122,18 @@ impl Lists {
 
     /// The targets that are not there. As with recent files, don't ask an
     /// unavailable server.
-    fn missing(&self) -> HashSet<PathBuf> {
+    fn missing(&self) -> HashSet<(List, PathBuf)> {
         let mounts = files::mount_points();
-        let missing = |path: &Path, there: fn(&Path) -> bool| {
-            (!files::on_slow_mount(&mounts, path) && !there(path)).then(|| path.to_owned())
+        let folders = self.folders.iter().map(|mark| (List::Folders, &mark.path));
+        let files = self.files.iter().map(|mark| (List::Files, &mark.path));
+        let there = |list, path: &Path| match list {
+            List::Folders => path.is_dir(),
+            List::Files => path.is_file(),
         };
-        let folders = self.folders.iter().map(|mark| (mark, Path::is_dir as _));
-        let files = self.files.iter().map(|mark| (mark, Path::is_file as _));
         folders
             .chain(files)
-            .filter_map(|(mark, there)| missing(&mark.path, there))
+            .filter(|(list, path)| !files::on_slow_mount(&mounts, path) && !there(*list, path))
+            .map(|(list, path)| (list, path.clone()))
             .collect()
     }
 }
@@ -161,12 +158,17 @@ fn change(file: &Path, edit: impl FnOnce(&mut Lists)) -> io::Result<Lists> {
 }
 
 /// What the file held when this process last read it.
-#[derive(Default)]
+#[derive(PartialEq)]
 pub(crate) struct Bookmarks {
     lists: Lists,
-    missing: HashSet<PathBuf>,
+    missing: HashSet<(List, PathBuf)>,
 }
 impl Global for Bookmarks {}
+
+/// Whether a check of the targets runs.
+#[derive(Default)]
+struct Looking(bool);
+impl Global for Looking {}
 
 /// Read or change the file after earlier calls, then show its contents in all
 /// windows.
@@ -181,52 +183,60 @@ fn update(
     cx.spawn(async move |cx| {
         let lists = done.await.map_err(|e| e.to_string())??;
         cx.update(|cx| {
-            show(lists.clone(), None, cx);
-            let look = cx.background_spawn(async move { (lists.missing(), lists) });
-            cx.spawn(async move |cx| {
-                let (missing, lists) = look.await;
-                cx.update(|cx| {
-                    // A newer change looks for its own targets.
-                    let shown = cx.try_global::<Bookmarks>();
-                    if shown.is_some_and(|shown| shown.lists == lists) {
-                        show(lists, Some(missing), cx);
-                    }
-                });
-            })
-            .detach();
+            let shown = cx.try_global::<Bookmarks>();
+            let missing = shown.map(|shown| shown.missing.clone());
+            if show(lists, missing.unwrap_or_default(), cx) {
+                look(cx);
+            }
         });
         Ok(())
     })
 }
 
 /// Tell the views only about a difference.
-fn show(lists: Lists, missing: Option<HashSet<PathBuf>>, cx: &mut App) {
-    let (same, before) = match cx.try_global::<Bookmarks>() {
-        Some(shown) => (shown.lists == lists, shown.missing.clone()),
-        None => (false, HashSet::new()),
-    };
-    let missing = missing.unwrap_or_else(|| before.clone());
-    if !same || missing != before {
-        cx.set_global(Bookmarks { lists, missing });
+fn show(lists: Lists, missing: HashSet<(List, PathBuf)>, cx: &mut App) -> bool {
+    let new = Bookmarks { lists, missing };
+    let differs = cx.try_global::<Bookmarks>() != Some(&new);
+    if differs {
+        cx.set_global(new);
     }
+    differs
 }
 
-fn log(done: Task<Result<(), String>>, cx: &App) {
-    cx.spawn(async move |_| {
-        if let Err(error) = done.await {
-            eprintln!("{error}");
-        }
+/// Check the targets. One that never answers must hold only one thread, so what
+/// comes in the meantime waits for the same result.
+fn look(cx: &mut App) {
+    if std::mem::replace(&mut cx.default_global::<Looking>().0, true) {
+        return;
+    }
+    let lists = cx.global::<Bookmarks>().lists.clone();
+    let found = cx.background_spawn(async move { (lists.missing(), lists) });
+    cx.spawn(async move |cx| {
+        let (missing, lists) = found.await;
+        cx.update(|cx| {
+            cx.set_global(Looking(false));
+            if cx.global::<Bookmarks>().lists == lists {
+                show(lists, missing, cx);
+            } else {
+                look(cx);
+            }
+        });
     })
     .detach();
 }
 
 /// Another process can have changed the file.
 pub(crate) fn refresh(cx: &App) {
-    log(update(read, cx), cx);
+    let done = update(read, cx);
+    cx.spawn(async move |cx| match done.await {
+        Ok(()) => cx.update(look),
+        Err(error) => eprintln!("{error}"),
+    })
+    .detach();
 }
 
 /// Bookmarks go along with what moves. Those of deleted items stay.
-pub(super) fn relocate(moves: &[Relocation<'_>], cx: &App) {
+pub(super) fn relocate(moves: &[Relocation<'_>], cx: &mut Context<Views>) {
     let moves: Vec<_> = moves
         .iter()
         .filter_map(|&(from, to)| Some((from.to_owned(), to?.to_owned())))
@@ -237,23 +247,30 @@ pub(super) fn relocate(moves: &[Relocation<'_>], cx: &App) {
                 lists.follow(from, to);
             }
         };
-        log(update(move |file| change(file, follow), cx), cx);
+        save(follow, Views::bookmark_failed, cx);
     }
 }
 
-/// The list that has a bookmark of this path.
-pub(crate) fn find(path: &Path, cx: &App) -> Option<List> {
-    let lists = &cx.try_global::<Bookmarks>()?.lists;
-    [List::Folders, List::Files]
-        .into_iter()
-        .find(|list| lists.has(*list, path))
+pub(crate) fn has(list: List, path: &Path, cx: &App) -> bool {
+    let shown = cx.try_global::<Bookmarks>();
+    shown.is_some_and(|shown| shown.lists.has(list, path))
 }
 
-pub(super) fn label(marked: bool) -> &'static str {
-    if marked {
-        tr("Remove bookmark")
+/// The list for an entry of a folder. A link can lead to a folder.
+pub(super) fn list_of(item: &Entry, cx: &App) -> List {
+    if item.is_dir || item.link && has(List::Folders, &item.path, cx) {
+        List::Folders
     } else {
-        tr("Add bookmark")
+        List::Files
+    }
+}
+
+/// What a button or a menu offers for a path, and its label.
+pub(super) fn change_of(list: List, path: &Path, cx: &App) -> (&'static str, Edit) {
+    if has(list, path, cx) {
+        (tr("Remove bookmark"), Edit::Remove)
+    } else {
+        (tr("Add bookmark"), Edit::Add)
     }
 }
 
@@ -276,7 +293,7 @@ pub(super) fn rows<C: Clone + 'static>(
         let named = name
             .as_ref()
             .is_some_and(|name| name.to_lowercase().contains(query));
-        if !named && !has(path, query, home) {
+        if !named && !path_has(path, query, home) {
             continue;
         }
         if rows.is_empty() {
@@ -301,10 +318,12 @@ pub(super) fn rows<C: Clone + 'static>(
             None => (filename(path), path.parent()),
         };
         let place = place.map(|place| short_path(place, home));
-        let gone = shown.missing.contains(path);
+        let gone = shown.missing.contains(&(list, path.clone()));
         let full = [
             Some(label.as_str()),
             place.as_deref(),
+            // The title above the rows is not spoken.
+            Some(tr("Bookmarks")),
             gone.then(|| tr("Missing")),
         ];
         let full = full.into_iter().flatten().collect::<Vec<_>>().join(" · ");
@@ -329,17 +348,14 @@ pub(crate) fn edit<T: 'static>(
     if let Edit::Rename(name) = edit {
         return ask_name(list, path, name, w, cx);
     }
-    apply(list, path, edit, report, cx);
+    save(move |lists| lists.edit(list, path, edit), report, cx);
 }
 
-fn apply<T: 'static>(
-    list: List,
-    path: PathBuf,
-    edit: Edit,
+fn save<T: 'static>(
+    edit: impl FnOnce(&mut Lists) + Send + 'static,
     report: fn(&mut T, String),
     cx: &mut Context<T>,
 ) {
-    let edit = move |lists: &mut Lists| lists.edit(list, path, edit);
     let done = update(move |file| change(file, edit), cx);
     cx.spawn(async move |this, cx| {
         if let Err(error) = done.await {
@@ -414,58 +430,52 @@ impl Views {
     }
 
     /// Returns false for a document without a file.
-    pub(crate) fn toggle_bookmark(&mut self, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn toggle_bookmark(&mut self, w: &Window, cx: &mut Context<Self>) -> bool {
         let Some((list, path)) = self.bookmark_target() else {
             return false;
         };
-        let edit = match find(path, cx) {
-            Some(_) => Edit::Remove,
-            None => Edit::Add,
-        };
-        let path = path.to_owned();
-        apply(list, path, edit, Self::bookmark_failed, cx);
+        let (path, (_, edit)) = (path.to_owned(), change_of(list, path, cx));
+        self.edit_bookmark(list, path, edit, w, cx);
         true
     }
 
-    pub(super) fn toggle_entry_bookmark(&mut self, item: Entry, cx: &mut Context<Self>) {
-        let (path, link) = (item.path, item.link);
-        if let Some(list) = find(&path, cx) {
-            return apply(list, path, Edit::Remove, Self::bookmark_failed, cx);
-        }
-        if !link {
-            let list = List::of(item.is_dir);
-            return apply(list, path, Edit::Add, Self::bookmark_failed, cx);
-        }
-        let target = path.clone();
-        let look = cx.background_spawn(async move { List::of(target.is_dir()) });
+    pub(super) fn edit_entry_bookmark(&mut self, item: Entry, edit: Edit, cx: &mut Context<Self>) {
+        let (mut list, path) = (list_of(&item, cx), item.path);
+        let link = (item.link && matches!(edit, Edit::Add)).then(|| path.clone());
+        let look = cx.background_spawn(async move { link.is_some_and(|path| path.is_dir()) });
         cx.spawn(async move |this, cx| {
-            let list = look.await;
+            if look.await {
+                list = List::Folders;
+            }
             let _ = this.update(cx, |_, cx| {
-                apply(list, path, Edit::Add, Self::bookmark_failed, cx);
+                let edit = move |lists: &mut Lists| lists.edit(list, path, edit);
+                save(edit, Self::bookmark_failed, cx);
             });
         })
         .detach();
     }
 
-    /// Put the button into the end of an address field. In a narrow pane the
-    /// text has the room until the pointer comes or there is a bookmark.
+    /// Put the button into the end of an address field. In a narrow pane
+    /// only a bookmark is visible without the pointer.
     pub(super) fn with_bookmark(&self, field: impl IntoElement, cx: &Context<Self>) -> Div {
         let row = div().relative().flex().flex_1().min_w_0().group(ADDRESS);
-        let draft = match self.kind {
-            Kind::Editor => &self.nav.file_address,
-            _ => &self.nav.address,
+        let (draft, open) = match self.kind {
+            Kind::Editor => (&self.nav.file_address, self.shown_file()),
+            _ => (&self.nav.address, self.root.to_string_lossy().into_owned()),
         };
-        let Some((_, path)) = self.bookmark_target() else {
-            draft.read(cx).button_room.set(false);
+        let draft = draft.read(cx);
+        // While the user types, the address does not name the target.
+        let target = self.bookmark_target().filter(|_| draft.text() == open);
+        draft.button_room.set(target.is_some());
+        let Some((list, path)) = target else {
             return row.child(field);
         };
-        let marked = find(path, cx).is_some();
+        let marked = has(list, path, cx);
         // The keyboard has to see where it is.
         let hidden = !marked && self.bar_width() < px(432.) && !crate::button::reaching();
-        draft.read(cx).button_room.set(!hidden);
         let theme = Theme::get(cx);
         let ui = theme.ui_on(theme.input);
-        let label = label(marked);
+        let (label, _) = change_of(list, path, cx);
         let (icon, color) = if marked {
             (crate::icon!(own "bookmark-fill", 14.), ui.link)
         } else {
@@ -488,8 +498,8 @@ impl Views {
             })
             .tooltip(tip(label))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-            .on_click(cx.listener(|v, _, _, cx| {
-                v.toggle_bookmark(cx);
+            .on_click(cx.listener(|v, _, w, cx| {
+                v.toggle_bookmark(w, cx);
             }))
             .child(icon);
         row.child(field).child(
@@ -565,7 +575,10 @@ mod tests {
         let file = temp.path().join(NAME);
         let path = temp.path().join("a");
         let long = " ".repeat(files::STATE_SIZE as usize) + r#"{"folders":[],"files":[]}"#;
+        let cut =
+            r#"{"folders":[],"files":[]}"#.to_owned() + &" ".repeat(files::STATE_SIZE as usize);
         for text in [
+            &cut,
             "damaged",
             "",
             r#"{"folders":[],"files":[],"groups":[]}"#,
@@ -614,11 +627,14 @@ mod tests {
         let folders = ["new", "other", "new/sub"].map(|name| root.join(name));
         assert_eq!(paths(&lists.folders), folders);
         assert_eq!(lists.folders[0].name.as_deref(), Some("old"));
-        // Both bookmarks lead to the same file now.
-        assert_eq!(
-            paths(&lists.files),
-            [root.join("new/a"), root.join("older")]
-        );
+        // The moved one replaces what stood there, on either side of it.
+        let files = ["new/a", "older"].map(|name| root.join(name));
+        assert_eq!(paths(&lists.files), files);
+        lists.files.insert(0, mark("last/a"));
+        lists.follow(&root.join("new"), &root.join("last"));
+        let files = ["last/a", "older"].map(|name| root.join(name));
+        assert_eq!(paths(&lists.files), files);
+        assert_eq!(lists.files[0].name.as_deref(), Some("old/a"));
     }
 
     #[test]
@@ -636,8 +652,12 @@ mod tests {
             folders: vec![mark(&folder), mark(&file), mark(&root.join("a"))],
             files: vec![mark(&file), mark(&root.join("b"))],
         };
-        let expected = [file, root.join("a"), root.join("b")];
-        assert_eq!(lists.missing(), HashSet::from(expected));
+        let missing = [
+            (List::Folders, file),
+            (List::Folders, root.join("a")),
+            (List::Files, root.join("b")),
+        ];
+        assert_eq!(lists.missing(), HashSet::from(missing));
     }
 
     #[test]
@@ -666,7 +686,7 @@ mod tests {
         };
         let mut menu = Actions::wide(Default::default());
         menu.push("Other", "", Some("other"));
-        menu.replace_first(0, rows(&["a", "b"]));
+        menu.replace(0..0, rows(&["a", "b"]));
         assert_eq!(press(&mut menu, "right"), (false, None));
         press(&mut menu, "down");
         assert_eq!(press(&mut menu, "enter"), (false, Some("a")));
@@ -675,11 +695,11 @@ mod tests {
             assert_eq!(press(&mut menu, "enter"), (true, Some("remove")));
             assert_eq!(press(&mut menu, "left"), (true, None));
         }
-        menu.replace_first(3, rows(&["b", "a"]));
+        menu.replace(0..3, rows(&["b", "a"]));
         assert_eq!(press(&mut menu, "enter").1, Some("a"));
-        menu.replace_first(3, rows(&["b"]));
+        menu.replace(0..3, rows(&["b"]));
         assert_eq!(press(&mut menu, "enter").1, Some("other"));
-        menu.replace_first(2, Actions::wide(Default::default()));
+        menu.replace(0..2, Actions::wide(Default::default()));
         assert_eq!(press(&mut menu, "enter").1, Some("other"));
         assert_eq!(press(&mut menu, "right"), (false, None));
     }

@@ -128,8 +128,8 @@ impl Views {
         for (label, action) in rows {
             actions.push(tr(label), "", Some(action));
         }
-        let label = bookmarks::label(bookmarks::find(file, cx).is_some());
-        actions.push(label, "", Some(Action::Bookmark));
+        let (label, edit) = bookmarks::change_of(bookmarks::List::Files, file, cx);
+        actions.push(label, "", Some(Action::Bookmark(edit)));
         let mut divider = true;
         if crate::checksums::named_like_one(file) {
             let row = actions.push(tr("Verify checksums…"), "", Some(Action::Verify));

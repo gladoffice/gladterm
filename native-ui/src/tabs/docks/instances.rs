@@ -524,7 +524,7 @@ impl Tabs {
             self.open_tool(self.builtin(Kind::Files), w, cx);
             return Ok(());
         };
-        let done = pane.view.update(cx, |v, cx| v.toggle_bookmark(cx));
+        let done = pane.view.update(cx, |v, cx| v.toggle_bookmark(w, cx));
         done.then_some(())
             .ok_or("Open a text file in the Editor first")
     }

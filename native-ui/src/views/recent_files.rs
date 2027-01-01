@@ -118,7 +118,7 @@ fn available(mut paths: Vec<PathBuf>, current: Option<&Path>) -> Vec<PathBuf> {
 }
 
 /// Whether the path as a menu shows it has this text in small letters.
-pub(super) fn has(path: &Path, query: &str, home: Option<&Path>) -> bool {
+pub(super) fn path_has(path: &Path, query: &str, home: Option<&Path>) -> bool {
     path.to_string_lossy().to_lowercase().contains(query)
         || short_path(path, home).to_lowercase().contains(query)
 }
@@ -136,7 +136,7 @@ fn choices<'a>(paths: impl IntoIterator<Item = &'a PathBuf>, query: &str) -> Act
     let mut actions = Actions::wide(Default::default());
     let home = std::env::home_dir();
     for path in paths {
-        if !has(path, query, home.as_deref()) {
+        if !path_has(path, query, home.as_deref()) {
             continue;
         }
         let name = filename(path);
@@ -162,18 +162,18 @@ impl Menu {
     /// The bookmarks, then the other files.
     fn rows(&self, cx: &App) -> Actions<Choice> {
         let query = query(&self.initial, &self.text);
-        let marks = bookmarks::rows(List::Files, &query, Choice::File, Choice::Bookmark, cx);
-        let mut rows = match &self.files {
-            Some(files) => {
-                let others = files
-                    .iter()
-                    .filter(|path| bookmarks::find(path, cx).is_none());
-                choices(others, &query)
-            }
-            None => Actions::wide(Default::default()),
-        };
-        rows.replace_first(0, marks);
+        let mut rows = bookmarks::rows(List::Files, &query, Choice::File, Choice::Bookmark, cx);
+        rows.replace(rows.len()..rows.len(), self.others(cx));
         rows
+    }
+
+    fn others(&self, cx: &App) -> Actions<Choice> {
+        let Some(files) = &self.files else {
+            return Actions::wide(Default::default());
+        };
+        let others = files.iter();
+        let others = others.filter(|path| !bookmarks::has(List::Files, path, cx));
+        choices(others, &query(&self.initial, &self.text))
     }
 
     pub(super) fn measure(&self, pane: Div) -> Div {
@@ -232,7 +232,10 @@ impl Views {
                     return;
                 };
                 menu.files = found;
-                menu.actions = menu.rows(cx);
+                // Until now only the bookmarks were there.
+                let others = menu.others(cx);
+                let end = menu.actions.len();
+                menu.actions.replace(end..end, others);
                 if menu.files.is_none() && menu.actions.is_empty() {
                     return v.close_recent_files(cx);
                 }
@@ -254,7 +257,7 @@ impl Views {
             if let Some(menu) = &mut v.nav.recent {
                 let rows = menu.rows(cx);
                 let shown = menu.actions.len();
-                menu.actions.replace_first(shown, rows);
+                menu.actions.replace(0..shown, rows);
                 if shown > 0 && menu.actions.is_empty() {
                     v.nav.recent = None;
                 }
@@ -269,7 +272,7 @@ impl Views {
         });
         let text = self.nav.file_address.read(cx).text().to_owned();
         self.menu = None;
-        self.nav.recent = Some(Box::new(Menu {
+        let mut menu = Box::new(Menu {
             files: None,
             initial: text.clone(),
             text,
@@ -277,7 +280,9 @@ impl Views {
             placement: Default::default(),
             _load: load,
             _subscriptions: [typing, marks, blur, activation],
-        }));
+        });
+        menu.actions = menu.rows(cx);
+        self.nav.recent = Some(menu);
         cx.notify();
     }
 

@@ -16,7 +16,7 @@ use gpui::{
     SharedString, Stateful, Toggled, WeakEntity, Window, WindowId, anchored, deferred, div, point,
     prelude::*, px, rgb,
 };
-use std::{cell::Cell, rc::Rc};
+use std::{cell::Cell, ops::Range, rc::Rc};
 
 pub fn popup(cx: &App) -> Div {
     let ui = Theme::get(cx).ui();
@@ -108,7 +108,7 @@ pub(crate) struct Menu {
 pub(crate) struct Actions<C> {
     position: Point<Pixels>,
     items: Vec<Item<C>>,
-    cursor: Option<usize>,
+    cursor: Rc<Cell<Option<usize>>>,
     scroll: ScrollHandle,
     pub width: f32,
     /// The row with an open submenu, and the last position of the pointer.
@@ -397,7 +397,7 @@ impl<C: Clone + 'static> Actions<C> {
         let mut menu = Self {
             position,
             items: Vec::with_capacity(items.len()),
-            cursor: None,
+            cursor: Rc::default(),
             scroll: ScrollHandle::new(),
             width: 250.,
             open: Rc::default(),
@@ -432,25 +432,31 @@ impl<C: Clone + 'static> Actions<C> {
         self.items.len()
     }
 
-    /// Put other rows in the place of the first ones. The cursor stays on its
+    /// Put a part of its own in the place of some rows. The cursor stays on its
     /// row, or in its place if that row is gone.
-    pub(crate) fn replace_first(&mut self, count: usize, rows: Self) {
-        let new = rows.len();
-        let cursor = self.cursor.map(|i| {
-            if i >= count {
-                return i - count + new;
-            }
-            let name = &self.items[i].full;
-            let same = |row: &Item<C>| name.is_some() && row.full == *name;
-            rows.items.iter().position(same).unwrap_or(i)
+    pub(crate) fn replace(&mut self, old: Range<usize>, rows: Self) {
+        let end = old.start + rows.len();
+        let moved = |i: usize| {
+            let after = i.checked_sub(old.end).map(|i| i + end);
+            after.or((i < old.start).then_some(i))
+        };
+        let cursor = self.cursor.get().map(|i| {
+            let row = &self.items[i];
+            let same = |new: &Item<C>| new.label == row.label && new.full == row.full;
+            let found = || Some(old.start + rows.items.iter().position(same)?);
+            moved(i).or_else(found).unwrap_or(i)
         });
-        self.items.splice(..count, rows.items);
-        if let Some(next) = self.items.get_mut(new) {
-            next.divider = new > 0;
+        self.open.set(self.open.get().and_then(moved));
+        self.items.splice(old.clone(), rows.items);
+        for i in [old.start, end] {
+            if let Some(row) = self.items.get_mut(i) {
+                row.divider = i > 0;
+            }
         }
-        self.open.set(None);
-        self.cursor = cursor.and_then(|i| step(&self.items, i.checked_sub(1), "down"));
-        if let Some(i) = self.cursor {
+        let cursor = cursor.and_then(|i| step(&self.items, i.checked_sub(1), "down"));
+        if cursor != self.cursor.replace(cursor)
+            && let Some(i) = cursor
+        {
             self.scroll.scroll_to_item(i);
         }
     }
@@ -461,7 +467,7 @@ impl<C: Clone + 'static> Actions<C> {
 
     /// Whether the arrow keys are in the list.
     pub(crate) fn entered(&self) -> bool {
-        self.cursor.is_some()
+        self.cursor.get().is_some()
     }
 
     /// Submenus open one level deep.
@@ -497,7 +503,19 @@ impl<C: Clone + 'static> Actions<C> {
     pub(crate) fn submenu_key(&self, e: &KeyDownEvent) -> bool {
         let inner = self.opened();
         inner.is_some_and(|(_, menu)| menu.entered())
-            || opens_submenu(e) && self.cursor.is_some_and(|i| self.items[i].submenu.is_some())
+            || opens_submenu(e) && self.cursor.get().is_some_and(|i| self.enter(i).is_some())
+    }
+
+    /// Select the row and the first one of its submenu, which opens.
+    fn enter(&self, i: usize) -> Option<impl Fn() + use<C>> {
+        let menu = self.items[i].submenu.as_ref()?;
+        let (cursor, open, inner) = (self.cursor.clone(), self.open.clone(), menu.cursor.clone());
+        let first = step(&menu.items, None, "home");
+        Some(move || {
+            cursor.set(Some(i));
+            inner.set(first);
+            open.set(Some(i));
+        })
     }
 
     /// The same as `in_submenu` for what is drawn now.
@@ -532,7 +550,7 @@ impl<C: Clone + 'static> Actions<C> {
         let plain = e.keystroke.modifiers == gpui::Modifiers::default();
         if let Some(i) = self.open.get()
             && let Some(menu) = &mut self.items[i].submenu
-            && menu.cursor.is_some()
+            && menu.entered()
         {
             if plain && matches!(key, "left" | "escape") {
                 self.open.set(None);
@@ -540,17 +558,16 @@ impl<C: Clone + 'static> Actions<C> {
             }
             return menu.key(e);
         }
-        if let Some(i) = self.cursor
+        if let Some(i) = self.cursor.get()
             && (opens_submenu(e) || plain && key == "enter" && self.items[i].command.is_none())
-            && let Some(menu) = &mut self.items[i].submenu
+            && let Some(enter) = self.enter(i)
         {
-            menu.cursor = step(&menu.items, None, "home");
-            self.open.set(Some(i));
+            enter();
             return None;
         }
         if plain
             && key == "enter"
-            && let Some(i) = self.cursor
+            && let Some(i) = self.cursor.get()
         {
             return Some(self.items[i].command.clone());
         }
@@ -570,8 +587,8 @@ impl<C: Clone + 'static> Actions<C> {
             "escape" => return Some(None),
             "up" | "down" | "home" | "end" => {
                 self.open.set(None);
-                self.cursor = step(&self.items, self.cursor, key);
-                if let Some(i) = self.cursor {
+                self.cursor.set(step(&self.items, self.cursor.get(), key));
+                if let Some(i) = self.cursor.get() {
                     self.scroll.scroll_to_item(i);
                 }
             }
@@ -720,7 +737,7 @@ impl<C: Clone + 'static> Actions<C> {
             .occlude();
         let opened = self.opened();
         // The row with the cursor lies in the submenu once the keys went there.
-        let inner = opened.is_some_and(|(_, menu)| menu.cursor.is_some());
+        let inner = opened.is_some_and(|(_, menu)| menu.entered());
         if let Some(focus) = focus.filter(|_| !inner) {
             panel = panel.track_focus(focus);
         }
@@ -732,7 +749,7 @@ impl<C: Clone + 'static> Actions<C> {
         let top = (-self.scroll.offset().y / px(32.)) as usize;
         let reach = (self.scroll.bounds().size.height / px(32.)) as usize + 20;
         let near = |i: usize| {
-            [Some(top), self.cursor]
+            [Some(top), self.cursor.get()]
                 .iter()
                 .flatten()
                 .any(|at| i.abs_diff(*at) < reach)
@@ -747,7 +764,7 @@ impl<C: Clone + 'static> Actions<C> {
             let row = menu_row(
                 item.text(ui.muted),
                 item.keys().into(),
-                self.cursor == Some(i) || opened.is_some_and(|(row, _)| row == i),
+                self.cursor.get() == Some(i) || opened.is_some_and(|(row, _)| row == i),
                 item.command.is_some() || item.submenu.is_some(),
                 wrap,
                 item.dot
@@ -775,7 +792,7 @@ impl<C: Clone + 'static> Actions<C> {
             .when_some(item.full.clone(), |s, full| {
                 s.tooltip(crate::tabs::menu_tip(full))
             })
-            .map(|s| match (self.cursor == Some(i), focus) {
+            .map(|s| match (self.cursor.get() == Some(i), focus) {
                 (true, Some(_)) => s.aria_active_descendant(),
                 (current, _) => s.said_when(current, name),
             })
@@ -792,14 +809,13 @@ impl<C: Clone + 'static> Actions<C> {
             .when_some(item.command.clone(), |s, action| {
                 s.on_click(cx.listener(move |v, _, w, cx| apply(v, Some(action.clone()), w, cx)))
             })
-            .when(item.submenu.is_some() && !hovers(item), |s| {
-                let open = self.open.clone();
+            .when_some(self.enter(i).filter(|_| !hovers(item)), |s, enter| {
                 s.on_mouse_down(
                     MouseButton::Right,
                     cx.listener(move |_, _, w, cx| {
                         w.prevent_default();
                         cx.stop_propagation();
-                        open.set(Some(i));
+                        enter();
                         cx.notify();
                     }),
                 )

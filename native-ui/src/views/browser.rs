@@ -1,5 +1,6 @@
 //! Commands act on the captured entry, even if a directory refresh reorders the tree.
 use super::archive::Extract;
+use super::bookmarks::{Edit, List};
 use super::dropdown::Place;
 use super::look::Column;
 use super::multi::Batch;
@@ -29,7 +30,7 @@ pub(super) enum Action {
     SaveAs,
     Move,
     Rename,
-    Bookmark,
+    Bookmark(Edit),
     Trash,
     Extract(Extract),
     Compress,
@@ -57,7 +58,7 @@ pub(super) const OPEN_EXTERNAL: &str = "Open with default app";
 const EXTERNAL: Binding = (OPEN_EXTERNAL, "Ctrl+Enter", Action::External);
 const REVEAL: Binding = (CONTAINING, "Alt+R", Action::Reveal);
 /// The label follows the bookmark.
-const BOOKMARK: Binding = ("Add bookmark", "", Action::Bookmark);
+const BOOKMARK: Binding = ("Add bookmark", "", Action::Bookmark(Edit::Add));
 const FILE: &[Binding] = &[
     ("Open in Editor", "Enter", Action::Open),
     EXTERNAL,
@@ -282,15 +283,20 @@ impl Views {
                     continue;
                 }
                 let enabled = self.available(action, &entries, cx);
-                let label = if matches!(action, Action::Bookmark) {
-                    let path = entries.first().map_or(&self.root, |item| &item.path);
-                    bookmarks::label(bookmarks::find(path, cx).is_some())
+                let danger = matches!(action, Action::Trash);
+                let (label, action) = if matches!(action, Action::Bookmark(_)) {
+                    let (list, path) = match entries.first() {
+                        Some(item) => (bookmarks::list_of(item, cx), &item.path),
+                        None => (List::Folders, &self.root),
+                    };
+                    let (label, edit) = bookmarks::change_of(list, path, cx);
+                    (label, Action::Bookmark(edit))
                 } else {
-                    tr(label)
+                    (tr(label), action.clone())
                 };
-                let row = actions.push(label, *shortcut, enabled.then(|| action.clone()));
+                let row = actions.push(label, *shortcut, enabled.then_some(action));
                 row.divider = group > 0 && i == 0;
-                row.danger = matches!(action, Action::Trash);
+                row.danger = danger;
             }
         }
         self.menu = Some(Menu {
@@ -556,7 +562,7 @@ impl Views {
                 };
                 self.ask_change(entries, operation, w, cx)
             }
-            Action::Bookmark => self.toggle_entry_bookmark(item, cx),
+            Action::Bookmark(edit) => self.edit_entry_bookmark(item, edit, cx),
             Action::Store(transfer) => Clip::store(&entries, transfer, cx),
             Action::Cd => cx.emit(Cd(item.path)),
             Action::Related => cx.emit(Related(item.path)),

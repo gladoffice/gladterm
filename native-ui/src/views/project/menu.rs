@@ -33,6 +33,9 @@ pub(crate) struct FolderMenu {
     actions: Actions<Choice>,
     /// How many rows on top belong to the bookmarks.
     marks: usize,
+    /// The recent folders, also those with a bookmark, and their rows at the end.
+    recent: Vec<PathBuf>,
+    recent_rows: usize,
     /// What had the keyboard before.
     pub before: Option<FocusHandle>,
     /// The path in the field. Another one means that the user types.
@@ -105,7 +108,7 @@ fn others(
     recent.retain(|path| !open(path) && mounts.iter().all(|mount| mount.path != *path));
     // A server can be away. The table of mounts tells it without asking.
     let exists = |path: &PathBuf| files::slow(path) || path.is_dir();
-    recent.into_iter().filter(exists).take(SHOWN).collect()
+    recent.into_iter().filter(exists).collect()
 }
 
 impl FolderMenu {
@@ -127,8 +130,7 @@ impl FolderMenu {
         actions.push(tr("Choose folder…"), "", Some(Choice::Pick));
         // Read everything once, when the menu opens. Closing it drops the task.
         bookmarks::refresh(cx);
-        let mut recent = recent(cx);
-        recent.retain(|path| bookmarks::find(path, cx) != Some(List::Folders));
+        let recent = recent(cx);
         let root = files.clone();
         let read = cx.background_spawn(async move {
             let terminals = match socket {
@@ -147,6 +149,7 @@ impl FolderMenu {
             let _ = this.update(cx, |view, cx| {
                 if let Some(menu) = find(view) {
                     menu.fill(follow, found, files);
+                    menu.show_recent(cx);
                     cx.notify();
                 }
             });
@@ -160,6 +163,8 @@ impl FolderMenu {
         let mut menu = Self {
             actions,
             marks: 0,
+            recent: Vec::new(),
+            recent_rows: 0,
             before: None,
             text: String::new(),
             _load: load,
@@ -172,7 +177,27 @@ impl FolderMenu {
     fn show_bookmarks(&mut self, cx: &App) {
         let rows = bookmarks::rows(List::Folders, "", Choice::Folder, Choice::Bookmark, cx);
         let shown = std::mem::replace(&mut self.marks, rows.len());
-        self.actions.replace_first(shown, rows);
+        self.actions.replace(0..shown, rows);
+        self.show_recent(cx);
+    }
+
+    fn show_recent(&mut self, cx: &App) {
+        let home = std::env::home_dir();
+        let mut rows = Actions::wide(Default::default());
+        let others = self.recent.iter();
+        let others = others.filter(|path| !bookmarks::has(List::Folders, path, cx));
+        for folder in others.take(SHOWN) {
+            if rows.is_empty() {
+                rows.push(tr("Recent folders"), "", None);
+            }
+            let path = SharedString::from(short_path(folder, home.as_deref()));
+            let row = rows.push("", "", Some(Choice::Folder(folder.clone())));
+            row.full = Some(path.clone());
+            row.path = Some(path);
+        }
+        let end = self.actions.len();
+        let shown = std::mem::replace(&mut self.recent_rows, rows.len());
+        self.actions.replace(end - shown..end, rows);
     }
 
     fn fill(&mut self, follow: Follow, found: Found, root: Option<PathBuf>) {
@@ -209,15 +234,7 @@ impl FolderMenu {
                 actions.push(mount.label, mount.protocol, choice).checked = checked;
             }
         }
-        if !found.recent.is_empty() {
-            title(actions, "Recent folders");
-        }
-        for folder in found.recent {
-            let path = short(&folder);
-            let row = actions.push("", "", Some(Choice::Folder(folder)));
-            row.full = Some(path.clone());
-            row.path = Some(path);
-        }
+        self.recent = found.recent;
     }
 
     /// The arrow keys go into the list. Only there do other keys choose.
@@ -389,7 +406,7 @@ mod tests {
         recent.insert(2, root.join("missing"));
         let terminals = Some(std::slice::from_ref(&terminal));
         let shown = others(recent.clone(), terminals, &[]);
-        assert_eq!(shown.len(), SHOWN);
+        assert_eq!(shown.len(), SHOWN + 4);
         assert_eq!(shown[..2], [recent[1].clone(), recent[3].clone()]);
         let mount = mounts::Mount {
             path: recent[1].clone(),

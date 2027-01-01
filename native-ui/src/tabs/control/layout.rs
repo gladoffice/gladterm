@@ -85,6 +85,13 @@ impl Place {
         })
     }
 
+    /// Write a layout that `read` accepts.
+    fn save(&self, data: &[u8], replace: bool) -> Result<()> {
+        // With the line break that `write` adds.
+        parse(&[data, b"\n"].concat())?;
+        self.write(data, replace)
+    }
+
     fn write(&self, data: &[u8], replace: bool) -> Result<()> {
         let path = self.path()?;
         let dir = path.parent().context("Choose a file in a folder.")?;
@@ -116,11 +123,15 @@ fn read(path: &Path) -> Result<Layouts> {
     fs::File::open(path)?
         .take(LARGEST + 1)
         .read_to_end(&mut data)?;
+    parse(&data)
+}
+
+fn parse(data: &[u8]) -> Result<Layouts> {
     ensure!(
         data.len() as u64 <= LARGEST,
         "This file is too large for a layout."
     );
-    Layouts::parse(&data)
+    Layouts::parse(data)
 }
 
 fn list() -> Result<LayoutList> {
@@ -188,7 +199,7 @@ impl Tabs {
                         let data = layout.take().unwrap();
                         let place = cx
                             .background_spawn(async move {
-                                place.write(format!("{data:#}").as_bytes(), replace)?;
+                                place.save(format!("{data:#}").as_bytes(), replace)?;
                                 Ok::<_, anyhow::Error>(place)
                             })
                             .await?;
@@ -322,6 +333,28 @@ mod tests {
                 .is_err()
         );
         assert!(!folder.exists());
+    }
+
+    #[test]
+    fn a_layout_that_cannot_be_restored_replaces_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let place = Place::File(dir.path().join("a.json"));
+        let slot = serde_json::json!({"size":252,"items":[],"selected":null});
+        let window = serde_json::json!({"instance":"a","tabs":[],"groups":[],"active":null,
+            "tools":[],"docks":{"root":"/","slots":[slot, slot, slot]}});
+        let windows = |count: usize| {
+            let mut all = window.clone();
+            all["windows"] = vec![window.clone(); count - 1].into();
+            all.to_string().into_bytes()
+        };
+        place.save(&windows(16), true).unwrap();
+        let before = fs::read(place.path().unwrap()).unwrap();
+        assert!(place.read().is_ok());
+        let large = [windows(1), vec![b' '; LARGEST as usize]].concat();
+        for bad in [windows(17), large] {
+            assert!(place.save(&bad, true).is_err());
+            assert_eq!(fs::read(place.path().unwrap()).unwrap(), before);
+        }
     }
 
     #[cfg(unix)]

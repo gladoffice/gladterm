@@ -65,6 +65,7 @@
   "Always allowed": "Altid tilladt",
   "Always blink": "Blink altid",
   "Always use scheme background": "Brug altid farveskemaets baggrund",
+  "An incomplete file stays under this name. {}": "En ufuldstændig fil bliver liggende med dette navn. {}",
   "An agent asks for permission": "En agent beder om tilladelse",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "En anden Claude Code sender hændelser hertil. Brug terminalen, eller start Claude Code i en ny fane.",
   "Another screenshot is in progress. Finish or cancel it first.": "Et andet skærmbillede er i gang. Afslut eller annuller det først.",

@@ -65,6 +65,7 @@
   "Always allowed": "Her zaman izinli",
   "Always blink": "Her zaman yanıp sön",
   "Always use scheme background": "Her zaman renk düzeninin arka planını kullan",
+  "An incomplete file stays under this name. {}": "Bu adla eksik bir dosya kaldı. {}",
   "An agent asks for permission": "Bir aracı izin istiyor",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Başka bir Claude Code buraya olay gönderiyor. Terminali kullanın veya Claude Code’u yeni bir sekmede başlatın.",
   "Another screenshot is in progress. Finish or cancel it first.": "Başka bir ekran görüntüsü alma işlemi sürüyor. Önce onu tamamlayın veya iptal edin.",

@@ -65,6 +65,7 @@
   "Always allowed": "Aina sallittu",
   "Always blink": "Vilkkuu aina",
   "Always use scheme background": "Käytä aina väriteeman taustaa",
+  "An incomplete file stays under this name. {}": "Tällä nimellä jää keskeneräinen tiedosto. {}",
   "An agent asks for permission": "Agentti pyytää lupaa",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Toinen Claude Code lähettää tapahtumia tänne. Käytä päätettä tai käynnistä Claude Code uudessa välilehdessä.",
   "Another screenshot is in progress. Finish or cancel it first.": "Toinen näyttökuva on käynnissä. Viimeistele tai peruuta se ensin.",

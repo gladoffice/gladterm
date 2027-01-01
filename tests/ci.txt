@@ -92,6 +92,7 @@
 1 native-ui/tests/run.sh native-ui/tests/session_order.py
 7 native-ui/tests/run.sh native-ui/tests/sessions.py
 2 native-ui/tests/run.sh native-ui/tests/session_end.py
+10 native-ui/tests/run.sh native-ui/tests/logout.py
 5 native-ui/tests/run.sh native-ui/tests/end_all.py
 6 native-ui/tests/run.sh native-ui/tests/launcher.py
 9 native-ui/tests/run.sh native-ui/tests/startup.py

@@ -4,7 +4,7 @@
 use super::{Root, descend, id, look, names, regular, step};
 use gladterm_control::{
     files::{TEXT, Version, Written},
-    save,
+    no_locks, save,
 };
 use rustix::{
     fs::{AtFlags, Mode, OFlags, Stat, fchmod, fstat, openat, renameat, unlinkat},
@@ -43,8 +43,10 @@ pub(super) fn allowed(found: &Stat) -> bool {
 /// Refuse while another window saves this file. A helper locks it from the start of
 /// the text until it has saved or ended.
 pub(super) fn settled(file: &File) -> io::Result<()> {
-    match file.try_lock_shared() {
-        Ok(()) => Ok(file.unlock()?),
+    // On a file system without locks this waits for the save instead.
+    match no_locks::or_local(file.try_lock_shared().map(|()| None)) {
+        Ok(None) => file.unlock(),
+        Ok(Some(_)) => Ok(()),
         Err(TryLockError::WouldBlock) => Err(io::Error::other(BUSY)),
         Err(TryLockError::Error(error)) => Err(error),
     }
@@ -177,7 +179,7 @@ impl Writing {
             Ok(step(&folder, name, flags)?.into())
         };
         // GladTerm windows do not save the same file at the same time.
-        let lock = match save::lock(&file, writable) {
+        let lock = match no_locks::or_local(save::lock(&file, writable)) {
             Err(TryLockError::WouldBlock) => return Err(io::Error::other(BUSY)),
             Err(TryLockError::Error(error)) => return Err(error),
             Ok(lock) => lock,

@@ -65,6 +65,7 @@
   "Always allowed": "Luôn được phép",
   "Always blink": "Luôn nhấp nháy",
   "Always use scheme background": "Luôn dùng màu nền của bảng phối màu",
+  "An incomplete file stays under this name. {}": "Một tệp chưa hoàn chỉnh vẫn còn với tên này. {}",
   "An agent asks for permission": "Một tác nhân xin quyền",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Một Claude Code khác đang gửi sự kiện đến đây. Dùng terminal hoặc khởi động Claude Code trong thẻ mới.",
   "Another screenshot is in progress. Finish or cancel it first.": "Đang có một lượt chụp màn hình khác. Hãy hoàn tất hoặc hủy trước.",

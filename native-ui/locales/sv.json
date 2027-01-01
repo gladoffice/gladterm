@@ -65,6 +65,7 @@
   "Always allowed": "Alltid tillåtet",
   "Always blink": "Blinka alltid",
   "Always use scheme background": "Använd alltid färgschemats bakgrund",
+  "An incomplete file stays under this name. {}": "En ofullständig fil ligger kvar med det här namnet. {}",
   "An agent asks for permission": "En agent ber om tillåtelse",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "En annan Claude Code skickar händelser hit. Använd terminalen eller starta Claude Code i en ny flik.",
   "Another screenshot is in progress. Finish or cancel it first.": "En annan skärmbild pågår. Slutför eller avbryt den först.",

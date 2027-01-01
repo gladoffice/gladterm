@@ -65,6 +65,7 @@
   "Always allowed": "Sempre consentito",
   "Always blink": "Lampeggia sempre",
   "Always use scheme background": "Usa sempre lo sfondo dello schema colori",
+  "An incomplete file stays under this name. {}": "Con questo nome resta un file incompleto. {}",
   "An agent asks for permission": "Un agente chiede un’autorizzazione",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Un altro Claude Code invia eventi qui. Usa il terminale o avvia Claude Code in una nuova scheda.",
   "Another screenshot is in progress. Finish or cancel it first.": "È in corso un’altra schermata. Prima completala o annullala.",

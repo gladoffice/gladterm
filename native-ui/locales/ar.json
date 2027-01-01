@@ -65,6 +65,7 @@
   "Always allowed": "المسموح به دائمًا",
   "Always blink": "وميض دائم",
   "Always use scheme background": "استخدام خلفية نسق الألوان دائمًا",
+  "An incomplete file stays under this name. {}": "يبقى ملف غير مكتمل بهذا الاسم. {}",
   "An agent asks for permission": "يطلب أحد الوكلاء إذنًا",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "ترسل نسخة أخرى من Claude Code أحداثها إلى هنا. استخدم الطرفية أو ابدأ Claude Code في علامة تبويب جديدة.",
   "Another screenshot is in progress. Finish or cancel it first.": "هناك لقطة شاشة أخرى جارية. أكملها أو ألغِها أولًا.",

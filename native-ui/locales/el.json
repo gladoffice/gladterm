@@ -65,6 +65,7 @@
   "Always allowed": "Επιτρέπονται πάντα",
   "Always blink": "Να αναβοσβήνει πάντα",
   "Always use scheme background": "Να χρησιμοποιείται πάντα το φόντο του συνδυασμού χρωμάτων",
+  "An incomplete file stays under this name. {}": "Ένα ημιτελές αρχείο παραμένει με αυτό το όνομα. {}",
   "An agent asks for permission": "Ένας πράκτορας ζητά άδεια",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Ένα άλλο Claude Code στέλνει συμβάντα εδώ. Χρησιμοποιήστε το τερματικό ή ξεκινήστε το Claude Code σε νέα καρτέλα.",
   "Another screenshot is in progress. Finish or cancel it first.": "Εκτελείται άλλη λήψη στιγμιότυπου οθόνης. Πρώτα ολοκληρώστε ή ακυρώστε την.",

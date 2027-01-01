@@ -65,6 +65,7 @@
   "Always allowed": "始終允許的許可權",
   "Always blink": "總是閃爍",
   "Always use scheme background": "始終使用配色方案背景",
+  "An incomplete file stays under this name. {}": "此名稱下留有一個不完整的檔案。{}",
   "An agent asks for permission": "有智慧體請求許可權",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "另一個Claude Code也在向這裡傳送事件。請使用終端，或在新標籤頁中啟動Claude Code。",
   "Another screenshot is in progress. Finish or cancel it first.": "另一項截圖正在進行，請先完成或取消。",

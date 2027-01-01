@@ -65,6 +65,7 @@
   "Always allowed": "Alati lubatud",
   "Always blink": "Vilgub alati",
   "Always use scheme background": "Kasuta alati värviskeemi tausta",
+  "An incomplete file stays under this name. {}": "Selle nimega jääb alles poolik fail. {}",
   "An agent asks for permission": "Agent küsib luba",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Siia saadab sündmusi ka teine Claude Code. Kasuta terminali või käivita Claude Code uuel kaardil.",
   "Another screenshot is in progress. Finish or cancel it first.": "Teine ekraanipilt on pooleli. Lõpeta või tühista see esmalt.",

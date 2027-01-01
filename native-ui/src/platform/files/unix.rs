@@ -121,9 +121,10 @@ impl Inodes {
 /// Lock a file while it is saved. Keep the result as long, because it can hold
 /// the lock instead of `file`.
 pub fn lock_to_save(file: &File) -> Result<Option<File>, fs::TryLockError> {
-    gladterm_control::save::lock(file, || {
+    let lock = gladterm_control::save::lock(file, || {
         File::options().write(true).open(system::pinned_path(file)?)
-    })
+    });
+    gladterm_control::no_locks::or_local(lock)
 }
 
 #[cfg(all(test, target_os = "linux"))]

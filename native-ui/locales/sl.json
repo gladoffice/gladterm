@@ -65,6 +65,7 @@
   "Always allowed": "Vedno dovoljeno",
   "Always blink": "Vedno utripaj",
   "Always use scheme background": "Vedno uporabi ozadje barvne sheme",
+  "An incomplete file stays under this name. {}": "Pod tem imenom ostaja nepopolna datoteka. {}",
   "An agent asks for permission": "Agent prosi za dovoljenje",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Sem pošilja dogodke drug Claude Code. Uporabite terminal ali zaženite Claude Code v novem zavihku.",
   "Another screenshot is in progress. Finish or cancel it first.": "Poteka že drug zajem zaslona. Najprej ga dokončajte ali prekličite.",

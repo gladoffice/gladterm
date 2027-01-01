@@ -12,7 +12,6 @@ import os
 import random
 import re
 import socket
-import statistics
 import subprocess as sp
 import sys
 from collections import deque
@@ -21,6 +20,7 @@ from tempfile import TemporaryDirectory
 from threading import Condition, Event, Thread
 from time import monotonic, sleep
 
+from bench.daemon import percentiles
 from tests.ssh_tunnel import isolated_server
 from tests.test_daemon import visible
 from ui.wire import Connection
@@ -98,31 +98,36 @@ def read(path, folder, name, ahead):
     assert size == SIZE
 
 
+def count(frames, session, after):
+    """The next screen's number of characters, or None if nothing changed."""
+    frame = frames.call("poll", id=session, after=after, delta=True, wait=1000)
+    return frame["seq"], visible(frame).count("x") if "lines" in frame else None
+
+
+def clear(terminal, frames, session):
+    """Empty the line, so that every trial starts alike."""
+    terminal.call("input", id=session, data=[0x15])
+    after, old = count(frames, session, 0)
+    while old != 0:
+        after, new = count(frames, session, after)
+        old = old if new is None else new
+
+
 def echo(terminal, frames, session, done=None):
     """Milliseconds until each of some characters is on the screen."""
     times = []
-    after = 0
-
-    def shown(until):
-        nonlocal after
-        while True:
-            frame = frames.call("poll", id=session, after=after, delta=True, wait=1000)
-            after = frame["seq"]
-            if "lines" in frame and until(count := visible(frame).count("x")):
-                return count
-
-    old = shown(lambda _: True)
+    after, old = count(frames, session, 0)
     for i in range(KEYS):
         if done and done.is_set():
             break
-        if old > 60:
-            terminal.call("input", id=session, data=[0x15])
-            old = shown(lambda count: count == 0)
         start = monotonic()
         # The answer comes while the other connection waits for the screen.
         key = {"op": "input", "id": session, "data": [ord("x")]}
         terminal.socket.sendall(json.dumps(key).encode() + b"\n")
-        old = shown(lambda count, old=old: count > old)
+        new = None
+        while new is None or new <= old:
+            after, new = count(frames, session, after)
+        old = new
         times.append((monotonic() - start) * 1000)
         assert "error" not in json.loads(terminal.reader.readline())
         sleep(0.05 + i % 7 / 50)
@@ -130,9 +135,10 @@ def echo(terminal, frames, session, done=None):
 
 
 def report(label, times):
-    times.sort()
-    middle, late = statistics.median(times), times[int(len(times) * 0.95) - 1]
-    print(f"  {label:28}{middle:7.0f}{late:7.0f}{times[-1]:7.0f}  ({len(times)} keys)")
+    if not times:
+        return print(f"  {label:28}arrived before the first key")
+    middle, late, _, worst = percentiles(times)
+    print(f"  {label:28}{middle:7.0f}{late:7.0f}{worst:7.0f}  ({len(times)} keys)")
 
 
 def measure(remote, folder, session, megabits, trip, ahead):
@@ -163,6 +169,7 @@ def measure(remote, folder, session, megabits, trip, ahead):
                 for connection in (terminal, frames):
                     connection.socket.settimeout(60)
                 terminal.call("claim", id=session)
+                clear(terminal, frames, session)
                 report("no file", echo(terminal, frames, session))
                 for name in ("text", "random"):
                     done, took = Event(), []
@@ -173,6 +180,7 @@ def measure(remote, folder, session, megabits, trip, ahead):
                         took.append(monotonic() - start)
                         done.set()
 
+                    clear(terminal, frames, session)
                     thread = Thread(target=take)
                     thread.start()
                     times = echo(terminal, frames, session, done)

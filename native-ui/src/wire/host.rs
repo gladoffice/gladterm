@@ -297,6 +297,7 @@ impl Files {
             return Ok(Start {
                 size,
                 id,
+                saves: self.saves,
                 // The size of a file in /sys says nothing about its text.
                 partial: !part.end || size > most as u64,
                 bytes,

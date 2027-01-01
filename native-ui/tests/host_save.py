@@ -479,7 +479,9 @@ def leave(front, wid):
     # Save goes on once it is saved.
     edit("other.txt", mine, "kept ")
     row("crlf.txt").do_action(0)
-    answer("Save")
+    shows(QUESTION)
+    # The pane has a button with this name too. This one has the keyboard.
+    x("key", "Return")
     wait("the other file", lambda: shown() == "one\r\ntwo\r\n")
     assert path.read_text() == "kept " + mine
     # It does not if the file changed.
@@ -487,7 +489,7 @@ def leave(front, wid):
     path.write_bytes(b"other\n")
     row("crlf.txt").do_action(0)
     shows(QUESTION)
-    press("Save")
+    x("key", "Return")
     shows(CHANGED)
     answer("Cancel")
     assert shown().startswith("xkept") and path.read_bytes() == b"other\n"
@@ -496,7 +498,12 @@ def leave(front, wid):
     shows(f"workstation:{SHOP.parent}")
     assert path.read_bytes() == b"other\n"
     show(wid)
-    # The window goes with what the user gave up.
+    nothing_left()
+
+
+def leave_last(wid):
+    """The window goes with what the user gave up."""
+    at = ("--window", str(cli("window", "list")["windows"][0]["window"]))
     edit("other.txt", "other\n", "y")
     # The view outlives the last terminal of its host.
     sp.run([CLI[0], "tab", "close", "--keep", *at], check=True, timeout=30)
@@ -504,6 +511,9 @@ def leave(front, wid):
     assert shown() == "yother\n" and edited()
     close_window(int(wid))
     answer("Don’t save")
+    name = ["xdotool", "getwindowname", wid]
+    gone = lambda: sp.run(name, check=False, capture_output=True).returncode != 0
+    wait("the window is gone", gone)
 
 
 BIG = "".join(f"line {i}\n" for i in range(1, 12_001)).encode()
@@ -540,12 +550,13 @@ def main():
                 plain_saves(front, wid)
                 read_only()
                 conflicts(front, wid)
+                leave(front, wid)
                 cuts(front, ssh_pid)
             # The terminal took the keyboard when it went offline.
             press("Refresh    F5")
             with accept():
                 connect_again(front)
-                leave(front, wid)
+                leave_last(wid)
     assert not list(SHOP.glob("*.txt")), "a file of this computer"
     print("Save files of an SSH host: cuts, conflicts and unsaved text OK")
 

@@ -758,9 +758,13 @@ impl Tabs {
         }
         self.closed.shown(&tools);
         self.docks.recent.retain(|i| tools.contains(i));
-        self.docks
-            .panes
-            .retain(|item, p| tools.contains(item) || p.view.read(cx).busy());
+        self.docks.panes.retain(|item, p| {
+            let kept = tools.contains(item) || p.view.read(cx).busy();
+            if !kept {
+                crate::views::player::wish(None, cx);
+            }
+            kept
+        });
         let mut missing: Vec<_> = tools
             .iter()
             .filter(|i| matches!(i, Item::Builtin(..)) && !self.docks.panes.contains_key(i))

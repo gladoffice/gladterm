@@ -586,6 +586,8 @@ pub struct ChatView {
     pictures: crate::worker::Pictures,
     /// Files that were newer when the user opened them.
     newer: std::collections::HashMap<std::path::PathBuf, std::time::SystemTime>,
+    /// Looks for the file of the picture that was clicked last.
+    opening: Option<gpui::Task<()>>,
     /// The loader has previews of this view.
     pictures_open: bool,
     blocks: Vec<Block>,
@@ -659,6 +661,7 @@ impl ChatView {
             unread: Unread::default(),
             pictures: Default::default(),
             newer: Default::default(),
+            opening: None,
             pictures_open: false,
             patches: patches::Patches::default(),
             blocks: vec![],

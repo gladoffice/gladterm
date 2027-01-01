@@ -191,6 +191,11 @@ impl Views {
         self.documents.check.is_none()
     }
 
+    /// The page is there and has the latest version of its file.
+    pub(crate) fn settled(&self) -> bool {
+        self.picture_ready() && !matches!(self.page, None | Some(Load::Pending { .. }))
+    }
+
     /// All documents in the order of their tabs.
     pub(crate) fn documents_info(&self, place: &Place, cx: &App) -> Vec<DocumentInfo> {
         let (before, after) = self.documents.others.split_at(self.documents.active);

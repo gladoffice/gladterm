@@ -377,7 +377,6 @@ impl Views {
         self.visible = visible;
         self.recheck_place();
         if !visible {
-            self.documents.plays = false;
             self.menu = None;
             self.close_folders(cx);
             self.close_recent_files(cx);
@@ -397,6 +396,7 @@ impl Views {
                     self.git_panel.clear();
                     self.page = None;
                 }
+                Kind::Editor => player::wish(None, cx),
                 _ => {}
             }
         }
@@ -607,7 +607,6 @@ impl Views {
                 if kind == Kind::Editor {
                     views.find_live_video(cx);
                     views.jump_to_location(cx);
-                    views.play_awaited(cx);
                 }
                 if let Some(branch) = branch {
                     views.set_head(branch, cx);

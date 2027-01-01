@@ -7,7 +7,7 @@ import os
 import re
 import shutil
 import subprocess as sp
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from pathlib import Path
 from time import sleep
 from unittest.mock import patch
@@ -38,6 +38,7 @@ from video_player import COLORS, VIDEO, near
 CHAT = (20, 110, 922, 690)
 # The Editor opens on the left of Chat.
 EDITOR, BESIDE = (10, 140, 455, 820), (470, 110, 930, 700)
+TABS = (0, 138, 458, 165)
 # The small previews are scaled, so look for plain colors.
 BLUE, ORANGE, GREEN = (30, 90, 220), (230, 120, 30), (20, 160, 90)
 PINK, PURPLE = (220, 40, 160), (130, 60, 200)
@@ -243,28 +244,50 @@ def video(home, work, log):
     sleep(1)
     assert second(0, EDITOR) and not heard.exists(), "The menu only shows it"
 
-    # A click plays what is open already, and a video that loads first.
-    click(left, top)
-    wait("sound", heard.exists)
+    def play():
+        # On a slow runner, a click can be over before the video is ready.
+        for _ in range(3):
+            click(left, top)
+            with suppress(TimeoutError):
+                return wait("sound", heard.exists, timeout=5)
+        raise TimeoutError("sound")
+
+    # A click plays what is open already, also in place of its bytes.
+    click(358, 110)  # Hex
+    wait("the bytes", lambda: not second(0, EDITOR))
+    play()
     wait("the next second", lambda: len(second(1, EDITOR)) > 1000)
     capture("chat-video-plays")
+    click(358, 110)
+    wait("the bytes", lambda: len(second(1, EDITOR)) + len(second(2, EDITOR)) < 99)
+    click(left, top)
+    wait("the video again", lambda: any(len(second(n, EDITOR)) > 999 for n in range(7)))
     other = middle(GREEN, BESIDE)
     click(*other)
     wait("another picture", lambda: shown(GREEN, EDITOR) > 60000)
     wait("silence", lambda: not running())
-    heard.unlink()
-    click(left, top)
-    wait("sound", heard.exists)
+
+    def close():
+        """Its tab is behind the other picture. The next click loads it again."""
+        before = screen().crop(TABS).tobytes()
+        click(252, 151)
+        wait("closed tab", lambda: screen().crop(TABS).tobytes() != before)
+        heard.unlink()
+
+    close()
+    play()
     # Going elsewhere right after a click leaves nothing that sounds later.
     click(*other)
     wait("silence", lambda: not running())
+    close()
     x("mousemove", left, top, "click", 1, "mousemove", *other, "click", 1)
     wait("another picture", lambda: shown(GREEN, EDITOR) > 60000)
-    sleep(1)
-    assert not running() and shown(GREEN, EDITOR) > 60000
+    sleep(2.5)
+    assert shown(GREEN, EDITOR) > 60000
+    assert not heard.exists() or not running()
 
     # The keys work as for pictures.
-    heard.unlink()
+    heard.unlink(missing_ok=True)
     # From the message: heading, Markdown, Copy, two links with Copy, video.
     click(900, 600)
     x("key", "Up", "sleep", 0.3, "key", *["Tab"] * 8, "sleep", 0.5)

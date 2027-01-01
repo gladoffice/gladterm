@@ -19,8 +19,6 @@ enum Line {
         text: Option<String>,
         urgency: Urgency,
         when: When,
-        /// The program wants to know what becomes of it.
-        report: bool,
     },
     Withdrawn {
         session: u64,
@@ -59,7 +57,6 @@ struct Shown {
     number: u64,
     /// In the list or in the notice of the window.
     message: u64,
-    report: bool,
 }
 
 #[derive(Default)]
@@ -164,7 +161,7 @@ impl Tabs {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (session, number, replaces, title, text, urgency, when, report) = match line {
+        let (session, number, replaces, title, text, urgency, when) = match line {
             Line::Withdrawn { session, number } => {
                 return self.withdraw_program_notice(service, session, number, cx);
             }
@@ -176,10 +173,7 @@ impl Tabs {
                 text,
                 urgency,
                 when,
-                report,
-            } => (
-                session, number, replaces, title, text, urgency, when, report,
-            ),
+            } => (session, number, replaces, title, text, urgency, when),
         };
         let Some((pane, page)) = self.controlling(service, session, cx) else {
             return;
@@ -218,13 +212,11 @@ impl Tabs {
                 session,
                 number,
                 message,
-                report,
             }),
             // Nobody will see it. Let the program stop waiting.
-            None if report => {
+            None => {
                 let _ = page.read(cx).view.notified(number, false);
             }
-            None => {}
         }
         self.sweep_program_notices(cx);
     }
@@ -252,9 +244,10 @@ impl Tabs {
         }
     }
 
-    /// Tell programs that wait about messages that left the list and the window.
+    /// Tell the service about messages that left the list and the window. It
+    /// keeps a list of them and knows which programs wait for an answer.
     pub(super) fn close_program_notices(&mut self, cx: &Context<Self>) {
-        if self.program_notices.shown.iter().any(|s| s.report) {
+        if !self.program_notices.shown.is_empty() {
             self.sweep_program_notices(cx);
         }
     }
@@ -276,9 +269,7 @@ impl Tabs {
     }
 
     fn answer_program(&self, shown: &Shown, opened: bool, cx: &Context<Self>) {
-        if shown.report
-            && let Some((_, page)) = self.controlling(&shown.service, shown.session, cx)
-        {
+        if let Some((_, page)) = self.controlling(&shown.service, shown.session, cx) {
             let _ = page.read(cx).view.notified(shown.number, opened);
         }
     }
@@ -317,7 +308,6 @@ mod tests {
             session,
             number: 1,
             message: 10 + session,
-            report: false,
         };
         let mut notices = ProgramNotices {
             shown: vec![shown("a", 1), shown("a", 2), shown("b", 1)],

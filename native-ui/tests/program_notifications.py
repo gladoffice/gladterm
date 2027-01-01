@@ -150,6 +150,16 @@ def exercise(cli):
         send("i=8;In front")
         assert events.next("notification.added")["text"] == "In front"
     assert texts() == []
+
+    # The service forgets those that left, even if the program wants no report.
+    def alive():
+        received.write_bytes(b"")
+        send("i=q:p=alive;")
+        x("sleep", 0.3)
+        return received.read_bytes()
+
+    wait("none is alive", lambda: alive() == b"\x1b]99;i=q:p=alive;\x1b\\")
+    received.write_bytes(b"")
     cli.text("cli", "activate-pane", "--pane-id", first)
 
     cli.text("notification", "clear")

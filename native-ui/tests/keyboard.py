@@ -102,7 +102,7 @@ def exercise(api, wid):
     row = sorted(p.name for p in HOME.iterdir() if p.is_dir()).index("aaa")
     choose(row, "name", folder=True)
     wait("name copied", lambda: clipboard() == "aaa")
-    keys("Menu", *["Down"] * 5, "Return")
+    keys("Menu", *["Down"] * 6, "Return")
     wait("path copied", lambda: clipboard() == str(HOME / "aaa"))
 
     # The review of a paste starts on Cancel.

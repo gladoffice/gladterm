@@ -62,9 +62,9 @@ MARGIN = 11
 def choose(row, command, *, folder=False):
     y = file_row(row)
     groups = [
-        ["open", "cd", "external", "reveal"]
+        ["open", "cd", "external", "reveal", "bookmark"]
         if folder
-        else ["open", "external", "reveal", "related"],
+        else ["open", "external", "reveal", "related", "bookmark"],
         ["path", "relative", "name", *(["tree"] if folder else [])],
         ["new", "mkdir"],
         ["cut", "copy", "paste"],
@@ -95,6 +95,7 @@ ROOT = [
     "cd",
     "external",
     "reveal",
+    "bookmark",
     "path",
     "name",
     "tree",
@@ -435,7 +436,7 @@ class FileBrowser(ProjectDesktop):
     def test_folder_menu_fits_and_wheel_does_not_shift_commands(self):
         with self.project_window():
             y = file_row(0)
-            height = 20 * 32 + 6 * 9
+            height = 21 * 32 + 6 * 9
             top = min(y + 5, 866 - MARGIN - height)
             last = top + height - 26, top + height - 2
             x("mousemove", 152, y, "click", 3, "mousemove", 540, y)
@@ -444,7 +445,7 @@ class FileBrowser(ProjectDesktop):
             before = screen()
             # Check both sides of the divider in the popup.
             self.assertTrue(text_at((403, top + 7, 489, top + 27)))
-            self.assertNotEqual(before.getpixel((320, top + 132)), classic.TOOLBAR)
+            self.assertNotEqual(before.getpixel((320, top + 164)), classic.TOOLBAR)
             box = (157, top, 497, top + height)
             x("mousemove", 299, top + 205, "click", 5, "mousemove", 540, y)
             wait(
@@ -830,7 +831,7 @@ class FileBrowser(ProjectDesktop):
             return screen().getpixel((300, 181)) == classic.TOOLBAR
 
         with self.project_window():
-            click(180, 143)
+            click(110, 143)
             wait("menu below the path", shown)
             click(150, 143)  # Only moves the caret.
             x("sleep", 0.3)
@@ -1066,7 +1067,7 @@ class FileBrowser(ProjectDesktop):
             # A held Enter chooses once and does not reach the terminal.
             click(370, 340)
             before = prompts()
-            click(180, 143)
+            click(110, 143)
             keys("Down")
             x("keydown", "Return", "sleep", 1, "keyup", "Return")
             wait("fixed again", lambda: files_view(wid)["follow"] == "fixed")

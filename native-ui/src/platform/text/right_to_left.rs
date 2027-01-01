@@ -361,7 +361,11 @@ fn marks_stay_at_their_letters() {
             let found = sides(&line, at, letter.len());
             let wanted = sides(&bare, place, c.len_utf8());
             let far = (found.0 - wanted.0).abs().max((found.1 - wanted.1).abs());
-            assert!(far < 0.5, "{text}: {letter} {found:?} {wanted:?}");
+            assert!(
+                far < 0.5,
+                "{text:?}: {letter} {found:?} {wanted:?} {:?}",
+                line.runs()
+            );
             // A mark can hang over the next letter, but not further.
             for glyph in line.runs().iter().flat_map(|run| &run.glyphs) {
                 if (at..at + letter.len()).contains(&line.text_index(glyph.index)) {

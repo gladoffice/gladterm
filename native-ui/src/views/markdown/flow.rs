@@ -1427,7 +1427,13 @@ mod tests {
                 };
                 let left = all.iter().map(|span| span.start).min().unwrap();
                 let right = all.iter().map(|span| span.end).max().unwrap();
-                let edge = if rtl { right - px(width) } else { left };
+                // A row can be wider by less than half a pixel, and then starts at zero.
+                let edge = if rtl {
+                    right - px(width).max(right - left)
+                } else {
+                    left
+                };
+                assert!(right - left <= px(width + 0.5), "{} {all:?}", flow.text);
                 assert!(edge.abs() < px(0.01), "{} {all:?}", flow.text);
                 let row = &flow.text[line.range.clone()];
                 assert_eq!(shown(&flow, line).len(), row.trim_end().len(), "{row}");

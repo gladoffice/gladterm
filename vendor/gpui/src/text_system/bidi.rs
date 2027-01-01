@@ -190,12 +190,38 @@ pub(super) fn arrange(
                 boundaries.push(place);
             }
             let range = byte(first + index)..byte(first + index + 1);
-            boxes.push(Letter {
-                range: range.clone(),
+            // DirectWrite can give a mark for the direction no glyph of its own. It takes
+            // no room from the letter that it shares one with.
+            let mark = |c| matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}');
+            let part = &text[range.clone()];
+            let start = range.end - part.trim_start_matches(mark).len();
+            let end = range.start + part.trim_end_matches(mark).len();
+            let body = if start < end {
+                start..end
+            } else {
+                range.clone()
+            };
+            let letter = Letter {
+                range: body.clone(),
                 left,
                 right: left + advance,
                 rtl: levels[index].is_rtl(),
-            });
+            };
+            for (range, leading) in [
+                (range.start..body.start, true),
+                (body.end..range.end, false),
+            ] {
+                if !range.is_empty() {
+                    let x = letter.side(leading);
+                    boxes.push(Letter {
+                        range,
+                        left: x,
+                        right: x,
+                        ..letter
+                    });
+                }
+            }
+            boxes.push(letter);
             order.parts.push((at, range.start));
             at += range.len();
             left += advance;

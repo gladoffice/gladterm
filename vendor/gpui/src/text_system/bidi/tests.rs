@@ -582,6 +582,36 @@ fn unusual_glyphs_keep_their_characters() {
         [px(30.), px(10.), px(0.)]
     );
 
+    // A mark without a glyph, as from DirectWrite, behind a letter and in front of one.
+    for (text, letters, places) in [
+        (
+            "א\u{200f}ב",
+            [5, 0],
+            [(0, 20.), (2, 10.), (5, 10.), (7, 0.)],
+        ),
+        (
+            "\u{200f}אב",
+            [5, 3],
+            [(0, 20.), (3, 20.), (5, 10.), (7, 0.)],
+        ),
+    ] {
+        let layout = LineLayout {
+            width: px(20.),
+            len: 7,
+            runs: vec![ShapedRun {
+                font_id: FontId(1),
+                glyphs: [glyph(letters[0], 0.), glyph(letters[1], 10.)]
+                    .into_iter()
+                    .collect(),
+            }],
+            ..Default::default()
+        };
+        let (_, _, order) = arrange(&layout, text, None, |_, _| SmallVec::new()).unwrap();
+        for (at, x) in places {
+            assert_eq!(order.caret(at), (0, px(x)), "{text:?} {at}");
+        }
+    }
+
     let empty = LineLayout::default();
     let (_, _, order) = arrange(&empty, "ש", None, |_, _| SmallVec::new()).unwrap();
     assert_eq!(order.caret(0), (0, px(0.)));

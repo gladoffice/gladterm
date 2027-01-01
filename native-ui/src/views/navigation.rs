@@ -516,12 +516,13 @@ impl Views {
                 let item = &entries[0];
                 let change = match operation {
                     Operation::Rename => {
-                        let path = named_path(item.path.parent().unwrap(), &input.unwrap())
-                            .map_err(anyhow::Error::msg)?;
-                        if path == item.path {
+                        let input = input.unwrap();
+                        // The field cannot show every name exactly. Nobody changed this one.
+                        if *input == *item.path.file_name().unwrap().to_string_lossy() {
                             return Ok(Outcome::Done);
                         }
-                        Change::Rename(path)
+                        let path = named_path(item.path.parent().unwrap(), &input);
+                        Change::Rename(path.map_err(anyhow::Error::msg)?)
                     }
                     Operation::Move => Change::Transfer(
                         Transfer::Move,

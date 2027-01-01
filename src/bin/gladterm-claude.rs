@@ -68,6 +68,21 @@ fn settings(exe: &Path, log: &Path, windows: bool) -> Result<Value> {
     Ok(json!({"hooks":hooks}))
 }
 
+/// Claude Code shows pictures only in terminals that it knows by name. These
+/// documented variables say that this one draws them, unless the user has set
+/// them. The first alone is not enough in 2.1.358.
+const PICTURES: [&str; 2] = [
+    "CLAUDE_CODE_IMAGE_THUMBNAILS",
+    "CLAUDE_CODE_FORCE_TERMINAL_IMAGES",
+];
+
+/// Inside tmux or screen, Claude Code would show empty boxes instead of text.
+/// On Windows nobody has checked what the console passes on.
+fn pictures(set: impl Fn(&str) -> bool) -> impl Iterator<Item = &'static str> {
+    let drawn = cfg!(unix) && !set("TMUX") && !set("STY");
+    PICTURES.into_iter().filter(move |name| drawn && !set(name))
+}
+
 fn launch(project: &Path, program: &Path, args: &[OsString]) -> Result<()> {
     // The desktop names the conversation first, before the user's own options.
     let resume = match args {
@@ -101,7 +116,8 @@ fn launch(project: &Path, program: &Path, args: &[OsString]) -> Result<()> {
         .env_remove("GLADTERM_EVENT_READER")
         .arg("--settings")
         .arg(path)
-        .args(args);
+        .args(args)
+        .envs(pictures(|name| env::var_os(name).is_some()).map(|name| (name, "1")));
     let error = exec(&mut claude);
     Err(format!("Cannot start claude. Check the daemon's PATH. {error}").into())
 }
@@ -493,6 +509,17 @@ mod tests {
 
     fn record(path: &Path, input: impl Read) -> Result<()> {
         super::record(path, None, input)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pictures_are_on_unless_the_user_or_tmux_decides() {
+        let with = |set: &[&str]| pictures(|name| set.contains(&name)).collect::<Vec<_>>();
+        assert_eq!(with(&[]), PICTURES);
+        assert_eq!(with(&[PICTURES[0]]), [PICTURES[1]]);
+        for inside in ["TMUX", "STY"] {
+            assert!(with(&[inside]).is_empty());
+        }
     }
 
     #[test]

@@ -592,7 +592,7 @@ impl Tabs {
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .drag_over::<Source>(move |s, _, _, _| s.bg(rgb(drop_bg.0)))
             .on_drop(cx.listener(move |tabs, source: &Source, w, cx| {
-                tabs.place_view(source.clone(), Some(id), None, w, cx);
+                tabs.drop_view(source, Some(id), None, w, cx);
             }))
             .map(|s| {
                 let scroll = self.scroll.clone();
@@ -762,7 +762,7 @@ impl Tabs {
             .items_center()
             .gap_1()
             .on_drop(cx.listener(|tabs, source: &Source, w, cx| {
-                tabs.place_view(source.clone(), None, None, w, cx);
+                tabs.drop_view(source, None, None, w, cx);
             }))
             .child(row)
             .when(moving, |s| {

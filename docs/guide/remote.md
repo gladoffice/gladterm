@@ -92,7 +92,7 @@ On the desktop substitute the actual host socket and SSH alias. Keep this comman
 local_dir=$(mktemp -d)
 printf '%s\n' "$local_dir/host"
 remote=/run/user/1000/gladterm-1000/control
-ssh -NTC -L "$local_dir/host:$remote" myhost
+ssh -NTC -oClearAllForwardings=no -L "$local_dir/host:$remote" myhost
 ```
 
 In a second desktop terminal, set `sock` to the printed **local** path. Verify the connection with `list`. The final command reopens the last window for that service or starts a shell on the host. Use `attach ID` to connect to a specific session. If you use `open --cd`, supply an absolute host directory.
@@ -114,4 +114,4 @@ The [Android](../../mobile/README.md) and [iOS](../../mobile/ios/README.md) comp
 3. Choose **Add host**, enter the address, user and port and tap **Check fingerprint**. On a trusted host terminal, run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`. Compare the full SHA256 fingerprint. Only if it matches, tap **Confirm and connect**.
 4. Select a session to watch its current plain-text viewport. Drag to pan and long-press to copy. For a control-enabled key, release the desktop first, then tap **Take control**. Use the arrow keys or **Tab** to move through a menu. Send text, check the screen and use the separate **Enter** button when needed. Some programs act on individual keystrokes. Tap **Release** to return control.
 
-Read-only access covers every GladTerm session of this account, including sensitive visible text. Control can run commands through an existing shell. The phone cannot create or remove sessions, resize the terminal, open Chat or receive notifications in the background. Backgrounding disconnects and discards unsent text. After reconnecting, inspect the screen before sending anything again. For a lost phone, revoke its key on each host and end its active SSH connections.
+Read-only access covers every GladTerm session of this account, including sensitive visible text. Control can run commands through an existing shell. The phone cannot create or remove sessions, resize the terminal, open Chat or receive notifications in the background. Backgrounding disconnects and discards unsent text. If the connection ends while the app is open, a line you sent without an answer stays as **Delivery unknown**, or as **Not sent** if the terminal did not accept it. After reconnecting, inspect the screen before sending anything again. For a lost phone, revoke its key on each host and end its active SSH connections.

@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -77,6 +78,12 @@ sealed interface Page {
     data class Offline(val host: Host?, val reason: String) : Page
 }
 
+/** Typed text, empty for a key. Once SENT it can have reached the host. Only the link
+ *  sets that, and it stays as it is from the end of the link. */
+class Line(val text: String) {
+    var sent = false
+}
+
 /** One connection. A call that waits for a silent host holds up no other connection. */
 private class Link {
     // All blocking calls, including destruction after onStop, run in order.
@@ -85,15 +92,39 @@ private class Link {
     // a poll mid-read would advance the remote revision without updating the UI.
     val request = Mutex()
     private var client: Mobile? = null
+    // Why no more calls may start.
+    private var end: Exception? = null
+
+    /** Every call starts here, in the lane. This alone decides whether a line leaves. */
+    @Synchronized
+    private fun start(line: Line? = null) {
+        end?.let { throw it }
+        line?.sent = true
+    }
+
+    /** A line that has not left by now never does. */
+    @Synchronized
+    fun end(reason: Exception = CancellationException()) {
+        if (end == null) end = reason
+    }
 
     suspend fun open(connect: () -> Mobile) = withContext(lane) {
+        start()
         val opened = connect()
         client = opened
         ensureActive()
         opened.sessions()
     }
 
-    suspend fun <T> run(block: Mobile.() -> T) = withContext(lane) { checkNotNull(client).block() }
+    suspend fun <T> run(line: Line? = null, block: Mobile.() -> T) = withContext(lane) {
+        start(line)
+        try {
+            checkNotNull(client).block()
+        } catch (e: MobileException.Disconnected) {
+            end(e)
+            throw e
+        }
+    }
 
     /** Call this in the lane. A canceled attempt to connect has ended by then. */
     fun close() {
@@ -131,11 +162,11 @@ class Controller(private val scope: CoroutineScope, context: Context) {
     // Only sending, the person or leaving the terminal ends a draft. It survives a
     // release and the end of the session.
     var draft by mutableStateOf(TextFieldValue())
-    // Drafts that lost their connection. They stay until the person leaves this host.
-    var unsent by mutableStateOf<List<String>>(emptyList())
+    // Lines that lost their connection. They stay until the person leaves this host.
+    var unsent by mutableStateOf<List<Line>>(emptyList())
         private set
-    // The host has not confirmed the last input.
-    private var writing = false
+    // The input that the host has not confirmed.
+    private var input: Line? = null
 
     init {
         action { hosts = withContext(disk) { storage.hosts() } }
@@ -185,8 +216,8 @@ class Controller(private val scope: CoroutineScope, context: Context) {
 
     // A result belongs to the page that asked for it. After a disconnect even a late
     // refusal must change nothing.
-    private suspend fun <T> remote(block: Mobile.() -> T) = try {
-        link.run(block)
+    private suspend fun <T> remote(line: Line? = null, block: Mobile.() -> T) = try {
+        link.run(line, block)
     } finally {
         currentCoroutineContext().ensureActive()
     }
@@ -225,8 +256,7 @@ class Controller(private val scope: CoroutineScope, context: Context) {
                 }
             } catch (e: MobileException) {
                 ensureActive()
-                // An input that waits behind this poll matters more than its reason.
-                if (writing) disconnect() else disconnect(userMessage(e))
+                disconnect(userMessage(e))
             }
         }
     }
@@ -288,27 +318,40 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         page = current.copy(screen = remote { live() })
     }
 
-    fun send(current: Page.Terminal, text: String, refused: () -> Unit) =
-        write(current, refused) { send(text, current.screen.revision) }
+    /** Send TEXT as it was shown, unless the draft has changed since. */
+    fun send(current: Page.Terminal, text: String) {
+        if (busy || text != draft.text) return
+        // The field stays editable, or the keyboard would close. Take the text out
+        // so it cannot be sent twice.
+        draft = TextFieldValue()
+        write(current, text) { send(text, current.screen.revision) }
+    }
 
     fun press(current: Page.Terminal, key: TerminalKey) =
         write(current) { press(key, current.screen.revision) }
 
-    private fun write(current: Page.Terminal, refused: () -> Unit = {}, input: Mobile.() -> Unit) {
+    private fun write(current: Page.Terminal, text: String = "", call: Mobile.() -> Unit) {
         if (busy) return
-        // From the tap on, because the input can wait here for the answer to a poll.
-        writing = true
+        val line = Line(text)
+        input = line
         action {
             try {
-                remote(input)
+                remote(line, call)
             } catch (e: MobileException.Rejected) {
-                writing = false
-                refused()
+                input = null
+                restore(text)
                 throw e
             }
-            writing = false
+            input = null
             update(current)
         }
+    }
+
+    /** Put a text that did not arrive back in front of what was typed since. */
+    private fun restore(text: String) {
+        if (text.isEmpty()) return
+        val all = text + draft.text
+        draft = TextFieldValue(all, TextRange(all.length))
     }
 
     // Let a running request finish, so that its result is known. A host that does not
@@ -353,9 +396,7 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         unsent = emptyList()
     }
 
-    fun disconnect(reason: String = resources.getString(
-        if (writing) R.string.core_connection_lost else R.string.connection_closed
-    )): Boolean {
+    fun disconnect(reason: String? = null): Boolean {
         pastingInvitation = false
         val host = when (val current = page) {
             is Page.Sessions -> current.host
@@ -364,12 +405,18 @@ class Controller(private val scope: CoroutineScope, context: Context) {
             is Page.Add -> null
             else -> return false
         }
+        // First, so that no line can leave after the cancellation.
+        link.end()
         job?.cancel()
         poll?.cancel()
         departure?.cancel()
         leaving = false
-        writing = false
-        if (page is Page.Terminal && draft.text.isNotEmpty()) unsent = unsent + draft.text
+        val last = input
+        input = null
+        // A line of its own, as what was typed since has certainly not been sent.
+        if (last?.sent == true && last.text.isNotEmpty()) unsent = unsent + last
+        else restore(last?.text.orEmpty())
+        if (page is Page.Terminal && draft.text.isNotEmpty()) unsent = unsent + Line(draft.text)
         draft = TextFieldValue()
         val old = link
         link = Link()
@@ -377,7 +424,8 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         busy = false
         if (page is Page.Add) return false
         notice = ""
-        page = Page.Offline(host, reason)
+        page = Page.Offline(host, reason ?: resources.getString(
+            if (last?.sent == true) R.string.core_connection_lost else R.string.connection_closed))
         return true
     }
 }

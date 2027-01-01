@@ -827,8 +827,10 @@ impl HostView {
         let selected = self.selected.as_ref() == Some(&line.path);
         let name = plain(&line.entry.name);
         let path = line.path.clone();
+        // Another folder can have the same path in it.
+        let root = self.tree.as_ref().map(|tree| &tree.root.folder);
         div()
-            .id(("host-entry", at))
+            .id(format!("host-entry {root:?} {path:?}"))
             .role(Role::TreeItem)
             .aria_label(name.clone())
             .aria_level(line.depth)

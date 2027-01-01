@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import shutil
 import subprocess
 import tempfile
 import textwrap
@@ -14,6 +15,7 @@ echo "$*" >> "$LOG"
 case "$*" in
     'run list '*) echo 1 ;;
     'release view --json tagName '*) echo "$LATEST" ;;
+    'release list '*) printf '%s\n' $LATEST ;;
     'release view '*) cat "$PUBLISHED" ;;
     'release download '*) cp "$DIST"/* .; eval "$CHANGE" ;;
     'attestation verify '*) (cd "$DIST" && sha256sum -- *.*) ;;
@@ -59,7 +61,7 @@ class Publish(unittest.TestCase):
         ]
         return packages, others
 
-    def publish(self, version, latest, published="", change=""):
+    def publish(self, version, latest, published="", change="", local=None):
         """Return the exit code and how gh was asked to create the release."""
         run = Path(tempfile.mkdtemp(dir=self.temp))
         dist = run / "dist"
@@ -69,6 +71,8 @@ class Publish(unittest.TestCase):
             (dist / name).write_text(name)
             digest = hashlib.sha256(name.encode()).hexdigest()
             (dist / f"{name}.sha256").write_text(f"{digest}  {name}\n")
+        for name, checksum in (local or {}).items():
+            shutil.copy(dist / checksum, dist / f"{name}.sha256")
         (run / "assets").write_text(published)
         log = run / "log"
         done = subprocess.run(
@@ -113,6 +117,42 @@ class Publish(unittest.TestCase):
                 (call,) = created
                 self.assertIn(f"v{version} --verify-tag {kind} --title", call)
 
+    def test_a_checksum_file_names_its_own_package(self):
+        version = "1.0.0-beta.1"
+        packages, others = self.names(version)
+        for one, other in (packages[:2], others[:2]):
+            done, created, _ = self.publish(
+                version, "v1.0.0-alpha.1", local={one: f"{other}.sha256"}
+            )
+            self.assertNotEqual(done.returncode, 0)
+            self.assertIn(one, done.stdout)
+            self.assertEqual(created, [])
+
+    def test_the_previous_version_is_always_older(self):
+        # In the order of publication.
+        tags = "v1.1.0-beta.1 v1.0.1 v1.0.0 v1.0.0-beta.10 v1.0.0-beta.9"
+        for tag, previous in (
+            ("v1.0.1", "v1.0.0"),
+            ("v1.0.0", "v1.0.0-beta.10"),
+            ("v1.0.0-beta.11", "v1.0.0-beta.10"),
+            ("v1.0.0-beta.10", "v1.0.0-beta.9"),
+            ("v1.0.0-beta.9", ""),
+        ):
+            with self.subTest(tag):
+                done = subprocess.run(
+                    [ROOT / ".github/previous-tag.sh", tag],
+                    env={
+                        "PATH": f"{self.temp / 'bin'}:{os.environ['PATH']}",
+                        "LOG": "/dev/null",
+                        "LATEST": tags,
+                    },
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(done.stdout.strip(), previous)
+                self.assertEqual(done.returncode == 0, bool(previous))
+
     def test_a_retry_accepts_only_the_same_release(self):
         version = "1.0.0-beta.1"
         packages, others = self.names(version)
@@ -134,7 +174,14 @@ class Publish(unittest.TestCase):
         verified = {c.split()[2] for c in calls if c.startswith("attestation")}
         self.assertEqual(verified, set(packages + others))
         x64, arm64 = (n for n in packages if n.endswith(".tar.gz"))
-        for change in (f"echo > {x64}", f"mv {x64} x; mv {arm64} {x64}; mv x {arm64}"):
+        intel, apple = (n for n in others if n.endswith(".dmg"))
+        for change in (
+            f"echo > {x64}",
+            f"mv {x64} x; mv {arm64} {x64}; mv x {arm64}",
+            f"cp {intel}.sha256 {apple}.sha256",
+            # Both lines in one file look right only if the files are joined.
+            f"cat {apple}.sha256 >> {intel}.sha256; : > {apple}.sha256",
+        ):
             with self.subTest(change):
                 done, created, _ = self.publish(
                     version, "", "\n".join(complete), change

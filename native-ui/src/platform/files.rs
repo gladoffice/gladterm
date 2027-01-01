@@ -451,7 +451,11 @@ fn slow_place(mounts: &[(PathBuf, bool)], path: &Path) -> Option<PathBuf> {
             if mount.is_some_and(|(_, slow)| *slow) {
                 return Some(next.join(after));
             }
-            if let Ok(target) = fs::read_link(&next) {
+            // Windows takes `C:` alone for the current folder on that drive, which
+            // can be a link.
+            if matches!(part, Component::Normal(_))
+                && let Ok(target) = fs::read_link(&next)
+            {
                 links += 1;
                 if links > 40 {
                     return Some(next.join(after));
@@ -850,11 +854,17 @@ mod tests {
         fs::create_dir(&full)?;
         fs::write(full.join("keep"), "keep")?;
 
+        let twin = path("FILE");
+        if !twin.exists() {
+            fs::hard_link(&file, &twin)?;
+        }
         for source in [&file, &folder] {
-            for taken in [&file, &folder, &link, &empty, &full] {
+            for taken in [&file, &folder, &link, &empty, &full, &twin] {
                 // macOS accepts a new name for the same file, for example in
                 // other letter case. Nothing is replaced.
-                if cfg!(target_os = "macos") && source == taken {
+                if cfg!(target_os = "macos")
+                    && (source == taken || *source == file && *taken == twin)
+                {
                     continue;
                 }
                 let error = rename_new(source, taken).unwrap_err();
@@ -871,6 +881,69 @@ mod tests {
         assert_eq!(fs::read(path("moved file"))?, b"file");
         assert_eq!(fs::read(path("moved folder/notes"))?, b"notes");
         assert!(!file.exists() && !folder.exists());
+        Ok(())
+    }
+
+    /// Runs itself again in a private tmpfs that can ignore case. Not every
+    /// computer allows that.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_rename_can_change_only_upper_and_lower_case() -> io::Result<()> {
+        const FOLDER: &str = "GLADTERM_TEST_CASE";
+        let Some(folder) = std::env::var_os(FOLDER).map(PathBuf::from) else {
+            let root = tempfile::tempdir()?;
+            let script = r#"mount -t tmpfs -o casefold tmpfs "$1" && mkdir "$1/case" &&
+                chattr +F "$1/case" || exit 77
+                GLADTERM_TEST_CASE=$1/case exec "$0" --exact "$2""#;
+            let name = std::thread::current().name().unwrap().to_owned();
+            let status = std::process::Command::new("unshare")
+                .args(["-rm", "sh", "-c", script])
+                .arg(std::env::current_exe()?)
+                .arg(root.path())
+                .arg(name)
+                .status();
+            match status.map(|status| status.code()) {
+                Ok(Some(0)) => {}
+                // 1: no private namespace.
+                Err(_) | Ok(Some(1 | 77)) => eprintln!("Skipped: no folder that ignores case"),
+                Ok(code) => panic!("{code:?}"),
+            }
+            return Ok(());
+        };
+        let path = |name: &str| folder.join(name);
+        let names = || -> io::Result<Vec<_>> {
+            let mut names = folder
+                .read_dir()?
+                .map(|entry| Ok(entry?.file_name().into_string().unwrap()))
+                .collect::<io::Result<Vec<_>>>()?;
+            names.sort();
+            Ok(names)
+        };
+        fs::write(path("a.txt"), "text")?;
+        fs::create_dir(path("folder"))?;
+        fs::write(path("folder/notes"), "notes")?;
+        rename_new(&path("a.txt"), &path("A.txt"))?;
+        rename_new(&path("folder"), &path("Folder"))?;
+        assert_eq!(names()?, ["A.txt", "Folder"]);
+        assert_eq!(fs::read(path("A.txt"))?, b"text");
+        assert_eq!(fs::read(path("Folder/notes"))?, b"notes");
+
+        // Another entry and another link to the same file keep their names.
+        fs::hard_link(path("A.txt"), path("link"))?;
+        let changed = || folder.metadata().unwrap().modified().unwrap();
+        let before = changed();
+        for (from, to) in [
+            ("Folder", "a.txt"),
+            ("link", "a.txt"),
+            ("link", "LINK"),
+            ("Folder", "Folder"),
+        ] {
+            let error = rename_new(&path(from), &path(to)).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        }
+        // Nothing moved for a moment either.
+        assert_eq!(changed(), before);
+        assert_eq!(names()?, ["A.txt", "Folder", "link"]);
         Ok(())
     }
 

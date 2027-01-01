@@ -1,0 +1,228 @@
+//! Text from right to left, compared with the Unicode Bidirectional Algorithm.
+//! The fields, the editor and the older readers all ask a `WrappedLine` for the
+//! place of the caret, the character below the pointer and the rows.
+//!
+//! The ignored tests describe what is right but not done yet: GPUI takes the
+//! order on screen for the order of the text. Show what differs with
+//! `cargo test right_to_left -- --ignored`.
+use super::tests::system;
+use crate::fonts::Face;
+use core::prelude::v1::test;
+use gpui::{Pixels, TextRun, WrapBoundary, WrappedLine, point, px};
+use std::ops::Range;
+use unicode_bidi::BidiInfo;
+
+const HEIGHT: Pixels = px(20.);
+const NEAR: f32 = 0.1;
+
+const LATIN: &str = "Two words (and 12 numbers), then more words [in brackets]";
+const MIXED: &str = "open שלום עולם (12 קבצים) now";
+const HEBREW: &str = "שלום עולם טוב";
+const NUMBERS: &str = "שלום 125 קבצים (Ctrl+O) סוף";
+const BLANKS: &str = "שלום עולם  ";
+const LONG: &str = "הפעלה 125 תמשיך לפעול ברקע. אפשר להתחבר (Ctrl+O) אליה שוב";
+
+fn lay_out(text: &str, width: Option<Pixels>) -> WrappedLine {
+    let run = TextRun {
+        len: text.len(),
+        font: Face::Interface.font(&Default::default()),
+        ..Default::default()
+    };
+    let lines = system().shape_text(text.to_owned().into(), px(14.), &[run], width, None);
+    lines.unwrap().remove(0)
+}
+
+/// A character and its sides, from the left end of its row.
+struct Letter {
+    start: usize,
+    left: f32,
+    right: f32,
+    rtl: bool,
+}
+
+impl Letter {
+    /// The side where reading begins.
+    fn leading(&self) -> f32 {
+        if self.rtl { self.right } else { self.left }
+    }
+}
+
+/// The advance of every character. These texts have one glyph for each.
+fn advances(text: &str, line: &WrappedLine) -> Vec<(usize, f32)> {
+    let glyphs = line.runs().iter().flat_map(|run| &run.glyphs);
+    let mut places: Vec<_> = glyphs.map(|g| (f32::from(g.position.x), g.index)).collect();
+    places.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let ends = places.iter().skip(1).map(|place| place.0);
+    let ends = ends.chain([f32::from(line.unwrapped_layout.width)]);
+    let mut advances: Vec<_> = (places.iter().zip(ends))
+        .map(|(&(left, index), right)| (index, right - left))
+        .collect();
+    advances.sort_by_key(|advance| advance.0);
+    assert!(
+        (advances.iter().map(|a| a.0)).eq(text.char_indices().map(|c| c.0)),
+        "the font joins characters of this text"
+    );
+    advances
+}
+
+/// The first byte of every row, or what the rows have when one does not go on
+/// where the one above ends.
+fn starts(line: &WrappedLine) -> Result<Vec<usize>, Vec<Range<usize>>> {
+    let mut wraps = line.wrap_boundaries().iter().peekable();
+    let mut rows: Vec<Range<usize>> = Vec::new();
+    for (run_ix, run) in line.runs().iter().enumerate() {
+        for (glyph_ix, glyph) in run.glyphs.iter().enumerate() {
+            let at = glyph.index;
+            let here = WrapBoundary { run_ix, glyph_ix };
+            match rows.last_mut() {
+                Some(row) if wraps.next_if(|wrap| **wrap == here).is_none() => {
+                    *row = row.start.min(at)..row.end.max(at);
+                }
+                _ => rows.push(at..at),
+            }
+        }
+    }
+    if rows.windows(2).all(|pair| pair[0].end < pair[1].start) {
+        Ok(rows.into_iter().map(|row| row.start).collect())
+    } else {
+        Err(rows)
+    }
+}
+
+/// The characters of a row from left to right: rule L2, after L1 has given the
+/// blanks at the end of the row the direction of the paragraph.
+fn row(text: &str, range: Range<usize>, advances: &[(usize, f32)]) -> Vec<Letter> {
+    let bidi = BidiInfo::new(text, None);
+    let (levels, runs) = bidi.visual_runs(&bidi.paragraphs[0], range);
+    let mut letters = Vec::new();
+    let mut left = 0.;
+    for run in runs {
+        let rtl = levels[run.start].is_rtl();
+        let mut inside: Vec<_> = advances.iter().filter(|a| run.contains(&a.0)).collect();
+        if rtl {
+            inside.reverse();
+        }
+        for &&(start, advance) in &inside {
+            letters.push(Letter {
+                start,
+                left,
+                right: left + advance,
+                rtl,
+            });
+            left += advance;
+        }
+    }
+    letters
+}
+
+/// The characters whose caret, and those whose click, are somewhere else.
+fn faults(text: &str, width: Option<Pixels>) -> (Vec<usize>, Vec<usize>) {
+    let line = lay_out(text, width);
+    let mut rows = starts(&line).unwrap_or_else(|rows| panic!("{text}: rows of {rows:?}"));
+    rows.push(text.len());
+    let advances = advances(text, &line);
+    let (mut carets, mut clicks) = (Vec::new(), Vec::new());
+    for (number, ends) in rows.windows(2).enumerate() {
+        let top = HEIGHT * number as f32;
+        for letter in row(text, ends[0]..ends[1], &advances) {
+            // The start of a row is also the end of the row above.
+            if letter.start != ends[0] || number == 0 {
+                let caret = line.position_for_index(letter.start, HEIGHT).unwrap();
+                let far = f32::from(caret.x) - letter.leading();
+                if caret.y != top || far.abs() > NEAR {
+                    carets.push(letter.start);
+                }
+            }
+            let middle = point(px((letter.left + letter.right) / 2.), top + HEIGHT / 2.);
+            if line.index_for_position(middle, HEIGHT) != Ok(letter.start) {
+                clicks.push(letter.start);
+            }
+        }
+    }
+    (carets, clicks)
+}
+
+#[test]
+fn text_from_left_to_right_follows_the_standard() {
+    for width in [None, Some(px(160.)), Some(px(100.))] {
+        assert_eq!(faults(LATIN, width), (vec![], vec![]), "{width:?}");
+    }
+    assert!(starts(&lay_out(LATIN, Some(px(160.)))).unwrap().len() > 2);
+}
+
+/// The order on screen is right, so a click finds the character below it.
+#[test]
+fn a_click_on_one_row_finds_the_character_below_it() {
+    for text in [MIXED, HEBREW, NUMBERS, BLANKS] {
+        // DirectWrite starts every paragraph from the left, which moves numbers and blanks.
+        if cfg!(windows) && [NUMBERS, BLANKS].contains(&text) {
+            continue;
+        }
+        let clicks = faults(text, None).1;
+        assert!(clicks.is_empty(), "{text}: {clicks:?}");
+    }
+}
+
+#[test]
+#[ignore = "GPUI takes the first glyph at or after the index in the order on screen"]
+fn the_caret_stands_where_reading_begins() {
+    let wrong: Vec<_> = [MIXED, HEBREW, NUMBERS, BLANKS]
+        .into_iter()
+        .map(|text| (text, faults(text, None).0))
+        .filter(|(_, carets)| !carets.is_empty())
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// In a Hebrew paragraph the text begins at the right and ends at the left.
+#[test]
+#[ignore = "GPUI gives the end of the text for the right side and its start for the left"]
+fn home_and_end_and_a_click_beside_the_text_agree() {
+    for text in [HEBREW, NUMBERS] {
+        let line = lay_out(text, None);
+        let width = line.unwrapped_layout.width;
+        let caret = |at| line.position_for_index(at, HEIGHT).unwrap().x;
+        let beside = |x| match line.index_for_position(point(x, HEIGHT / 2.), HEIGHT) {
+            Ok(at) | Err(at) => at,
+        };
+        let found = (
+            (caret(0), caret(text.len())),
+            (beside(width + px(5.)), beside(px(-5.))),
+        );
+        assert_eq!(found, ((width, px(0.)), (0, text.len())), "{text}");
+    }
+}
+
+#[test]
+#[ignore = "GPUI fills the first row from the left end, which is the end of the text"]
+fn the_first_row_has_the_first_words() {
+    let found = [HEBREW, NUMBERS, LONG, LONG]
+        .into_iter()
+        .zip([70., 110., 260., 160.])
+        .map(|(text, width)| (text, starts(&lay_out(text, Some(px(width))))));
+    let wrong: Vec<_> = found.filter(|(_, starts)| starts.is_err()).collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+#[ignore = "needs the order of rows first"]
+fn carets_and_clicks_are_right_in_every_row() {
+    for (text, width) in [(HEBREW, 70.), (NUMBERS, 110.), (LONG, 260.), (LONG, 160.)] {
+        assert_eq!(faults(text, Some(px(width))), (vec![], vec![]), "{text}");
+    }
+}
+
+/// Two letters can share a glyph, and a vowel mark has one of its own.
+#[test]
+#[ignore = "GPUI takes the first glyph at or after the index in the order on screen"]
+fn arabic_carets_go_from_right_to_left() {
+    for text in ["سلام عليكم", "مُحَمَّد"] {
+        let line = lay_out(text, None);
+        let carets: Vec<_> = (text.char_indices().map(|c| c.0))
+            .chain([text.len()])
+            .map(|at| line.position_for_index(at, HEIGHT).unwrap().x)
+            .collect();
+        assert!(carets.is_sorted_by(|a, b| a >= b), "{text}: {carets:?}");
+        assert_eq!((carets[0], carets.last()), (line.width(), Some(&px(0.))));
+    }
+}

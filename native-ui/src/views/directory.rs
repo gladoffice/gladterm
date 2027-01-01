@@ -220,10 +220,16 @@ impl Views {
 
     // A rename seen by one Files tree can affect another tree rooted below
     // it and buffers open in any window, including inactive documents.
-    pub(super) fn broadcast_moves(&mut self, moves: &[Relocation<'_>], cx: &mut Context<Self>) {
+    // `folders` tells for each whether it is one, if that is known.
+    pub(super) fn broadcast_moves(
+        &mut self,
+        moves: &[Relocation<'_>],
+        folders: &[Option<bool>],
+        cx: &mut Context<Self>,
+    ) {
         Clip::invalidate(moves, cx);
         super::recent_files::relocate(moves);
-        super::bookmarks::relocate(moves, cx);
+        super::bookmarks::relocate(moves, folders, cx);
         self.relocate_tree(moves, cx);
         for files in files_views(cx) {
             if files.entity_id() != cx.entity_id() {
@@ -342,7 +348,7 @@ impl Views {
                 .iter()
                 .map(|(from, to)| (from.as_path(), Some(to.as_path())))
                 .collect::<Vec<_>>();
-            self.broadcast_moves(&moved, cx);
+            self.broadcast_moves(&moved, &changes.folders, cx);
         }
         if !changes.metadata.is_empty() {
             self.refresh_stats(&changes.metadata, cx);

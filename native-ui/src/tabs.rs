@@ -808,10 +808,10 @@ impl Tabs {
     }
 
     fn toggle_zoom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.zoomed = self
-            .zoomed
-            .is_none()
-            .then_some(self.groups[self.group].selected);
+        self.zoomed = match self.zoomed {
+            None => self.groups.get(self.group).map(|g| g.selected),
+            Some(_) => None,
+        };
         self.refresh_layout(window, cx);
     }
 

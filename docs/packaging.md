@@ -21,6 +21,8 @@ scripts/package-formats.sh "$archive"
 tests/linux-packages.sh target/dist 1.0.0-alpha.1
 ```
 
+The first one needs the `.sha256` file that `package-linux.sh` wrote beside the archive.
+
 To test both client and service combinations, unpack two trusted Linux tarballs and run `tests/linux-update.sh rollback OLD_DIRECTORY NEW_DIRECTORY` as a regular user with Xvfb and xauth. Use the directory containing `scripts/install.sh` for each build. The test saves a private profile, upgrades and rolls back while two shells stay alive, then restores the backup. It also starts the newer service and drives it with the older client. The tarball job in the update workflow runs the same check with two builds of the checkout, and the release workflow runs it with the published version before this one.
 
 To test an upgrade, pass the directory containing the verified older packages for this architecture as the third argument to `tests/linux-packages.sh`. Keep just one previous version in that directory. The tests install each system package into a private root, start a terminal, check the Bash result on screen and remove the package. They check that the original shell survives an upgrade and that removal preserves user files. AppImage tests replace a private copy and reconnect to the running shell. The AppImage also includes the runtime source and instructions for rebuilding it.
@@ -29,7 +31,7 @@ Run the tests as an ordinary user. Local package transactions require unprivileg
 
 A manual run keeps the files under Actions for seven days. Run it on `main` to test attestation and verification without publishing a release. For these builds, verify with `--source-ref refs/heads/main` and `--source-digest` followed by the full commit ID from the run.
 
-Before publishing, confirm the minimum glibc version on the binaries from the workflow, not on a local build. Extract the archive for each architecture and run the following command inside it. Update the [glibc requirement](linux-release.md#install-a-preview-archive) if the highest version is not 2.39.
+Before publishing, confirm the minimum glibc version on the binaries from the workflow, not on a local build. Extract the archive for each architecture and run the following command inside it. Update `glibc` in [install-web.sh](../scripts/install-web.sh) and the [glibc requirement](linux-release.md#install-a-preview-archive) if the highest version is not 2.39. A test compares the guides with the script.
 
 ```bash
 objdump -T target/release/* native-ui/target/release/gladterm-ui |
@@ -43,7 +45,7 @@ To publish any version, from an alpha to a stable one:
 3. Push the matching `v` tag.
 4. If the secret `HOMEBREW_TAP_KEY` is not set, [update the tap by hand](#homebrew) right after the release. The update notice already sends Homebrew users there.
 
-Publication requires a matching version, successful CI for the commit, valid package checksums and verified build provenance for the ten Linux packages, both macOS images and the four Windows packages. If a macOS or Windows build fails or its runner never starts, nothing is published, for Linux either. Choose **Re-run failed jobs**, which builds the tagged commit again. The release includes checksum files only for the macOS and Windows packages. The others stay in Actions. Regular branch pushes do not publish downloads. Every version up to 1.0.0 is a full release, and later prereleases are marked as such. Only a version newer than the latest release becomes the latest one. The update notice, `packaging/linux.json` and the Homebrew tap follow that one. If the release exists but the final **installers** job fails, choose **Re-run failed jobs** within seven days, while the workflow files are available. It updates `packaging/linux.json` without publishing again.
+Publication requires a matching version, successful CI for the commit, valid package checksums and verified build provenance for the ten Linux packages, both macOS images and the four Windows packages. If a macOS or Windows build fails or its runner never starts, nothing is published, for Linux either. Choose **Re-run failed jobs**, which builds the tagged commit again. The release includes checksum files only for the macOS and Windows packages. The others stay in Actions. Regular branch pushes do not publish downloads. Every version up to 1.0.0 is a full release, and later prereleases are marked as such. Only a version newer than the latest release becomes the latest one. The update notice, `packaging/linux.json` and the Homebrew tap follow that one. If the release exists but the final **installers** job fails, choose **Re-run failed jobs** within seven days, while the workflow files are available. It updates `packaging/linux.json` without publishing again. That job and the website accept only archives with the provenance of the release, so they fail if somebody replaced one.
 
 ### Which systems the workflows cover
 
@@ -87,7 +89,7 @@ With an API key the script sends the application and then the image to Apple, wa
 
 Three programs have [entitlements](../packaging/macos/entitlements.plist): the launcher, the service and the desktop. They let a program in a terminal ask to control other applications and to use the microphone, camera, contacts, calendars, location and photos. macOS puts these questions to GladTerm, and the hardened runtime would refuse without asking. The other programs have none. No program may load foreign libraries, create executable memory or be debugged.
 
-To test signing without another build, run the workflow **GladTerm macOS** with the part `window` and the number of an earlier run.
+To test signing without another build, run the workflow **GladTerm macOS** with the part `window` and the number of an earlier run. Without the number it fails. The other parts ignore it.
 
 #### Sign and notarize releases
 
@@ -198,7 +200,7 @@ The packages appear in `target\dist`. `tests\windows_package.py` installs, updat
 - [gladterm.ico](../packaging/windows/gladterm.ico) comes from `assets/gladterm.svg` with the dark center of the macOS icon, in nine sizes from 16 to 256 pixels. The smallest is drawn pixel by pixel in `assets/gladterm-16.svg`. `wizard.png` is the same picture for the installer window. Run `node scripts/app-icons.mjs` after changing the logo.
 - [gladterm-start](../packaging/windows/programs/src/start.rs) opens GladTerm without a console window and shows errors in a dialog. Start menu, folder menu and installer use it.
 - [gladterm.iss](../packaging/windows/gladterm.iss) is the installer. Its Start menu entry has the application ID `gladterm`. The desktop sets the same ID for notifications and taskbar pins.
-- [fetch_7zip.py](../scripts/fetch_7zip.py) takes `7z.exe` and `7z.dll` out of the official installer of 7-Zip and checks its SHA-256.
+- [fetch_7zip.py](../scripts/fetch_7zip.py) takes `7z.exe` and `7z.dll` out of the official installer of 7-Zip and checks its SHA-256. If another build of 7-Zip is in the folder, it stops and leaves that one alone.
 - [build_ffmpeg.py](../scripts/build_ffmpeg.py) builds `gladterm-ffmpeg.exe`. In the workflow, [a job on Linux](../.github/workflows/ffmpeg-windows.yml) does this for both CPUs.
 - The programs contain the C runtime. The script refuses a program that needs the Visual C++ runtime or targets the wrong CPU. If it finds a local build path in a program, it stops a release build and only warns for a test build.
 
@@ -212,6 +214,7 @@ The installer relies on this behavior.
 
 - `gladterm --internal-end-sessions FOLDER` ends the service that runs from this folder with all its sessions. It fails and changes nothing if a service of another folder answers.
 - Setup records in its uninstall key which programs it moved aside, the checksums of these and of its FFmpeg and 7-Zip, and whether it added PATH. It deletes such a file only if the checksum still matches. On Linux, `scripts/install.sh` does the same with `installed.sha256`. Add new programs to `ProgramNames` in [gladterm.iss](../packaging/windows/gladterm.iss), so that it notices when they run.
+- Setup stops before it changes anything if the chosen folder has a folder `licenses` but no GladTerm. It adds or removes an entry in the menu of folders only if there is none or its command is the one of GladTerm.
 - The uninstall log is new with every update. A file that a later version no longer installs needs its own cleanup in the script.
 - `gladtermd.exe` is the service. Its helpers start from the folder where it started, even after its file was renamed.
 - Every `gladterm` command except `--version` ends with code 77 if GladTerm [refuses to run](windows.md#administrator-rights). The installer then does not offer to open it or try to end sessions, and `gladterm-start` lets the desktop show the message.
@@ -253,7 +256,7 @@ After each release, the workflow [Package channels](../.github/workflows/channel
 2. Open a pull request with these three files only, titled `New package: GladOffice.GladTerm version VERSION`, or `Update: GladOffice.GladTerm to VERSION` later.
 3. Sign Microsoft's contributor agreement when the bot asks, and answer the reviewers. Their scans can object to an unsigned installer.
 
-To try the manifests on a computer, run `winget settings --enable LocalManifestFiles` as administrator and `winget install --manifest FOLDER` as yourself. For a local manifest, Windows asks before it opens the unsigned installer. [winget.py](../scripts/winget.py) also fills in the manifests for local installers. The [first-time checklist](https://github.com/microsoft/winget-pkgs/blob/master/doc/FirstContribution.md) names the manifest version that the repository wants. Afterward the update notice can offer `winget upgrade GladOffice.GladTerm`.
+To try the manifests on a computer, run `winget settings --enable LocalManifestFiles` as administrator and `winget install --manifest FOLDER` as yourself. For a local manifest, Windows asks before it opens the unsigned installer. [winget.py](../scripts/winget.py) also fills in the manifests for the installers in a local folder. The [first-time checklist](https://github.com/microsoft/winget-pkgs/blob/master/doc/FirstContribution.md) names the manifest version that the repository wants. Afterward the update notice can offer `winget upgrade GladOffice.GladTerm`.
 
 ### Scoop
 
@@ -324,7 +327,8 @@ Set it up once.
 
 2. Keep `gladterm-private.asc` and the revocation certificate in `~/.gnupg/openpgp-revocs.d/` offline, in two places. Then delete the private keys from this computer with `gpg --delete-secret-keys FINGERPRINT` and import `gladterm-signing.asc` alone. Never put either file into a repository.
 3. Create a Cloudflare Pages project `gladterm-packages` with the domain `packages.gladterm.com`.
-4. Publish the fingerprint in the Linux guide.
+4. Sign the packages of the latest release once with the commands below, without the last one. GnuPG on Ubuntu 24.04 sometimes writes a new key in a form that apt on Debian 13 refuses. The script then stops. Start again with another key.
+5. Publish the fingerprint in the Linux guide.
 
 After each release, take only attested packages. The commands stop at the first error. They need new folders, so move away `packages` and `repository` of an earlier release.
 
@@ -345,7 +349,7 @@ npx wrangler pages deploy repository --project-name gladterm-packages --branch m
 )
 ```
 
-The script needs `apt-utils`, `createrepo-c` and `gnupg`, for example on Ubuntu. The repository offers one version, and older ones stay on the release page. Users add it with these commands.
+The script needs `apt-utils`, `createrepo-c`, `gnupg` and `sqv`, for example on Ubuntu. The repository offers one version, and older ones stay on the release page. Users add it with these commands.
 
 ```bash
 # Debian and Ubuntu

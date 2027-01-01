@@ -9,6 +9,7 @@ use super::{
 };
 use crate::{
     chat_view::Draft,
+    platform::files,
     tabs::dialog::{Dialog, Outcome, Prompt},
 };
 pub(crate) use control::GitTarget;
@@ -560,31 +561,23 @@ impl Views {
             return;
         };
         source.committed = false;
-        if editor_views(cx).iter().any(|editor| {
-            editor.read(cx).dirty_documents(cx).any(|(path, _)| {
-                let Ok(path) = path.strip_prefix(&repo.root) else {
-                    return false;
-                };
-                match action {
-                    Action::Switch(_) | Action::Create(_) => true,
-                    Action::Toggle(i) | Action::Hunk(i, _, _) => {
-                        repo.items[i].group != Group::Staged
-                            && path == Path::new(&repo.items[i].path)
-                    }
-                    Action::Commit(_) => repo
-                        .items
-                        .iter()
-                        .any(|i| i.group == Group::Staged && path == Path::new(&i.path)),
-                }
+        let edited: Vec<PathBuf> = editor_views(cx)
+            .iter()
+            .flat_map(|editor| {
+                let paths = editor.read(cx).dirty_documents(cx);
+                paths.map(|(path, _)| path.to_owned()).collect::<Vec<_>>()
             })
-        }) {
-            panel.failure = Some(tr("Save or discard your edits first.").into());
-            cx.notify();
-            return;
-        }
+            .collect();
         source.writing = true;
         let root = repo.root.clone();
-        let job = cx.background_spawn(async move { (repo.apply(&action), action) });
+        let job = cx.background_spawn(async move {
+            let result = if leaves_edits(&repo, &action, &edited) {
+                Err(tr("Save or discard your edits first.").into())
+            } else {
+                repo.apply(&action)
+            };
+            (result, action)
+        });
         panel.failure = None;
         panel.loading = Some(cx.spawn(async move |this, cx| {
             let (result, action) = job.await;
@@ -855,6 +848,68 @@ impl Views {
             .children(crate::scrollbar::vertical(&source.scroll, cx))
             .child(footer)
     }
+}
+
+/// Whether an action would leave out or replace edits that are not saved. Looks at
+/// the disk, so it runs in the background.
+fn leaves_edits(repo: &Repo, action: &Action, edited: &[PathBuf]) -> bool {
+    let concerns = |path: &Path| {
+        let Ok(path) = path.strip_prefix(&repo.root) else {
+            return false;
+        };
+        let named = |item: &Item| path == Path::new(&item.path);
+        match action {
+            Action::Switch(_) | Action::Create(_) => true,
+            Action::Toggle(i) | Action::Hunk(i, _, _) => {
+                repo.items[*i].group != Group::Staged && named(&repo.items[*i])
+            }
+            Action::Commit(_) => {
+                let mut staged = repo.items.iter().filter(|i| i.group == Group::Staged);
+                staged.any(named)
+            }
+        }
+    };
+    edited.iter().any(|path| {
+        // The Editor keeps a path as it was opened, but Git names no links.
+        concerns(path)
+            || concerns(&files::canonicalize(path).unwrap_or_else(|_| files::resolve(path)))
+    })
+}
+
+#[cfg(unix)]
+#[test]
+fn unsaved_edits_of_a_file_opened_through_a_link_stop_git() {
+    let dir = tempfile::tempdir().unwrap();
+    let place = files::canonicalize(dir.path()).unwrap();
+    let (root, link) = (place.join("real/app"), place.join("link"));
+    std::fs::create_dir_all(&root).unwrap();
+    std::os::unix::fs::symlink(place.join("real"), &link).unwrap();
+    data::tests::run_git(&root, &["init", "-q"]);
+    for name in ["gone", "staged", "other"] {
+        std::fs::write(root.join(name), "text").unwrap();
+    }
+    data::tests::run_git(&root, &["add", "gone", "staged"]);
+    std::fs::remove_file(root.join("gone")).unwrap();
+    let repo = Repo::load(&root).unwrap();
+    let find = |name: &str| {
+        let found = |item: &Item| item.path == name && item.group != Group::Staged;
+        Action::Toggle(repo.items.iter().position(found).unwrap())
+    };
+    let commit = Action::Commit("text".into());
+    for folder in [root.clone(), link.join("app")] {
+        let stops = |action: &Action, name: &str| leaves_edits(&repo, action, &[folder.join(name)]);
+        for name in ["gone", "staged"] {
+            assert!(stops(&commit, name), "{name}");
+        }
+        assert!(stops(&find("gone"), "gone") && stops(&find("other"), "other"));
+        assert!(!stops(&commit, "other") && !stops(&find("other"), "staged"));
+        assert!(stops(&Action::Create("new".into()), "other"));
+    }
+    assert!(!leaves_edits(
+        &repo,
+        &Action::Create("new".into()),
+        &[link.join("x")]
+    ));
 }
 
 fn stage_button(item: &Item, enabled: bool, ui: UiColors, cx: &Context<Views>) -> Stateful<Div> {

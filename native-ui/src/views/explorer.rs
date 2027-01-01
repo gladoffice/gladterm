@@ -336,6 +336,7 @@ impl Views {
             let mut text = self.cell(&entry, column, cx);
             // The title names the column, so the number says enough in a narrow one.
             if column == Column::Size
+                && entry.is_dir
                 && let Some(items) = self.known(&entry).items
                 && text_width(&text, w) > px(f32::from(width) - 16.)
             {

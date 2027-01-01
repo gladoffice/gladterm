@@ -66,6 +66,7 @@
 "input.invalid" = "請傳送不含控制字元的單行文本，最多4095位元組。";
 "input.placeholder" = "單行輸入，傳送不含回車";
 "input.unsent" = "未傳送。長按即可複製。";
+"input.unconfirmed" = "無法確認是否送達。長按即可複製。";
 "input.send" = "傳送";
 "input.escape" = "Esc";
 "input.interrupt" = "Ctrl+C";

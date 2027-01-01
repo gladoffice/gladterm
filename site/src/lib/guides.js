@@ -336,6 +336,20 @@ export function markdown(guide, site) {
   return text;
 }
 
+// Markdown wants a space or punctuation outside of bold text that begins or ends
+// with punctuation. Chinese, Japanese and Korean have neither in `**注意：**文字`.
+const bold = {
+  name: 'strong',
+  level: 'inline',
+  start: (source) => source.match(/(?<!\\)\*\*/)?.index,
+  tokenizer(source) {
+    const match = source.match(/^\*\*(?![\s*])([^*]*[^\s*])\*\*(?!\*)/);
+    if (!match) return;
+    const [raw, text] = match;
+    return { type: 'strong', raw, text, tokens: this.lexer.inlineTokens(text) };
+  },
+};
+
 const entities = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" };
 
 // These tags stand within a line. The gap goes only where another tag ends or begins one.
@@ -366,7 +380,7 @@ export function render(guide) {
     headings.push({ id, text, depth });
     return '<h' + depth + ' id="' + id + '">' + html + '</h' + depth + '>';
   };
-  const html = new Marked({ renderer }).parse(guide.source);
+  const html = new Marked({ renderer }, { extensions: [bold] }).parse(guide.source);
   rendered.set(guide, { html, headings });
   return rendered.get(guide);
 }

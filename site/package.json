@@ -9,23 +9,23 @@
     "test": "playwright test"
   },
   "dependencies": {
-    "astro": "7.5.3",
+    "astro": "7.5.8",
     "github-slugger": "2.0.0",
-    "lucide": "1.53.0",
-    "marked": "17.0.6",
-    "three": "0.187.0"
+    "lucide": "1.98.0",
+    "marked": "18.4.5",
+    "three": "0.188.0"
   },
   "devDependencies": {
-    "@playwright/test": "1.62.1",
+    "@playwright/test": "1.66.1",
     "axe-core": "4.14.1",
-    "fontkit": "2.0.4",
+    "fontkit": "3.1.1",
     "sharp": "0.35.6",
     "woff2-encoder": "2.0.0",
-    "wrangler": "4.176.0"
+    "wrangler": "4.177.0"
   },
   "overrides": {
     "css-select": "7.0.0",
     "css-what": "8.1.0",
-    "domutils": "4.1.2"
+    "domutils": "4.2.0"
   }
 }

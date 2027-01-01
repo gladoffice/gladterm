@@ -171,11 +171,13 @@ class MarkdownPreview(ProjectDesktop):
         Image.new("RGB", (16, 16), RED).save("src/chart.png")
         with self.project_window():
             self.open_document()
-            wait("enlarged picture", lambda: count(RED, PAGE) > 20000)
+            # The text starts a little before PAGE.
+            picture = (585, *PAGE[1:])
+            wait("enlarged picture", lambda: count(RED, picture) > 20000)
             x("sleep", 0.5)
             capture_view("markdown-enlarged")
             # One row and one column can lie between two pixels of the screen.
-            self.assertGreater(count(RED, PAGE), 158 * 158)
+            self.assertGreater(count(RED, picture), 158 * 158)
             click(380, 380)
 
     def test_pictures_of_the_web_are_never_requested(self):

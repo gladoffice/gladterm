@@ -201,7 +201,7 @@ pub fn start(cx: &mut App) {
             if wait == 0 {
                 let enabled = cx.update(|cx| cx.global::<Preferences>().check_updates);
                 // Nobody asked for this check, so a failure stays silent.
-                if enabled && let Ok(saved) = ask().await {
+                if enabled && let Ok(saved) = ask(true).await {
                     show(saved, cx).await;
                 }
                 wait = DAY;
@@ -226,7 +226,7 @@ pub fn check(cx: &mut App) -> Task<()> {
     cx.global_mut::<Updates>().status = Status::Checking;
     cx.refresh_windows();
     cx.spawn(async |cx| {
-        let status = match ask().await {
+        let status = match ask(false).await {
             Ok(saved) => {
                 show(saved, cx).await;
                 Status::Done
@@ -241,7 +241,7 @@ pub fn check(cx: &mut App) -> Task<()> {
 }
 
 /// The request blocks. Keep it off the threads that serve the interface.
-async fn ask() -> Result<Saved> {
+async fn ask(automatic: bool) -> Result<Saved> {
     let (tx, rx) = async_channel::bounded(1);
     std::thread::spawn(move || {
         // Window tests serve a fixture on the loopback interface. No other
@@ -251,18 +251,30 @@ async fn ask() -> Result<Saved> {
         let _ = tx.send_blocking(
             Saved::path()
                 .map_err(Into::into)
-                .and_then(|path| refresh(&path, now(), || fetch(port))),
+                .and_then(|path| refresh(&path, automatic, now, || fetch(port))),
         );
     });
     rx.recv().await?
 }
 
 /// Record the attempt first. Other windows and the next start then wait for a
-/// day, even if GitHub cannot be reached.
-fn refresh(path: &Path, now: u64, fetch: impl FnOnce() -> Result<Release>) -> Result<Saved> {
+/// day, even if GitHub cannot be reached. An automatic check that waited for
+/// the one of another window takes its result.
+fn refresh(
+    path: &Path,
+    automatic: bool,
+    now: impl FnOnce() -> u64,
+    fetch: impl FnOnce() -> Result<Release>,
+) -> Result<Saved> {
+    let _turn = files::lock_state(path)?;
+    let now = now();
+    let saved = Saved::read(path);
+    if automatic && saved.wait(now) > 0 {
+        return Ok(saved);
+    }
     Saved {
         checked: now,
-        ..Saved::read(path)
+        ..saved
     }
     .write(path)?;
     let release = fetch()?;
@@ -369,24 +381,53 @@ mod tests {
         let path = dir.path().join("state/update.json");
         let start = 1_000_000;
         assert_eq!(Saved::read(&path).wait(start), 0);
-        assert!(refresh(&path, start, || anyhow::bail!("offline")).is_err());
+        assert!(refresh(&path, true, || start, || anyhow::bail!("offline")).is_err());
         assert_eq!(Saved::read(&path).wait(start + 60), DAY - 60);
         assert_eq!(Saved::read(&path).wait(start + DAY), 0);
         assert_eq!(Saved::read(&path).wait(start - 1), 0);
 
         // Dismissing during a check must survive it.
-        let saved = refresh(&path, start + DAY, || {
-            let mut saved = Saved::read(&path);
-            assert_eq!(saved.checked, start + DAY);
-            saved.dismissed = Some(Version::new(1, 0, 0));
-            saved.write(&path)?;
-            release("v2.0.0")
-        });
+        let saved = refresh(
+            &path,
+            true,
+            || start + DAY,
+            || {
+                let mut saved = Saved::read(&path);
+                assert_eq!(saved.checked, start + DAY);
+                saved.dismissed = Some(Version::new(1, 0, 0));
+                saved.write(&path)?;
+                release("v2.0.0")
+            },
+        );
         assert_eq!(saved.unwrap().dismissed, Some(Version::new(1, 0, 0)));
         let saved = Saved::read(&path);
         assert_eq!(saved.release.unwrap().version, Version::new(2, 0, 0));
         fs::write(&path, "{").unwrap();
         assert_eq!(Saved::read(&path).wait(start), 0);
+    }
+
+    #[test]
+    fn two_windows_make_one_automatic_check() {
+        let dir = files::tempdir().unwrap();
+        let path = dir.path().join("update.json");
+        let count = std::sync::atomic::AtomicUsize::new(0);
+        let check = |automatic| {
+            let fetch = || {
+                count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                std::thread::sleep(Duration::from_millis(100));
+                release("v1.0.0")
+            };
+            refresh(&path, automatic, || DAY * 9, fetch).unwrap()
+        };
+        std::thread::scope(|s| {
+            let both = [(); 2].map(|()| s.spawn(|| check(true)));
+            for saved in both.map(|window| window.join().unwrap()) {
+                assert!(saved.release.is_some());
+            }
+        });
+        assert_eq!(count.load(std::sync::atomic::Ordering::Relaxed), 1);
+        check(false);
+        assert_eq!(count.load(std::sync::atomic::Ordering::Relaxed), 2);
     }
 
     fn serve(response: Vec<u8>) -> (Result<Release>, String) {

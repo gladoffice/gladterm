@@ -19,28 +19,30 @@ impl Edit {
                     .child(self.document.encoding.get().label()),
             );
         }
-        let open = !self.encoding_open;
-        bar.child(
-            tool(
-                "Change Encoding",
-                div().child(self.document.encoding.get().label()),
-                ui,
-            )
-            .w_auto()
-            .px_1()
-            .aria_expanded(self.encoding_open)
-            .when(self.encoding_open, |button| button.bg(rgb(ui.selected)))
-            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-            .on_click(Self::listener(cx, move |edit, _, _, cx| {
+        let open = self.encoding_open;
+        let button = tool(
+            "Change Encoding",
+            div().child(self.document.encoding.get().label()),
+            ui,
+        )
+        .w_auto()
+        .px_1()
+        .aria_expanded(open)
+        .when(open, |button| button.bg(rgb(ui.selected)))
+        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default());
+        bar.child(crate::button::opener(
+            button,
+            open,
+            Self::listener(cx, move |edit, _, _, cx| {
                 if edit.composing(cx) {
                     return;
                 }
                 edit.language_filter = None;
-                edit.encoding_open = open;
+                edit.encoding_open = !open;
                 edit.reopen_encoding = !edit.protected(cx);
                 cx.notify();
-            })),
-        )
+            }),
+        ))
     }
 
     pub(super) fn encoding_picker(&self, pane: Div, ui: UiColors, cx: &Context<Views>) -> Div {

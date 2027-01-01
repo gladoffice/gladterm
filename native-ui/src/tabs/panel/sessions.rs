@@ -385,7 +385,8 @@ impl Picker {
                         tr(self.end_label())
                     )
                 };
-                row.child(
+                // A menu without the other controls goes away by itself.
+                row.child(crate::button::opener(
                     Self::chip(
                         ui,
                         "session-controls-toggle",
@@ -399,16 +400,17 @@ impl Picker {
                         crate::icon!("chevron-up", 15.)
                     } else {
                         crate::icon!("chevron-down", 15.)
-                    })
-                    .on_click(cx.listener(move |tabs, _, w, cx| {
+                    }),
+                    open && !self.expanded,
+                    cx.listener(move |tabs, _, w, cx| {
                         if let Some(s) = &mut tabs.sessions.view {
                             s.picker.expanded = !open;
                             s.picker.menu = None;
                             w.focus(&tabs.sessions.focus, cx);
                             cx.notify();
                         }
-                    })),
-                )
+                    }),
+                ))
             })
     }
 
@@ -422,29 +424,31 @@ impl Picker {
             }
             let expanded = self.menu.as_ref().is_some_and(|m| m.field == field);
             let active = self.filters.active(field) || expanded;
-            bar = bar.child(
-                crate::button::button(("session-chip", field as usize), label.clone())
-                    .aria_expanded(expanded)
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .px_2()
-                    .py_1()
-                    .min_w_0()
-                    .max_w(px(240.))
-                    .rounded_md()
-                    .bg(rgb(if active { ui.selected } else { ui.control }))
-                    .text_color(rgb(if active { ui.link } else { ui.text }))
-                    .hover(|s| s.bg(rgb(ui.hover)))
-                    .tooltip(tip(format!("{label}    {key}")))
-                    .child(div().min_w_0().truncate().child(label))
-                    .child(if expanded {
-                        crate::icon!("chevron-up", 13.)
-                    } else {
-                        crate::icon!("chevron-down", 13.)
-                    })
-                    .on_click(cx.listener(move |tabs, _, w, cx| tabs.toggle_menu(field, w, cx))),
-            );
+            let button = crate::button::button(("session-chip", field as usize), label.clone())
+                .aria_expanded(expanded)
+                .flex()
+                .items_center()
+                .gap_1()
+                .px_2()
+                .py_1()
+                .min_w_0()
+                .max_w(px(240.))
+                .rounded_md()
+                .bg(rgb(if active { ui.selected } else { ui.control }))
+                .text_color(rgb(if active { ui.link } else { ui.text }))
+                .hover(|s| s.bg(rgb(ui.hover)))
+                .tooltip(tip(format!("{label}    {key}")))
+                .child(div().min_w_0().truncate().child(label))
+                .child(if expanded {
+                    crate::icon!("chevron-up", 13.)
+                } else {
+                    crate::icon!("chevron-down", 13.)
+                });
+            bar = bar.child(crate::button::opener(
+                button,
+                expanded,
+                cx.listener(move |tabs, _, w, cx| tabs.toggle_menu(field, w, cx)),
+            ));
             if field == Field::Sort {
                 bar = bar.child(
                     Self::chip(ui, "reverse-order", "Reverse sort order    I", false)

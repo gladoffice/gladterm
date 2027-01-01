@@ -1504,11 +1504,17 @@ class FileEdit(ProjectDesktop):
         original = self.source.read_bytes()
         with self.project_window():
             self.edit_code()
+
+            def picker():
+                return count(classic.TOOLBAR, (730, 505, 910, 826)) > 10000
+
             click(873, 852)  # UTF-8
-            wait(
-                "encoding picker",
-                lambda: count(classic.TOOLBAR, (730, 505, 910, 826)) > 10000,
-            )
+            wait("encoding picker", picker)
+            click(873, 852)
+            x("sleep", 0.5)
+            self.assertFalse(picker(), "the button of an open list closes it")
+            click(873, 852)
+            wait("encoding picker again", picker)
             click(876, 465)  # Convert
             wait(
                 "conversion options",

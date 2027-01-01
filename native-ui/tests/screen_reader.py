@@ -610,6 +610,15 @@ def sessions(api):
     wait("focus on a type", lambda: any(focused(n) for n in nodes(options)))
     x("key", "Escape")
     wait("types closed", lambda: find(Atspi.Role.LIST_BOX, "All types") is None)
+    # The button of an open menu closes it, also with the mouse.
+    opened = []
+    for _ in range(2):
+        button = find(Atspi.Role.BUTTON, "All types")
+        box = Atspi.Component.get_extents(button, Atspi.CoordType.SCREEN)
+        x("mousemove", box.x + box.width // 2, box.y + box.height // 2, "click", 1)
+        sleep(0.7)
+        opened.append(find(Atspi.Role.LIST_BOX, "All types") is not None)
+    assert opened == [True, False], opened
     before = len(api.call("list")["sessions"])
     walk("New shell")
     x("key", "Return")

@@ -511,11 +511,15 @@ impl HostView {
             let choose = tool("Change Encoding", div().child(encoding.label()), ui)
                 .w_auto()
                 .px_1()
-                .aria_expanded(self.encodings)
-                .on_click(cx.listener(|view, _, _, cx| {
+                .aria_expanded(self.encodings);
+            let choose = crate::button::opener(
+                choose,
+                self.encodings,
+                cx.listener(|view, _, _, cx| {
                     view.encodings = !view.encodings;
                     cx.notify();
-                }));
+                }),
+            );
             let search = crate::icons::search()
                 .size(px(15.))
                 .text_color(rgb(ui.text));

@@ -38,6 +38,11 @@ fn terminal(size: Size) -> io::Result<(Pty, File)> {
             }
             e => e.into(),
         })?;
+    // Our input is UTF-8. Without this Backspace erases one byte of a character
+    // for programs that read whole lines. A program can still turn it off.
+    let mut modes = termios::tcgetattr(&user)?;
+    modes.input_modes |= termios::InputModes::IUTF8;
+    termios::tcsetattr(&user, termios::OptionalActions::Now, &modes)?;
     fs::fcntl_setfl(&controller, fs::OFlags::NONBLOCK)?;
     // SAFETY: AsyncFd exclusively owns the File until the pump drops it.
     let master = unsafe { AsyncFd::register(File::from(controller))? };

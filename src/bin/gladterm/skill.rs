@@ -7,20 +7,30 @@ use gladterm_control::{
     },
     permission::{Level, Query},
 };
+use sha2::{Digest, Sha256};
 use std::{env, fs, io::Write, path::PathBuf};
 
+#[cfg(test)]
 const HEAD: &str = "---
 name: gladterm
 ";
-/// In every version of this skill. Another one can have the same name.
-const OWN: &str = "Everything the user can do in the window has a command.";
+/// SHA-256 of every text that a release has installed. A new text needs another
+/// line. An update replaces only these.
+const INSTALLED: &[&str] = &[
+    // 1.0.0-alpha.1
+    "1763f58e97dbf246059a56d7efde2035e39450616e2e895423e44af74cc0b005",
+];
 const TEXT: &str = include_str!("skill.md");
 
 /// An installed copy outlives this program, so it uses the variable.
 const VARIABLE: &str = "\"$GLADTERM_CLI\"";
 
-fn is_own(installed: &str) -> bool {
-    installed.starts_with(HEAD) && installed.contains(OWN)
+fn is_own(installed: &[u8]) -> bool {
+    let hash: String = Sha256::digest(installed)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    INSTALLED.contains(&hash.as_str())
 }
 
 fn text(program: &str) -> String {
@@ -93,7 +103,7 @@ fn install_at(harness: Harness) -> Result<PathBuf, Failure> {
         .ok_or_else(|| Failure::new(Code::Failed, "HOME is not set."))?;
     let dir = config.join("skills/gladterm");
     let path = dir.join("SKILL.md");
-    match fs::read_to_string(&path) {
+    match fs::read(&path) {
         Ok(old) if !is_own(&old) => {
             return Err(Failure::new(
                 Code::Failed,
@@ -115,14 +125,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_copy_of_this_skill_is_replaced() {
-        assert!(is_own(&text(VARIABLE)));
-        // The start of the copy that alpha.1 installed.
-        let alpha = "---\nname: gladterm\ndescription: Control and customize\n---\n\n# GladTerm\n\n\
-            Everything the user can do in the window has a command. Start here:\n";
-        assert!(is_own(alpha));
-        let other = "---\nname: gladterm\ndescription: My notes on GladTerm\n---\n\n# GladTerm\n";
-        assert!(!is_own(other) && !is_own("mine"));
+    fn only_an_unchanged_copy_of_this_skill_is_replaced() {
+        let copy = text(VARIABLE);
+        assert!(is_own(copy.as_bytes()), "Add the hash of the new text");
+        assert!(!is_own(format!("{copy}\nMine.\n").as_bytes()));
+        assert!(!is_own(HEAD.as_bytes()));
     }
 
     #[test]

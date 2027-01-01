@@ -42,10 +42,11 @@ def exercise(cli):
         assert '"$GLADTERM_CLI" --help' in installed and program not in installed
     cli.fails(USAGE, "skill", "--install", "other")
 
-    # Another skill with this name stays.
+    # Another skill with this name stays, and so does an edited copy.
     other = HOME / ".codex/skills/gladterm/SKILL.md"
     other.parent.mkdir(parents=True)
-    for mine in "mine", "---\nname: gladterm\ndescription: My notes\n---\n":
+    header = "---\nname: gladterm\ndescription: My notes\n---\n"
+    for mine in "mine", header, f"{installed}\nMine.\n":
         other.write_text(mine)
         assert "another skill" in cli.fails(1, "skill", "--install", "codex")
         assert other.read_text() == mine

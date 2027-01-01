@@ -413,7 +413,8 @@ impl Change {
 
 impl Views {
     /// Ask first if the caller wants it or a standard folder would change. The
-    /// dialog starts at Cancel. Other changes start at once.
+    /// dialog starts at Cancel. Other changes start at once. Finding the standard
+    /// folders reads files, so the pane is busy until then.
     pub(super) fn review_change(
         &mut self,
         entries: Vec<Entry>,
@@ -422,9 +423,41 @@ impl Views {
         w: &Window,
         cx: &mut Context<Self>,
     ) {
-        let warning = (!change.copies())
-            .then(|| standard_warning(&entries))
-            .flatten();
+        if change.copies() {
+            return self.change_entries(entries, change, None, cx);
+        }
+        if self.updating() {
+            return;
+        }
+        let items = entries.clone();
+        let warning = cx.background_spawn(async move { standard_warning(&items) });
+        let task = cx.spawn_in(w, async move |this, cx| {
+            let warning = warning.await;
+            let _ = this.update_in(cx, |v, w, cx| {
+                v.changing = None;
+                v.confirm_first(entries, change, ask, warning, w, cx);
+                cx.notify();
+            });
+        });
+        self.changing = Some(Running {
+            _task: task,
+            copy: None,
+            moving: Vec::new(),
+            report: None,
+        });
+        cx.notify();
+    }
+
+    /// The question of `review_change`, if it needs one.
+    pub(super) fn confirm_first(
+        &mut self,
+        entries: Vec<Entry>,
+        change: Change,
+        ask: bool,
+        warning: Option<String>,
+        w: &Window,
+        cx: &mut Context<Self>,
+    ) {
         let from = parents(entries.iter().map(|item| &item.path));
         let (action, question) = match &change {
             Change::Transfer(Transfer::Move, folder) if ask || warning.is_some() => (

@@ -534,9 +534,9 @@ impl Views {
                     // The name or the folder was typed. Only a standard folder
                     // needs another question.
                     if !matches!(change, Change::Trash)
-                        && super::transfer::standard_warning(&entries).is_some()
+                        && let Some(warning) = super::transfer::standard_warning(&entries)
                     {
-                        v.review_change(entries.clone(), change, true, w, cx);
+                        v.confirm_first(entries.clone(), change, true, Some(warning), w, cx);
                         return Ok(Outcome::Done);
                     }
                     v.confirm_change(entries.clone(), change, dialog, cx)

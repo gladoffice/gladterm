@@ -391,6 +391,7 @@ fn standard_in(home: &Path, user_dirs: &str) -> Vec<PathBuf> {
         .collect();
     // Files can show the same folder at the target of a link.
     let real = canonicalize(home).unwrap_or_else(|_| home.to_owned());
+    let mounts = system::mount_points();
     for i in 0..folders.len() {
         let folder = folders[i].clone();
         if let Ok(target) = fs::read_link(&folder)
@@ -401,6 +402,7 @@ fn standard_in(home: &Path, user_dirs: &str) -> Vec<PathBuf> {
         if let Ok(inside) = folder.strip_prefix(home) {
             folders.push(real.join(inside));
         }
+        folders.push(resolve_with(&mounts, &folder));
     }
     folders
 }
@@ -778,9 +780,12 @@ mod tests {
         let home = root.join("home");
         std::os::unix::fs::symlink(&real, &home)?;
         std::os::unix::fs::symlink("/data/music", real.join("Music"))?;
+        std::os::unix::fs::symlink(&real, root.join("alias"))?;
         let dirs = "# comment\nXDG_DESKTOP_DIR=\"$HOME/My \\$ Desktop\"\n\
                     XDG_MUSIC_DIR=\"$HOME/Music\"\nXDG_VIDEOS_DIR=\"/data/videos\"\n";
-        let folders = standard_in(&home, dirs);
+        let alias = root.join("alias/vault");
+        let dirs = format!("{dirs}XDG_DOCUMENTS_DIR=\"{}\"\n", alias.display());
+        let folders = standard_in(&home, &dirs);
         for path in [
             home.clone(),
             real.clone(),
@@ -789,6 +794,7 @@ mod tests {
             real.join("My $ Desktop"),
             "/data/music".into(),
             "/data/videos".into(),
+            real.join("vault"),
         ] {
             assert!(folders.contains(&path), "{}", path.display());
         }

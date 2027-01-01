@@ -866,7 +866,7 @@
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "ปรับข้อความที่อ่านยากบนพื้นหลังให้สว่างขึ้นหรือเข้มขึ้น ตัวเลขคืออัตราส่วนคอนทราสต์ ข้อความที่คัดลอกและหน้าจอที่โปรแกรมเห็นจะไม่เปลี่ยนแปลง",
   "Limit the width of long replies.": "จำกัดความกว้างของคำตอบยาว",
   "Disable Chat mode": "ปิดใช้โหมดแชต",
-  "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.",
+  "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "เอเจนต์จะทำงานในเทอร์มินัลเท่านั้น และแชตจะไม่อ่านบทสนทนาใด ๆ ยกเว้นเพื่อดูสถานะของ OpenCode ร่างข้อความจะยังอยู่ บทสนทนาผ่าน ACP ไม่มีเทอร์มินัลและยังอยู่ในแชต",
   "Hide status lines": "ซ่อนบรรทัดสถานะ",
   "Hide what an agent shows below the message field, such as the model and the usage.": "ซ่อนสิ่งที่เอเจนต์แสดงใต้ช่องข้อความ เช่น โมเดลและปริมาณการใช้งาน",
   "Always show message buttons": "แสดงปุ่มข้อความตลอด",

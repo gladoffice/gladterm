@@ -866,7 +866,7 @@
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "Text aufhellen oder abdunkeln, der auf seinem Hintergrund schwer lesbar ist. Die Zahlen sind Kontrastverhältnisse. Kopierter Text und der Bildschirm, den Programme sehen, bleiben unverändert.",
   "Limit the width of long replies.": "Breite langer Antworten begrenzen.",
   "Disable Chat mode": "Chatmodus deaktivieren",
-  "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.",
+  "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "Agenten laufen nur in ihrem Terminal, und der Chat liest keine Unterhaltungen, außer für den Status von OpenCode. Entwürfe bleiben erhalten. Unterhaltungen über ACP haben kein Terminal und bleiben im Chat.",
   "Hide status lines": "Statuszeilen ausblenden",
   "Hide what an agent shows below the message field, such as the model and the usage.": "Blendet aus, was ein Agent unter dem Nachrichtenfeld anzeigt, etwa Modell und Nutzung.",
   "Always show message buttons": "Nachrichtenknöpfe immer zeigen",

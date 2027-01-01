@@ -866,7 +866,7 @@
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "Gør tekst lysere eller mørkere, når den er svær at læse på sin baggrund. Tallene er kontrastforhold. Kopieret tekst og den skærm, som programmer ser, ændres ikke.",
   "Limit the width of long replies.": "Begræns bredden på lange svar.",
   "Disable Chat mode": "Deaktiver chattilstand",
-  "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.",
+  "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "Agenter kører kun i deres terminal, og Chat læser ingen samtaler, bortset fra status for OpenCode. Kladder bevares. Samtaler over ACP har ingen terminal og bliver i Chat.",
   "Hide status lines": "Skjul statuslinjer",
   "Hide what an agent shows below the message field, such as the model and the usage.": "Skjul det, en agent viser under beskedfeltet, f.eks. model og forbrug.",
   "Always show message buttons": "Vis altid beskedknapper",

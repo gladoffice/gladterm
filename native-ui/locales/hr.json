@@ -866,7 +866,7 @@
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "Posvijetli ili potamni tekst koji je teško čitljiv na svojoj pozadini. Brojevi su omjeri kontrasta. Kopirani tekst i zaslon koji vide programi ne mijenjaju se.",
   "Limit the width of long replies.": "Ograniči širinu dugih odgovora.",
   "Disable Chat mode": "Onemogući način razgovora",
-  "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.",
+  "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "Agenti rade samo u svom terminalu, a Razgovor ne čita nikakve razgovore, osim za stanje OpenCodea. Skice se čuvaju. Razgovori preko ACP-a nemaju terminal i ostaju u Razgovoru.",
   "Hide status lines": "Sakrij retke stanja",
   "Hide what an agent shows below the message field, such as the model and the usage.": "Sakrij ono što agent prikazuje ispod polja za poruku, poput modela i potrošnje.",
   "Always show message buttons": "Uvijek prikaži gumbe poruka",

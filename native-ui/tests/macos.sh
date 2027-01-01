@@ -220,8 +220,18 @@ function run([pid, kind, ...args]) {
     if (kind === "button") return click(button(args[0]));
     if (kind === "point") return click([x, y]);
     // The place of the window depends on the size of the screen.
-    const [left, top] = kind === "drag" ? [0, 0] : Application("System Events")
-        .processes.whose({ unixId: +pid })[0].windows[0].position();
+    // macOS can list a new window later than it shows it.
+    const corner = (tries) => {
+        try {
+            return Application("System Events")
+                .processes.whose({ unixId: +pid })[0].windows[0].position();
+        } catch (error) {
+            if (!tries) throw error;
+            delay(0.5);
+            return corner(tries - 1);
+        }
+    };
+    const [left, top] = kind === "drag" ? [0, 0] : corner(20);
     [x, y] = [left + x, top + y];
     if (kind === "inside") return click([x, y]);
     [endX, endY] = [left + endX, top + endY];

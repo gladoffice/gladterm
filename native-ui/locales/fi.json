@@ -2054,5 +2054,19 @@
   "Tab title": "Välilehden otsikko",
   "Stored with Git LFS. Its lines cannot be compared here.": "Tallennettu Git LFS:llä. Rivejä ei voi verrata tässä.",
   "Connection {}   ·   {}": "Connection {}   ·   {}",
-  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again."
+  "This terminal is busy with its output. Try again.": "This terminal is busy with its output. Try again.",
+  "Files on the host": "Files on the host",
+  "Browse the project of this SSH terminal on its host. Read only.": "Browse the project of this SSH terminal on its host. Read only.",
+  "Open a terminal on an SSH host first": "Open a terminal on an SSH host first",
+  "GladTerm on {} is too old to show files. Update it there and restart its service when your terminals allow it.": "GladTerm on {} is too old to show files. Update it there and restart its service when your terminals allow it.",
+  "The folder on {} does not respond.": "The folder on {} does not respond.",
+  "No preview for files on a host yet.": "No preview for files on a host yet.",
+  "Links are not followed here.": "Links are not followed here.",
+  "Too many folders are open on this host. Close one and try again.": "Too many folders are open on this host. Close one and try again.",
+  "The gladterm command is missing on this host.": "The gladterm command is missing on this host.",
+  "Files on {}": "Files on {}",
+  "Some names are not shown.": "Some names are not shown.",
+  "Files on a Windows host are not supported yet.": "Files on a Windows host are not supported yet.",
+  "The folder of this terminal is unknown. Change to another folder there and try again.": "The folder of this terminal is unknown. Change to another folder there and try again.",
+  "Not in the part that is shown. The file is longer.": "Not in the part that is shown. The file is longer."
 }

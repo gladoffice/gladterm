@@ -1,0 +1,532 @@
+//! What a chosen file of the host shows. The text is in a widget that knows no
+//! path and cannot be edited, so nothing here can save it anywhere.
+use super::{HostView, open};
+use crate::{
+    chat_view::{Draft, Found, TextEdit},
+    i18n::{shortcut, tr},
+    platform::shortcuts::match_step,
+    project_search::pattern,
+    tabs::{Route, path_end},
+    theme::UiColors,
+    views::{
+        browser::{tool, tool_icon},
+        data::{self, Encoding},
+        edit::encoding::choice,
+        image::{self, Picture, Viewport},
+        note, notice, strip,
+    },
+    wire::host::{HostPath, Root, Start},
+};
+use crop::Rope;
+use futures_channel::mpsc::UnboundedSender;
+use futures_util::{
+    future::select,
+    lock::{Mutex, MutexGuard},
+};
+use gladterm_control::files::{MOST, START};
+use gpui::{
+    Context, Div, Entity, FocusHandle, KeyDownEvent, Modifiers, Stateful, Subscription, Window,
+    div, prelude::*, px, relative, rgb,
+};
+use std::io;
+
+/// Of a longer text only the start is shown.
+const TEXT: usize = 4 * 1024 * 1024;
+
+/// What has arrived of a file.
+pub(super) struct Got {
+    pub size: u64,
+    bytes: Vec<u8>,
+    partial: bool,
+    /// Missing if this is no text.
+    text: Option<(Encoding, Rope)>,
+    picture: Option<Picture>,
+}
+
+pub(super) enum Step {
+    Percent(u64),
+    /// The start, while the rest is on its way.
+    Start(Got),
+    Done(io::Result<Got>),
+}
+
+fn decode(bytes: &[u8], partial: bool, encoding: Option<Encoding>) -> Option<(Encoding, String)> {
+    let chosen = encoding.and_then(|encoding| data::text_in(encoding, bytes, partial));
+    chosen.or_else(|| Encoding::detect(bytes, partial))
+}
+
+impl Got {
+    fn new(start: Start, encoding: Option<Encoding>) -> Self {
+        let Start {
+            size,
+            bytes,
+            partial,
+        } = start;
+        let text =
+            decode(&bytes, partial, encoding).map(|(encoding, text)| (encoding, Rope::from(text)));
+        let drawing = text.as_ref().map(|(_, text)| text);
+        let drawing = drawing.filter(|text| !partial && image::holds_svg(text));
+        let picture = drawing.map(image::from_svg);
+        Self {
+            size,
+            bytes,
+            partial,
+            text,
+            picture,
+        }
+    }
+
+    fn picture(size: u64, picture: Picture) -> Self {
+        Self {
+            size,
+            bytes: Vec::new(),
+            partial: false,
+            text: None,
+            picture: Some(picture),
+        }
+    }
+}
+
+/// Wait until fewer than two large files are on their way. A host that hangs
+/// takes one place, and only until its time is over.
+async fn turn() -> MutexGuard<'static, ()> {
+    static PLACES: [Mutex<()>; 2] = [const { Mutex::new(()) }; 2];
+    let [one, two] = &PLACES;
+    select(one.lock(), two.lock()).await.factor_first().0
+}
+
+pub(super) async fn fetch(
+    route: Route,
+    root: Root,
+    path: HostPath,
+    encoding: Option<Encoding>,
+    steps: UnboundedSender<Step>,
+) {
+    let all = async {
+        let is_text =
+            |part: &[u8]| !image::is_raster(part) && decode(part, true, encoding).is_some();
+        // No helper waits on the host while this waits for its turn.
+        let mut files = open(&route, &root).await?;
+        let start = files.read(&path, START, is_text, |_| ()).await?;
+        drop(files);
+        let size = start.size;
+        let progress = |read| {
+            let _ = steps.unbounded_send(Step::Percent(read as u64 * 100 / size.max(1)));
+        };
+        if image::is_raster(&start.bytes) {
+            if size > MOST as u64 {
+                return Ok(Got::picture(size, Picture::too_large()));
+            }
+            if !start.partial {
+                return Ok(Got::picture(size, image::from_bytes(&start.bytes)));
+            }
+            let _turn = turn().await;
+            let mut files = open(&route, &root).await?;
+            let all = files.read(&path, MOST, |_| true, progress).await?;
+            return Ok(Got::picture(all.size, image::from_bytes(&all.bytes)));
+        }
+        let got = Got::new(start, encoding);
+        if got.text.is_none() || !got.partial || got.size > TEXT as u64 {
+            return Ok(got);
+        }
+        // A drawing is not shown as text first.
+        let drawing = matches!(&got.text, Some((_, text)) if image::holds_svg(text));
+        if !drawing {
+            let _ = steps.unbounded_send(Step::Start(got));
+        }
+        let _turn = turn().await;
+        let mut files = open(&route, &root).await?;
+        // Again from its start, so that all of it is from one moment.
+        let all = files.read(&path, TEXT, |_| true, progress).await?;
+        Ok(Got::new(all, encoding))
+    };
+    let all = all.await;
+    let _ = steps.unbounded_send(Step::Done(all));
+}
+
+pub(super) struct Shown {
+    pub path: HostPath,
+    size: u64,
+    bytes: Vec<u8>,
+    partial: bool,
+    text: Option<(Encoding, Entity<Draft>)>,
+    picture: Option<Picture>,
+    /// Whether the picture is on screen and not its source.
+    pictured: bool,
+}
+
+pub(super) struct Find {
+    input: Entity<Draft>,
+    failed: bool,
+    /// Marks the matches while the user types.
+    _typing: Subscription,
+}
+
+impl Shown {
+    pub fn is_partial(&self) -> bool {
+        self.partial && self.text.is_some()
+    }
+
+    /// Its picture leaves the graphics card.
+    pub fn release(&self, cx: &mut gpui::App) {
+        if let Some(image) = self.picture.as_ref().and_then(Picture::still) {
+            cx.drop_image(image, None);
+        }
+    }
+
+    /// Text on screen that has at least one character.
+    pub fn code(&self) -> Option<&Entity<Draft>> {
+        let (_, code) = self.text.as_ref()?;
+        (!self.bytes.is_empty() && !self.pictured).then_some(code)
+    }
+}
+
+impl HostView {
+    pub(super) fn code(&self) -> Option<&Entity<Draft>> {
+        self.file.as_ref()?.code()
+    }
+
+    /// The same file stays where it was.
+    pub(super) fn show(&mut self, path: HostPath, got: Got, cx: &mut Context<Self>) {
+        let old = self.file.take();
+        if let Some(old) = &old {
+            old.release(cx);
+        }
+        let old = old.filter(|file| file.path == path);
+        if old.is_none() {
+            self.viewport = Viewport::default();
+            self.drop_find(cx);
+            self.encodings = false;
+        }
+        let as_text = |file: &Shown| file.picture.is_some() && !file.pictured;
+        let pictured = got.picture.is_some() && !old.as_ref().is_some_and(as_text);
+        let old = old.and_then(|file| file.text);
+        let text = got.text.map(|(encoding, text)| {
+            let code = match old {
+                Some((_, code)) => {
+                    code.update(cx, |code, cx| code.show_version(text, cx));
+                    code
+                }
+                None => {
+                    let (name, focus) = (path.name().to_owned(), self.text_focus.clone());
+                    cx.new(|cx| Draft::code(text, name, focus, cx).fixed())
+                }
+            };
+            (encoding, code)
+        });
+        self.file = Some(Shown {
+            path,
+            size: got.size,
+            bytes: got.bytes,
+            partial: got.partial,
+            text,
+            picture: got.picture,
+            pictured,
+        });
+        self.mark_found(cx);
+        cx.notify();
+    }
+
+    /// The user can choose one while the rest of the text is on its way.
+    pub(super) fn keep_encoding(&mut self, cx: &mut Context<Self>) {
+        let text = self.file.as_ref().and_then(|file| file.text.as_ref());
+        if let (Some(chosen), Some((now, _))) = (self.encoding, text)
+            && now.without_bom() != chosen
+        {
+            self.choose_encoding(chosen, cx);
+        }
+    }
+
+    fn choose_encoding(&mut self, encoding: Encoding, cx: &mut Context<Self>) {
+        self.encodings = false;
+        self.file_error = None;
+        cx.notify();
+        let Some(file) = &mut self.file else {
+            return;
+        };
+        let Some((now, code)) = &mut file.text else {
+            return;
+        };
+        match data::text_in(encoding, &file.bytes, file.partial) {
+            Some((encoding, text)) => {
+                self.encoding = Some(encoding.without_bom());
+                *now = encoding;
+                code.update(cx, |code, cx| code.show_version(Rope::from(text), cx));
+            }
+            None => self.file_error = Some(data::decode_error(encoding).to_string()),
+        }
+    }
+
+    fn mark_found(&self, cx: &mut Context<Self>) {
+        let Some(code) = self.code() else {
+            return;
+        };
+        let query = self.find.as_ref().map(|find| find.input.read(cx).text());
+        let query = query.filter(|query| !query.is_empty());
+        let found = query.and_then(|query| {
+            Some(Found {
+                pattern: pattern(query, true, false, false).ok()?,
+                scope: None,
+                revision: 0,
+            })
+        });
+        code.clone()
+            .update(cx, |code, cx| code.show_found(found, cx));
+    }
+
+    fn open_find(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(code) = self.code() else {
+            return;
+        };
+        let selected = code.read(cx).find_selection();
+        let find = self.find.take().unwrap_or_else(|| {
+            let input = cx.new(|cx| Draft::pane_field("Find", cx).localized());
+            let typing = cx.observe(&input, |view, _, cx| {
+                if let Some(find) = &mut view.find {
+                    find.failed = false;
+                }
+                view.mark_found(cx);
+                cx.notify();
+            });
+            Find {
+                input,
+                failed: false,
+                _typing: typing,
+            }
+        });
+        w.focus(&find.input.read(cx).focus.clone(), cx);
+        find.input.update(cx, |field, cx| {
+            if let Some(selected) = selected {
+                field.set_text(selected, cx);
+            }
+            field.edit(TextEdit::SelectAll, w, cx);
+        });
+        self.find = Some(find);
+        self.mark_found(cx);
+        cx.notify();
+    }
+
+    pub(super) fn drop_find(&mut self, cx: &gpui::App) {
+        self.old_field = self.query_focus(cx);
+        self.find = None;
+    }
+
+    fn close_find(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.find = None;
+        self.mark_found(cx);
+        w.focus(&self.text_focus, cx);
+        cx.notify();
+    }
+
+    fn step_find(&mut self, back: bool, w: &mut Window, cx: &mut Context<Self>) {
+        let (Some(code), Some(find)) = (self.code().cloned(), &mut self.find) else {
+            return;
+        };
+        let query = find.input.read(cx).text().to_owned();
+        let found = code.update(cx, |code, cx| code.find_text(&query, back, w, cx));
+        find.failed = !found && !query.is_empty();
+        cx.notify();
+    }
+
+    fn query_focus(&self, cx: &gpui::App) -> Option<FocusHandle> {
+        Some(self.find.as_ref()?.input.read(cx).focus.clone())
+    }
+
+    /// Keys that work in the text and in its Find bar. Returns whether one of
+    /// them has the keyboard, and whether this key was used.
+    pub(super) fn text_key(
+        &mut self,
+        e: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (bool, bool) {
+        if self.code().is_none() {
+            return (false, false);
+        }
+        let query = self.query_focus(cx).is_some_and(|f| f.is_focused(w));
+        let inside = query || self.text_focus.is_focused(w);
+        if let Some(find) = &self.find
+            && find.input.read(cx).canceling_composition()
+        {
+            return (inside, false);
+        }
+        let mods = e.keystroke.modifiers;
+        match e.keystroke.key.as_str() {
+            _ if crate::context_menu::matches_shortcut(e, "Ctrl+F") => self.open_find(w, cx),
+            _ if let Some(back) = match_step(&e.keystroke) => {
+                if self.find.is_none() {
+                    self.open_find(w, cx);
+                }
+                self.step_find(back, w, cx);
+            }
+            "enter" if query && (mods == Modifiers::default() || mods == Modifiers::shift()) => {
+                self.step_find(mods.shift, w, cx);
+            }
+            "escape"
+                if inside
+                    && self.find.is_some()
+                    && self.reading.is_none()
+                    && mods == Modifiers::default() =>
+            {
+                self.close_find(w, cx);
+            }
+            _ => return (inside, false),
+        }
+        (inside, true)
+    }
+
+    fn find_bar(&self, find: &Find, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
+        let step = |label, icon, key: &'static str, back| {
+            tool_icon(label, icon, ui)
+                .tooltip(crate::views::tip(format!(
+                    "{}    {}",
+                    tr(label),
+                    shortcut(key)
+                )))
+                .on_click(cx.listener(move |view, _, w, cx| view.step_find(back, w, cx)))
+        };
+        let up = crate::icon!("arrow-up", 15.);
+        let down = crate::icon!("arrow-down", 15.);
+        let close = tool("Close", crate::icon!("x", 15.), ui);
+        let bar = strip(ui, cx)
+            .min_h(px(40.))
+            .py_1()
+            .child(div().min_w(px(70.)).flex_1().child(find.input.clone()))
+            .child(step("Find previous", up, "Shift+Enter", true))
+            .child(step("Find next", down, "Enter", false))
+            .child(close.on_click(cx.listener(|view, _, w, cx| view.close_find(w, cx))));
+        let partial = self.file.as_ref().is_some_and(Shown::is_partial);
+        let failed = find.failed.then(|| {
+            tr(if partial {
+                "Not in the part that is shown. The file is longer."
+            } else {
+                "No matches. Try a shorter search."
+            })
+        });
+        // The preview has a button with the same name.
+        div()
+            .id("host-find")
+            .flex_none()
+            .child(bar)
+            .children(failed.map(|text| notice(ui, text)))
+    }
+
+    fn encoding_list(&self, now: Encoding, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let plain = |encoding: &&Encoding| encoding.without_bom() == **encoding;
+        let rows = Encoding::ALL.iter().filter(plain).map(|&encoding| {
+            let row = choice(encoding, now.without_bom() == encoding, cx);
+            row.on_click(cx.listener(move |view, _, w, cx| {
+                view.choose_encoding(encoding, cx);
+                w.focus(&view.text_focus, cx);
+            }))
+        });
+        let list = div()
+            .id("host-encoding-list")
+            .min_h_0()
+            .overflow_y_scroll()
+            .children(rows);
+        crate::context_menu::popup(cx)
+            .id("host-encodings")
+            .occlude()
+            .absolute()
+            .top(px(28.))
+            .right_1()
+            .max_h(relative(0.75))
+            .w(px(224.))
+            .max_w_full()
+            .on_mouse_down_out(cx.listener(|view, _, _, cx| {
+                view.encodings = false;
+                cx.notify();
+            }))
+            .child(crate::scrollbar::Panel(list))
+    }
+
+    pub(super) fn preview(&self, file: &Shown, ui: UiColors, cx: &Context<Self>) -> Div {
+        let size = crate::speech::text(data::byte_size(file.size));
+        let mut bar = div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap_1()
+            .px_2()
+            .child(path_end(self.label(&file.path)).flex_1())
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(rgb(ui.muted))
+                    .child(size),
+            );
+        if file.picture.is_some() && file.text.is_some() {
+            let mode = |label, icon, picture| {
+                let selected = file.pictured == picture;
+                crate::button::mode(label, icon, 24., selected, cx)
+                    .aria_toggled(selected.into())
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        if let Some(file) = &mut view.file {
+                            file.pictured = picture;
+                        }
+                        view.encodings = false;
+                        cx.notify();
+                    }))
+            };
+            let text = mode("Text", crate::icon!("file-text", 16.), false);
+            let image = mode("Image", crate::icon!("image", 16.), true);
+            bar = bar.child(crate::button::switch(2., cx).child(text).child(image));
+        }
+        let mut open = None;
+        if let (Some((encoding, _)), Some(_)) = (&file.text, file.code()) {
+            let choose = tool("Change Encoding", div().child(encoding.label()), ui)
+                .w_auto()
+                .px_1()
+                .aria_expanded(self.encodings)
+                .on_click(cx.listener(|view, _, _, cx| {
+                    view.encodings = !view.encodings;
+                    cx.notify();
+                }));
+            let search = crate::icons::search()
+                .size(px(15.))
+                .text_color(rgb(ui.text));
+            let find = tool("Find", div().child(search), ui)
+                .on_click(cx.listener(|view, _, w, cx| view.open_find(w, cx)));
+            let copy = tool("Copy", crate::icon!("copy", 15.), ui)
+                .on_click(cx.listener(|view, _, _, cx| view.copy_text(cx)));
+            bar = bar.child(choose).child(find).child(copy);
+            open = self.encodings.then(|| self.encoding_list(*encoding, cx));
+        }
+        let close = tool("Close", crate::icon!("x", 15.), ui);
+        let bar = bar.child(close.on_click(cx.listener(|view, _, _, cx| {
+            view.close_file(cx);
+            cx.notify();
+        })));
+        let pane = div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .border_t_1()
+            .border_color(rgb(ui.border))
+            .child(bar);
+        if let Some(picture) = file.picture.as_ref().filter(|_| file.pictured) {
+            let picture = picture.view(&self.viewport, |view: &mut Self| &mut view.viewport, cx);
+            return pane.child(picture);
+        }
+        if file.text.is_none() {
+            return pane.child(notice(ui, tr("No preview for files on a host yet.")));
+        }
+        let Some(code) = file.code() else {
+            return pane.child(note(ui, tr("This file is empty.")));
+        };
+        pane.children(self.find.as_ref().map(|find| self.find_bar(find, ui, cx)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(code.clone()),
+            )
+            .children(open)
+    }
+}

@@ -5,6 +5,7 @@ use crate::{
     platform::{local::suggested_remote_socket, ssh::mounts},
     tabs::{
         Access, LaunchOrigin, Mode, Quiet, Route, Tabs,
+        docks::Item,
         layout::Group,
         remote::{self, Host},
         settings_window::SettingsWindow,
@@ -205,7 +206,10 @@ impl Tabs {
         let mut names = saved.clone();
         for tabs in &windows {
             let open = tabs.pages.iter().map(|(_, page)| &page.read(cx).route);
-            let open = open.filter_map(Route::host).chain(tabs.browsed_host());
+            let files = tabs.docks.hosts.values();
+            let files = files.map(|view| view.read(cx).route());
+            let open = open.chain(files).filter_map(Route::host);
+            let open = open.chain(tabs.browsed_host());
             for host in open {
                 if !names.contains(&host.target) {
                     names.push(host.target.clone());
@@ -220,10 +224,17 @@ impl Tabs {
                     .collect::<Vec<_>>()
             };
             let all: Vec<bool> = windows.iter().flat_map(|tabs| count(tabs)).collect();
+            let files = windows.iter().flat_map(|tabs| tabs.docks.hosts.values());
+            let files = files.map(|view| view.read(cx));
+            let files = files.filter(|view| {
+                let route = view.route().host();
+                route.is_some_and(|h| h.target == host)
+            });
             let mut browsed = windows
                 .iter()
                 .filter(|tabs| tabs.browsed_host().is_some_and(|h| h.target == host))
                 .map(|tabs| tabs.board_failed())
+                .chain(files.map(|view| view.lost))
                 .peekable();
             let closed = all.is_empty() && browsed.peek().is_none();
             let state = if all.contains(&false) || all.is_empty() && browsed.any(|failed| !failed) {
@@ -359,7 +370,12 @@ impl Tabs {
             !work.any(|name| *name == *host),
             "Another command for {host} is still running. Try again afterwards."
         );
-        let keys: HashSet<u64> = self
+        let files: Vec<Item> = self
+            .items()
+            .filter(|item| matches!(item, Item::Host(_, name) if **name == *host))
+            .cloned()
+            .collect();
+        let mut keys: HashSet<u64> = self
             .pages
             .iter()
             .filter(|(_, page)| lost(page, &host, cx).is_some())
@@ -374,7 +390,7 @@ impl Tabs {
             "A terminal of {host} is sending something. Try again afterwards."
         );
         let browsed = self.browsed_host().is_some_and(|h| h.target == host);
-        if keys.is_empty() && !browsed {
+        if keys.is_empty() && !browsed && files.is_empty() {
             return Err(Failure::missing(format!(
                 "This window has no connection to {host:?}. See host list."
             ))
@@ -391,6 +407,14 @@ impl Tabs {
             self.sessions.release();
         }
         let selected = self.groups.get(self.group).map(|group| group.selected);
+        let detached = keys.len();
+        for item in files {
+            self.docks.forget(&item);
+            match self.docks.edge(&item) {
+                Some(side) => self.docks.slots[side as usize].remove(&item),
+                None => keys.extend(self.tool_id(&item)),
+            }
+        }
         if !keys.is_empty() {
             self.remove_pages(&keys, w, cx);
         }
@@ -406,7 +430,7 @@ impl Tabs {
             .filter(|(_, page)| lost(page, &host, cx).is_some())
             .count();
         Ok(HostClosed {
-            detached: keys.len(),
+            detached,
             remaining,
             host,
         })

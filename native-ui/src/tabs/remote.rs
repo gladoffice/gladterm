@@ -537,20 +537,24 @@ impl Hosts {
 }
 
 impl Tabs {
-    /// Whether a terminal or Sessions here still uses another socket of this host.
-    pub(super) fn keeps_socket(&self, host: &Host, cx: &App) -> bool {
+    /// What the terminals and the views of files on a host use.
+    fn routes<'a>(&'a self, cx: &'a App) -> impl Iterator<Item = &'a Route> {
         let pages = self.pages.iter().map(|(_, page)| &page.read(cx).route);
+        let files = self.docks.hosts.values();
+        pages.chain(files.map(|view| view.read(cx).route()))
+    }
+
+    /// Whether anything here still uses another socket of this host.
+    pub(super) fn keeps_socket(&self, host: &Host, cx: &App) -> bool {
         let browsed = self.sessions.view.as_ref().map(|view| &view.route);
-        let mut hosts = pages.chain(browsed).filter_map(Route::host);
+        let mut hosts = self.routes(cx).chain(browsed).filter_map(Route::host);
         hosts.any(|open| open.target == host.target && open != host)
     }
 
-    /// The route that open terminals of this host use.
+    /// The route that this host already has here.
     pub(super) fn open_route(&self, host: &Host, cx: &App) -> io::Result<Option<Route>> {
         let route = self
-            .pages
-            .iter()
-            .map(|(_, p)| &p.read(cx).route)
+            .routes(cx)
             .find(|r| r.host().is_some_and(|h| h.target == host.target));
         if let Some(route) = route
             && route.host() != Some(host)

@@ -279,7 +279,7 @@ impl Viewport {
         image: &RenderImage,
         rounds: Option<NonZeroU32>,
         w: &Window,
-        cx: &Context<Views>,
+        cx: &Context<impl Sized + 'static>,
     ) -> usize {
         if self.playback.0 != image.id.0 {
             self.playback = (image.id.0, Playback::default());
@@ -630,13 +630,6 @@ impl Picture {
         {
             return views.live_photo(video, self, ui, cx);
         }
-        let failed = |error: &Failure| {
-            div()
-                .p_3()
-                .whitespace_normal()
-                .child(error.message())
-                .into_any_element()
-        };
         let picture = match &self.0 {
             Ok(picture) => picture,
             Err(error) => return failed(error),
@@ -673,6 +666,7 @@ impl Picture {
                     image.clone(),
                     picture.edged.clone(),
                     picture.rounds,
+                    |v| &mut v.viewport,
                     cx,
                 ))
                 .children(live.map(|video| viewport.player.place(video)))
@@ -681,6 +675,60 @@ impl Picture {
         )
         .into_any_element()
     }
+
+    /// Only the picture, without anything that needs its file.
+    pub(super) fn view<T: 'static>(
+        &self,
+        viewport: &Viewport,
+        access: fn(&mut T) -> &mut Viewport,
+        cx: &Context<T>,
+    ) -> AnyElement {
+        let picture = match &self.0 {
+            Ok(picture) => picture,
+            Err(error) => return failed(error),
+        };
+        let image = &picture.image;
+        if viewport.refused == Some(image.id.0) {
+            return failed(&Failure::TooLarge);
+        }
+        let (facts, frames) = self.facts();
+        let facts: Vec<_> = facts.into_iter().chain(frames).collect();
+        let start = div()
+            .min_w(px(100.))
+            .text_size(crate::theme::pane_text(cx))
+            .child(crate::speech::text(facts.join("  ·  ")));
+        frame(
+            viewport,
+            access,
+            image.size(0).map(|side| side.0 as f32),
+            start,
+            div()
+                .absolute()
+                .size_full()
+                .child(shown(
+                    image.clone(),
+                    picture.edged.clone(),
+                    picture.rounds,
+                    access,
+                    cx,
+                ))
+                .child(hand(&viewport.scroll)),
+            cx,
+        )
+        .into_any_element()
+    }
+
+    pub(super) fn too_large() -> Self {
+        Self(Err(Failure::TooLarge))
+    }
+}
+
+fn failed(error: &Failure) -> AnyElement {
+    div()
+        .p_3()
+        .whitespace_normal()
+        .child(crate::speech::text(error.message()))
+        .into_any_element()
 }
 
 /// Small pictures share a texture, and an enlarged one would blend its border with
@@ -702,16 +750,17 @@ fn edged(frames: &[Frame]) -> Option<Arc<RenderImage>> {
 
 /// GPUI's own element draws the window at every refresh of the screen while an
 /// animation plays, and it only logs that a picture cannot be drawn.
-fn shown(
+fn shown<T: 'static>(
     image: Arc<RenderImage>,
     edged: Option<Arc<RenderImage>>,
     rounds: Option<NonZeroU32>,
-    cx: &Context<Views>,
-) -> impl IntoElement + use<> {
-    let (views, owner) = (cx.entity(), cx.entity());
+    access: fn(&mut T) -> &mut Viewport,
+    cx: &Context<T>,
+) -> impl IntoElement + use<T> {
+    let (view, owner) = (cx.entity(), cx.entity());
     let playing = image.clone();
     canvas(
-        move |_, w, cx| views.update(cx, |views, cx| views.viewport.play(&playing, rounds, w, cx)),
+        move |_, w, cx| view.update(cx, |view, cx| access(view).play(&playing, rounds, w, cx)),
         move |bounds, index, w, cx| {
             let area = ObjectFit::Contain.get_bounds(bounds, image.size(index));
             let id = image.id.0;
@@ -728,8 +777,8 @@ fn shown(
                 // Some graphics chips take shorter sides than MAX_SIDE. A view
                 // cannot ask for another drawing during this one.
                 cx.defer(move |cx| {
-                    owner.update(cx, |views, cx| {
-                        views.viewport.refused = Some(id);
+                    owner.update(cx, |view, cx| {
+                        access(view).refused = Some(id);
                         cx.notify();
                     });
                 });

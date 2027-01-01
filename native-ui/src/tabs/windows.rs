@@ -384,9 +384,11 @@ impl Tabs {
             .filter(|(k, _)| keys.contains(k))
             .map(|(_, i)| i)
             .chain(pinned.iter().map(|(_, i)| i));
-        if tools.clone().any(|item| {
-            !matches!(item, Item::Sessions(_))
-                && (dest.docks.edge(item).is_some() || dest.tool_id(item).is_some())
+        if tools.clone().any(|item| match item {
+            Item::Sessions(_) => false,
+            // A window has one view of each host.
+            Item::Host(_, host) => dest.view_of_host(host).is_some(),
+            _ => dest.docks.edge(item).is_some() || dest.tool_id(item).is_some(),
         }) {
             return None;
         }
@@ -440,6 +442,11 @@ impl Tabs {
                 && let Some(view) = self.docks.plugins.remove(name)
             {
                 dest.docks.plugins.insert(name.clone(), view);
+            }
+            if let Item::Host(id, _) = &item
+                && let Some(view) = self.docks.hosts.remove(id)
+            {
+                dest.docks.hosts.insert(*id, view);
             }
             if matches!(item, Item::Sessions(_))
                 && (dest.docks.edge(&item).is_some() || dest.tool_id(&item).is_some())

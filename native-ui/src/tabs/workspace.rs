@@ -256,7 +256,7 @@ fn saved_tools(
     let sessions: HashSet<_> = ids.values().copied().collect();
     tools
         .iter()
-        .filter(|(_, item)| !matches!(item, docks::Item::Plugin(_) | docks::Item::Agent(..)))
+        .filter(|(_, item)| item.returns() && !matches!(item, docks::Item::Agent(..)))
         .zip((0..).filter(|id| !sessions.contains(id)))
         .map(|((&key, item), id)| {
             ids.insert(key, id);

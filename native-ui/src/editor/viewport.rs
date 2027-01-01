@@ -599,6 +599,10 @@ impl Draft {
                 }));
         let opened = hidden && self.buffer.reveal_folds();
         self.refresh_outline(cx);
+        let fixed = self.fixed.is_some();
+        if fixed {
+            self.fixed = Some(Box::new(self.buffer.copy()));
+        }
         let rope = self.buffer.text.file();
         let new = self.viewport.is_none();
         let view = self
@@ -748,7 +752,10 @@ impl Draft {
                                 });
                             });
                         }
-                        w.handle_input(&focus, ElementInputHandler::new(bounds, entity), cx);
+                        // Without it no text arrives, and no composition starts.
+                        if !fixed {
+                            w.handle_input(&focus, ElementInputHandler::new(bounds, entity), cx);
+                        }
                     },
                 )
                 .absolute()

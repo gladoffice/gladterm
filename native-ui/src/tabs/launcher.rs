@@ -204,6 +204,7 @@ impl Item {
             Self::Builtin(Kind::Editor, _) => crate::icon!("code-xml", size),
             Self::Builtin(Kind::Git, _) => crate::icon!("git-branch", size),
             Self::Plugin(_) => crate::icon!("app-window", size),
+            Self::Host(..) => crate::icon!("server", size),
             Self::Agent(_, saved) => saved.mark(size),
         }
     }
@@ -599,7 +600,7 @@ impl Tabs {
             Item::Builtin(Kind::Editor, 0),
             Item::Builtin(Kind::Git, 0),
         ] {
-            let label = SharedString::from(item.title().to_owned());
+            let label = SharedString::from(item.title());
             tools = tools.child(
                 tile(label.clone(), label.clone(), tools_row)
                     .tooltip(tip(label))

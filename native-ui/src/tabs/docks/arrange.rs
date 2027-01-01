@@ -30,6 +30,7 @@ impl Item {
             Self::Builtin(Kind::Git, _) => "git",
             Self::Plugin(_) => "plugin",
             Self::Agent(..) => "agent",
+            Self::Host(..) => "host",
         }
     }
 
@@ -147,6 +148,10 @@ impl Tabs {
     fn holds_focus(&self, item: &Item, w: &Window, cx: &App) -> bool {
         match item {
             Item::Sessions(_) => *item == self.session_item() && self.sessions.focus.is_focused(w),
+            Item::Host(id, _) => {
+                let view = self.docks.hosts.get(id);
+                view.is_some_and(|view| view.read(cx).focus.is_focused(w))
+            }
             _ => self.docks.panes.get(item).is_some_and(|pane| {
                 let editor = pane.view.read(cx).editor_focus();
                 pane.focus.is_focused(w) || editor.is_some_and(|focus| focus.is_focused(w))

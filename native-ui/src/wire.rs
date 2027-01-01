@@ -1,5 +1,6 @@
 //! One pull reader and one ordered control stream per attached tab.
 //! Only the pull reader holds the delta base. Dropping the tab releases both.
+pub mod host;
 use crate::platform::{files, local, transcript::Claude};
 use crate::worker::SessionKey;
 use async_channel::{Receiver, Sender};
@@ -423,9 +424,14 @@ impl Connection {
     async fn ask(&mut self, seconds: u64, data: &impl Serialize) -> io::Result<Vec<u8>> {
         let mut message = serde_json::to_vec(data)?;
         message.push(b'\n');
+        self.exchange(seconds, &message).await
+    }
+
+    /// An empty message only waits for the answer to an earlier one.
+    async fn exchange(&mut self, seconds: u64, message: &[u8]) -> io::Result<Vec<u8>> {
         let mut reply = Vec::new();
         within(seconds, async {
-            self.0.get_mut().write_all(&message).await?;
+            self.0.get_mut().write_all(message).await?;
             self.0.fill_buf().await.map(|_| ())
         })
         .await?;

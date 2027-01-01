@@ -112,6 +112,18 @@ fn word_at(text: &str, index: usize) -> Range<usize> {
 }
 
 impl Buffer {
+    /// The same file and view of it, without a history or a composition.
+    fn copy(&self) -> Self {
+        Self {
+            text: Text::File(self.text.file().clone()),
+            extra: self.extra.clone(),
+            folds: self.folds.clone(),
+            anchor: self.anchor,
+            head: self.head,
+            ..Self::default()
+        }
+    }
+
     fn selection(&self) -> Range<usize> {
         self.anchor.min(self.head)..self.head.max(self.anchor)
     }
@@ -268,6 +280,9 @@ pub(crate) struct Draft {
     pub menu: std::cell::Cell<bool>,
     pub composer: Option<gladterm_plugin::Composer>,
     buffer: Buffer,
+    /// A file that is only for reading, as it was in the last frame. Every edit
+    /// ends in `changed`, which brings it back.
+    fixed: Option<Box<Buffer>>,
     suggestions: Suggestions,
     code: Option<Box<code::Code>>,
     unmarked_since_render: bool,
@@ -408,6 +423,7 @@ impl Draft {
             menu: Default::default(),
             composer: None,
             buffer: Buffer::default(),
+            fixed: None,
             suggestions: Suggestions::default(),
             code: None,
             unmarked_since_render: false,
@@ -586,6 +602,10 @@ impl Draft {
     }
 
     fn changed(&mut self, cx: &mut Context<Self>) {
+        if let Some(fixed) = &self.fixed {
+            self.buffer = fixed.copy();
+            return;
+        }
         if let Some(code) = &mut self.code {
             code.refresh(&self.buffer.text, self.buffer.head, true, cx);
         } else {
@@ -986,6 +1006,7 @@ impl Draft {
                             this.move_to(i, false, w, cx);
                         }
                         let selected = this.has_selection();
+                        let fixed = this.fixed.is_some();
                         let actions = crate::context_menu::Actions::new(
                             event.position,
                             vec![
@@ -997,9 +1018,13 @@ impl Draft {
                                     "Ctrl+A",
                                     (!this.buffer.text.is_empty()).then_some(TextEdit::SelectAll),
                                 ),
-                            ],
+                            ]
+                            .into_iter()
+                            .filter(|(name, ..)| !fixed || !matches!(*name, "Cut" | "Paste"))
+                            .collect(),
                         );
-                        crate::tabs::input_menu::open(this.code.is_some(), actions, w, cx);
+                        let own = this.code.is_some() && !fixed;
+                        crate::tabs::input_menu::open(own, actions, w, cx);
                     }
                 }),
             )

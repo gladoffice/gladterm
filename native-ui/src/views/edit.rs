@@ -3,7 +3,7 @@ mod context;
 mod documents;
 pub(super) use documents::Documents;
 pub(crate) use documents::{Matches, Query, Spot};
-mod encoding;
+pub(super) mod encoding;
 mod find_replace;
 mod language;
 mod navigate;

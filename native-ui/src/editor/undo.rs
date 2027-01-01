@@ -157,6 +157,26 @@ impl Draft {
         self.reveal = reveal;
     }
 
+    /// Only for reading, from now on.
+    pub(crate) fn fixed(mut self) -> Self {
+        self.fixed = Some(Box::new(self.buffer.copy()));
+        self
+    }
+
+    /// Show another version of a file that is only for reading. The selection,
+    /// folds and rows stay where the text is the same.
+    pub(crate) fn show_version(&mut self, text: crop::Rope, cx: &mut gpui::Context<Self>) {
+        let reveal = self.reveal;
+        self.fixed = None;
+        self.buffer.follow_file(&Buffer {
+            text: super::Text::File(text),
+            ..Buffer::default()
+        });
+        self.changed(cx);
+        self.reveal = reveal;
+        self.fixed = Some(Box::new(self.buffer.copy()));
+    }
+
     pub(crate) fn can_undo(&self) -> bool {
         !self.buffer.history.past.is_empty()
     }

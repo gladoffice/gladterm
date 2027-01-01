@@ -1136,7 +1136,7 @@ impl Tabs {
                 add(side.label(), String::new(), Action::Pin(selected, side));
             }
         }
-        self.acp_rows(&mut menu, selected, cx);
+        self.offer_rows(&mut menu, selected, cx);
         let close = |target| Some(Handoff::Tab(Action::Close(target)));
         menu.push(tr("Close tab"), "", close(Close::Tab(index)))
             .divider = true;
@@ -1161,12 +1161,19 @@ impl Tabs {
         self.show_menu(menu, w, cx);
     }
 
-    /// What a pane offers for ACP. The offer exists only in the active pane.
-    fn acp_rows(&self, menu: &mut Actions<Handoff>, pane: u64, cx: &gpui::App) {
+    /// What only some terminals offer: ACP and the files of their host. The offers
+    /// exist only in the active pane.
+    fn offer_rows(&self, menu: &mut Actions<Handoff>, pane: u64, cx: &gpui::App) {
         let Some((_, page)) = self.pages.iter().find(|(key, _)| *key == pane) else {
             return;
         };
         let page = page.read(cx);
+        let active = self.active_page().is_some_and(|(key, _)| *key == pane);
+        if active && page.route.host().is_some() {
+            let files = Cmd::HostFiles;
+            let action = Handoff::Tab(Action::Run(files));
+            menu.push(tr(files.spec().title), self.keys.label(files), Some(action));
+        }
         let (cmd, action) = if page.offers_acp() {
             (Cmd::AcpChat, Action::ForegroundAcp)
         } else if page.is_acp_chat() {
@@ -1216,7 +1223,7 @@ impl Tabs {
         cx: &mut Context<Self>,
     ) {
         let mut menu = Actions::new(position, vec![]);
-        self.acp_rows(&mut menu, id, cx);
+        self.offer_rows(&mut menu, id, cx);
         let label = if self.tools.contains_key(&id) {
             "Close view"
         } else {

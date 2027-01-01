@@ -127,6 +127,83 @@ open("sent", "w").close()
     def type_bytes(self, data, **fields):
         return self.rpc("input", id=self.sid, data=list(data), **fields)
 
+    @contextlib.contextmanager
+    def files(self, folder=None):
+        """A connection that a helper for files has, and a way to ask it."""
+        with self.connect() as client, client.makefile("rwb") as stream:
+
+            def ask(op, **fields):
+                stream.write(request(op, **fields))
+                stream.flush()
+                return json.loads(stream.readline())
+
+            self.assertEqual(ask("files"), {"ok": True})
+            if folder:
+                self.assertEqual(ask("open", folder=str(folder))["root"], str(folder))
+            yield ask, stream
+
+    def helpers(self):
+        rows = subprocess.check_output(["ps", "-Ao", "ppid=,args="], text=True)
+        rows = [row.split(None, 1) for row in rows.splitlines()]
+        own = str(self.server.pid)
+        return sum(r[0] == own and "--internal-files" in r[-1] for r in rows)
+
+    def wait_for_helpers(self, count):
+        deadline = time.monotonic() + 10
+        while (found := self.helpers()) != count:
+            self.assertLess(time.monotonic(), deadline, f"{found} helpers")
+            time.sleep(0.05)
+
+    def test_a_helper_reads_files_below_one_folder(self):
+        home = Path(self.path).parent.resolve()
+        project = home / "shop"
+        (project / "src").mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, project)
+        (home / "secret").write_text("secret")
+        (project / "src/main.rs").write_text("fn main() {}\n")
+        (project / "out").symlink_to(home)
+        os.mkfifo(project / "pipe")
+        before = sorted(p.name for p in project.rglob("*"))
+        with self.files(project) as (ask, stream):
+            self.assertEqual(self.helpers(), 1)
+            listing = ask("list", path="")
+            kinds = {e["name"]: e["kind"] for e in listing["entries"]}
+            self.assertEqual(kinds, {"src": "folder", "out": "link", "pipe": "other"})
+            self.assertIs(listing["left_out"], False)
+            self.assertEqual(ask("read", path="src/main.rs", most=99), {"size": 13})
+            part = ask("next")
+            self.assertEqual((part["bytes"], part["end"]), (13, True))
+            self.assertEqual(stream.read(13), b"fn main() {}\n")
+            for path in ("out/secret", "out", "../secret", str(home / "secret")):
+                self.assertIn("error", ask("read", path=path, most=99))
+            self.assertIn("Links", ask("list", path="out")["error"])
+            # Nobody ever opens the other end of the pipe.
+            self.assertIn("regular file", ask("read", path="pipe", most=99)["error"])
+            # The connection is not the one of the service any more, and there is
+            # no request that writes.
+            for op in ("spawn", "list", "write", "files", "open"):
+                self.assertIn("error", ask(op, folder="/"))
+        self.wait_for_helpers(0)
+        self.assertEqual(sorted(p.name for p in project.rglob("*")), before)
+
+    def test_helpers_for_files_have_a_limit(self):
+        with contextlib.ExitStack() as stack:
+            for _ in range(16):
+                stack.enter_context(self.files("/"))
+            reply = self.rpc("files")
+            self.assertIn("Too many folders", reply["error"])
+            self.assertIn("sessions", self.rpc("list"))
+        self.wait_for_helpers(0)
+        with self.files("/"):
+            pass
+
+    def test_a_request_for_files_must_wait_for_its_helper(self):
+        with self.connect() as client, client.makefile("rb") as stream:
+            client.sendall(request("files") + request("open", folder="/"))
+            self.assertIn("first", json.loads(stream.readline())["error"])
+            self.assertEqual(stream.readline(), b"")
+        self.wait_for_helpers(0)
+
     def test_desktop_close_requires_the_original_controller(self):
         self.spawn("print('ready'); input()")
         self.wait_for("ready")

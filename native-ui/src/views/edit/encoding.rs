@@ -4,7 +4,7 @@ use crate::{
     i18n::tr,
     views::{browser::tool, data::Encoding},
 };
-use gpui::{Context, Div, MouseButton, div, prelude::*, px, relative, rgb};
+use gpui::{App, Context, Div, MouseButton, Stateful, div, prelude::*, px, relative, rgb};
 
 impl Edit {
     pub(super) fn encoding_button(&self, bar: Div, ui: UiColors, cx: &Context<Views>) -> Div {
@@ -75,20 +75,8 @@ impl Edit {
             } else {
                 self.document.encoding.get() == encoding
             };
-            list = list.child(
-                crate::button::reach(context_menu::row(
-                    encoding.label(),
-                    "",
-                    active,
-                    true,
-                    None,
-                    cx,
-                ))
-                .role(gpui::Role::Button)
-                .aria_label(encoding.label())
-                .aria_toggled(active.into())
-                .when(active, |row| row.child(crate::icon!("check", 15.)))
-                .on_click(cx.listener(move |v, _, w, cx| {
+            list = list.child(choice(encoding, active, cx).on_click(cx.listener(
+                move |v, _, w, cx| {
                     w.focus(&v.editor_focus, cx);
                     let Some(edit) = v.editor_mut() else { return };
                     edit.encoding_open = false;
@@ -108,8 +96,8 @@ impl Edit {
                         edit.error = None;
                     }
                     cx.notify();
-                })),
-            );
+                },
+            )));
         }
         pane.child(
             context_menu::popup(cx)
@@ -129,6 +117,16 @@ impl Edit {
                 .child(crate::scrollbar::Panel(list)),
         )
     }
+}
+
+/// A row in a list of encodings.
+pub(in crate::views) fn choice(encoding: Encoding, active: bool, cx: &App) -> Stateful<Div> {
+    let label = encoding.label();
+    crate::button::reach(context_menu::row(label, "", active, true, None, cx))
+        .role(gpui::Role::Button)
+        .aria_label(label)
+        .aria_toggled(active.into())
+        .when(active, |row| row.child(crate::icon!("check", 15.)))
 }
 
 /// Whether choosing an encoding allows a save to change bytes that nobody

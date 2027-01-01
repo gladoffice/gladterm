@@ -331,18 +331,19 @@ impl Tabs {
     pub(super) fn can_duplicate(&self, index: usize) -> bool {
         let mut copyable = false;
         self.groups[index].tree.for_each_pane(&mut |key| {
-            copyable |= !matches!(self.tools.get(&key), Some(Item::Plugin(_)));
+            copyable |= self.tools.get(&key).is_none_or(Item::returns);
         });
         copyable
     }
 
-    /// Whether a view opens again. A script in one file would run again, and
-    /// Sessions of another host would show this computer.
+    /// Whether a view opens again. A script in one file would run again, Sessions of
+    /// another host would show this computer, and a view of a host would connect.
     fn returns(&self, item: &Item) -> bool {
         let sessions = self.sessions.view.as_ref();
         match item {
             Item::Plugin(name) => !self.docks.plugins.contains_key(name),
             Item::Sessions(_) => sessions.is_none_or(|s| s.route.host() == self.primary.host()),
+            Item::Host(..) => false,
             _ => true,
         }
     }
@@ -381,7 +382,7 @@ impl Tabs {
                             folder: Arc::new(folder.into()),
                         })
                     }
-                    Item::Plugin(_) if closing.is_none() => return,
+                    _ if closing.is_none() && !item.returns() => return,
                     _ if closing.is_some() && !self.returns(item) => return,
                     _ => Part::View(item.clone(), self.docks.saved_view(item, cx)),
                 };

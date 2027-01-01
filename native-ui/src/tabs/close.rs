@@ -4,7 +4,6 @@ mod choice;
 mod end;
 use super::{
     Client, Close, Drag, Mode, Panel, Route, Tabs,
-    docks::Item,
     panel::entry_name,
     session_title,
     toolbar::Content,
@@ -488,8 +487,8 @@ impl Tabs {
         for key in keys {
             let item = self.tools.remove(key);
             self.resume.forget(item.as_ref());
-            if let Some(Item::Plugin(name)) = item {
-                self.docks.plugins.remove(&name);
+            if let Some(item) = item {
+                self.docks.forget(&item);
             }
         }
         self.pages.retain(|(key, page)| {

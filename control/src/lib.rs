@@ -13,6 +13,8 @@ pub mod permission;
 mod platform;
 pub mod readable;
 #[cfg(unix)]
+pub mod save;
+#[cfg(unix)]
 #[path = "platform/unix.rs"]
 mod unix;
 

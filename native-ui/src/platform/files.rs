@@ -7,6 +7,8 @@ mod system;
 #[cfg(unix)]
 mod unix;
 pub mod watch;
+#[cfg(unix)]
+pub use gladterm_control::save::{keep_extended_attributes, sync};
 use std::{
     env, fs, io,
     path::{Component, Path, PathBuf, Prefix},
@@ -18,9 +20,7 @@ pub use system::*;
 #[cfg(target_os = "macos")]
 pub use system::{copy_mark, mounts};
 #[cfg(unix)]
-pub use system::{
-    directory_info, keep_extended_attributes, labels, mount_points, open_default, trash,
-};
+pub use system::{directory_info, labels, mount_points, open_default, trash};
 #[cfg(unix)]
 pub use unix::*;
 
@@ -128,15 +128,9 @@ pub fn screenshot_dir(custom: &str) -> io::Result<PathBuf> {
 }
 
 /// Wait until the contents of a file are stored, and report late write errors.
+#[cfg(windows)]
 pub fn sync(file: &fs::File) -> io::Result<()> {
-    let result = file.sync_all();
-    // On macOS sync_all asks the drive to empty its cache as well. Network
-    // drives can lack that.
-    #[cfg(target_os = "macos")]
-    if result.as_ref().is_err_and(unix::sync_unsupported) {
-        return Ok(rustix::fs::fsync(file)?);
-    }
-    result
+    file.sync_all()
 }
 
 /// Where a new picture goes.

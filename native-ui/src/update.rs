@@ -21,6 +21,10 @@ const LATEST: &str = "https://api.github.com/repos/gladoffice/gladterm/releases/
 const DAY: u64 = 24 * 60 * 60;
 /// Let the first shell start before the first request.
 const STARTUP: Duration = Duration::from_secs(5);
+/// One request, and how long another window waits for its result.
+const REQUEST: Duration = Duration::from_secs(15);
+const TURN: Duration = Duration::from_secs(20);
+const FILE: &str = "update.json";
 const RESPONSE_BYTES: u64 = 1024 * 1024;
 const NOTES_CHARS: usize = 16_000;
 
@@ -76,7 +80,7 @@ struct Saved {
 
 impl Saved {
     fn path() -> std::io::Result<PathBuf> {
-        Ok(files::state_dir()?.join("update.json"))
+        Ok(files::state_dir()?.join(FILE))
     }
 
     /// A missing or damaged file only leads to another check.
@@ -87,8 +91,18 @@ impl Saved {
             .unwrap_or_default()
     }
 
-    fn write(&self, path: &Path) -> Result<()> {
-        Ok(files::write_state(path, self)?)
+    /// The only way to change the file. Everyone else waits for `work`, so nobody
+    /// sees a check without its result or writes an older state.
+    fn change(path: &Path, work: impl FnOnce(&mut Self)) -> std::io::Result<Self> {
+        let _turn = files::lock_state_within(path, TURN)?;
+        let mut saved = Self::read(path);
+        work(&mut saved);
+        files::write_state(path, &saved)?;
+        Ok(saved)
+    }
+
+    fn dismiss(&mut self, version: Option<Version>) {
+        self.dismissed = self.dismissed.take().max(version);
     }
 
     /// Seconds until the next automatic check. A time in the future comes from
@@ -173,17 +187,12 @@ pub fn notice(cx: &App) -> Option<&Release> {
 
 /// Hide this release until a newer one appears.
 pub fn dismiss(version: Version, cx: &mut App) {
-    // Another window may have saved a newer check.
-    let mut saved = load();
-    saved.dismissed = Some(version);
-    if let Err(e) = Saved::path()
-        .map_err(Into::into)
-        .and_then(|path| saved.write(&path))
-    {
-        eprintln!("Cannot save the dismissed release: {e:#}");
-    }
-    cx.global_mut::<Updates>().saved = saved;
+    let version = Some(version);
+    cx.global_mut::<Updates>().saved.dismiss(version.clone());
     cx.refresh_windows();
+    files::with_state(FILE, move |path| {
+        Saved::change(path, |saved| saved.dismiss(version)).map(|_| ())
+    });
 }
 
 /// Check soon after the start and then once a day. One timer sleeps in between.
@@ -195,28 +204,33 @@ pub fn start(cx: &mut App) {
         show(saved, cx).await;
         async_io::Timer::after(STARTUP).await;
         loop {
-            let saved = cx.background_spawn(async { load() }).await;
-            let mut wait = saved.wait(now());
-            show(saved, cx).await;
-            if wait == 0 {
-                let enabled = cx.update(|cx| cx.global::<Preferences>().check_updates);
-                // Nobody asked for this check, so a failure stays silent.
-                if enabled && let Ok(saved) = ask(true).await {
-                    show(saved, cx).await;
-                }
-                wait = DAY;
+            let enabled = cx.update(|cx| cx.global::<Preferences>().check_updates);
+            let saved = if enabled {
+                ask(true).await
+            } else {
+                Ok(cx.background_spawn(async { load() }).await)
+            };
+            let mut wait = 0;
+            // Nobody asked for this check, so a failure stays silent.
+            if let Ok(saved) = saved {
+                wait = saved.wait(now());
+                show(saved, cx).await;
             }
+            let wait = if wait == 0 { DAY } else { wait };
             async_io::Timer::after(Duration::from_secs(wait)).await;
         }
     })
     .detach();
 }
 
-async fn show(saved: Saved, cx: &AsyncApp) {
+async fn show(mut saved: Saved, cx: &AsyncApp) {
     // A window tells how to update this kind of installation.
     cx.background_spawn(async { Install::get() }).await;
     cx.update(|cx| {
-        cx.global_mut::<Updates>().saved = saved;
+        let updates = cx.global_mut::<Updates>();
+        // The file may not have the last dismissal yet.
+        saved.dismiss(updates.saved.dismissed.take());
+        updates.saved = saved;
         cx.refresh_windows();
     });
 }
@@ -257,34 +271,23 @@ async fn ask(automatic: bool) -> Result<Saved> {
     rx.recv().await?
 }
 
-/// Record the attempt first. Other windows and the next start then wait for a
-/// day, even if GitHub cannot be reached. An automatic check that waited for
-/// the one of another window takes its result.
+/// Ask once a day, even if GitHub cannot be reached, or because a person wants it.
 fn refresh(
     path: &Path,
     automatic: bool,
     now: impl FnOnce() -> u64,
     fetch: impl FnOnce() -> Result<Release>,
 ) -> Result<Saved> {
-    let _turn = files::lock_state(path)?;
-    let now = now();
-    let saved = Saved::read(path);
-    if automatic && saved.wait(now) > 0 {
-        return Ok(saved);
-    }
-    Saved {
-        checked: now,
-        ..saved
-    }
-    .write(path)?;
-    let release = fetch()?;
-    // Someone may have dismissed a release in the meantime.
-    let saved = Saved {
-        release: Some(release),
-        ..Saved::read(path)
-    };
-    saved.write(path)?;
-    Ok(saved)
+    let mut result = Ok(());
+    let saved = Saved::change(path, |saved| {
+        let now = now();
+        if automatic && saved.wait(now) > 0 {
+            return;
+        }
+        saved.checked = now;
+        result = fetch().map(|release| saved.release = Some(release));
+    })?;
+    result.map(|()| saved)
 }
 
 /// Ask GitHub, or the test fixture on this loopback port.
@@ -300,7 +303,7 @@ fn fetch(port: Option<u16>) -> Result<Release> {
         .https_only(port.is_none())
         .proxy(port.map_or_else(ureq::Proxy::try_from_env, |_| None))
         .max_redirects(0)
-        .timeout_global(Some(Duration::from_secs(15)))
+        .timeout_global(Some(REQUEST))
         .user_agent("GladTerm")
         .build()
         .into();
@@ -386,48 +389,46 @@ mod tests {
         assert_eq!(Saved::read(&path).wait(start + DAY), 0);
         assert_eq!(Saved::read(&path).wait(start - 1), 0);
 
-        // Dismissing during a check must survive it.
-        let saved = refresh(
-            &path,
-            true,
-            || start + DAY,
-            || {
-                let mut saved = Saved::read(&path);
-                assert_eq!(saved.checked, start + DAY);
-                saved.dismissed = Some(Version::new(1, 0, 0));
-                saved.write(&path)?;
-                release("v2.0.0")
-            },
-        );
-        assert_eq!(saved.unwrap().dismissed, Some(Version::new(1, 0, 0)));
-        let saved = Saved::read(&path);
-        assert_eq!(saved.release.unwrap().version, Version::new(2, 0, 0));
         fs::write(&path, "{").unwrap();
         assert_eq!(Saved::read(&path).wait(start), 0);
     }
 
     #[test]
-    fn two_windows_make_one_automatic_check() {
-        let dir = files::tempdir().unwrap();
+    fn others_wait_for_a_check_and_keep_its_result() {
+        let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("update.json");
-        let count = std::sync::atomic::AtomicUsize::new(0);
-        let check = |automatic| {
-            let fetch = || {
-                count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                std::thread::sleep(Duration::from_millis(100));
-                release("v1.0.0")
-            };
-            refresh(&path, automatic, || DAY * 9, fetch).unwrap()
-        };
+        let old = Some(Version::new(1, 0, 0));
+        let (started, begun) = std::sync::mpsc::channel();
+        let (answer, answered) = std::sync::mpsc::channel();
         std::thread::scope(|s| {
-            let both = [(); 2].map(|()| s.spawn(|| check(true)));
-            for saved in both.map(|window| window.join().unwrap()) {
-                assert!(saved.release.is_some());
-            }
+            let first = s.spawn(|| {
+                let fetch = move || {
+                    started.send(()).unwrap();
+                    answered.recv().unwrap();
+                    release("v2.0.0")
+                };
+                refresh(&path, true, || DAY * 9, fetch).unwrap();
+            });
+            begun.recv().unwrap();
+            let second =
+                s.spawn(|| refresh(&path, true, || DAY * 9, || panic!("a second request")));
+            let dismissal = s.spawn(|| Saved::change(&path, |saved| saved.dismiss(old.clone())));
+            std::thread::sleep(Duration::from_millis(100));
+            assert!(!second.is_finished() && !dismissal.is_finished());
+            let busy = files::lock_state_within(&path, Duration::ZERO).unwrap_err();
+            assert_eq!(busy.kind(), std::io::ErrorKind::TimedOut);
+            answer.send(()).unwrap();
+            first.join().unwrap();
+            assert!(second.join().unwrap().unwrap().release.is_some());
+            dismissal.join().unwrap().unwrap();
         });
-        assert_eq!(count.load(std::sync::atomic::Ordering::Relaxed), 1);
-        check(false);
-        assert_eq!(count.load(std::sync::atomic::Ordering::Relaxed), 2);
+        let saved = Saved::read(&path);
+        assert_eq!(saved.release.unwrap().version, Version::new(2, 0, 0));
+        assert_eq!(saved.dismissed, old);
+        // A person can ask at any time, and a dismissal stays.
+        let saved = refresh(&path, false, || DAY * 9, || release("v3.0.0")).unwrap();
+        assert_eq!(saved.release.unwrap().version, Version::new(3, 0, 0));
+        assert_eq!(saved.dismissed, old);
     }
 
     fn serve(response: Vec<u8>) -> (Result<Release>, String) {

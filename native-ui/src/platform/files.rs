@@ -11,7 +11,7 @@ use std::{
     env, fs, io,
     path::{Component, Path, PathBuf, Prefix},
     sync::{LazyLock, mpsc},
-    time::SystemTime,
+    time::{Duration, Instant, SystemTime},
 };
 #[cfg(windows)]
 pub use system::*;
@@ -305,12 +305,29 @@ fn in_order(work: Work) {
 /// One process at a time reads and replaces such a file. A folder without locks,
 /// as on some network drives, still remembers it.
 pub fn lock_state(path: &Path) -> io::Result<fs::File> {
-    fs::create_dir_all(path.parent().unwrap())?;
-    let mut options = fs::File::options();
-    let file = options.create(true).truncate(false).write(true);
-    let file = file.open(path.with_extension("lock"))?;
+    let file = lock_of(path)?;
     let _ = file.lock();
     Ok(file)
+}
+
+/// The same, for a file whose owner can keep the others waiting.
+pub fn lock_state_within(path: &Path, limit: Duration) -> io::Result<fs::File> {
+    let file = lock_of(path)?;
+    let start = Instant::now();
+    while let Err(fs::TryLockError::WouldBlock) = file.try_lock() {
+        if start.elapsed() >= limit {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Ok(file)
+}
+
+fn lock_of(path: &Path) -> io::Result<fs::File> {
+    fs::create_dir_all(path.parent().unwrap())?;
+    let mut options = fs::File::options();
+    let options = options.create(true).truncate(false).write(true);
+    options.open(path.with_extension("lock"))
 }
 
 /// Folders that programs look for by path. Moving one breaks these programs.

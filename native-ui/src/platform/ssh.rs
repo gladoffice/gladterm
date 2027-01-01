@@ -65,8 +65,10 @@ impl Forward {
         // A reconnect and a session picker can share one route. Keep the
         // lock until the socket is ready so neither unlinks the other's listener.
         let mut slot = self.child.lock().await;
+        // ssh can outlive its socket. Nobody could use the route then.
         if let Some(ssh) = slot.as_mut()
             && ssh.0.try_wait()?.is_none()
+            && (cfg!(windows) || self.listening().await)
         {
             return Ok(());
         }
@@ -203,5 +205,32 @@ mod tests {
         assert!(forward.clear().is_err());
         assert!(other.path().join("control").exists());
         fs::remove_file(folder)
+    }
+
+    #[test]
+    fn a_living_ssh_without_its_socket_is_replaced() -> io::Result<()> {
+        let forward = Forward::new()?;
+        let ssh = Command::new("sleep").arg("60").spawn()?;
+        let pid = ssh.id();
+        *forward.child.try_lock().unwrap() = Some(Session(ssh));
+        let ensure = || async_io::block_on(forward.ensure("-", "/nowhere"));
+        let current = || {
+            forward
+                .child
+                .try_lock()
+                .unwrap()
+                .as_ref()
+                .map(|ssh| ssh.0.id())
+        };
+
+        let listener = std::os::unix::net::UnixListener::bind(forward.path())?;
+        ensure()?;
+        assert_eq!(current(), Some(pid));
+        drop(listener);
+        fs::remove_file(forward.path())?;
+        // ssh refuses this name at once.
+        assert!(ensure().is_err());
+        assert_eq!(current(), None);
+        Ok(())
     }
 }

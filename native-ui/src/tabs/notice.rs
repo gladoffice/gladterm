@@ -3,6 +3,7 @@
 use super::{
     Action, Tabs,
     board::{Message, MessagePlace, Moving},
+    terminal_picture::file_png,
 };
 use crate::speech::Spoken;
 use crate::{
@@ -263,7 +264,7 @@ impl Tabs {
     }
 
     fn copy_picture(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        let read = cx.background_spawn(async move { Ok(png_item(std::fs::read(path)?)) });
+        let read = cx.background_spawn(async move { Ok(png_item(file_png(&path)?)) });
         self.copy_item(read, cx);
     }
 

@@ -8,6 +8,7 @@ from flow import at_rest, capture, click, screen, wait, x
 
 WORK = HOME.resolve() / "work"
 SAVED = HOME / ".local/state/gladterm/bookmarks.json"
+HISTORY = SAVED.with_name("recent-files.json")
 # The end of the address of Files, and the address of Editor.
 BUTTON, EDITOR = (172, 143), (450, 110)
 
@@ -56,7 +57,7 @@ def change(cli):
     # In this narrow pane the button comes with the pointer and stays once filled.
     def filled():
         colors = screen().crop((161, 132, 184, 154)).getcolors(1000)
-        return sum(n for n, (r, _, b) in colors if b - r > 90) > 30
+        return sum(n for n, (r, g, b) in colors if b - r > 90 and g > 190) > 30
 
     folder(cli, WORK / "shop")
     x("mousemove", 600, 500)
@@ -77,6 +78,14 @@ def change(cli):
         folder(cli, WORK / name)
         toggle()
         wait(f"bookmark of {name}", lambda name=name: (name, None) in saved("folders"))
+
+    # The button is about the open folder, not about what the user types.
+    wait("filled button", filled)
+    click(110, 143)
+    x("type", "x")
+    wait("no button for another path", lambda: not filled())
+    keys("Escape", "Escape")
+    wait("button again", filled)
 
     # The first row is shop. The keys ask for a name.
     open_menu()
@@ -114,6 +123,11 @@ def change(cli):
     (WORK / "lib").rmdir()
     open_menu()
     capture("bookmark-missing")
+
+    def brightest(y):
+        return screen().crop((20, y - 10, 70, y + 10)).convert("L").getextrema()[1]
+
+    wait("gray row of lib", lambda: brightest(249) < brightest(217) - 40)
     keys("Escape", "Escape")
     listed("folders", ("store", "Work"), ("lib", None))
 
@@ -136,13 +150,24 @@ def change(cli):
             for d in cli.json("editor", "list")["documents"]
         ),
     )
+    # The right button takes the keys to its row, away from Clear history.
+    open_menu(EDITOR)
+    keys("Up")
+    x("mousemove", 400, 225, "click", 3, "sleep", 0.3)
+    keys("Return")
+    x("sleep", 0.5)
+    keys("ctrl+a")
+    x("type", "Second")
+    keys("Return")
+    listed("files", ("first.rs", None), ("second.rs", "Second"))
+    assert len(json.loads(HISTORY.read_bytes())) == 2
     open_menu(EDITOR)
     keys("Down", "Right", "Up", "Return")
-    listed("files", ("second.rs", None))
+    listed("files", ("second.rs", "Second"))
     x("sleep", 0.3)
     keys("Up", "Return")  # Clear history
-    x("sleep", 0.5)
-    listed("files", ("second.rs", None))
+    wait("empty history", lambda: json.loads(HISTORY.read_bytes()) == [])
+    listed("files", ("second.rs", "Second"))
 
 
 def restarted(cli):

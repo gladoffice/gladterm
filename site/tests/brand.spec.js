@@ -48,7 +48,7 @@ test('use the header and footer logos to return home in either theme', async ({ 
     }
   }
   await page.setViewportSize({ width: 320, height: 740 });
-  await page.goto('/zh/');
+  await page.goto('/zh/docs/theme/');
   await page.locator('footer .brand').click();
   await expect(page).toHaveURL('/zh/');
   await expect(page.locator('#download h2')).toHaveText('获取GladTerm');

@@ -1,6 +1,6 @@
 //! Only shape the blocks near the viewport. Block boundaries are derived
 //! from the rope, so inserting a line does not rebuild a document-wide map.
-use super::{Buffer, Draft, Text, code, fold::Fold};
+use super::{Buffer, Draft, Text, code, fold::Fold, motion::Motion};
 use crate::views::mark_directions;
 use crop::{Rope, RopeSlice};
 use gpui::{
@@ -399,6 +399,23 @@ impl Draft {
         }
     }
 
+    /// The motion of an arrow key. Left goes on in a line that starts at the right, also
+    /// inside its Latin words. Backspace and Delete follow the text instead.
+    pub(super) fn arrow(&self, motion: Motion) -> Motion {
+        let line = match &self.viewport {
+            Some(view) => view.regions.part(&self.buffer, self.buffer.head),
+            None => self.buffer.whole_line(self.buffer.head),
+        };
+        // The layout asks the same about the same text. There is none after an edit.
+        if self.stage.is_none()
+            && gpui::starts_from_right(&mark_directions(&self.buffer.text.slice(line)))
+        {
+            motion.mirrored()
+        } else {
+            motion
+        }
+    }
+
     /// The caret position one display row up or down and its wanted distance
     /// from the left edge. GPUI paints only blocks inside the view, so there is no
     /// layout past its edge or around a caret that was scrolled away.
@@ -420,7 +437,9 @@ impl Draft {
                     (bounds.top()..bounds.bottom()).contains(&point.y)
                 })
             }) {
-                let index = self.hit(point)?;
+                let index = self.find(point, |layout, p| {
+                    layout.caret_for_position(p).unwrap_or_else(|end| end)
+                })?;
                 let (base, _, len) = self.layout_at(point)?;
                 let text = &self.buffer.text;
                 let row = |at| {

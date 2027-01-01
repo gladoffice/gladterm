@@ -2,7 +2,6 @@
 use super::{Buffer, Text, storage::LONG};
 use gpui::Keystroke;
 use icu_segmenter::{WordSegmenter, options::WordBreakInvariantOptions};
-use unicode_bidi::{Direction, get_base_direction};
 use unicode_segmentation::UnicodeSegmentation;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -48,7 +47,7 @@ pub(super) fn of(k: &Keystroke, mac: bool) -> Option<(Motion, bool)> {
 }
 
 impl Motion {
-    /// Left is further on in a line from right to left, also inside its Latin words.
+    /// The same key in a line that starts at the right.
     pub(super) fn mirrored(self) -> Self {
         match self {
             Self::Left => Self::Right,
@@ -61,18 +60,6 @@ impl Motion {
 }
 
 impl Buffer {
-    /// The motion of an arrow key. Backspace and Delete follow the text instead.
-    pub(super) fn arrow(&self, motion: Motion) -> Motion {
-        let line = self.whole_line(self.head);
-        let end = self
-            .text
-            .floor_char_boundary(line.end.min(line.start + LONG));
-        match get_base_direction(&*self.text.slice(line.start..end)) {
-            Direction::Rtl => motion.mirrored(),
-            _ => motion,
-        }
-    }
-
     pub(super) fn target(&self, at: usize, motion: Motion) -> usize {
         match motion {
             Motion::Left => self.text.previous(at),
@@ -212,18 +199,6 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(buf.target(emoji.len(), Motion::Left), 3);
-    }
-
-    /// Chrome goes by the direction of the paragraph, also inside Latin words.
-    #[test]
-    fn left_goes_on_in_a_hebrew_paragraph() {
-        let moved = |at| {
-            let buf = file("שלום abc\nabc שלום", &[at]);
-            let to = |motion| buf.target(at, buf.arrow(motion));
-            (to(Motion::Left), to(Motion::Right))
-        };
-        assert_eq!((moved(2), moved(10)), ((4, 0), (11, 9)));
-        assert_eq!((moved(14), moved(19)), ((13, 15), (17, 21)));
     }
 
     #[test]

@@ -2,7 +2,10 @@
 use crate::{
     fonts::Face,
     i18n::{Language, tr, translate},
-    platform::{input::is_command, text::copied},
+    platform::{
+        input::is_command,
+        text::{clicked, copied},
+    },
 };
 use gpui::{
     App, Bounds, ClipboardEntry, ClipboardItem, Context, Edges, ElementInputHandler,
@@ -643,33 +646,27 @@ impl Draft {
         }
     }
 
+    /// The place of the caret for a click.
     fn hit(&self, p: Point<Pixels>) -> Option<usize> {
+        self.find(p, |layout, p| clicked(layout, p, 1))
+    }
+
+    /// The letter under the pointer.
+    fn letter(&self, p: Point<Pixels>) -> Option<usize> {
+        self.find(p, |layout, p| clicked(layout, p, 2))
+    }
+
+    fn find(
+        &self,
+        p: Point<Pixels>,
+        index: impl Fn(&TextLayout, Point<Pixels>) -> usize,
+    ) -> Option<usize> {
         if let Some(stage) = &self.stage {
             return Some(stage.glyphs.as_ref()?.hit(p));
         }
         let (base, layout, len) = self.layout_at(p)?;
-        let index = base + layout.caret_for_position(p).unwrap_or_else(|i| i).min(len);
+        let index = base + index(&layout, p).min(len);
         Some(self.caret_boundary(self.buffer.text.floor_char_boundary(index)))
-    }
-
-    /// The end of a selection on the left or right, as it shows within one row.
-    fn end_toward(&self, selection: &Range<usize>, motion: Motion) -> usize {
-        let place = |at| self.position(at).map(|(point, _)| point);
-        let motion = match (place(selection.start), place(selection.end)) {
-            (Some(start), Some(end)) if start.y == end.y && start.x != end.x => {
-                if start.x < end.x {
-                    motion
-                } else {
-                    motion.mirrored()
-                }
-            }
-            _ => self.buffer.arrow(motion),
-        };
-        if motion == Motion::Left {
-            selection.start
-        } else {
-            selection.end
-        }
     }
 
     fn move_to(&mut self, index: usize, extend: bool, window: &Window, cx: &mut Context<Self>) {
@@ -811,11 +808,11 @@ impl Draft {
                 if delete {
                     self.delete(motion, cx);
                 } else {
+                    let motion = self.arrow(motion);
                     let index = match motion {
-                        Motion::Left | Motion::Right if !extend && !selection.is_empty() => {
-                            self.end_toward(&selection, motion)
-                        }
-                        _ => (self.buffer).target(self.buffer.head, self.buffer.arrow(motion)),
+                        Motion::Left if !extend && !selection.is_empty() => selection.start,
+                        Motion::Right if !extend && !selection.is_empty() => selection.end,
+                        _ => self.buffer.target(self.buffer.head, motion),
                     };
                     self.move_to(index, extend, window, cx);
                 }
@@ -1009,7 +1006,7 @@ impl EntityInputHandler for Draft {
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<usize> {
-        let index = self.hit(p)?;
+        let index = self.letter(p)?;
         Some(self.buffer.utf16(0..index).end)
     }
 }
@@ -1091,7 +1088,8 @@ impl Draft {
                             && event.click_count == 2
                             && !event.modifiers.shift
                         {
-                            let word = this.buffer.text.word(index);
+                            let letter = this.letter(event.position).unwrap_or(index);
+                            let word = this.buffer.text.word(letter);
                             this.buffer.anchor = word.start;
                             this.move_to(word.end, true, window, cx);
                         } else {

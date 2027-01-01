@@ -103,14 +103,14 @@ pub(super) fn selectable<E: InteractiveElement>(
     cx: &Context<SearchWindow>,
 ) -> E {
     // The empty margin around a text selects up to its nearest letter.
-    let hit = move |p: Point<Pixels>| {
+    let hit = move |p: Point<Pixels>, clicks: usize| {
         let (part, layout) = parts.iter().min_by_key(|(_, layout)| {
             let b = layout.bounds();
             let dy = (b.top() - p.y).max(p.y - b.bottom()).max(px(0.));
             let dx = (b.left() - p.x).max(p.x - b.right()).max(px(0.));
             (dy, dx)
         })?;
-        Some((*part, layout.caret_for_position(p).unwrap_or_else(|i| i)))
+        Some((*part, crate::platform::text::clicked(layout, p, clicks)))
     };
     let drag = hit.clone();
     element
@@ -122,7 +122,7 @@ pub(super) fn selectable<E: InteractiveElement>(
                     return;
                 }
                 let Some(page) = page(search) else { return };
-                let Some((part, at)) = hit(e.position) else {
+                let Some((part, at)) = hit(e.position, e.click_count) else {
                     return;
                 };
                 let range = match e.click_count {
@@ -149,7 +149,7 @@ pub(super) fn selectable<E: InteractiveElement>(
             picked.dragging &= e.dragging() && !cx.has_active_drag();
             if picked.dragging
                 && picked.area == area
-                && let Some(head) = drag(e.position)
+                && let Some(head) = drag(e.position, 1)
                 && picked.head != head
             {
                 picked.head = head;

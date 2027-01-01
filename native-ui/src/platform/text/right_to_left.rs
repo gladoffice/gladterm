@@ -7,6 +7,7 @@ use core::prelude::v1::test;
 use gpui::{Pixels, TextRun, WrapBoundary, WrappedLine, point, px};
 use std::ops::Range;
 use unicode_bidi::BidiInfo;
+use unicode_segmentation::UnicodeSegmentation;
 
 const HEIGHT: Pixels = px(20.);
 const NEAR: f32 = 0.1;
@@ -300,6 +301,94 @@ fn a_preview_of_some_rows_has_the_words_of_those_rows() {
         assert_eq!(starts(&line).unwrap(), whole[..rows]);
         let mut glyphs = line.runs().iter().flat_map(|run| &run.glyphs);
         assert!(glyphs.all(|glyph| line.text_index(glyph.index) < whole[rows]));
+    }
+}
+
+/// Persian joins letters, Arabic "la" can be one glyph and vowel marks have their own.
+#[test]
+fn every_letter_of_real_fonts_has_its_place() {
+    const PERSIAN: &str = "سلام، ۱۲۵ پرونده (Ctrl+O) را باز کنید و لا بنویسید";
+    const MARKS: &str = "مُحَمَّدٌ رَسُولٌ إلا كِتَابٌ";
+    for text in [MIXED, HEBREW, NUMBERS, LONG, PERSIAN, MARKS] {
+        for width in [None, Some(160.), Some(70.), Some(30.)] {
+            let line = lay_out(text, width.map(px));
+            let rows = starts(&line).unwrap_or_else(|rows| panic!("{text}: rows of {rows:?}"));
+            let mut covered = 0.;
+            for (at, letter) in text.grapheme_indices(true) {
+                let row = rows.partition_point(|start| *start <= at) - 1;
+                let caret = line.position_for_index(at, HEIGHT).unwrap();
+                assert_eq!(caret.y, HEIGHT * row as f32, "{text}: {at}");
+                let spans = line.bidi_spans(&(at..at + letter.len())).unwrap();
+                let Some((_, span)) = spans.first() else {
+                    continue;
+                };
+                assert_eq!((spans.len(), spans[0].0), (1, row), "{text}: {at}");
+                covered += f32::from(span.end - span.start);
+                let middle = point((span.start + span.end) / 2., caret.y + HEIGHT / 2.);
+                let found = line.index_for_position(middle, HEIGHT);
+                assert_eq!(found, Ok(at), "{text}: {width:?}");
+                let near = [-0.3, 0., 0.3].map(|d| {
+                    let at = caret + point(px(d), HEIGHT / 2.);
+                    line.caret_for_position(at, HEIGHT).unwrap()
+                });
+                assert!(near.contains(&at), "{text}: {width:?} {at} {near:?}");
+            }
+            let all = f32::from(line.unwrapped_layout.width);
+            assert!((covered - all).abs() < 1., "{text}: {covered} of {all}");
+        }
+    }
+}
+
+/// Up and Down look for the closest caret at the same distance from the left.
+#[test]
+fn a_step_between_equal_lines_keeps_the_place() {
+    for text in [HEBREW, MIXED, NUMBERS, "abc אבג", "اهلا وسهلا"] {
+        let line = lay_out(text, None);
+        let place = |at| line.position_for_index(at, HEIGHT).unwrap();
+        for (at, _) in text.grapheme_indices(true).chain([(text.len(), "")]) {
+            let near = place(at) + point(px(0.1), HEIGHT / 2.);
+            let found = line.caret_for_position(near, HEIGHT).unwrap();
+            assert_eq!(place(found), place(at), "{text}: {at}");
+            let alone = (text.char_indices().map(|c| c.0).chain([text.len()]))
+                .filter(|other| place(*other) == place(at))
+                .count();
+            assert!(found == at || alone > 1, "{text}: {at} {found}");
+        }
+    }
+}
+
+/// The left half of a letter is closer to the caret behind it, but a double click
+/// selects the word of the letter.
+#[test]
+fn both_halves_of_a_letter_belong_to_its_word() {
+    let text = "שלום עולם";
+    let line = lay_out(text, None);
+    let last = text.find('ם').unwrap();
+    let sides = &line.bidi_spans(&(last..last + 2)).unwrap()[0].1;
+    for x in [sides.start + px(1.), sides.end - px(1.)] {
+        let at = point(x, HEIGHT / 2.);
+        assert_eq!(line.index_for_position(at, HEIGHT), Ok(last));
+    }
+    let left = point(sides.start + px(1.), HEIGHT / 2.);
+    assert_eq!(line.caret_for_position(left, HEIGHT), Ok(last + 2));
+}
+
+/// The arrow keys ask for the direction without a layout.
+#[test]
+fn the_direction_of_the_keys_is_that_of_the_layout() {
+    let blanks = " ".repeat(32 * 1024) + "שלום abc";
+    for (text, right) in [
+        ("\u{200f}abc", false),
+        ("\u{200f}שלום", true),
+        (&blanks, true),
+        ("(12) שלום abc", true),
+        ("abc שלום", false),
+        ("\u{661}\u{662}", false),
+    ] {
+        let text = crate::views::mark_directions(text);
+        let line = lay_out(&text, None);
+        assert_eq!(line.starts_from_right(), right, "{}", text.trim());
+        assert_eq!(gpui::starts_from_right(&text), right, "{}", text.trim());
     }
 }
 

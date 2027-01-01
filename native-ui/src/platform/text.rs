@@ -52,6 +52,17 @@ pub fn copied(item: ClipboardItem, cx: &App) -> bool {
     true
 }
 
+/// The place for the caret after a click: beside a row its start or end. Otherwise it is
+/// the closest one in a line with letters from right to left. The second click selects a
+/// word and needs the letter under the pointer.
+pub fn clicked(layout: &TextLayout, p: Point<Pixels>, clicks: usize) -> usize {
+    match layout.index_for_position(p) {
+        Ok(letter) if clicks == 2 => letter,
+        Ok(_) => layout.caret_for_position(p).unwrap_or_else(|end| end),
+        Err(end) => end,
+    }
+}
+
 struct Desktop(Rc<dyn Platform>);
 
 #[cfg(all(test, target_os = "linux"))]

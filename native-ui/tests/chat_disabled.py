@@ -13,6 +13,7 @@ from time import monotonic, sleep
 from accessibility import Atspi, accessibility_bus
 from cli import HOME, main
 from cli_agent import BIN, CONTROL, install, paste, start
+from cli_pane import slow_service
 from editor import check_kept_draft, keys
 from flow import ROOT, screen, wait, x
 from screen_reader import drain, heard, recording
@@ -203,7 +204,38 @@ def exercise(cli):
         check_kept_draft("caf\u00e9")
         drain()
     assert agent.received() == written
+    while_writing(cli, project)
     print("Chat closed after a report, a time limit, F6, a refusal and a composition.")
+
+
+def while_writing(cli, project):
+    """F6 comes before the service says that it wrote the message."""
+    with slow_service() as relay, recording("object:announcement") as events:
+        agent = start(cli, "start", "claude", "--cwd", project, "--focus")
+        wait("agent reads its input", (agent.dir / "received").exists)
+        assert cli.json(*agent.on("view", "chat", "--focus"))["view"] == "chat"
+        sleep(0.7)
+        x("type", "held")
+        sleep(0.5)
+        relay.hold = "chat_input"
+        x("key", "Return")
+        assert relay.asked.wait(10), "no message"
+        disable_in_file()
+        sleep(1)
+        events.clear()
+        x("key", "F6")
+        heard(events, UNKNOWN)
+        assert agent.received() == b""
+        relay.go.set()
+        wait("the message", lambda: agent.received() == paste("held"))
+        cli.text(*agent.on("wait", "--timeout", 20))
+        disable(cli, "false")
+        assert cli.json(*agent.on("view", "chat", "--focus"))["view"] == "chat"
+        sleep(0.7)
+        x("key", "ctrl+r", "ctrl+s")
+        check_kept_draft("held")
+        drain()
+    assert agent.received() == paste("held")
 
 
 if __name__ == "__main__":

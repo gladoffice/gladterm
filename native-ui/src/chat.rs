@@ -1123,6 +1123,17 @@ impl Chat {
         }
     }
 
+    /// Do not wait for a message that Chat gave up while it was being written.
+    /// Returns whether there was one. Nobody knows what becomes of it.
+    pub fn abandon(&mut self) -> bool {
+        let left = std::mem::take(&mut self.left);
+        if left {
+            self.write = None;
+            self.withdraw();
+        }
+        left
+    }
+
     /// Give up the message on its way. If the writer has it already, the task
     /// that waits for the result stays and settles the draft.
     fn withdraw(&mut self) {

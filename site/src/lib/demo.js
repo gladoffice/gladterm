@@ -302,36 +302,44 @@ function filesOnly(on) {
   editor.show(on ? { view: 'detail' } : usual);
   announceSizes();
 }
-function announceSizes() {
-  for (const handle of handles) {
-    const across = above(handle.dataset.resize);
-    const pane = $('.' + handle.dataset.resize);
-    const share = across
-      ? pane.offsetHeight / panes.clientHeight
-      : pane.offsetWidth / panes.clientWidth;
-    handle.setAttribute('aria-valuenow', Math.round(share * 100) || 0);
-    handle.setAttribute('aria-orientation', across ? 'horizontal' : 'vertical');
-  }
-}
-function resize(name, size) {
+// The size of a pane and how small and large it may become, in pixels. A pane that starts
+// outside these limits keeps its size, so no key moves a divider the wrong way.
+function limits(name) {
+  const pane = $('.' + name);
   if (above(name)) {
-    const share = (size / panes.clientHeight) * 100;
-    screen.style.setProperty('--above', Math.max(20, Math.min(share, 70)) + '%');
-    return announceSizes();
+    const total = panes.clientHeight;
+    return { total, now: pane.offsetHeight, extra: 0, min: total * 0.2, max: total * 0.7 };
   }
-  const total = panes.clientWidth;
+  const total = panes.clientWidth,
+    now = pane.offsetWidth;
   // The other pane keeps its room when it is hidden or above the session.
   const other = name === 'files' ? '--editor' : '--files';
   const taken = panes.classList.contains('files-only')
     ? 0
     : (parseFloat(getComputedStyle(screen).getPropertyValue(other)) / 100) * total;
-  const limit = total - taken - 300;
   // Without Files, the style sheet gives half of its width to Editor.
-  if (name === 'editor' && $('.files').hidden) size -= taken / 2;
-  screen.style.setProperty(
-    property(name),
-    (Math.max(145, Math.min(size, limit)) / total) * 100 + '%',
-  );
+  const extra = name === 'editor' && $('.files').hidden ? taken / 2 : 0;
+  return {
+    total,
+    now,
+    extra,
+    min: Math.min(145 + extra, now),
+    max: Math.max(total - taken - 300 + extra, now),
+  };
+}
+function announceSizes() {
+  for (const handle of handles) {
+    const name = handle.dataset.resize;
+    const { total, now, min, max } = limits(name);
+    for (const [key, size] of Object.entries({ now, min, max }))
+      handle.setAttribute('aria-value' + key, Math.round((size / total) * 100) || 0);
+    handle.setAttribute('aria-orientation', above(name) ? 'horizontal' : 'vertical');
+  }
+}
+function resize(name, size) {
+  const { total, extra, min, max } = limits(name);
+  const share = (Math.max(min, Math.min(size, max)) - extra) / total;
+  screen.style.setProperty(property(name), share * 100 + '%');
   announceSizes();
 }
 // With the session on the left, a divider sits before the pane it sizes.

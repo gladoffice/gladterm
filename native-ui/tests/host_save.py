@@ -50,7 +50,7 @@ ENDED = "The connection ended while saving."
 CHANGED = "The file changed on workstation."
 FIRST = "Save or discard your edits first."
 QUESTION = "Save changes to "
-MOVED = "You have edited this text. This may be another line."
+MOVED = "The text has changed since the search. This may be another line."
 RESULT = Atspi.Role.LIST_ITEM
 TOGGLE = Atspi.Role.TOGGLE_BUTTON
 
@@ -639,8 +639,14 @@ def own_matches(front):
     shows(MOVED)
     capture("host-save-moved")
     assert shown() == "all new" and edited()
-    discard()
-    wait("the saved text", lambda: shown() == "one\ntwo\nafter\n")
+    # That is so after a save too.
+    into_text()
+    x("key", "ctrl+s")
+    wait("saved", lambda: path.read_bytes() == b"all new" and not edited())
+    wait("no helper", lambda: helpers() == 0)
+    assert MOVED not in everything()
+    wait("a match", lambda: find(RESULT, match)).do_action(0)
+    shows(MOVED)
     press("Files", TOGGLE)
     wait("the tree", lambda: find(ROW, "other.txt"))
 

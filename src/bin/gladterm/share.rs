@@ -201,6 +201,29 @@ mod tests {
     }
 
     #[test]
+    fn a_share_listens_only_on_a_private_address() {
+        for public in ["0.0.0.0", "8.8.8.8", "172.32.0.1", "192.169.0.1", "::"] {
+            assert!(
+                listen(&["--lan".into(), public.into()]).is_err(),
+                "{public}"
+            );
+        }
+        assert!(!is_near("8.8.8.8".parse().unwrap()));
+        assert!(!is_near("2001:db8::1".parse().unwrap()));
+        let (listener, _) = listen(&["--lan".into(), "127.0.0.1".into()]).unwrap();
+        assert!(listener.local_addr().unwrap().ip().is_loopback());
+        // The connector of the tunnel runs on this computer.
+        let tunnel = ["--tunnel".into(), "wss://gladterm.example".into()];
+        match listen(&tunnel) {
+            Ok((listener, _)) => {
+                let address = listener.local_addr().unwrap();
+                assert_eq!(address, (Ipv4Addr::LOCALHOST, 7676).into());
+            }
+            Err(e) => assert!(e.to_string().contains("in use"), "{e}"),
+        }
+    }
+
+    #[test]
     fn an_invitation_ends_after_two_minutes() {
         let start = Duration::from_secs(1000);
         for (later, ends) in [(0, false), (119, false), (120, true), (9000, true)] {

@@ -143,6 +143,8 @@ impl Menu {
                 self.level -= 1;
             }
             ("escape", _) => return Key::Close,
+            // Windows has no command without a view to save.
+            _ if n == 0 => {}
             ("enter" | "right", Some(i)) => match &self.rows(level)[i].kind {
                 RowKind::Submenu(_) => {
                     self.open_at(level, i);
@@ -668,6 +670,16 @@ mod tests {
         assert_eq!(
             press(&mut menu, "escape right escape escape")[2..],
             [false, true]
+        );
+    }
+
+    #[test]
+    fn an_empty_menu_only_closes() {
+        let mut menu = Menu::new(vec![]);
+        menu.cursor[0] = Some(0);
+        assert_eq!(
+            press(&mut menu, "enter right down up home end left escape"),
+            [false, false, false, false, false, false, false, true]
         );
     }
 

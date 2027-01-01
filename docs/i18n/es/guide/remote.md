@@ -30,13 +30,30 @@ El host necesita Linux o macOS. El escritorio puede funcionar en Linux, macOS o 
 Las pestañas locales y remotas pueden compartir una ventana. Comprueba el destino SSH en el título de la pestaña antes de escribir. **Ctrl+Shift+T** abre un shell en el host activo. **Ctrl+Shift+O** enumera las sesiones de ese host. Para volver, abre Hosts y elige **Sesiones** junto a **Este equipo** o **Socket de inicio**.
 
 - En el modo de observación, el cliente que tiene el control establece el tamaño de la cuadrícula y la posición de desplazamiento. Puedes copiar texto. Pide a quien tiene el control que pulse **Ceder control** y elige **Tomar el control**. Al cambiar de cliente controlador, una interfaz de texto puede cambiar de tamaño y volver a dibujarse. Una pestaña de observación deja independientes las demás sesiones y los shells nuevos.
-- Los shells usan las rutas del host. Archivos, Editor, Git y los borradores de Chat sin enviar permanecen en el escritorio. Para trabajar con archivos remotos, [monta un proyecto en el escritorio](#open-a-mounted-remote-folder). Para usar el [chat estructurado](../remote.md#pick-up-a-running-claude-code-or-codex-session), inicia una sesión gestionada de Claude Code o Codex en el host y usa el selector de hosts del escritorio.
+- Los shells usan las rutas del host. Archivos, Editor, Git y los borradores de Chat sin enviar permanecen en el escritorio. Para leer un archivo del host, [míralo allí](#look-at-files-on-the-host). Para trabajar con archivos remotos, [monta un proyecto en el escritorio](#open-a-mounted-remote-folder). Para usar el [chat estructurado](../remote.md#pick-up-a-running-claude-code-or-codex-session), inicia una sesión gestionada de Claude Code o Codex en el host y usa el selector de hosts del escritorio.
 - Una ventana comparte su conexión SSH entre las pestañas de ese destino. Desvincular la última pestaña libera el túnel, salvo que **Sesiones** siga mostrando ese host. Cierra Sesiones o cámbialo a otro host. Después de una desconexión, usa **F5** o **Volver a conectar** en el panel desconectado. Comprueba la pantalla antes de continuar. Nunca se reenvían las entradas en cola.
 - `hosts.json` en el [directorio de configuración del escritorio](configuration.md) almacena los destinos y las rutas de socket. OpenSSH gestiona las claves y la confianza. **Olvidar** elimina el perfil, sin interrumpir las conexiones activas. Desconecta ese host en todas las ventanas antes de cambiar su socket.
 
+## Consultar archivos en el host
+
+**Archivos en el host** muestra el proyecto de una terminal SSH sin montarlo. Es de solo lectura. Elígelo en el menú de la pestaña de la terminal o en la paleta de comandos (**Ctrl+Shift+P**). Su título indica el host.
+
+- Selecciona una carpeta para abrirla, o un archivo para leerlo. En la lista, **Ctrl+C** copia la ruta en el host.
+- Un texto de hasta 4 MiB se muestra entero. Su comienzo aparece primero, y la barra inferior indica cuánto del resto ha llegado. De un texto más largo ves los primeros 256 KiB, marcados como vista previa parcial.
+- Las imágenes de hasta 8 MiB se abren con los mismos controles de zoom que en el Editor. En un dibujo SVG, los botones **Texto** e **Imagen** cambian entre su código fuente y la imagen. Los archivos de este equipo que nombre un dibujo no se cargan. Los demás archivos no tienen vista previa.
+- El texto tiene colores, números de línea y plegado como en el Editor, pero nada lo cambia: escribir, pegar y cortar no lo afectan. **Tab** mueve el teclado al texto y de vuelta. **Ctrl+C** copia lo seleccionado. **Ctrl+F** busca texto y **F3** va a la siguiente coincidencia. Si los caracteres se ven mal, elige otra codificación encima del texto. **F5** vuelve a la detectada.
+- **Esc** primero detiene lo que aún se está cargando; después cierra la barra de búsqueda, sale del texto y lo cierra.
+- Un archivo que llega por una conexión lenta puede retrasar un poco los caracteres que escribes. **Esc** o cerrar la vista lo detienen.
+- **Carpeta superior** o **Backspace** salen del proyecto. Los enlaces se muestran pero nunca se siguen, para que nada lleve fuera de la carpeta abierta sin que te des cuenta.
+- La lista no sigue los cambios. Pulsa **F5** para volver a leerla. Una vista oculta no carga nada y vuelve a leer cuando regresas a ella. Tras un corte, lo que has leído se conserva, y **F5** además vuelve a conectar.
+- Si otra carpeta ocupa el lugar de la abierta, la vista indica que la carpeta ya no existe. **F5** abre la nueva.
+- Una carpeta muestra como máximo 10 000 nombres, y la vista avisa si faltan algunos. Si el disco del host no responde en diez segundos, la vista lo dice. Las terminales siguen funcionando.
+- El host necesita un GladTerm que tenga esta función, y su servicio debe haberse iniciado con él. De lo contrario, la vista te pide que actualices. Los hosts Windows aún no son compatibles.
+- Una ventana tiene una sola vista de este tipo por host y no la restaura. Al cerrar la última terminal del host, la vista permanece y conserva la conexión SSH. Los teléfonos y los [dispositivos emparejados](../remote.md#pair-without-ssh) no pueden leer archivos.
+
 ## Abrir una carpeta remota montada
 
-Archivos puede abrir un montaje **SSHFS** existente o una carpeta **GVfs SFTP** disponible como una ruta de Linux. El escritorio gestiona la autenticación y el acceso. Abrir una terminal remota no concede por sí solo acceso a los archivos mediante Archivos. El ordenador remoto necesita un servidor SFTP y puede funcionar sin GladTerm.
+Archivos puede abrir un montaje **SSHFS** existente o una carpeta **GVfs SFTP** disponible como una ruta de Linux. El escritorio gestiona la autenticación y el acceso. El montaje es distinto de [Archivos en el host](#look-at-files-on-the-host), que no necesita ninguno. El ordenador remoto necesita un servidor SFTP y puede funcionar sin GladTerm.
 
 1. En Archivos de GNOME, conéctate a `sftp://myhost/` y abre tu proyecto. Como alternativa, si tienes SSHFS instalado, monta un proyecto de confianza en una carpeta local vacía. Sustituye el alias y la ruta remota. Este ejemplo empieza en modo de solo lectura.
 

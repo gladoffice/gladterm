@@ -65,7 +65,7 @@
 
 "input.invalid" = "請傳送不含控制字元的單行文本，最多4095位元組。";
 "input.placeholder" = "單行輸入，傳送不含回車";
-"input.unsent" = "Not sent. Press and hold to copy.";
+"input.unsent" = "未傳送。長按即可複製。";
 "input.send" = "傳送";
 "input.escape" = "Esc";
 "input.interrupt" = "Ctrl+C";
@@ -98,7 +98,7 @@
 "pair.retry" = "請在電腦上重新開啟共享並掃描新碼。";
 
 "This session is no longer available. Go back and refresh the session list." = "會話已不可用，請返回並重新整理會話列表。";
-"This terminal is busy with its output. Try again." = "This terminal is busy with its output. Try again.";
+"This terminal is busy with its output. Try again." = "終端正忙於處理輸出。請重試。";
 "Return to the live screen and check the latest output before sending." = "請回到即時畫面，核對最新內容後再發送。";
 "The screen changed or the terminal cannot accept input. Check it and try again." = "畫面已變化或終端暫不可寫，請核對後重試。";
 "Select a terminal from the session list first." = "請先在會話列表選擇一個終端。";

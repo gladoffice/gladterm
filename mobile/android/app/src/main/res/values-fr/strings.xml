@@ -82,7 +82,7 @@
     <string name="last_screen">Session terminée. Le dernier écran reste affiché.</string>
     <string name="selection_hint">Appuyez longuement pour sélectionner et copier. Faites glisser pour voir le reste de l’écran.</string>
     <string name="single_line">Une seule ligne</string>
-    <string name="unsent">Not sent. Press and hold to copy.</string>
+    <string name="unsent">Non envoyé. Appuyez longuement pour copier.</string>
     <string name="send">Envoyer</string>
     <string name="invalid_input">Saisissez une seule ligne sans caractères de contrôle, de 4095 octets maximum.</string>
     <string name="draft_hint">Envoyez ou effacez le brouillon avant d’appuyer sur Entrée.</string>
@@ -104,7 +104,7 @@
     <string name="key_escape">Échap</string>
 
     <string name="host_session_gone">Cette session n’est plus disponible. Revenez en arrière et actualisez la liste des sessions.</string>
-    <string name="host_busy">This terminal is busy with its output. Try again.</string>
+    <string name="host_busy">Ce terminal est occupé par sa sortie. Réessayez.</string>
     <string name="host_not_live">Revenez à l’écran en direct et vérifiez les dernières lignes avant d’envoyer.</string>
     <string name="host_not_sent">L’écran a changé ou le terminal n’accepte pas la saisie. Vérifiez-le et réessayez.</string>
     <string name="host_select_session">Sélectionnez d’abord un terminal dans la liste des sessions.</string>

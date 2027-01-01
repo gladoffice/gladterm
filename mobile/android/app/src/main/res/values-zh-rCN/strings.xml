@@ -80,7 +80,7 @@
     <string name="last_screen">会话已结束，显示最后一屏。</string>
     <string name="selection_hint">长按选择并复制。拖动查看屏幕其余部分。</string>
     <string name="single_line">单行输入</string>
-    <string name="unsent">Not sent. Press and hold to copy.</string>
+    <string name="unsent">未发送。长按即可复制。</string>
     <string name="send">发送</string>
     <string name="invalid_input">请使用不含控制字符的单行文字，最多4095字节。</string>
     <string name="draft_hint">先发送或清空草稿，再按回车。</string>
@@ -102,7 +102,7 @@
     <string name="key_escape">Esc</string>
 
     <string name="host_session_gone">会话已不可用，请返回并刷新会话列表。</string>
-    <string name="host_busy">This terminal is busy with its output. Try again.</string>
+    <string name="host_busy">终端正忙于处理输出。请重试。</string>
     <string name="host_not_live">请回到实时画面，核对最新内容后再发送。</string>
     <string name="host_not_sent">画面已变化或终端暂不可写，请核对后重试。</string>
     <string name="host_select_session">请先在会话列表选择一个终端。</string>

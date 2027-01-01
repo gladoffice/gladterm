@@ -69,7 +69,7 @@ Al cerrar la ventana, GladTerm guarda la disposición de pestañas únicamente d
 
 **Hosts guardados.** `$XDG_CONFIG_HOME/gladterm/hosts.json` (por defecto `~/.config/gladterm/hosts.json`) solo almacena los destinos SSH y las rutas de los sockets. La configuración local de OpenSSH gestiona los puertos, las claves privadas y la confianza en los hosts. **Olvidar** quita un host guardado y deja conectadas las pestañas abiertas. Usa **Editar** para cambiar el host seleccionado. GladTerm guarda las entradas por destino SSH. Desconecta las pestañas existentes de ese destino antes de cambiar su socket. Los nombres de host deben empezar con una letra o un dígito ASCII y pueden contener letras ASCII, dígitos, puntos, guiones bajos y guiones. Las rutas también admiten barras.
 
-**Herramientas locales y remotas.** La shell se ejecuta en el host. **Archivos** y **Git** muestran los proyectos de B, tanto en un panel dividido como fijo. Los iniciadores de chat que dependen de eventos locales solo están disponibles en pestañas locales.
+**Herramientas locales y remotas.** La shell se ejecuta en el host. **Archivos** y **Git** muestran los proyectos de B, tanto en un panel dividido como fijo. [**Archivos en el host**](guide/remote.md#look-at-files-on-the-host) muestra un proyecto de A y solo lee. Los iniciadores de chat que dependen de eventos locales solo están disponibles en pestañas locales.
 
 ## Retomar una sesión de Claude Code o Codex en ejecución
 

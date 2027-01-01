@@ -391,7 +391,7 @@ L’icône devant le chemin indique le mode choisi. Cliquez dessus pour ouvrir l
 
 Rouvrez le menu pour voir les sessions démarrées depuis. Suivre une session ne fait que lire son répertoire courant. Le shell reste détaché ou conserve le contrôleur qu’il avait déjà. **Changer de dossier dans le terminal** continue de viser le terminal sélectionné dans la fenêtre de Fichiers.
 
-Tant que Fichiers est visible, il vérifie une fois par seconde le répertoire courant du programme au premier plan. Il suit Claude Code ou Codex lorsque l’agent lui-même change de répertoire, mais pas lorsqu’une commande de l’agent s’exécute dans un autre répertoire. La sortie du terminal ne définit jamais un chemin local. Ni SSH ni un socket personnalisé ne peuvent fournir de répertoire local. Utilisez le shell distant pour parcourir les fichiers distants. Ne suivez que des projets de confiance, surtout lorsque des vues Git sont ouvertes. Les documents ouverts dans l’éditeur conservent leur chemin lorsque Fichiers change de dossier.
+Tant que Fichiers est visible, il vérifie une fois par seconde le répertoire courant du programme au premier plan. Il suit Claude Code ou Codex lorsque l’agent lui-même change de répertoire, mais pas lorsqu’une commande de l’agent s’exécute dans un autre répertoire. La sortie du terminal ne définit jamais un chemin local. Ni SSH ni un socket personnalisé ne peuvent fournir de répertoire local. Pour un terminal SSH, utilisez [Fichiers sur l’hôte](remote.md#look-at-files-on-the-host). Ne suivez que des projets de confiance, surtout lorsque des vues Git sont ouvertes. Les documents ouverts dans l’éditeur conservent leur chemin lorsque Fichiers change de dossier.
 
 ### Rechercher dans un projet
 

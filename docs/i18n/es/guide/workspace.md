@@ -391,7 +391,7 @@ El icono que precede a la ruta indica el modo actual. Haz clic en él para abrir
 
 Vuelve a abrir el menú para ver las sesiones iniciadas desde que lo abriste por última vez. Seguir una sesión solo consulta su directorio de trabajo. El shell permanece desvinculado o bajo el control de quien ya lo controlaba. **Cambiar directorio de la terminal** sigue actuando sobre la terminal seleccionada en la ventana de Archivos.
 
-Mientras Archivos está visible, comprueba una vez por segundo el directorio de trabajo del programa en primer plano. Sigue a Claude Code o Codex si el propio agente cambia de directorio, pero no sigue a un comando que el agente ejecute en otro directorio. La salida de la terminal nunca establece una ruta local. Ni SSH ni los sockets personalizados pueden proporcionar un directorio local. Usa el shell remoto para explorar los archivos remotos. Sigue solo proyectos de confianza, sobre todo si tienes abiertas vistas de Git. Cuando Archivos cambia de carpeta, los documentos abiertos en el editor conservan sus rutas.
+Mientras Archivos está visible, comprueba una vez por segundo el directorio de trabajo del programa en primer plano. Sigue a Claude Code o Codex si el propio agente cambia de directorio, pero no sigue a un comando que el agente ejecute en otro directorio. La salida de la terminal nunca establece una ruta local. Ni SSH ni los sockets personalizados pueden proporcionar un directorio local. Para una terminal SSH, usa [Archivos en el host](remote.md#look-at-files-on-the-host). Sigue solo proyectos de confianza, sobre todo si tienes abiertas vistas de Git. Cuando Archivos cambia de carpeta, los documentos abiertos en el editor conservan sus rutas.
 
 ### Buscar en un proyecto
 

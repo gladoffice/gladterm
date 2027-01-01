@@ -4,7 +4,7 @@ use crate::tabs::{
     Tabs,
     workspace::portable::{Layouts, Wish},
 };
-use anyhow::{Context as _, Result, bail, ensure};
+use anyhow::{Context as _, Result, ensure};
 use gladterm_control::{
     commands::{
         Failure, FilePath, Nothing,
@@ -15,7 +15,7 @@ use gladterm_control::{
 use gpui::{AppContext, Context, Window};
 use std::{
     fs,
-    io::{ErrorKind, Read, Write},
+    io::{ErrorKind, Read},
     path::{Path, PathBuf},
     time::UNIX_EPOCH,
 };
@@ -88,23 +88,24 @@ impl Place {
     fn write(&self, data: &[u8], replace: bool) -> Result<()> {
         let path = self.path()?;
         let dir = path.parent().context("Choose a file in a folder.")?;
-        if matches!(self, Self::Name(_)) {
-            fs::create_dir_all(dir)?;
+        // Only the folder of the named layouts is made here.
+        if matches!(self, Self::File(_)) {
+            fs::metadata(dir)?;
         }
-        let mut file = tempfile::NamedTempFile::new_in(dir)?;
-        file.write_all(data)?;
-        file.write_all(b"\n")?;
-        if replace {
-            file.persist(path)?;
-            return Ok(());
+        // A link can lead to a pipe or a device. Renaming would replace that.
+        if replace && let Ok(old) = fs::metadata(&path) {
+            ensure!(old.is_file(), "Choose a regular file.");
         }
-        match file.persist_noclobber(path) {
-            Ok(_) => Ok(()),
-            Err(e) if e.error.kind() == ErrorKind::AlreadyExists => {
-                bail!("It exists already. Use --replace to overwrite it.")
+        crate::theme::write(&path, &[data, b"\n"].concat(), replace).map_err(|e| {
+            let exists = e
+                .downcast_ref::<tempfile::PersistError>()
+                .is_some_and(|e| e.error.kind() == ErrorKind::AlreadyExists);
+            if exists {
+                anyhow::anyhow!("It exists already. Use --replace to overwrite it.")
+            } else {
+                e
             }
-            Err(e) => Err(e.error.into()),
-        }
+        })
     }
 }
 
@@ -138,7 +139,10 @@ fn list() -> Result<LayoutList> {
         if named(name).is_err() {
             continue;
         }
-        let time = entry.metadata().and_then(|meta| meta.modified()).ok();
+        // Of the layout, not of a link to it.
+        let time = fs::metadata(entry.path())
+            .and_then(|meta| meta.modified())
+            .ok();
         let layout = read(&entry.path()).ok();
         layouts.push(LayoutEntry {
             name: name.to_owned(),
@@ -302,7 +306,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let place = Place::File(dir.path().join("a.json"));
         place.write(b"1", false).unwrap();
-        assert!(place.write(b"2", false).is_err());
+        let refused = place.write(b"2", false).unwrap_err().to_string();
+        assert!(refused.contains("--replace"), "{refused}");
         place.write(b"3", true).unwrap();
         assert_eq!(fs::read(place.path().unwrap()).unwrap(), b"3\n");
         let missing = Place::File(dir.path().join("b.json")).read().err().unwrap();
@@ -310,5 +315,38 @@ mod tests {
             missing.downcast::<Failure>().unwrap().code,
             gladterm_control::commands::Code::Missing
         );
+        let folder = dir.path().join("new");
+        assert!(
+            Place::File(folder.join("a.json"))
+                .write(b"1", true)
+                .is_err()
+        );
+        assert!(!folder.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn replacing_a_layout_keeps_its_link_and_a_read_only_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let (real, link) = (dir.path().join("real.json"), dir.path().join("a.json"));
+        fs::write(&real, "1").unwrap();
+        crate::platform::files::symlink("real.json", &link).unwrap();
+        let place = Place::File(link.clone());
+        place.write(b"2", true).unwrap();
+        assert!(link.is_symlink());
+        assert_eq!(fs::read(&real).unwrap(), b"2\n");
+        let mut permissions = fs::metadata(&real).unwrap().permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&real, permissions).unwrap();
+        assert!(place.write(b"3", true).is_err());
+        assert_eq!(fs::read(&real).unwrap(), b"2\n");
+        let pipe = dir.path().join("pipe");
+        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+        assert!(made.unwrap().success());
+        fs::remove_file(&link).unwrap();
+        crate::platform::files::symlink("pipe", &link).unwrap();
+        assert!(place.write(b"4", true).is_err());
+        use std::os::unix::fs::FileTypeExt as _;
+        assert!(fs::metadata(&pipe).unwrap().file_type().is_fifo());
     }
 }

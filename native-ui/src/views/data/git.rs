@@ -758,7 +758,15 @@ fn patch_document(root: &Path, text: &str, truncated: bool, commit: bool) -> Doc
     } else {
         text
     };
-    let (raw, body) = changes.split_once("\0\0").unwrap_or(("", ""));
+    let (raw, body) = match changes.split_once("\0\0") {
+        Some(parts) => parts,
+        // The list of files alone was longer than the limit.
+        None if truncated => (
+            "",
+            tr("Git returned too many changes. Use Git in the terminal."),
+        ),
+        None => ("", ""),
+    };
     let mut records = raw.split_terminator('\0');
     let mut doc = lines(body, clipped);
     let mut sections = doc

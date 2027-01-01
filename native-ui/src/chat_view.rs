@@ -14,6 +14,7 @@ pub(crate) use original::OriginalPrompt;
 mod paint;
 mod patches;
 mod sections;
+pub(crate) mod unread;
 use crate::speech::Spoken;
 use buttons::{Control, Cursor, opens};
 use gladterm_plugin::{Composer, Section, SectionKind};

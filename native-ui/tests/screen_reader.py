@@ -650,7 +650,8 @@ def chat():
         wait("state", lambda: "Needs approval" in tab.get_description())
         # Nothing moves the keyboard to the card but the command.
         assert pressed_by_enter() is None
-        x("key", "ctrl+alt+g")
+        # A new card takes no keys at first.
+        x("sleep", 0.8, "key", "ctrl+alt+g")
         wait("focus on Reject", lambda: pressed_by_enter() == "Reject")
         for key, name in (("Right", "Allow once"), ("Tab", "Reject")):
             x("key", key)

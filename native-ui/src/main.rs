@@ -161,6 +161,7 @@ struct Client {
     // A key answered a paste review, chose from a menu or pressed a button. Its
     // repeats must not reach the draft or the program that got the keyboard.
     swallow_held: bool,
+    question_seen: chat_view::unread::Seen,
     // The connection dropped before a prompt or paste was confirmed.
     unconfirmed: bool,
     route: tabs::Route,
@@ -779,6 +780,9 @@ impl Client {
         if self.menu.is_some() {
             return self.menu_key(e, window, cx);
         }
+        if self.drops_key(window, cx) {
+            return cx.stop_propagation();
+        }
         // A button of this pane has the keyboard, not its terminal or draft.
         if button::walking(window, cx) {
             return;
@@ -1036,6 +1040,7 @@ impl Render for Client {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.update_blink(window, cx);
         self.update_speech(window, cx);
+        self.watch_question(window, cx);
         if self.in_chat()
             && let Some(chat) = &self.chat
         {

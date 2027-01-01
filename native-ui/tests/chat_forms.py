@@ -628,6 +628,13 @@ def exercise(api):
             """Keys that were on their way when the next page appeared."""
             x("key", *presses, *["1", "Return"] * 16)
 
+        def takes_keys():
+            """The last answer has arrived, and the page was there long enough."""
+            x("sleep", 1)
+            button = (850, 600, 920, 700)
+            wait("no answer on its way", lambda: count(classic.ACCENT, button) > 500)
+            sleep(READ)
+
         # A choice waits while Terminal shows the same dialog.
         ask("one")
         x("key", "2", "F6")
@@ -688,7 +695,7 @@ def exercise(api):
         x("type", "Soup")
         before = len(notes("key"))
         hurry("Return")
-        x("sleep", 1.5)
+        takes_keys()
         assert notes("key")[before:] == ["\x1b[B", "\x1b[B", "Soup", "\r"]
         step("\r", "2", "Return")
         step("\x1b[D", "Left")
@@ -699,7 +706,7 @@ def exercise(api):
         hurry("Return")
         wait("first dialog", lambda: len(notes("done")) > len(answers))
         answers.append(["Soup", "编辑器, ink"])
-        x("sleep", 1.5)
+        takes_keys()
         assert form() and notes("key")[before:] == ["\r"]
         (work / "count").unlink()
         step("\r", "1", "Return")
@@ -827,7 +834,7 @@ def exercise(api):
                 capture("chat-form-narrow")
                 fit(940)
                 wait("form with the place", form)
-                x("key", "Tab")
+                x("sleep", READ, "key", "Tab")
                 # An equal request of another agent does not clear it either.
                 add({**row, "message": {"content": [{**call, "id": "twin"}]}})
             x("key", "Return")
@@ -908,6 +915,21 @@ def exercise(api):
         stays("form after the typed answer", form)
         assert notes("done") == answers
         x("key", "1", "Return")
+        done(["Yes"])
+        (work / "count").unlink()
+        # In the original prompt a held Enter answers only the first of two.
+        (work / "count").write_text("1 of 2")
+        (work / "next").write_text("2 of 2")
+        show("run", "permission prompt")
+        wait("form of two requests", form)
+        click(820, 75)
+        wait("original prompt", lambda: not form())
+        x("sleep", READ)
+        before = len(notes("key"))
+        x("keydown", "Return", "sleep", 2.5, "keyup", "Return")
+        assert notes("key")[before:] == ["\r"]
+        answers.append(["Yes"])
+        x("key", "Return")
         done(["Yes"])
         (work / "count").unlink()
         # Without a place nothing tells the two equal requests apart.

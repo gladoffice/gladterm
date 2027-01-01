@@ -167,9 +167,9 @@ impl Client {
         // All pages keep their choices here, sent or not.
         view.picks.touched = false;
         // The user turned this page, and no program.
-        let drawn = view.drawn.clone();
+        let opened = view.opened;
         view.show(form, cx);
-        view.drawn = drawn;
+        view.opened = opened;
         view.row = view.form.start(picks.chosen());
         view.picks = picks;
         view.fill(cx);

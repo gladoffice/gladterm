@@ -448,7 +448,7 @@ impl Client {
         cx.notify();
     }
 
-    fn permission_focused(&self, w: &Window) -> bool {
+    pub(super) fn permission_focused(&self, w: &Window) -> bool {
         let keys = self.chat.as_ref().and_then(|chat| chat.keys.as_ref());
         keys.is_some_and(|keys| keys.buttons.iter().any(|b| b.is_focused(w)))
     }

@@ -159,7 +159,11 @@ def exercise(api, sid, project, provider, log):
     wait_ready()
 
     def allow():
+        # Keys that were on their way do not decide. A click counts.
+        for _ in range(3):
+            x("key", "ctrl+alt+g", "Right", "Return")
         button = wait("permission", lambda: action(ALLOW, 490, 750))
+        x("sleep", 1)
         assert not (project / "approve.txt").exists()
         x("mousemove", *button, "click", 1)
 

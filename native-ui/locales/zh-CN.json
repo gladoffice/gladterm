@@ -866,7 +866,7 @@
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "调亮或调暗在背景上难以看清的文字。数字表示对比度比值。复制的文字和程序看到的屏幕内容保持不变。",
   "Limit the width of long replies.": "限制长回复的显示宽度。",
   "Disable Chat mode": "停用对话模式",
-  "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.",
+  "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "智能体只在终端中运行，除OpenCode的状态外，对话不读取任何对话记录。草稿会保留。通过ACP进行的对话没有终端，仍留在对话中。",
   "Hide status lines": "隐藏状态行",
   "Hide what an agent shows below the message field, such as the model and the usage.": "隐藏智能体显示在消息输入框下方的内容，例如模型和用量。",
   "Always show message buttons": "始终显示消息按钮",

@@ -866,7 +866,7 @@
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "Изсветлява или потъмнява текста, който се чете трудно на фона си. Числата са съотношения на контраст. Копираният текст и екранът, който виждат програмите, не се променят.",
   "Limit the width of long replies.": "Ограничете ширината на дългите отговори.",
   "Disable Chat mode": "Изключване на режима на чат",
-  "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.",
+  "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "Агентите работят само в терминала си и чатът не чете разговори, освен за състоянието на OpenCode. Черновите се запазват. Разговорите през ACP нямат терминал и остават в чата.",
   "Hide status lines": "Скриване на редовете за състояние",
   "Hide what an agent shows below the message field, such as the model and the usage.": "Скрива това, което агентът показва под полето за съобщения, например модела и използването.",
   "Always show message buttons": "Бутоните винаги видими",

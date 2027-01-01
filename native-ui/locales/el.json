@@ -866,7 +866,7 @@
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "Ανοίγει ή σκουραίνει το κείμενο που διαβάζεται δύσκολα στο φόντο του. Οι αριθμοί είναι λόγοι αντίθεσης. Το αντιγραμμένο κείμενο και η οθόνη που βλέπουν τα προγράμματα δεν αλλάζουν.",
   "Limit the width of long replies.": "Περιορίστε το πλάτος των μεγάλων απαντήσεων.",
   "Disable Chat mode": "Απενεργοποίηση συνομιλίας",
-  "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.",
+  "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "Οι πράκτορες εκτελούνται μόνο στο τερματικό τους και η Συνομιλία δεν διαβάζει καμία συζήτηση, εκτός από την κατάσταση του OpenCode. Τα πρόχειρα διατηρούνται. Οι συζητήσεις μέσω ACP δεν έχουν τερματικό και μένουν στη Συνομιλία.",
   "Hide status lines": "Απόκρυψη γραμμών κατάστασης",
   "Hide what an agent shows below the message field, such as the model and the usage.": "Απόκρυψη όσων δείχνει ένας πράκτορας κάτω από το πεδίο μηνύματος, όπως το μοντέλο και η χρήση.",
   "Always show message buttons": "Μόνιμα κουμπιά μηνυμάτων",

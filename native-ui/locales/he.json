@@ -866,7 +866,7 @@
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "הבהרה או הכהיה של טקסט שקשה לקרוא על הרקע שלו. המספרים הם יחסי ניגודיות. הטקסט המועתק והמסך שהתוכניות רואות אינם משתנים.",
   "Limit the width of long replies.": "הגבלת רוחב תשובות ארוכות.",
   "Disable Chat mode": "השבתת מצב צ׳אט",
-  "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.",
+  "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "הסוכנים רצים רק במסוף שלהם, והצ׳אט לא קורא שום שיחה, למעט לצורך המצב של OpenCode. הטיוטות נשמרות. לשיחות דרך ACP אין מסוף והן נשארות בצ׳אט.",
   "Hide status lines": "הסתרת שורות המצב",
   "Hide what an agent shows below the message field, such as the model and the usage.": "הסתרת מה שסוכן מציג מתחת לשדה ההודעה, כגון המודל והשימוש.",
   "Always show message buttons": "כפתורי ההודעות תמיד גלויים",

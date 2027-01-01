@@ -2212,6 +2212,7 @@ impl Client {
             _ => submission(&message.text, native),
         };
         let viewport = matches!(revision, Review::Viewport(_));
+        let seen = self.frame.seq;
         let write = if let Some(harness) = native {
             let target = target.clone();
             let review = message.place.thread;
@@ -2287,12 +2288,7 @@ impl Client {
                     return this.send_again(message, w, cx);
                 }
                 if viewport && matches!(received, Ok(Ok(_))) {
-                    // With no event channel we can confirm only the guarded
-                    // write, never that the CLI has accepted a model turn.
-                    chat.pending = None;
-                    chat.sending = false;
-                    this.message_sent(&message.text, cx);
-                    return;
+                    return this.watch_prompt(message.text, seen, w, cx);
                 }
                 match chat.record_pty_write(received, index, message.text) {
                     Ok(()) => {
@@ -2315,6 +2311,39 @@ impl Client {
             "Waiting for the original app   ·   F6 to check the original prompt",
             cx,
         );
+    }
+}
+
+impl Client {
+    /// With no event channel nobody reports that the program took a message. Its
+    /// prompt tells when it did not: the text is still there.
+    fn watch_prompt(&mut self, text: String, seen: u64, w: &mut Window, cx: &mut Context<Self>) {
+        let watch = cx.spawn_in(w, async move |this, cx| {
+            let until = Instant::now() + Duration::from_secs(1);
+            let mut waits = true;
+            while waits && Instant::now() < until {
+                async_io::Timer::after(Duration::from_millis(30)).await;
+                let Ok(still) = this.update(cx, |this, _| {
+                    let chat = this.chat.as_ref().unwrap();
+                    let prompt = chat.harness.prompt_blocker(&this.frame);
+                    this.frame.seq == seen || matches!(prompt, Some(Blocker::OriginalDraft(_)))
+                }) else {
+                    return;
+                };
+                waits = still;
+            }
+            let _ = this.update(cx, |this, cx| {
+                let chat = this.chat.as_mut().unwrap();
+                chat.pending = None;
+                chat.sending = false;
+                if waits {
+                    this.status(UNCONFIRMED, cx);
+                } else {
+                    this.message_sent(&text, cx);
+                }
+            });
+        });
+        self.chat.as_mut().unwrap().pending = Some(watch);
     }
 }
 

@@ -26,6 +26,17 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2027-01-01 · Last repairs of beta.1
+
+| | |
+|---|---|
+| Change | `809acd8c` erases whole characters in programs that read lines. `49708511` and `61b4dfd8` start programs with default signals. `3ece8e37`, `d0bf740c` and `6b62ceb4` ignore clicks and drops on panes and views that are gone. `ef79f6ac` sends a message to Codex that ends with a skill or a name. `a679c965` stops the website installer where no release can start. |
+| Models | Claude Opus 5.6 wrote them. Codex (`gpt-6.3-astra`) read each area after the first version. |
+| Findings | P1: a click on an old header of a dock could end the window, and a hangup could reach a new program before it had its own session. Both were repaired. The others were P2. |
+| Second check | Codex read the last repair of each area, too. It found one older gap: Codex can take a slash command of more than 1,000 characters as plain text. |
+| Run on GitHub | The checks for Linux, Windows (x64 and ARM64) and macOS (Apple silicon and Intel), and the packages, pass on `157bf5c0` or on `ef79f6ac`, which differs in one comment of a test. |
+| Known | The installer check stopped at a style rule of ShellCheck until `f95b1d76`, so it ran only on that commit. |
+
 ### 2027-01-01 · Clicks in the frame after a pane changed
 
 | | |
@@ -33,7 +44,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Change | The commit "Drop a click on the picture of a pane that is gone". After a split, a click before the next frame gave the keyboard to a pane that was not selected, and all keys were lost until the next click. |
 | Models | Claude Opus 5.6 found it through a test that failed now and then, and wrote the repair. Codex (`gpt-6.3-astra`) read two versions. |
 | Findings | The first version, a rule in each pane, missed Chat and panes that move to another window. One rule for the whole window replaced it. In the second, Codex found a possible crash of a Files dock that has just left its window, which was repaired and not read again. |
-| Run on Linux | On one processor, `end_tab.py` failed 6 times in 25 runs before. After it, 42 runs pass, 28 of them on one processor. 30 groups of window tests and the unit tests of the desktop pass. All ran before the repair of the Files dock, which only passed Clippy. |
+| Run on Linux | On one processor, `end_tab.py` failed 6 times in 25 runs before. After it, 42 runs pass, 28 of them on one processor. 30 groups of window tests and the unit tests of the desktop pass. The 30 groups and the unit tests ran again with the repair of the Files dock. GitHub's checks for Linux, Windows and macOS pass on that version. |
 | Known | For one frame, a click can still reach old content of Chat below a new row of tabs, a new footer or a dialog that is not drawn yet. |
 
 ### 2027-01-01 · Chat layout, its page in Settings, forms and Reopen

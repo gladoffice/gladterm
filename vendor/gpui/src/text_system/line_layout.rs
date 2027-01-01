@@ -14,7 +14,7 @@ use std::{
     },
 };
 
-use super::LineWrapper;
+use super::{LineWrapper, bidi};
 
 /// A laid out and styled line of text
 #[derive(Default, Debug)]
@@ -370,7 +370,7 @@ impl LineLayout {
         (left, right)
     }
 
-    fn compute_wrap_boundaries(
+    pub(super) fn compute_wrap_boundaries(
         &self,
         text: &str,
         wrap_width: Pixels,
@@ -482,6 +482,9 @@ pub struct WrappedLineLayout {
 
     /// The width of the line, if it was wrapped
     pub wrap_width: Option<Pixels>,
+
+    /// The rows of a line that has text from right to left
+    pub(crate) places: Option<Box<bidi::Places>>,
 }
 
 /// A boundary at which a line was wrapped
@@ -530,6 +533,20 @@ impl WrappedLineLayout {
         &self.wrap_boundaries
     }
 
+    /// The index at which each row after the first one starts. The first glyph of a
+    /// row can be its last character.
+    pub fn row_starts(&self) -> impl Iterator<Item = usize> {
+        let places = self.places.as_deref();
+        let boundaries = if places.is_some() {
+            &[]
+        } else {
+            self.wrap_boundaries()
+        };
+        (places.into_iter().flat_map(|places| places.starts().skip(1))).chain(
+            (boundaries.iter()).map(|at| self.runs()[at.run_ix].glyphs[at.glyph_ix].index),
+        )
+    }
+
     /// The font size of this layout
     pub fn font_size(&self) -> Pixels {
         self.unwrapped_layout.font_size
@@ -571,6 +588,9 @@ impl WrappedLineLayout {
         closest: bool,
     ) -> Result<usize, usize> {
         let wrapped_line_ix = (position.y / line_height) as usize;
+        if let Some(places) = &self.places {
+            return places.index(wrapped_line_ix, position.x, closest);
+        }
 
         let wrapped_line_start_index;
         let wrapped_line_start_x;
@@ -624,6 +644,10 @@ impl WrappedLineLayout {
 
     /// Returns the pixel position for the given byte index.
     pub fn position_for_index(&self, index: usize, line_height: Pixels) -> Option<Point<Pixels>> {
+        if let Some(places) = &self.places {
+            let (row, x) = places.position(index)?;
+            return Some(point(x, row as f32 * line_height));
+        }
         let mut line_start_ix = 0;
         let line_end_indices = self
             .wrap_boundaries
@@ -677,7 +701,7 @@ pub(crate) struct LineLayoutCache {
 }
 
 #[derive(Default)]
-struct WrapScratch {
+pub(super) struct WrapScratch {
     glyph_indices: FxHashSet<usize>,
     break_indices: Vec<usize>,
 }
@@ -836,20 +860,31 @@ impl LineLayoutCache {
             drop(state);
             let text = SharedString::from(text);
             let unwrapped_layout = self.layout_line::<&SharedString>(&text, font_size, runs, None);
-            let wrap_boundaries = if let Some(wrap_width) = wrap_width {
-                unwrapped_layout.compute_wrap_boundaries(
+            let arranged = bidi::arrange(
+                &unwrapped_layout,
+                &text,
+                wrap_width,
+                max_lines,
+                &mut self.wrap_scratch.borrow_mut(),
+            );
+            let (unwrapped_layout, wrap_boundaries, places) = if let Some(arranged) = arranged {
+                (Arc::new(arranged.0), arranged.1, Some(Box::new(arranged.2)))
+            } else if let Some(wrap_width) = wrap_width {
+                let boundaries = unwrapped_layout.compute_wrap_boundaries(
                     text.as_ref(),
                     wrap_width,
                     max_lines,
                     &mut self.wrap_scratch.borrow_mut(),
-                )
+                );
+                (unwrapped_layout, boundaries, None)
             } else {
-                SmallVec::new()
+                (unwrapped_layout, SmallVec::new(), None)
             };
             let layout = Arc::new(WrappedLineLayout {
                 unwrapped_layout,
                 wrap_boundaries,
                 wrap_width,
+                places,
             });
             let key = Arc::new(CacheKey {
                 text,

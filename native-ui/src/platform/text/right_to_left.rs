@@ -1,10 +1,6 @@
 //! Text from right to left, compared with the Unicode Bidirectional Algorithm.
 //! The fields, the editor and the older readers all ask a `WrappedLine` for the
 //! place of the caret, the character below the pointer and the rows.
-//!
-//! The ignored tests describe what is right but not done yet: GPUI takes the
-//! order on screen for the order of the text. Show what differs with
-//! `cargo test right_to_left -- --ignored`.
 use super::tests::system;
 use crate::fonts::Face;
 use core::prelude::v1::test;
@@ -133,6 +129,10 @@ fn faults(text: &str, width: Option<Pixels>) -> (Vec<usize>, Vec<usize>) {
                     carets.push(letter.start);
                 }
             }
+            // The blank where a row breaks has no width.
+            if letter.left == letter.right {
+                continue;
+            }
             let middle = point(px((letter.left + letter.right) / 2.), top + HEIGHT / 2.);
             if line.index_for_position(middle, HEIGHT) != Ok(letter.start) {
                 clicks.push(letter.start);
@@ -164,7 +164,6 @@ fn a_click_on_one_row_finds_the_character_below_it() {
 }
 
 #[test]
-#[ignore = "GPUI takes the first glyph at or after the index in the order on screen"]
 fn the_caret_stands_where_reading_begins() {
     let wrong: Vec<_> = [MIXED, HEBREW, NUMBERS, BLANKS]
         .into_iter()
@@ -176,7 +175,6 @@ fn the_caret_stands_where_reading_begins() {
 
 /// In a Hebrew paragraph the text begins at the right and ends at the left.
 #[test]
-#[ignore = "GPUI gives the end of the text for the right side and its start for the left"]
 fn home_and_end_and_a_click_beside_the_text_agree() {
     for text in [HEBREW, NUMBERS] {
         let line = lay_out(text, None);
@@ -194,7 +192,6 @@ fn home_and_end_and_a_click_beside_the_text_agree() {
 }
 
 #[test]
-#[ignore = "GPUI fills the first row from the left end, which is the end of the text"]
 fn the_first_row_has_the_first_words() {
     let found = [HEBREW, NUMBERS, LONG, LONG]
         .into_iter()
@@ -205,7 +202,6 @@ fn the_first_row_has_the_first_words() {
 }
 
 #[test]
-#[ignore = "needs the order of rows first"]
 fn carets_and_clicks_are_right_in_every_row() {
     for (text, width) in [(HEBREW, 70.), (NUMBERS, 110.), (LONG, 260.), (LONG, 160.)] {
         assert_eq!(faults(text, Some(px(width))), (vec![], vec![]), "{text}");
@@ -214,7 +210,6 @@ fn carets_and_clicks_are_right_in_every_row() {
 
 /// Two letters can share a glyph, and a vowel mark has one of its own.
 #[test]
-#[ignore = "GPUI takes the first glyph at or after the index in the order on screen"]
 fn arabic_carets_go_from_right_to_left() {
     for text in ["سلام عليكم", "مُحَمَّد"] {
         let line = lay_out(text, None);
@@ -224,5 +219,38 @@ fn arabic_carets_go_from_right_to_left() {
             .collect();
         assert!(carets.is_sorted_by(|a, b| a >= b), "{text}: {carets:?}");
         assert_eq!((carets[0], carets.last()), (line.width(), Some(&px(0.))));
+    }
+}
+
+/// Other text must not pay for the order of rows.
+#[test]
+#[ignore = "measurement: run with --ignored --nocapture"]
+fn time_to_lay_out_long_lines_from_left_to_right() {
+    let system = system();
+    let chinese = "这是一段很长的中文文本，用来测量换行的时间。".repeat(90);
+    for text in ["plain words and code() in a row ".repeat(125), chinese] {
+        let mut times: Vec<_> = (100..400)
+            .map(|number| {
+                // A new text is not in the cache.
+                let text = format!("{number} {text}");
+                let run = TextRun {
+                    len: text.len(),
+                    font: Face::Interface.font(&Default::default()),
+                    ..Default::default()
+                };
+                let start = std::time::Instant::now();
+                let lines = system.shape_text(text.into(), px(14.), &[run], Some(px(600.)), None);
+                let time = start.elapsed();
+                assert!(lines.unwrap()[0].wrap_boundaries().len() > 20);
+                time
+            })
+            .collect();
+        times.sort();
+        println!(
+            "{} bytes: fastest {:?}, median {:?}",
+            text.len(),
+            times[0],
+            times[150]
+        );
     }
 }

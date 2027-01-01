@@ -357,13 +357,10 @@ impl Style {
             Ok::<_, anyhow::Error>(lines.remove(0))
         };
         let whole = shape(0..text.len(), Some(wrap))?;
-        let breaks: Vec<usize> = whole
-            .wrap_boundaries()
-            .iter()
-            .map(|w| whole.runs()[w.run_ix].glyphs[w.glyph_ix].index)
-            .collect();
-        let split =
-            self.ligatures && splits_operator(&breaks, |at| text.as_bytes().get(at).copied());
+        let breaks: Vec<usize> = whole.row_starts().collect();
+        let split = self.ligatures
+            && !whole.has_rtl()
+            && splits_operator(&breaks, |at| text.as_bytes().get(at).copied());
         let parts = if split {
             // Like the editor, shape each row again if a break divides an operator.
             let starts = [0].into_iter().chain(breaks.iter().copied());
@@ -585,9 +582,7 @@ impl Code {
         if *first {
             // Only the first row of a wrapped line shows its indentation.
             let layout = &line.parts[0].1;
-            let stop = layout.wrap_boundaries().first().map_or(layout.len(), |w| {
-                layout.runs()[w.run_ix].glyphs[w.glyph_ix].index
-            });
+            let stop = layout.row_starts().next().unwrap_or(layout.len());
             for index in self.file.guides(text).take_while(|&i| i < stop) {
                 let x = layout.unwrapped_layout.x_for_index(index);
                 let x = ((left + f32::from(x)) * factor).ceil() as u32;

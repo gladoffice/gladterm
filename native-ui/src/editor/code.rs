@@ -298,9 +298,7 @@ pub(super) fn paint_gutter(
                 .checked_sub(gutter.base)
                 .and_then(|start| gutter.source.get(start..))
         {
-            let stop = line.wrap_boundaries().first().map_or(line.len(), |wrap| {
-                line.runs()[wrap.run_ix].glyphs[wrap.glyph_ix].index
-            });
+            let stop = line.row_starts().next().unwrap_or(line.len());
             let mut glyphs = line.runs().iter().flat_map(|run| &run.glyphs);
             for index in structure::guides(prefix, gutter.indent).take_while(|&i| i < stop) {
                 let Some(glyph) = glyphs.find(|glyph| glyph.index >= index) else {

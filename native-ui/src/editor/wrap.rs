@@ -9,10 +9,9 @@ use gpui::{
 };
 
 /// Whether a break divides an operator, so that each row needs a shape of its own.
-/// Rows of text from right to left are not in the order of the text and stay whole.
 pub(crate) fn splits_operator(breaks: &[usize], byte: impl Fn(usize) -> Option<u8>) -> bool {
     let mark = |at| byte(at).is_some_and(|byte| byte.is_ascii_punctuation());
-    breaks.is_sorted() && breaks.iter().any(|&at| at > 0 && mark(at - 1) && mark(at))
+    breaks.iter().any(|&at| at > 0 && mark(at - 1) && mark(at))
 }
 
 pub(super) fn text(styled: StyledText, base: usize, cx: &Context<Draft>) -> AnyElement {
@@ -72,15 +71,17 @@ impl Element for WrappedCode {
         let mut breaks = Vec::new();
         let mut start = 0;
         for line in layout.line_layouts() {
-            for at in line.wrap_boundaries() {
-                breaks.push(start + line.runs()[at.run_ix].glyphs[at.glyph_ix].index);
-            }
+            breaks.extend(line.row_starts().map(|at| start + at));
             start += line.len() + 1;
         }
-        if !splits_operator(&breaks, |at| {
-            let at = self.base + at;
-            (at < source.byte_len()).then(|| source.byte(at))
-        }) {
+        // A row shaped alone can take another direction than its line.
+        let whole = layout.line_layouts().iter().any(|line| line.has_rtl());
+        if whole
+            || !splits_operator(&breaks, |at| {
+                let at = self.base + at;
+                (at < source.byte_len()).then(|| source.byte(at))
+            })
+        {
             return None;
         }
         let mut rows = draft

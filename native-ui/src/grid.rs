@@ -756,6 +756,17 @@ impl Client {
     }
 
     pub(super) fn raw(&mut self, data: Vec<u8>, window: &mut Window, cx: &mut Context<Self>) {
+        self.write(data, false, window, cx);
+    }
+
+    /// Only movement of the mouse may be dropped on its way to the program.
+    fn write(
+        &mut self,
+        data: Vec<u8>,
+        movement: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(speech) = &mut self.speech {
             speech.typed = Some(std::time::Instant::now());
         }
@@ -764,7 +775,9 @@ impl Client {
             && (self.accepts_grid_input()
                 || (self.frame.inline.is_some() && data == [3] && self.can_type()))
             && self.frame.exit.is_none()
-            && let Err(e) = self.view.input(data, self.native_target().cloned())
+            && let Err(e) = self
+                .view
+                .input(data, self.native_target().cloned(), movement)
         {
             // Continuing after a missing byte could execute a different command.
             self.pause(&e, window, cx);
@@ -1041,14 +1054,20 @@ impl Client {
             if self.grid.last_motion == Some((point, e.modifiers)) {
                 return;
             }
+            // Keys need the room in the queue more than old positions do.
+            if self.view.is_behind() {
+                self.grid.last_motion = None;
+                return;
+            }
             self.grid.last_motion = Some((point, e.modifiers));
-            self.raw(
+            self.write(
                 frame.mouse(
                     point,
                     e.modifiers,
                     32 + self.grid.buttons.last().copied().unwrap_or(3),
                     false,
                 ),
+                true,
                 window,
                 cx,
             );

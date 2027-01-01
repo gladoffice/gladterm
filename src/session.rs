@@ -1370,6 +1370,15 @@ impl Session {
         Ok(())
     }
 
+    /// Movement of the mouse. A program that reads nothing gets no more of it. The
+    /// rest of the room is for everything else, which is never dropped.
+    pub fn movement(&self, data: Vec<u8>, target: Option<Foreground>) -> io::Result<()> {
+        if self.replies.queue.borrow().len() > MAX_PENDING / 2 {
+            return Ok(());
+        }
+        self.input(data, None, target)
+    }
+
     // Focus is a terminal protocol response, not a typed key. It neither
     // returns to live output nor invalidates an unchanged search snapshot.
     pub fn focus(&self, active: bool) -> io::Result<()> {
@@ -1525,6 +1534,44 @@ termios.tcsetattr(0, termios.TCSANOW, old)
                 let reports = text.matches("997;").count();
                 assert_eq!(reports, usize::from(python), "{text}");
             }
+            s.close();
+        };
+        task::LocalSet::new().run_until(test).await
+    }
+
+    #[tokio::test]
+    async fn movement_cannot_take_the_room_of_clicks_and_keys() {
+        // It reads nothing until the file exists.
+        let home = tempfile::tempdir().unwrap();
+        let go = home.path().join("go");
+        let script = format!(
+            "stty raw -echo; printf ready; until [ -e {} ]; do sleep .05; done; \
+             head -n 1 | tr -dc 'a-zA-Z' | tail -c 6; exec sleep 99",
+            go.display()
+        );
+        let argv = ["/bin/bash".to_owned(), "-c".to_owned(), script];
+        let test = async {
+            let s = Session::start(
+                Size(80, 24),
+                (&argv, crate::startup::command(&argv).unwrap()),
+                None,
+                None,
+                Engine::default(),
+                None,
+                (Path::new("/nonexistent"), "test"),
+            )
+            .unwrap();
+            wait(&s, |text| text.contains("ready")).await;
+            for column in 0..40_000 {
+                let report = format!("\x1b[<35;{column};1M");
+                s.movement(report.into(), None).unwrap();
+            }
+            // The last one looks like movement, but somebody typed it.
+            for data in ["\x1b[<0;9;1M", "\x1b[<0;9;1m", "x", "\x1b[MCa\n"] {
+                s.input(data.into(), None, None).unwrap();
+            }
+            std::fs::write(&go, "").unwrap();
+            wait(&s, |text| text.ends_with("MmxMCa")).await;
             s.close();
         };
         task::LocalSet::new().run_until(test).await

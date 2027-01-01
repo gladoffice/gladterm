@@ -131,7 +131,7 @@ After a pause, GladTerm sends the first input event on its own. It can group ord
 
 Detaching a tab closes its input queue immediately. If a timeout and a late reply arrive together, the timeout wins. Neither action can recall bytes already sent. After reconnecting, inspect the prompt and clear any partial command before continuing.
 
-If the service stops responding and the input queue overflows, GladTerm pauses input and waits for you to resume it. The start of the command may already have reached the service. Check the screen and clear any incomplete command.
+If the service stops responding and the input queue overflows, GladTerm pauses input and waits for you to resume it. Movement of the mouse never fills the queue: GladTerm drops it while much input is waiting. The start of the command may already have reached the service. Check the screen and clear any incomplete command.
 
 ## Hand off control between machines
 

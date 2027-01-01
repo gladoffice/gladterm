@@ -815,7 +815,8 @@ mod tests {
         use std::{fs, os::unix::fs::PermissionsExt};
         let home = tempfile::tempdir().unwrap();
         let program = home.path().join("7zz");
-        let file = tempfile::tempfile().unwrap();
+        // macOS opens it again by its name.
+        let file = fs::File::create_new(home.path().join("log")).unwrap();
         for (script, kind) in [
             (
                 "echo 'ERROR: Data Error : a' >&2; exit 2",

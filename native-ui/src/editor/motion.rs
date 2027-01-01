@@ -49,7 +49,7 @@ pub(super) fn of(k: &Keystroke, mac: bool) -> Option<(Motion, bool)> {
 
 impl Motion {
     /// Left is further on in a line from right to left, also inside its Latin words.
-    fn mirrored(self) -> Self {
+    pub(super) fn mirrored(self) -> Self {
         match self {
             Self::Left => Self::Right,
             Self::Right => Self::Left,

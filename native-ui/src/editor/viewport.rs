@@ -517,7 +517,7 @@ impl Draft {
             (part, line, row)
         };
         let point = gpui::point(x + ROUNDING, height * (row as f32 + 0.5));
-        let index = line.index_for_position(point, height).unwrap_or_else(|i| i);
+        let index = line.caret_for_position(point, height).unwrap_or_else(|i| i);
         let text = &self.buffer.text;
         let index = self.caret_boundary(text.floor_char_boundary(part.start + index));
         let row = |at: usize| {

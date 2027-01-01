@@ -1215,7 +1215,7 @@ impl ChatView {
             // Above or below its text a layout ignores the column.
             let b = layout.bounds();
             let p = point(p.x, p.y.min(b.bottom() - px(1.)).max(b.top()));
-            let index = layout.index_for_position(p).unwrap_or_else(|i| i);
+            let index = layout.caret_for_position(p).unwrap_or_else(|i| i);
             Some(match source {
                 Source::Message(row, _) => (*row, start + index),
                 Source::Status(rows) => {

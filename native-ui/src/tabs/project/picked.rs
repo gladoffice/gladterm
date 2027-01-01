@@ -110,7 +110,7 @@ pub(super) fn selectable<E: InteractiveElement>(
             let dx = (b.left() - p.x).max(p.x - b.right()).max(px(0.));
             (dy, dx)
         })?;
-        Some((*part, layout.index_for_position(p).unwrap_or_else(|i| i)))
+        Some((*part, layout.caret_for_position(p).unwrap_or_else(|i| i)))
     };
     let drag = hit.clone();
     element

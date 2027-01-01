@@ -648,8 +648,28 @@ impl Draft {
             return Some(stage.glyphs.as_ref()?.hit(p));
         }
         let (base, layout, len) = self.layout_at(p)?;
-        let index = base + layout.index_for_position(p).unwrap_or_else(|i| i).min(len);
+        let index = base + layout.caret_for_position(p).unwrap_or_else(|i| i).min(len);
         Some(self.caret_boundary(self.buffer.text.floor_char_boundary(index)))
+    }
+
+    /// The end of a selection on the left or right, as it shows within one row.
+    fn end_toward(&self, selection: &Range<usize>, motion: Motion) -> usize {
+        let place = |at| self.position(at).map(|(point, _)| point);
+        let motion = match (place(selection.start), place(selection.end)) {
+            (Some(start), Some(end)) if start.y == end.y && start.x != end.x => {
+                if start.x < end.x {
+                    motion
+                } else {
+                    motion.mirrored()
+                }
+            }
+            _ => self.buffer.arrow(motion),
+        };
+        if motion == Motion::Left {
+            selection.start
+        } else {
+            selection.end
+        }
     }
 
     fn move_to(&mut self, index: usize, extend: bool, window: &Window, cx: &mut Context<Self>) {
@@ -791,11 +811,11 @@ impl Draft {
                 if delete {
                     self.delete(motion, cx);
                 } else {
-                    let motion = self.buffer.arrow(motion);
                     let index = match motion {
-                        Motion::Left if !extend && !selection.is_empty() => selection.start,
-                        Motion::Right if !extend && !selection.is_empty() => selection.end,
-                        _ => self.buffer.target(self.buffer.head, motion),
+                        Motion::Left | Motion::Right if !extend && !selection.is_empty() => {
+                            self.end_toward(&selection, motion)
+                        }
+                        _ => (self.buffer).target(self.buffer.head, self.buffer.arrow(motion)),
                     };
                     self.move_to(index, extend, window, cx);
                 }

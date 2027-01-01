@@ -2310,8 +2310,14 @@ fn compressed_codex_conversations_are_found_and_read() {
     fs::write(&packed, whole).unwrap();
     // A damaged one is reported and hides nothing else.
     fs::write(&packed, b"\x28\xb5\x2f\xfd").unwrap();
+    log::UNPACKED.set(0);
     let (hits, skipped) = same_with_index(home, &target("needle", None));
     assert_eq!((hits.len(), skipped), (0, 1));
+    // Later searches count it too, but only a changed file is tried again.
+    assert_eq!(same_with_index(home, &target("other", None)).1, 1);
+    assert_eq!(log::UNPACKED.get(), 1);
+    fs::write(&packed, pack(text.as_bytes())).unwrap();
+    assert_eq!(find(home, "Question 2999 ", None).len(), 1);
 }
 
 #[test]
@@ -2435,4 +2441,23 @@ fn mutate_reader_transcripts_and_index() {
             assert_eq!(rows.wanted(&target, log.end().unwrap(), &never).len(), 1);
         }
     });
+}
+
+#[test]
+fn a_folder_that_does_not_answer_holds_few_threads_and_no_search() {
+    let (answer, hang) = mpsc::channel::<()>();
+    let hang = Arc::new(Mutex::new(hang));
+    let since = std::time::Instant::now();
+    for _ in 0..40 {
+        let hang = hang.clone();
+        let asked = in_time(move || hang.lock().unwrap().recv().err());
+        assert!(asked.is_none());
+    }
+    let waited = since.elapsed();
+    assert!(waited < Duration::from_secs(20), "{waited:?}");
+    // It answers again.
+    drop(answer);
+    while in_time(|| Some(1)) != Some(1) {
+        thread::sleep(Duration::from_millis(20));
+    }
 }

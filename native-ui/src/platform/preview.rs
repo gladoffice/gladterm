@@ -91,15 +91,29 @@ pub fn report(
 }
 
 /// Pass on what a program prints about the file.
-pub(super) fn write(
+fn write(
     file: &File,
     program: impl AsRef<OsStr>,
     args: &[&str],
     max_bytes: usize,
     out: &mut dyn io::Write,
 ) -> io::Result<()> {
+    let messages = &mut Vec::new();
+    succeeded(write_with_messages(
+        file, program, args, max_bytes, out, messages,
+    )?)
+}
+
+pub(super) fn write_with_messages(
+    file: &File,
+    program: impl AsRef<OsStr>,
+    args: &[&str],
+    max_bytes: usize,
+    out: &mut dyn io::Write,
+    messages: &mut Vec<u8>,
+) -> io::Result<ExitStatus> {
     let cmd = on_file(file, program, args)?;
-    succeeded(output(cmd, None, (max_bytes, 4096), out, &mut Vec::new())?)
+    output(cmd, None, (max_bytes, 4096), out, messages)
 }
 
 /// Run a tool with the output of a first one, which gets the file.

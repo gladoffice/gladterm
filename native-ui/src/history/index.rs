@@ -193,7 +193,8 @@ pub(super) fn visit(
 }
 
 /// The version of a transcript that an index belongs to.
-struct Stamp {
+#[derive(PartialEq)]
+pub(super) struct Stamp {
     length: u64,
     file: u64,
     time: u64,
@@ -201,16 +202,17 @@ struct Stamp {
 
 impl Stamp {
     fn of(log: &Log) -> io::Result<Self> {
-        let file = match log {
-            Log::Lines(file) | Log::Packed(file, _) => file,
-            Log::Session(session) => {
-                return Ok(Self {
-                    length: session.end(),
-                    file: 0,
-                    time: session.digest(u64::MAX),
-                });
-            }
-        };
+        match log {
+            Log::Lines(file) | Log::Packed(file, _) => Self::of_file(file),
+            Log::Session(session) => Ok(Self {
+                length: session.end(),
+                file: 0,
+                time: session.digest(u64::MAX),
+            }),
+        }
+    }
+
+    pub fn of_file(file: &fs::File) -> io::Result<Self> {
         let info = file.info()?;
         let time = (
             info.mtime(),

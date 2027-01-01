@@ -266,8 +266,10 @@ struct Facts {
     evicted: u64,
     /// Rows of the history behind a full-screen program.
     hidden: usize,
-    /// The prompts of the shell behind it.
-    hidden_prompts: Vec<i32>,
+    /// Line and column where each prompt starts, the oldest first.
+    prompts: Vec<(i32, usize)>,
+    /// Those of the shell behind a full-screen program.
+    hidden_prompts: Vec<(i32, usize)>,
 }
 
 impl Facts {
@@ -511,7 +513,7 @@ impl<V: Vt> Screen for Emulator<V> {
             let top = self.text().top();
             self.vt.clear_history()?;
             self.text().keep_numbers(top);
-            self.facts.info.prompts.retain(|y| *y >= 0);
+            self.facts.prompts.retain(|(y, _)| *y >= 0);
             self.graphics.clear(false, true);
             self.sweep();
         }
@@ -751,9 +753,7 @@ impl<V: Vt> Emulator<V> {
         let mut terminal = self.facts.info.clone();
         terminal.keyboard = self.vt.keyboard();
         terminal.resumable = self.programs.reported();
-        for y in &mut terminal.prompts {
-            *y -= top
-        }
+        terminal.prompts = self.facts.prompts.iter().map(|(y, _)| y - top).collect();
         let mut tiles = graphics::cells::Tiles::default();
         let fg = self.color((Paint::default(), 16));
         let bg = self.color((Paint::default(), 17));

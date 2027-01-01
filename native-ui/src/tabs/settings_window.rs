@@ -453,7 +453,7 @@ impl SettingsWindow {
             && !crate::platform::input::types_character(e, cx)
             && !self.search.input.read(cx).composing()
             // The user can have given the key to a page.
-            && self.keys.pressed(e).and_then(Page::command).is_none()
+            && self.keys.pressed(e).and_then(page_of).is_none()
             && if key == "i" {
                 self.editor.source.is_none()
             } else {

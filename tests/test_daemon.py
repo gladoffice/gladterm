@@ -29,6 +29,13 @@ def request(op, **fields):
     return json.dumps(dict(op=op, **fields)).encode() + b"\n"
 
 
+def ignore_signals():
+    """As if nohup or a script without job control started the service."""
+    for number in (signal.SIGHUP, signal.SIGQUIT, signal.SIGTSTP, signal.SIGUSR1):
+        signal.signal(number, signal.SIG_IGN)
+    signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGHUP, signal.SIGUSR2])
+
+
 class DaemonTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -47,6 +54,7 @@ class DaemonTests(unittest.TestCase):
                 "TMUX": "/nowhere,1,0",
                 "TERM_PROGRAM": "Other",
             },
+            preexec_fn=ignore_signals,
         )
         cls.addClassCleanup(cls.server.wait, timeout=15)
         cls.addClassCleanup(cls.server.terminate)
@@ -1238,6 +1246,34 @@ signal.pause()
         while alive(pid):
             if time.monotonic() > deadline:
                 self.fail("closed application was not reaped")
+            time.sleep(0.01)
+
+    def test_programs_do_not_inherit_ignored_or_blocked_signals(self):
+        self.spawn("""
+import signal
+# Python itself ignores the last two.
+own = {signal.SIGPIPE, signal.SIGXFSZ}
+ignored = {s for s in signal.valid_signals() if signal.getsignal(s) == signal.SIG_IGN}
+blocked = signal.pthread_sigmask(signal.SIG_BLOCK, [])
+print("signals", sorted(ignored - own), sorted(blocked), "end")
+""")
+        self.assertIn("signals [] [] end", visible(self.wait_for("end", exited=True)))
+
+    def test_close_ends_what_a_program_started(self):
+        self.spawn("""
+import subprocess
+child = subprocess.Popen(["sleep", "1000"])
+print("child", child.pid, "ready", flush=True)
+child.wait()
+""")
+        shown = visible(self.wait_for("ready"))
+        child = int(re.search(r"child (\d+) ready", shown)[1])
+        self.assertIn("ok", self.rpc("close", id=self.sid))
+        deadline = time.monotonic() + 10
+        while alive(child):
+            if time.monotonic() > deadline:
+                os.kill(child, signal.SIGKILL)
+                self.fail("a program outlived its terminal")
             time.sleep(0.01)
 
     def test_costly_output_blocks_neither_requests_nor_closing(self):

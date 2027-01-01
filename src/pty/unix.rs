@@ -59,6 +59,17 @@ pub fn spawn(mut cmd: Command, size: Size) -> io::Result<(Pty, Child)> {
     // SAFETY: only async-signal-safe syscalls between fork and exec.
     unsafe {
         cmd.pre_exec(|| {
+            // Whoever started the service can have ignored or blocked signals, as
+            // nohup does. Programs would inherit that and outlive their terminal.
+            // The two signals that nobody can change only return an error.
+            for signal in 1..32 {
+                libc::signal(signal, libc::SIG_DFL);
+            }
+            let mut none = std::mem::zeroed();
+            libc::sigemptyset(&mut none);
+            if libc::sigprocmask(libc::SIG_SETMASK, &none, std::ptr::null_mut()) < 0 {
+                return Err(io::Error::last_os_error());
+            }
             process::setsid()?;
             process::ioctl_tiocsctty(BorrowedFd::borrow_raw(0))?;
             Ok(())

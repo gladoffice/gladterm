@@ -213,5 +213,5 @@ jobs:
           persist-credentials: false
       - name: Install and update from signed apt and dnf repositories
         run: |
-          .github/apt.sh apt-utils createrepo-c gnupg
+          .github/apt.sh apt-utils createrepo-c gnupg sqv
           tests/linux-repository.sh "$PREVIOUS" "$VERSION"

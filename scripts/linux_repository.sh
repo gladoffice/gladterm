@@ -54,6 +54,12 @@ apt-ftparchive -o APT::FTPArchive::Release::Origin=GladTerm \
 mv Release "$suite/"
 sign --clearsign --output "$suite/InRelease" "$suite/Release"
 sign --armor --detach-sign --output "$suite/Release.gpg" "$suite/Release"
+# GnuPG 2.4.4 of Ubuntu 24.04 writes about one key in 150 in a form that it reads
+# itself, but sqv refuses for good. apt of Debian 13 asks sqv.
+sqv --keyring "$output/gladterm.gpg" "$suite/Release.gpg" "$suite/Release" || {
+    echo "apt would refuse the key $key. Make another one, as docs/packaging.md says." >&2
+    exit 1
+}
 cat > "$output/gladterm.sources" <<SOURCES
 Types: deb
 URIs: $host/apt

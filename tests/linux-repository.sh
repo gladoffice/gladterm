@@ -7,11 +7,18 @@ set -euo pipefail
 old=$1 new=$2
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
-export GNUPGHOME=$work/gnupg
-mkdir -m 700 "$GNUPGHOME"
-gpg --batch --passphrase '' --quick-generate-key 'GladTerm test' ed25519 cert never
-key=$(gpg --list-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')
-gpg --batch --passphrase '' --quick-add-key "$key" ed25519 sign never
+# One new key in about 150 is unusable. scripts/linux_repository.sh explains and
+# refuses it, and like its user this takes another.
+for try in 1 2 3 4; do
+    export GNUPGHOME=$work/gnupg-$try
+    mkdir -m 700 "$GNUPGHOME"
+    gpg --batch --passphrase '' --quick-generate-key 'GladTerm test' ed25519 cert never
+    key=$(gpg --list-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')
+    gpg --batch --passphrase '' --quick-add-key "$key" ed25519 sign never
+    gpg --export "$key" > "$work/key.gpg"
+    gpg --batch --yes --detach-sign --output "$work/key.sig" "$work/key.gpg"
+    if sqv --keyring "$work/key.gpg" "$work/key.sig" "$work/key.gpg"; then break; fi
+done
 # Sign without the certifying key, as docs/packaging.md says.
 gpg --batch --armor --export-secret-subkeys "$key" > "$work/signing.asc"
 gpg --batch --yes --delete-secret-keys "$key"

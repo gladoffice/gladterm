@@ -327,7 +327,8 @@ Set it up once.
 
 2. Keep `gladterm-private.asc` and the revocation certificate in `~/.gnupg/openpgp-revocs.d/` offline, in two places. Then delete the private keys from this computer with `gpg --delete-secret-keys FINGERPRINT` and import `gladterm-signing.asc` alone. Never put either file into a repository.
 3. Create a Cloudflare Pages project `gladterm-packages` with the domain `packages.gladterm.com`.
-4. Publish the fingerprint in the Linux guide.
+4. Sign the packages of the latest release once with the commands below, without the last one. GnuPG on Ubuntu 24.04 sometimes writes a new key in a form that apt on Debian 13 refuses. The script then stops. Start again with another key.
+5. Publish the fingerprint in the Linux guide.
 
 After each release, take only attested packages. The commands stop at the first error. They need new folders, so move away `packages` and `repository` of an earlier release.
 
@@ -348,7 +349,7 @@ npx wrangler pages deploy repository --project-name gladterm-packages --branch m
 )
 ```
 
-The script needs `apt-utils`, `createrepo-c` and `gnupg`, for example on Ubuntu. The repository offers one version, and older ones stay on the release page. Users add it with these commands.
+The script needs `apt-utils`, `createrepo-c`, `gnupg` and `sqv`, for example on Ubuntu. The repository offers one version, and older ones stay on the release page. Users add it with these commands.
 
 ```bash
 # Debian and Ubuntu

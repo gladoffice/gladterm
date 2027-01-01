@@ -7,6 +7,7 @@ file. The text in the window and the file on the host must survive all of it.
 import contextlib
 import json
 import os
+import re
 import signal
 import socket
 import subprocess as sp
@@ -113,6 +114,7 @@ class Saving(Front):
             while data := service.recv(65536):
                 if self.mode == "old":
                     data = data.replace(b',"saves":true', b"")
+                    data = re.sub(rb'^({"size":\d+),"id":\[\d+,\d+\]', rb"\1", data)
                 if self.mute is not service:
                     client.sendall(data)
             client.shutdown(socket.SHUT_RDWR)

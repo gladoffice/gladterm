@@ -240,7 +240,11 @@ impl ChatView {
         if shown.len() > 20 || size > 600 || self.layout.raw(section) {
             return None;
         }
-        let mut widest = px(0.);
+        let pictures = self.section_pictures(section).len();
+        let mut widest = match pictures {
+            0 => px(0.),
+            n => super::pictures::width(n),
+        };
         for (i, block) in blocks {
             let line = self.layout.line(i, Some(section));
             let block = line.and_then(|l| l.display.as_deref()).unwrap_or(block);

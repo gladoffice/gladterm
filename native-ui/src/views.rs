@@ -51,6 +51,9 @@ pub(crate) mod recent_files;
 mod stats;
 mod summary;
 mod thumbnails;
+pub(crate) use thumbnails::{
+    Thumb as ChatPicture, chat as chat_picture, close_chat as close_chat_pictures, is_picture,
+};
 mod transfer;
 pub(crate) use transfer::relocated;
 

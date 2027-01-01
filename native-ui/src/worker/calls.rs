@@ -2,10 +2,15 @@
 use super::tasks::{Change, Outcome, Tasks};
 use crate::{
     i18n::{msg, tr},
+    platform::{
+        files,
+        transcript::picture::{MOST as PICTURES, Picture},
+    },
     worker::opencode::{MOST, Tool},
 };
 use gladterm_plugin::harness::Event;
 use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
 #[allow(dead_code)]
 #[path = "../../../shared/activity.rs"]
 mod text;
@@ -16,6 +21,13 @@ pub(crate) const ID: &str = "work-";
 pub(crate) const LINE: usize = 400;
 const PART: usize = text::LINE;
 const PLAN: usize = 32 * 1024;
+/// The files of one call. The program shows all, but a call has few.
+const FILES: usize = 100;
+
+/// The key of what one batch says about its prompt with this number.
+pub(crate) fn prompt(number: usize) -> String {
+    format!("prompt {number}")
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -58,9 +70,79 @@ pub struct Detail {
     pub plan: String,
     /// Each question to the user and the answers, one per line.
     pub answers: String,
+    /// What the program shows as a message of the agent once the call is done.
+    said: Option<Box<Said>>,
+    /// A picture that the agent looks at.
+    looks: Option<PathBuf>,
+    /// Pictures of a prompt.
+    pub pictures: Vec<Picture>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Said {
+    Files {
+        caption: String,
+        paths: Vec<PathBuf>,
+    },
+    Findings(String),
 }
 
 impl Detail {
+    pub fn pictures(pictures: Vec<Picture>) -> Self {
+        Self {
+            pictures,
+            ..Self::default()
+        }
+    }
+
+    pub fn looks(&self) -> bool {
+        self.looks.is_some()
+    }
+
+    pub fn speaks(&self) -> bool {
+        self.said.is_some()
+    }
+
+    /// The picture of a finished call, once. This looks at the file.
+    pub fn take_look(&mut self) -> Option<Picture> {
+        let path = self.looks.take()?;
+        let modified = info(&path)?.modified().ok()?;
+        Some(Picture::File { path, modified })
+    }
+
+    /// The message in place of a finished call. This looks at the files.
+    pub fn said(&self) -> Option<(String, Vec<Picture>)> {
+        let (caption, paths) = match self.said.as_deref()? {
+            Said::Files { caption, paths } => (caption, paths),
+            Said::Findings(text) => return Some((text.clone(), Vec::new())),
+        };
+        let home = std::env::home_dir();
+        let mut text = caption.clone();
+        if !text.is_empty() {
+            text.push_str("\n\n");
+        }
+        let mut pictures = Vec::new();
+        for path in paths {
+            let shown = crate::views::project::short_path(path, home.as_deref());
+            text.push_str(&format!("- `{shown}`"));
+            if let Some(info) = info(path) {
+                let size = crate::views::data::byte_size(info.len());
+                text.push_str(&format!(" ({size})"));
+                if let Ok(modified) = info.modified()
+                    && crate::views::is_picture(path)
+                    && pictures.len() < PICTURES
+                {
+                    pictures.push(Picture::File {
+                        path: path.clone(),
+                        modified,
+                    });
+                }
+            }
+            text.push('\n');
+        }
+        text.pop();
+        Some((text, pictures))
+    }
     /// A result adds to what the request said.
     pub fn merge(&mut self, next: Self, tasks: &mut Tasks) {
         self.failed |= next.failed;
@@ -89,6 +171,8 @@ impl Detail {
         if !next.answers.is_empty() {
             self.answers = next.answers;
         }
+        self.said = next.said.or(self.said.take());
+        self.looks = next.looks.or(self.looks.take());
     }
 
     /// The line that the ACP helper records.
@@ -208,6 +292,13 @@ fn request(name: &str, input: &Value, folder: &str) -> Detail {
                 ..Detail::default()
             };
         }
+        "SendUserFile" => return sent(input, folder),
+        "ReportFindings" => {
+            return Detail {
+                said: findings(&input["findings"]).map(Box::new),
+                ..Detail::default()
+            };
+        }
         _ => {}
     }
     let text = [
@@ -227,8 +318,67 @@ fn request(name: &str, input: &Value, folder: &str) -> Detail {
     Detail {
         change: Change::request(name, input).map(Box::new),
         line: clip(inside(text, folder), PART),
+        looks: Some(Path::new(folder).join(text))
+            .filter(|path| name == "Read" && crate::views::is_picture(path)),
         ..Detail::default()
     }
+}
+
+/// A network that is away must not hold up the conversation.
+fn info(path: &Path) -> Option<std::fs::Metadata> {
+    let info = (!files::slow(path)).then(|| path.metadata().ok())?;
+    info.filter(std::fs::Metadata::is_file)
+}
+
+/// Files for the user. Only the caption has a documented name. The files are the
+/// list in the request, so a call with another shape stays an ordinary one.
+fn sent(input: &Value, folder: &str) -> Detail {
+    let caption = input["caption"].as_str().unwrap_or_default().trim();
+    let mut lists = input.as_object().into_iter().flatten();
+    let paths: Vec<_> = lists
+        .find_map(|(_, value)| value.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .take(FILES)
+        .map(|path| Path::new(folder).join(path))
+        .collect();
+    let first = paths.first().map(|path| path.to_string_lossy());
+    let line = match &first {
+        Some(path) if caption.is_empty() => inside(path, folder),
+        _ => caption,
+    };
+    Detail {
+        line: clip(line, PART),
+        said: (!paths.is_empty()).then(|| {
+            Box::new(Said::Files {
+                caption: caption[..caption.floor_char_boundary(PLAN)].into(),
+                paths,
+            })
+        }),
+        ..Detail::default()
+    }
+}
+
+/// The findings of a review, one per line. The program groups them by file.
+fn findings(list: &Value) -> Option<Said> {
+    let list = list.as_array().filter(|list| !list.is_empty())?;
+    let mut text = String::new();
+    for finding in list {
+        let part = |key: &str| clip(finding[key].as_str().unwrap_or_default(), LINE);
+        text.push_str(&format!("- `{}", part("file")));
+        if let Some(line) = finding["line"].as_u64() {
+            text.push_str(&format!(":{line}"));
+        }
+        text.push('`');
+        let category = part("category");
+        if !category.is_empty() {
+            text.push_str(&format!(" [{category}]"));
+        }
+        text.push_str(&format!(" {}\n", part("summary")));
+    }
+    text.truncate(text.floor_char_boundary(PLAN));
+    Some(Said::Findings(text.trim_end().into()))
 }
 
 /// A path in the folder of the agent without that folder.
@@ -628,6 +778,54 @@ mod tests {
         let side = json!({"type":"assistant","isSidechain":true,"message":{"content":[
             {"type":"tool_use","id":"t","name":"Read","input":{}}]}});
         assert!(claude(&side).is_empty());
+    }
+
+    #[test]
+    fn files_and_findings_for_the_user_become_a_message() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("shop_app");
+        std::fs::create_dir(&folder).unwrap();
+        for (name, size) in [("list.png", 2048), ("notes.txt", 7)] {
+            std::fs::write(folder.join(name), vec![0; size]).unwrap();
+        }
+        let request = |input: Value| request("SendUserFile", &input, folder.to_str().unwrap());
+        // Nothing documents the name of the list, so any list counts.
+        for list in ["files", "paths"] {
+            let sent = request(json!({
+                "caption": "Two __files__",
+                list: ["list.png", folder.join("notes.txt"), "gone.png"],
+                "status": "other",
+            }));
+            assert_eq!(sent.line(), "Two __files__");
+            let (text, pictures) = sent.said().unwrap();
+            let lines: Vec<_> = text.lines().collect();
+            assert_eq!(lines[..2], ["Two __files__", ""]);
+            assert!(lines[2].ends_with("list.png` (2.0 KiB)"), "{text}");
+            assert!(lines[3].ends_with("notes.txt` (7 B)"), "{text}");
+            // A missing file keeps its name and has no size.
+            assert!(
+                lines[4].ends_with("gone.png`") && lines.len() == 5,
+                "{text}"
+            );
+            let names: Vec<_> = pictures.iter().map(Picture::name).collect();
+            assert_eq!(names, ["list.png"]);
+        }
+        let plain = request(json!({"caption": "Only words"}));
+        assert!(!plain.speaks() && plain.line() == "Only words");
+        assert_eq!(request(json!({"list": ["a.txt"]})).line(), "a.txt");
+
+        let report = super::request(
+            "ReportFindings",
+            &json!({"findings": [
+                {"file": "src/a.rs", "line": 3, "category": "bug", "summary": "Off\nby one",
+                 "failure_scenario": "private"},
+                {"file": "b.rs", "summary": "Unused"},
+            ]}),
+            "",
+        );
+        let (text, _) = report.said().unwrap();
+        assert_eq!(text, "- `src/a.rs:3` [bug] Off by one\n- `b.rs` Unused");
+        assert!(!super::request("ReportFindings", &json!({"findings": []}), "").speaks());
     }
 
     #[test]

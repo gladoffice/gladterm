@@ -6,7 +6,7 @@ use super::{
     loader::{self, Key, State},
     media::{self, Kind},
 };
-use crate::platform::files;
+use crate::platform::{files, transcript::picture::Picture};
 use ::image::{Frame, RgbaImage};
 use gpui::{App, Context, RenderImage};
 use md5::{Digest, Md5};
@@ -20,7 +20,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-pub(super) type Thumb = State<RenderImage>;
+pub(crate) type Thumb = State<RenderImage>;
 
 pub(super) struct Thumbnails;
 
@@ -47,6 +47,60 @@ impl Thumbnails {
     }
 }
 
+/// Whether a file with this name can have a small preview in Chat.
+pub(crate) fn is_picture(path: &Path) -> bool {
+    matches!(media::kind(path), Some(Kind::Picture | Kind::Drawing))
+}
+
+/// A picture of a message that is on screen.
+pub(crate) fn chat<V: 'static>(picture: &Picture, side: u32, cx: &mut Context<V>) -> Thumb {
+    match picture {
+        Picture::File { path, modified } => Thumbnails::get(path, *modified, side, cx),
+        Picture::Pasted { .. } => loader::get(Pasted(picture.clone(), side.clamp(16, 512)), cx),
+    }
+}
+
+pub(crate) fn close_chat<V: 'static>(cx: &mut Context<V>) {
+    Thumbnails::close(cx);
+    loader::close::<Pasted>(cx.entity_id(), cx);
+}
+
+/// A picture in a transcript and its longest side here.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct Pasted(Picture, u32);
+
+impl Key for Pasted {
+    type Item = RenderImage;
+    const LIMIT: usize = 16 * 1024 * 1024;
+
+    fn possible(&self) -> bool {
+        true
+    }
+
+    fn changed(&self) -> Option<SystemTime> {
+        None
+    }
+
+    fn load(&self) -> Option<RenderImage> {
+        let bytes = self.0.bytes().filter(|bytes| image::is_raster(bytes))?;
+        Some(rendered(image::small(&bytes, self.1).ok()?))
+    }
+
+    fn bytes(item: &RenderImage) -> usize {
+        Request::bytes(item)
+    }
+
+    fn release(item: Arc<RenderImage>, cx: &mut App) {
+        Request::release(item, cx);
+    }
+}
+
+fn rendered(image: RgbaImage) -> RenderImage {
+    let mut frames = [Frame::new(image)];
+    image::swap_channels(&mut frames);
+    RenderImage::new(frames)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct Request {
     path: PathBuf,
@@ -68,10 +122,7 @@ impl Key for Request {
     }
 
     fn load(&self) -> Option<RenderImage> {
-        let image = load(self, Cache::shared().as_ref())?;
-        let mut frames = [Frame::new(image)];
-        image::swap_channels(&mut frames);
-        Some(RenderImage::new(frames))
+        load(self, Cache::shared().as_ref()).map(rendered)
     }
 
     fn bytes(item: &RenderImage) -> usize {

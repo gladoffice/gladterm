@@ -13,6 +13,7 @@ pub(crate) use form::{FormView, Lookup};
 pub(crate) use original::OriginalPrompt;
 mod paint;
 mod patches;
+mod pictures;
 mod sections;
 use crate::speech::Spoken;
 use buttons::{Control, Cursor, opens};
@@ -580,6 +581,9 @@ impl Unread {
 pub struct ChatView {
     unread: Unread,
     patches: patches::Patches,
+    pictures: crate::worker::Pictures,
+    /// The loader has previews of this view.
+    pictures_open: bool,
     blocks: Vec<Block>,
     layout: Rc<Layout>,
     /// Changes when a row can mean another message than before.
@@ -649,6 +653,8 @@ impl ChatView {
     pub fn new(cx: &mut App) -> Self {
         Self {
             unread: Unread::default(),
+            pictures: Default::default(),
+            pictures_open: false,
             patches: patches::Patches::default(),
             blocks: vec![],
             layout: Rc::default(),
@@ -1023,6 +1029,8 @@ impl ChatView {
         self.previous_from = None;
         self.unread = Unread::default();
         self.patches = patches::Patches::default();
+        self.pictures.clear();
+        self.close_pictures(cx);
         self.blocks = Vec::new();
         self.layout = Rc::default();
         self.document += 1;
@@ -1396,7 +1404,7 @@ impl ChatView {
     /// `speaking` is the row at the top while assistive technology is active.
     fn render_row(
         &self,
-        row: usize,
+        (row, tiles): (usize, pictures::Tiles),
         speaking: Option<usize>,
         chat: Option<&crate::chat::Profile>,
         bubbles: &chat::Widths,
@@ -1405,7 +1413,11 @@ impl ChatView {
     ) -> gpui::AnyElement {
         let (index, section) = match self.layout.row(row) {
             Row::Header(i) => {
-                return self.message_header(row, i, chat.unwrap(), bubbles, window, cx);
+                let header = self.message_header(row, i, chat.unwrap(), bubbles, window, cx);
+                if tiles.is_empty() {
+                    return header;
+                }
+                return self.picture_strip(row, header, tiles, cx).into_any();
             }
             Row::Text { block, section } => (block, section),
         };
@@ -1519,6 +1531,9 @@ impl ChatView {
                 .pt_2()
                 .child(self.code_header(row, index, line, cx));
         }
+        if !tiles.is_empty() {
+            line = self.picture_strip(row, line, tiles, cx);
+        }
         if let Some(section) = section.filter(|_| chat.is_some()) {
             line = self.bubble(row, section, line, bubbles, window, cx);
         }
@@ -1584,10 +1599,11 @@ impl ChatView {
                 list(
                     self.rows.clone(),
                     cx.processor(move |client, row, window: &mut Window, cx| {
+                        let tiles = client.conversation.tiles(row, window, cx);
                         let chat = client.in_chat().then(|| client.chat.as_ref().unwrap());
                         let line = crate::button::out_of_reach(|| {
                             client.conversation.render_row(
-                                row,
+                                (row, tiles),
                                 window.is_a11y_active().then_some(top),
                                 chat.map(|chat| &chat.harness),
                                 &bubbles,

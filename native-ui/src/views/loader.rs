@@ -35,7 +35,7 @@ pub(super) trait Key: Clone + Eq + Hash + Send + 'static {
 }
 
 #[derive(Debug)]
-pub(super) enum State<T> {
+pub(crate) enum State<T> {
     Loading,
     Ready(Arc<T>),
     /// There is nothing to show for this file.

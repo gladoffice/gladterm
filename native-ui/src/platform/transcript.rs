@@ -3,6 +3,7 @@
 //! alone, even if only one file is present.
 mod agy;
 pub(crate) mod patch;
+pub(crate) mod picture;
 use super::{
     files::{self, Inspect, MetadataExt, open_no_follow},
     log::Revision,
@@ -16,12 +17,14 @@ pub(crate) use agy::tests as agy_rows;
 pub(crate) use agy::{Agy, Phase, pending as agy_pending};
 use anyhow::{Context as _, Result, ensure};
 use gladterm_plugin::harness::Event;
+use picture::Picture;
 use serde::Deserialize;
 use std::{
     collections::HashMap,
     env,
     io::{BufRead, BufReader, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -995,7 +998,11 @@ impl Claude {
         if let Some(revision) = self.revision {
             // Older transcript data, tool output and model context never enter
             // the UI.
+            let log: Arc<Path> = self.log.as_path().into();
+            let mut end = offset.unwrap_or(0);
+            let mut prompts = 0;
             rows(&self.log, revision.bytes, offset, |row, offset| {
+                let start = std::mem::replace(&mut end, offset);
                 let Some(row) = row else {
                     // Their results may be among the rows that are left out.
                     events.extend(open.drain(..).map(|id| Event::Tool {
@@ -1013,7 +1020,17 @@ impl Claude {
                         text,
                     });
                 } else {
-                    events.extend(message(row, offset));
+                    let message = message(row, offset);
+                    if let Some(Event::Submitted { .. }) = message {
+                        let numbers = picture::numbers(row);
+                        if !numbers.is_empty() {
+                            let pictures = Picture::pasted(numbers, &log, &(start..offset));
+                            let detail = calls::Detail::pictures(pictures);
+                            details.push((calls::prompt(prompts), detail));
+                        }
+                        prompts += 1;
+                    }
+                    events.extend(message);
                     for (event, detail) in calls::claude(row) {
                         if let Event::Tool { id, phase, .. } = &event {
                             open.retain(|other| other != id);
@@ -1088,12 +1105,12 @@ pub(crate) fn claude_message(row: &serde_json::Value) -> Option<(&str, String)> 
     (!automatic).then_some((role, text))
 }
 
-/// The role, the text and whether Claude Code wrote it for the user.
-fn visible_message(row: &serde_json::Value) -> Option<(&str, String, bool)> {
+/// The role and what a message has: a text or several parts.
+fn content(row: &serde_json::Value) -> Option<(&str, &serde_json::Value)> {
     if row["isMeta"] == true || row["isSidechain"] == true {
         return None;
     }
-    let (role, content) = match row["type"].as_str()? {
+    Some(match row["type"].as_str()? {
         role @ ("user" | "assistant") => (role, &row["message"]["content"]),
         // A follow-up consumed between tool calls is recorded here instead
         // of a user row. Queue operations alone can be edited or canceled.
@@ -1111,8 +1128,13 @@ fn visible_message(row: &serde_json::Value) -> Option<(&str, String, bool)> {
         // A command such as `/context` that starts no turn.
         "system" if row["subtype"] == "local_command" => ("user", &row["content"]),
         _ => return None,
-    };
-    let text = match content.as_str() {
+    })
+}
+
+/// The role, the text and whether Claude Code wrote it for the user.
+fn visible_message(row: &serde_json::Value) -> Option<(&str, String, bool)> {
+    let (role, content) = content(row)?;
+    let mut text = match content.as_str() {
         Some(s) => s.to_owned(),
         None => content
             .as_array()?
@@ -1122,6 +1144,13 @@ fn visible_message(row: &serde_json::Value) -> Option<(&str, String, bool)> {
             .collect::<Vec<_>>()
             .join("\n"),
     };
+    if text.is_empty() && role == "user" {
+        let labels: Vec<_> = picture::numbers(row)
+            .into_iter()
+            .map(picture::label)
+            .collect();
+        text = labels.join(" ");
+    }
     // The tags around a paste say that the user wrote what is between them.
     let automatic = role == "user" && notice::automatic(row, &text);
     let text = if role == "user" && !automatic {

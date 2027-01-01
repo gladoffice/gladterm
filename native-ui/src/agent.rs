@@ -4,10 +4,12 @@ use super::{Height, MAX_BLOCKS, Screen, paragraph, profile::Harness};
 use crate::{
     history::{self, Held},
     i18n::{msg, tr},
+    platform::transcript::picture::{MOST, Picture},
 };
 use gladterm_plugin::harness::{Event, Record};
 use gladterm_plugin::{ActivityState, Section, SectionKind};
 use serde_json::Value;
+use std::sync::Arc;
 #[path = "worker/adapters.rs"]
 mod adapters;
 #[path = "../../shared/approvals.rs"]
@@ -57,6 +59,11 @@ pub(crate) const MAX_ENTRIES: usize = 1000;
 pub(crate) const PLAN: &str = "plan-";
 /// What the user answered to questions of an agent.
 pub(crate) const ANSWERS: &str = "answers-";
+/// A call that the program shows as a message of the agent.
+const SAID: &str = "said-";
+
+/// The pictures below the text of a section, by its ID.
+pub type Pictures = std::collections::HashMap<String, Arc<[Picture]>>;
 
 enum Entry {
     /// The number and, if the log has it, the text of a prompt.
@@ -289,6 +296,10 @@ pub(super) struct EventLog {
     first_run: usize,
     // What a call does can arrive before or after the call itself.
     details: std::collections::HashMap<String, calls::Detail>,
+    // By the name of a prompt or the ID of a message, until that goes away.
+    pictures: std::collections::HashMap<String, Arc<[Picture]>>,
+    /// The same by the section of the last projection.
+    pub(super) shown: Pictures,
     status: &'static str,
     approvals: std::collections::HashSet<String>,
     requests: approvals::Approvals,
@@ -299,9 +310,21 @@ pub(super) struct EventLog {
 impl EventLog {
     pub(super) fn direct(&mut self, batch: super::Direct) -> Result<Screen, String> {
         match batch {
-            super::Direct::Transcript(events, details) => {
+            super::Direct::Transcript(events, mut details) => {
+                let pasted: std::collections::HashMap<_, _> = details
+                    .extract_if(.., |(_, detail)| !detail.pictures.is_empty())
+                    .collect();
                 self.describe(details);
+                let mut prompts = 0;
                 for event in events {
+                    if let Event::Submitted { .. } = event {
+                        if let Some(detail) = pasted.get(&calls::prompt(prompts)) {
+                            let prompt = format!("user-{}", self.conversation.prompts);
+                            self.pictures
+                                .insert(prompt, detail.pictures.as_slice().into());
+                        }
+                        prompts += 1;
+                    }
                     self.apply(event)?;
                     self.trim();
                 }
@@ -540,6 +563,41 @@ impl EventLog {
         }
     }
 
+    /// Show a finished call as the message that it is for the user, and keep
+    /// the picture that the agent looked at.
+    fn show_said(&mut self) {
+        for at in (0..self.entries.len()).rev() {
+            let Entry::Tool { id, .. } = &self.entries[at] else {
+                continue;
+            };
+            if self.details.get(id).is_some_and(calls::Detail::looks)
+                && self.call_state(&self.entries[at]) == Some(ActivityState::Finished)
+                && let Some(picture) = self.details.get_mut(id).unwrap().take_look()
+            {
+                self.pictures.insert(id.clone(), [picture].into());
+                continue;
+            }
+            let speaks = self.details.get(id).filter(|detail| detail.speaks());
+            let Some(detail) = speaks else {
+                continue;
+            };
+            let shown = matches!(self.entries.get(at + 1), Some(Entry::Message { id: next, .. })
+                if next.strip_prefix(SAID) == Some(id));
+            if shown || self.call_state(&self.entries[at]) != Some(ActivityState::Finished) {
+                continue;
+            }
+            let id = format!("{SAID}{id}");
+            let Some((body, pictures)) = detail.said() else {
+                continue;
+            };
+            if !pictures.is_empty() {
+                self.pictures.insert(id.clone(), pictures.into());
+            }
+            let entry = self.new_message(id, &body, None);
+            self.insert(at + 1, entry);
+        }
+    }
+
     fn unfinished_claude_message(&self, count: usize) -> bool {
         self.source == Some(Source::Claude)
             && self.entries[..count]
@@ -595,8 +653,13 @@ impl EventLog {
             self.first_run = self.first_entry + count - lost;
         }
         for entry in self.entries.drain(..count) {
-            if let Entry::Tool { id, .. } = entry {
-                self.details.remove(&id);
+            match entry {
+                Entry::Tool { id, .. } => {
+                    self.details.remove(&id);
+                    self.pictures.remove(&id);
+                }
+                Entry::Message { id, .. } => drop(self.pictures.remove(&id)),
+                Entry::User(n, _) => drop(self.pictures.remove(&format!("user-{n}"))),
             }
         }
         self.first_entry += count;
@@ -678,6 +741,7 @@ impl EventLog {
 
     pub(super) fn render(&mut self) -> Result<Screen, String> {
         self.show_plans();
+        self.show_said();
         self.note_times();
         if let Some(hooks) = &self.hooks {
             // Nobody says when the text that an ACP agent writes after its turn
@@ -872,7 +936,8 @@ impl EventLog {
     }
 
     /// Consecutive work forms one piece. Every other entry stands alone. The
-    /// answers to a question repeat it, so they replace the call.
+    /// answers to a question repeat it, so they replace the call. So does the
+    /// message that a call stands for.
     fn pieces(&mut self) -> Vec<std::ops::Range<usize>> {
         let mut pieces: Vec<std::ops::Range<usize>> = Vec::new();
         self.conversation.messages = self.discarded_messages;
@@ -880,7 +945,8 @@ impl EventLog {
         for (i, entry) in self.entries.iter().enumerate() {
             let work = self.is_work(entry);
             if before
-                && matches!(entry, Entry::Message { id, .. } if id.starts_with(ANSWERS))
+                && matches!(entry, Entry::Message { id, .. }
+                    if id.starts_with(ANSWERS) || id.starts_with(SAID))
                 && let Some(mut piece) = pieces.pop()
             {
                 piece.end -= 1;
@@ -1028,8 +1094,20 @@ impl EventLog {
         } else {
             self.first_entry + piece.start
         };
+        let id = format!("{}{first}", calls::ID);
+        let pictures = self.entries[piece].iter().filter_map(|entry| match entry {
+            Entry::Tool { id, .. } => self.pictures.get(id),
+            _ => None,
+        });
+        let pictures: Vec<_> = pictures
+            .flat_map(|p| p.iter().cloned())
+            .take(MOST)
+            .collect();
+        if !pictures.is_empty() {
+            self.shown.insert(id.clone(), pictures.into());
+        }
         screen.sections.push(Section {
-            id: format!("{}{first}", calls::ID),
+            id,
             title: if title.is_empty() {
                 tr("Tool event").into()
             } else {
@@ -1069,6 +1147,7 @@ impl EventLog {
         // Keep the most recent complete messages in the virtual list. Never
         // discard the active assistant's last lines when an answer is long.
         self.edits.clear();
+        self.shown.clear();
         let pieces = self.pieces();
         let mut first = 0;
         let mut room = None;
@@ -1121,6 +1200,10 @@ impl EventLog {
             let i = self.first_entry + piece.start;
             match entry {
                 Entry::User(n, text) => {
+                    let id = format!("user-{n}");
+                    if let Some(pictures) = self.pictures.get(&id) {
+                        self.shown.insert(id, pictures.clone());
+                    }
                     screen.sections.push(Section {
                         id: format!("user-{n}"),
                         title: "You".into(),
@@ -1215,6 +1298,9 @@ impl EventLog {
                             "body"
                         };
                         screen.blocks.push(paragraph(self.reply_line(line), style));
+                    }
+                    if let Some(pictures) = self.pictures.get(id) {
+                        self.shown.insert(format!("{kind}{i}"), pictures.clone());
                     }
                     screen.sections.push(Section {
                         id: format!("{kind}{i}"),
@@ -2350,6 +2436,93 @@ mod tests {
         assert_eq!(doc.sections[1].title, "Bash · Failed · Declined");
         assert_eq!(doc.sections[1].kind, activity(ActivityState::Failed));
         assert_eq!(doc.blocks[1].style, "removed");
+    }
+
+    #[test]
+    fn a_message_has_its_pictures_until_it_goes_away() {
+        use crate::platform::transcript::read_log;
+        use base64::prelude::*;
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("log.jsonl");
+        let image = |byte: u8| {
+            json!({"type":"image","source":{"type":"base64","media_type":"image/png",
+                "data":BASE64_STANDARD.encode([byte; 3])}})
+        };
+        let text = |text: &str| json!({"type":"text","text":text});
+        let rows = [
+            json!({"type":"user","message":{"content":"No picture"}}),
+            json!({"type":"user","imagePasteIds":[4,7],"message":{"content":[
+                text("[Image #4] and [Image #7]\nsecond line"), image(4), image(7)]}}),
+            json!({"type":"assistant","cwd":dir.path(),"message":{"content":[
+                {"type":"tool_use","id":"a","name":"Read","input":{"file_path":"one.png"}}]}}),
+            json!({"type":"assistant","cwd":dir.path(),"message":{"content":[
+                {"type":"tool_use","id":"c","name":"Read","input":{"file_path":"gone.png"}},
+                {"type":"tool_use","id":"b","name":"SendUserFile",
+                 "input":{"caption":"Look","files":["one.png"]}}]}}),
+            json!({"type":"attachment","attachment":{"type":"queued_command",
+                "commandMode":"prompt","humanTurn":true,"origin":{"kind":"human"},
+                "imagePasteIds":[9],"prompt":[image(9)]}}),
+            json!({"type":"user","message":{"content":[
+                {"type":"tool_result","tool_use_id":"a","content":[image(1)]},
+                {"type":"tool_result","tool_use_id":"c","content":"ok"},
+                {"type":"tool_result","tool_use_id":"b","content":"ok"}]}}),
+            json!({"type":"assistant","message":{"content":[text("one\ntwo")]}}),
+        ];
+        std::fs::write(dir.path().join("one.png"), "x").unwrap();
+        let mut file = std::fs::File::create(&log).unwrap();
+        let mut reader = EventLog::default();
+        reader.expect(Source::Claude);
+        let (mut offset, mut screen) = (None, None);
+        for part in rows.chunks(3) {
+            for row in part {
+                writeln!(file, "{row}").unwrap();
+            }
+            let (events, details, _) = read_log(&log, &mut offset).unwrap();
+            let batch = super::super::Direct::Transcript(events, details);
+            screen = Some(reader.direct(batch).unwrap());
+        }
+        let screen = screen.unwrap();
+        super::super::validate(&screen, 1).unwrap();
+        let ids: Vec<_> = screen.sections.iter().map(|s| s.id.as_str()).collect();
+        let [_, pasted, calls, sent, queued, reply] = ids[..] else {
+            panic!("{ids:?}");
+        };
+        assert!(calls.starts_with(calls::ID) && screen.sections[2].count == 2);
+        let bytes = |id: &str| -> Vec<_> {
+            let pictures = reader.shown[id].iter();
+            pictures.map(|p| (p.name(), p.bytes())).collect()
+        };
+        let shown = |n: u8| (format!("[Image #{n}]"), Some(vec![n; 3]));
+        assert_eq!(bytes(pasted), [shown(4), shown(7)]);
+        assert_eq!(bytes(queued), [shown(9)]);
+        assert_eq!(bytes(sent), [("one.png".into(), None)]);
+        // The agent looked at it. A missing one is only a name in its row.
+        assert_eq!(bytes(calls), bytes(sent));
+        assert_eq!(reader.shown.len(), 4);
+        let lines = |i: usize| {
+            let s = &screen.sections[i];
+            let blocks = screen.blocks[s.start..s.start + s.count].iter();
+            blocks.map(|b| b.text.as_str()).collect::<Vec<_>>()
+        };
+        assert_eq!(lines(1), ["[Image #4] and [Image #7]\nsecond line"]);
+        assert_eq!(lines(3)[..2], ["Look", ""]);
+        assert!(lines(3)[2].ends_with("one.png` (1 B)"));
+        assert_eq!(screen.blocks[screen.sections[3].start + 2].links.len(), 1);
+        assert_eq!(lines(4), ["[Image #9]"]);
+        // The programs start a new line here, as Markdown alone would not.
+        assert_eq!(
+            (reply.starts_with("message-"), lines(5)),
+            (true, vec!["one", "two"])
+        );
+        // What Chat shows can be found too.
+        let found = replies(&reader);
+        assert!(found.contains(&"Look".to_owned()), "{found:?}");
+        // A file that changed shows no other picture.
+        std::fs::write(&log, "{}\n").unwrap();
+        assert!(reader.shown[pasted].iter().all(|p| p.bytes().is_none()));
+        reader.discard(reader.entries.len());
+        assert!(reader.pictures.is_empty());
     }
 
     #[test]

@@ -163,9 +163,15 @@ def exercise(name):
         # The first tap of a finger only shows the buttons, the second one copies.
         set_clipboard("before")
         hover(thanks, False)
-        x("mousemove", copy, y, "click", 1)
-        x("sleep", 0.7)
-        assert clipboard() == "before", "a hidden button acted"
+        for again in (False, True):
+            # The pointer leaves at once, as nothing stays there after a tap.
+            click(copy, y)
+            x("sleep", 0.7)
+            assert clipboard() == "before", "a hidden button acted"
+            if not again:
+                # A tap elsewhere hides them again.
+                click(480, done[3] + 10)
+                x("sleep", 0.7)
     else:
         hover(thanks)
     picture("hover")

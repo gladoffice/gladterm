@@ -266,15 +266,18 @@ impl Client {
         }
         self.handoff = None;
         self.ime_check = None;
+        let off = self.chat_off(cx);
         if (matches!(mode, Mode::Terminal | Mode::Disconnected) || self.view.watching())
             && let Some(chat) = &mut self.chat
         {
-            let sent = chat.leave_pty_chat();
-            // Without the service nobody knows what became of it.
-            if let Some(text) = sent
-                && !matches!(mode, Mode::Disconnected)
-            {
-                self.conversation.clear_sent_draft(&text, cx);
+            match chat.leave_pty_chat() {
+                // The user did not ask to leave, so the text stays until they look.
+                Some(_) if off => self.notice = chat::UNCONFIRMED.into(),
+                // Without the service nobody knows what became of it.
+                Some(text) if !matches!(mode, Mode::Disconnected) => {
+                    self.conversation.clear_sent_draft(&text, cx);
+                }
+                _ => {}
             }
         }
         if matches!(mode, Mode::Terminal) {
@@ -426,6 +429,16 @@ impl Client {
     /// ACP has nothing else to show.
     fn chat_off(&self, cx: &App) -> bool {
         cx.global::<theme::Preferences>().chat_disabled && !self.is_acp_chat()
+    }
+
+    /// Where Chat writes to its program. Everything that Chat gives to it asks here
+    /// right before, so nothing starts or continues once the settings turn Chat off.
+    fn writer(&self, cx: &App) -> Result<&View, String> {
+        if self.chat_off(cx) {
+            Err(CHAT_OFF.into())
+        } else {
+            Ok(&self.view)
+        }
     }
 
     /// Go back to the terminal once the settings turn Chat off. This waits for the

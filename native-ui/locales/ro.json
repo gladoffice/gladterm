@@ -866,7 +866,7 @@
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "Deschide sau închide la culoare textul greu de citit pe fundalul său. Numerele sunt rapoarte de contrast. Textul copiat și ecranul văzut de programe nu se schimbă.",
   "Limit the width of long replies.": "Limitează lățimea răspunsurilor lungi.",
   "Disable Chat mode": "Dezactivează modul chat",
-  "Agents run only in their terminal, and Chat reads no conversations. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "Agenții rulează doar în terminalul lor, iar Chat nu citește nicio conversație. Ciornele se păstrează. Conversațiile prin ACP nu au terminal și rămân în Chat.",
+  "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.",
   "Hide status lines": "Ascunde liniile de stare",
   "Hide what an agent shows below the message field, such as the model and the usage.": "Ascunde ce afișează un agent sub câmpul de mesaj, precum modelul și consumul.",
   "Always show message buttons": "Afișează mereu butoanele",

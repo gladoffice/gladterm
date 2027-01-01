@@ -866,7 +866,7 @@
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "Arka planında zor okunan metni açar veya koyulaştırır. Sayılar karşıtlık oranlarıdır. Kopyalanan metin ve programların gördüğü ekran değişmez.",
   "Limit the width of long replies.": "Uzun yanıtların genişliğini sınırlayın.",
   "Disable Chat mode": "Sohbet modunu kapat",
-  "Agents run only in their terminal, and Chat reads no conversations. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "Aracılar yalnızca terminallerinde çalışır ve Sohbet hiçbir konuşmayı okumaz. Taslaklar korunur. ACP üzerinden yapılan konuşmaların terminali yoktur ve Sohbet’te kalır.",
+  "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.",
   "Hide status lines": "Durum satırlarını gizle",
   "Hide what an agent shows below the message field, such as the model and the usage.": "Model ve kullanım gibi, aracının ileti alanının altında gösterdiklerini gizleyin.",
   "Always show message buttons": "İleti düğmeleri hep görünsün",

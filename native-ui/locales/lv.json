@@ -866,7 +866,7 @@
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "Padara gaišāku vai tumšāku tekstu, kas uz sava fona ir grūti salasāms. Skaitļi ir kontrasta attiecības. Nokopētais teksts un programmām redzamais ekrāns nemainās.",
   "Limit the width of long replies.": "Ierobežojiet garu atbilžu platumu.",
   "Disable Chat mode": "Atspējot tērzēšanas režīmu",
-  "Agents run only in their terminal, and Chat reads no conversations. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "Aģenti darbojas tikai savā terminālī, un Tērzēšana nelasa sarunas. Melnraksti saglabājas. ACP sarunām nav termināļa, tāpēc tās paliek Tērzēšanā.",
+  "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.",
   "Hide status lines": "Slēpt statusa rindas",
   "Hide what an agent shows below the message field, such as the model and the usage.": "Paslēpt to, ko aģents rāda zem ziņas lauka, piemēram, modeli un lietojumu.",
   "Always show message buttons": "Vienmēr rādīt ziņu pogas",

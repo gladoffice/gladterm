@@ -866,7 +866,7 @@
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "Pašviesina arba patamsina fone sunkiai įskaitomą tekstą. Skaičiai yra kontrasto santykiai. Nukopijuotas tekstas ir programų matomas ekranas nesikeičia.",
   "Limit the width of long replies.": "Apribokite ilgų atsakymų plotį.",
   "Disable Chat mode": "Išjungti pokalbio veikseną",
-  "Agents run only in their terminal, and Chat reads no conversations. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "Agentai veikia tik savo terminale, o Pokalbis neskaito jokių pokalbių. Juodraščiai išsaugomi. ACP pokalbiai neturi terminalo ir lieka Pokalbyje.",
+  "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.",
   "Hide status lines": "Slėpti būsenos eilutes",
   "Hide what an agent shows below the message field, such as the model and the usage.": "Slėpti tai, ką agentas rodo po žinutės lauku, pavyzdžiui, modelį ir naudojimą.",
   "Always show message buttons": "Visada rodyti mygtukus",

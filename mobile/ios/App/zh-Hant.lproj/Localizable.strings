@@ -51,6 +51,7 @@
 "sessions.empty" = "暫無會話。請先在主機上用GladTerm開啟終端。";
 "session.leave" = "退出會話並釋放控制";
 "session.connecting" = "正在連線…";
+"session.closed" = "連線已關閉。重新連線後請再次選擇會話。";
 "session.reconnect" = "重新連線";
 "session.reconnect.hint" = "重新連線後從只讀開始。之前的輸入不會重發。";
 "session.ended" = "已結束";

@@ -70,8 +70,9 @@ final class Session: ObservableObject {
         writing = false
         link = nil
         catalog = nil
+        // A field that goes away can still write its text after this.
+        if terminal != nil, !draft.isEmpty { unsent.append(draft) }
         terminal = nil
-        if !draft.isEmpty { unsent.append(draft) }
         draft = ""
         busy = false
     }
@@ -91,7 +92,9 @@ final class Session: ObservableObject {
         let running = busy
         leaving = Task {
             try? await Task.sleep(nanoseconds: 3_000_000_000)
-            if !Task.isCancelled { disconnect() }
+            guard !Task.isCancelled else { return }
+            disconnect()
+            if notice == nil { notice = String(localized: "session.closed") }
         }
         Task {
             await operation?.value
@@ -111,7 +114,10 @@ final class Session: ObservableObject {
     }
 
     func watch(_ id: UInt64) {
-        perform({ try await $0.run { try $0.watch(id: id) } }) { self.terminal = (id, $0) }
+        perform({ try await $0.run { try $0.watch(id: id) } }) {
+            self.draft = ""
+            self.terminal = (id, $0)
+        }
     }
 
     func update(_ action: @escaping (Mobile) throws -> Snapshot) {
@@ -199,7 +205,8 @@ final class Session: ObservableObject {
             if notice == nil { notice = reason }
         } else {
             disconnect()
-            notice = reason
+            // An input that waits behind a poll matters more than its reason.
+            if notice == nil { notice = reason }
         }
     }
 
@@ -233,11 +240,17 @@ final class Session: ObservableObject {
                     terminal = (id, screen)
                 }
             } catch {
-                // The host gives this reason once. Show it after any running request ends.
+                // The host gives this reason once. Show it after any running request ends,
+                // in place of what the host says to that one without a session.
+                var waited = false
                 if case MobileError.Rejected = error {
-                    while busy { await operation?.value }
+                    while busy {
+                        await operation?.value
+                        waited = true
+                    }
                 }
                 guard !Task.isCancelled, terminal?.id == id else { return }
+                if waited { notice = nil }
                 // After the end of the session this only keeps the connection open.
                 pollFailed(error)
             }

@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         model = Controller(lifecycleScope, this)
         setContent {
-            if (Build.VERSION.SDK_INT < 33) ProtectPreview(model.page is Page.Terminal)
+            if (Build.VERSION.SDK_INT < 33) ProtectPreview(model.page is Page.Terminal || model.unsent.isNotEmpty())
             MaterialTheme(colorScheme = colors) { Manager(model) }
         }
     }
@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
 }
 
 // Before Android 13, only a secure window hides its content in the recent apps
-// preview. It also blocks screenshots, so limit it to an open terminal.
+// preview. It also blocks screenshots, so limit it to terminals and typed text.
 @Composable
 private fun ComponentActivity.ProtectPreview(active: Boolean) {
     DisposableEffect(active) {
@@ -203,11 +203,11 @@ private fun Sessions(page: Page.Sessions, model: Controller) {
         Heading(page.host.connectionTitle(), pluralStringResource(R.plurals.session_count, count, count), Modifier.weight(1f))
         Chip(if (catalog.writable) R.string.control_allowed else R.string.read_only_access, catalog.writable)
     }
-    model.unsent.forEach { Unsent(it) }
     if (catalog.entries.isEmpty()) {
         Hint(stringResource(R.string.no_sessions))
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+        items(model.unsent) { Unsent(it) }
         items(catalog.entries, key = { it.id.toString() }) { entry ->
             Surface(onClick = { model.watch(page, entry.id) }, shape = RoundedCornerShape(16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {

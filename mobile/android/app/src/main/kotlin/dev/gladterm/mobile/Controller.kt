@@ -225,7 +225,8 @@ class Controller(private val scope: CoroutineScope, context: Context) {
                 }
             } catch (e: MobileException) {
                 ensureActive()
-                disconnect(userMessage(e))
+                // An input that waits behind this poll matters more than its reason.
+                if (writing) disconnect() else disconnect(userMessage(e))
             }
         }
     }
@@ -368,7 +369,7 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         departure?.cancel()
         leaving = false
         writing = false
-        if (draft.text.isNotEmpty()) unsent = unsent + draft.text
+        if (page is Page.Terminal && draft.text.isNotEmpty()) unsent = unsent + draft.text
         draft = TextFieldValue()
         val old = link
         link = Link()

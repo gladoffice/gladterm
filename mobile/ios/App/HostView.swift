@@ -47,8 +47,8 @@ struct HostView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }.frame(maxHeight: 80)
             }
-            if session.terminal == nil {
-                ForEach(Array(session.unsent.enumerated()), id: \.offset) { unsent($0.element) }
+            if session.terminal == nil, session.catalog == nil, !session.unsent.isEmpty {
+                ScrollView { kept }.frame(maxHeight: 160)
             }
             if let (id, frame) = session.terminal {
                 GeometryReader { area in
@@ -106,6 +106,7 @@ struct HostView: View {
                     Label(LocalizedStringKey(catalog.writable ? "sessions.controlAllowed" : "access.readOnly"),
                           image: catalog.writable ? "keyboard" : "eye")
                 }.font(.subheadline).foregroundColor(.sky).padding(.vertical, 8)
+                kept
                 if catalog.entries.isEmpty {
                     Text("sessions.empty")
                         .font(.subheadline).foregroundColor(.secondary)
@@ -200,6 +201,10 @@ struct HostView: View {
             }
             if !typing, !session.draft.isEmpty { unsent(session.draft) }
         }
+    }
+
+    private var kept: some View {
+        ForEach(Array(session.unsent.enumerated()), id: \.offset) { unsent($0.element) }
     }
 
     /// Typed text that has nowhere to go now. It can still be copied.

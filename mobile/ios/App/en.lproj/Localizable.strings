@@ -51,6 +51,7 @@
 "sessions.empty" = "No sessions yet. Open a terminal in GladTerm on the host.";
 "session.leave" = "Leave session and release control";
 "session.connecting" = "Connecting…";
+"session.closed" = "Connection closed. Reconnect and select a session again.";
 "session.reconnect" = "Reconnect";
 "session.reconnect.hint" = "You’ll reconnect in read-only mode. GladTerm won’t resend previous input.";
 "session.ended" = "Ended";

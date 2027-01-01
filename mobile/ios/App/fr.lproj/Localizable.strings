@@ -51,6 +51,7 @@
 "sessions.empty" = "Aucune session. Ouvrez un terminal dans GladTerm sur l’hôte.";
 "session.leave" = "Quitter la session et libérer le contrôle";
 "session.connecting" = "Connexion…";
+"session.closed" = "Connexion fermée. Reconnectez-vous et sélectionnez à nouveau une session.";
 "session.reconnect" = "Se reconnecter";
 "session.reconnect.hint" = "La session reprendra en lecture seule. GladTerm ne renverra pas vos saisies précédentes.";
 "session.ended" = "Terminée";

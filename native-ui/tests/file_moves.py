@@ -1,5 +1,6 @@
 """Copy, move and trash real Files entries in the private test HOME."""
 
+import os
 import unittest
 from pathlib import Path
 from time import sleep
@@ -54,6 +55,10 @@ def review_trash(row, *, folder=False):
 
 def move_dialog():
     return count(classic.ACCENT, (500, 400, 700, 660)) > 300
+
+
+def rename_dialog():
+    return count(classic.ACCENT, (620, 478, 696, 504)) > 500
 
 
 def confirm_move():
@@ -330,6 +335,16 @@ class FileMoves(ProjectDesktop):
             )
             copy_path(1, Path.cwd() / "src/fixed.rs")
             click(370, 340)
+
+    def test_rename_without_typing_keeps_a_name_that_is_not_utf8(self):
+        # From an old archive or disk. The field shows a replacement character.
+        self.source.rename(os.fsdecode(b"src/caf\xe9.rs"))
+        with self.project_window():
+            choose(1, "rename")
+            wait("Rename button", rename_dialog)
+            keys("Return")
+            wait("dialog closed", lambda: not rename_dialog())
+            self.assertEqual(os.listdir(b"src"), [b"caf\xe9.rs"])
 
     def test_move_file_keeps_both_versions_on_collision_and_accepts_correction(self):
         original = self.source.read_bytes()

@@ -94,7 +94,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 ## After beta
 
-- [ ] Let Files, Editor, Search and Git read the project of an SSH session on its host without a mount. Start read-only, then add saving that checks for conflicts.
+- [x] Let Files, Editor, Search and Git read the project of an SSH session on its host without a mount, and save texts there with a check for conflicts.
 - [x] Measure what stays of a shell prompt when the window is resized. After ten changes of the width, only Bash 5.0 and 5.1 left copies, of a one-line prompt wider than the window. [The guide](docs/guide/troubleshooting.md#bash-leaves-text-behind-after-resizing) says so. Bash 5.2 and 5.3 and Zsh 5.8 to 5.9 left none, with both engines and with or without prompt marks.
 
 ## Before the first stable release

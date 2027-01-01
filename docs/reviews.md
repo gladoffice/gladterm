@@ -64,6 +64,17 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Findings | Most were about checks that could pass without testing what they name, and about published numbers that claimed more than was measured. |
 | Outcome | Repaired. The numbers that could not be confirmed were measured again or taken out. The search of 105 GiB of conversations was run again with checks of every match. It showed that closing the search window did not stop the index, which is repaired. |
 
+### 2027-01-01 · Editing and saving a text on an SSH host
+
+| | |
+|---|---|
+| Change | The commits from "Share how a saved file replaces the old one" to "Wait for an unknown save before its text is discarded", and the merge with Git on the host after them |
+| Models | Claude Opus 5.6 wrote them. Codex (`gpt-6.3-astra`) read them twice, 9 and then 5 findings. The agent that merged the last two repairs read those. |
+| Outcome | All were repaired. A file that changed on the host is never replaced, a save with an unknown end is never repeated, and its text stays until that save can no longer arrive. |
+| Run on Linux | 43 tests of the helper, 39 of the view, and the window tests over a real SSH server |
+| Known and left | No system call compares and replaces a file at once, so another program can still write in that moment, as with Editor. After a save with an unknown end, someone who gives up the text, opens another file and comes back can see the old text while the save may still arrive. |
+| Not tried | Hosts with macOS, real drives without file locks |
+
 ### 2027-01-01 · Pictures and sent files in Chat
 
 | | |

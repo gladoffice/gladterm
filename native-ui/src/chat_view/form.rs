@@ -219,6 +219,10 @@ impl FormView {
                 && view.picks.text != text
                 && let Some(row) = view.form.text_row()
             {
+                // The answer on its way already has its text.
+                if view.confirming {
+                    return view.fill(cx);
+                }
                 view.picks.text = text;
                 view.picks.touched = true;
                 view.row = row;

@@ -12,7 +12,6 @@ from unittest.mock import patch
 
 from flow import Desktop, at_rest, capture, click, screen, wait, x
 from grid import clipboard
-from PIL import Image
 from pictures import (
     CELL,
     LEFT,
@@ -26,6 +25,7 @@ from pictures import (
     sixel,
     solid,
 )
+from PIL import Image
 
 FILES = Path.home() / ".cache/gladterm/terminal-pictures"
 OPEN, DEFAULT, IMAGE, PATH, SAVE = range(5)

@@ -23,8 +23,8 @@ from flow import (
     wait,
     x,
 )
-from PIL import Image, ImageChops
 from pictures import BLUE, RED, kitty, solid
+from PIL import Image, ImageChops
 from workspace import send
 
 BUTTON = 332

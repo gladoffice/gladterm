@@ -480,11 +480,12 @@ impl Client {
             self.status(self.terminal_help(), cx);
             self.resize(window, cx);
         }
-        if !in_chat(&self.mode) {
-            return false;
-        }
+        // Also while Chat is paused, because the writer can still send then.
         if let Some(chat) = &mut self.chat {
             chat.take_back();
+        }
+        if !in_chat(&self.mode) {
+            return false;
         }
         let typing = window.is_window_active() && self.focus.contains_focused(window, cx);
         let gate = self.ime.outside_switch(typing);

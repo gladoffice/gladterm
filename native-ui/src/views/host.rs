@@ -197,6 +197,8 @@ pub(crate) struct HostView {
     viewport: Viewport,
     find: Option<Find>,
     search: Option<search::Search>,
+    /// A search that made room for another list.
+    kept: Option<search::Search>,
     /// Where to go in the file that was asked for.
     jump: Option<search::Jump>,
     /// The Find field that went away with its file.
@@ -404,6 +406,7 @@ impl HostView {
             viewport: Viewport::default(),
             find: None,
             search: None,
+            kept: None,
             jump: None,
             old_field: None,
             encodings: None,
@@ -622,11 +625,7 @@ impl HostView {
             };
             self.read_at(jump, cx);
         } else if again {
-            if let Some(path) = self.asked.clone() {
-                self.read(path, cx);
-            } else if let Some(subject) = self.git.asked.clone() {
-                self.read_patch(subject, cx);
-            }
+            self.preview_again(cx);
         }
         if stale {
             self.search_again(cx);
@@ -824,14 +823,7 @@ impl HostView {
     }
 
     fn copy_path(&self, cx: &mut Context<Self>) {
-        let chosen = self.chosen_git().filter(|_| self.search.is_none());
-        if let Some(text) = chosen {
-            cx.write_to_clipboard(ClipboardItem::new_string(text));
-            return;
-        }
-        let path = self.selected.clone().unwrap_or_default();
-        if let Some(tree) = &self.tree {
-            let text = tree.root.folder.text(&path);
+        if let Some(text) = self.chosen_path() {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
     }
@@ -1093,14 +1085,19 @@ impl HostView {
                 cx,
                 Self::refresh,
             ))
-            .child(Self::tool(
-                "host-copy",
-                copy,
-                tr("Copy path").into(),
-                ui,
-                cx,
-                |view, cx| view.copy_path(cx),
-            ))
+            .child(
+                Self::tool(
+                    "host-copy",
+                    copy,
+                    tr("Copy path").into(),
+                    ui,
+                    cx,
+                    |view, cx| view.copy_path(cx),
+                )
+                .when(self.chosen_path().is_none(), |copy| {
+                    crate::button::disabled(copy).opacity(0.35)
+                }),
+            )
             .child(self.modes(cx))
     }
 
@@ -1148,7 +1145,13 @@ impl Render for HostView {
         let ui = prefs.colors().ui();
         let lists = self.tree.iter().flat_map(|tree| tree.lists.values());
         let left_out = lists.fold(false, |some, list| some | list.left_out);
-        let errors = [&self.tree_error, &self.git.error, &self.file_error];
+        let undecoded = self.file.as_ref().map_or(&None, |file| &file.undecoded);
+        let errors = [
+            &self.tree_error,
+            &self.git.error,
+            &self.file_error,
+            undecoded,
+        ];
         let mut errors: Vec<_> = errors.into_iter().flatten().collect();
         // Without a connection all say the same.
         errors.dedup();

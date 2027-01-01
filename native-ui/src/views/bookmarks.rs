@@ -91,7 +91,7 @@ impl Lists {
         }
     }
 
-    /// `folder` tells what moved, if that is known.
+    /// `folder` tells what moved. That of a link is not known.
     fn follow(&mut self, from: &Path, to: &Path, folder: Option<bool>) {
         for (marks, folders) in [(&mut self.folders, true), (&mut self.files, false)] {
             let new = |mark: &Bookmark| {
@@ -239,17 +239,20 @@ pub(crate) fn refresh(cx: &App) {
 }
 
 /// Bookmarks go along with what moves. Those of deleted items stay.
-pub(super) fn relocate(moves: &[Relocation<'_>], cx: &mut Context<Views>) {
+pub(super) fn relocate(
+    moves: &[Relocation<'_>],
+    folders: &[Option<bool>],
+    cx: &mut Context<Views>,
+) {
     let moves: Vec<_> = moves
         .iter()
-        .filter_map(|&(from, to)| Some((from.to_owned(), to?.to_owned())))
+        .zip(folders)
+        .filter_map(|(&(from, to), folder)| Some((from.to_owned(), to?.to_owned(), *folder)))
         .collect();
     if !moves.is_empty() {
         let follow = move |lists: &mut Lists| {
-            for (from, to) in &moves {
-                // It can have moved on since then.
-                let folder = to.metadata().ok().map(|to| to.is_dir());
-                lists.follow(from, to, folder);
+            for (from, to, folder) in &moves {
+                lists.follow(from, to, *folder);
             }
         };
         save(follow, Views::bookmark_failed, cx);

@@ -19,9 +19,38 @@ pub struct Changes {
     pub directories: HashSet<PathBuf>,
     pub metadata: HashSet<PathBuf>,
     pub renamed: Vec<(PathBuf, PathBuf)>,
+    /// Whether each of them is a folder. Nobody looks where a link leads.
+    pub folders: Vec<Option<bool>>,
     // The reader can wake between the two halves of a rename. Keep unpaired
     // ones across reads until the debounce interval ends.
     moved: HashMap<u64, PathBuf>,
+}
+
+/// Later renames can have moved an entry on.
+fn folders(renamed: &[(PathBuf, PathBuf)]) -> Vec<Option<bool>> {
+    let kind = |(i, (_, to)): (usize, &(PathBuf, PathBuf))| {
+        let later = renamed[i + 1..].iter();
+        let now = later.fold(to.clone(), |now, (from, to)| match now.strip_prefix(from) {
+            Ok(rest) if rest.as_os_str().is_empty() => to.clone(),
+            Ok(rest) => to.join(rest),
+            Err(_) => now,
+        });
+        let info = now.symlink_metadata().ok();
+        let info = info.filter(|info| !info.is_symlink());
+        info.map(|info| info.is_dir())
+    };
+    renamed.iter().enumerate().map(kind).collect()
+}
+
+#[test]
+fn the_kind_is_that_of_the_entry_after_all_renames() {
+    let temp = tempfile::tempdir().unwrap();
+    let [a, b, c, d, e] = ["a", "b", "c", "d", "e"].map(|name| temp.path().join(name));
+    std::fs::write(&c, "").unwrap();
+    std::fs::create_dir(&e).unwrap();
+    let renamed = [(a.clone(), b.clone()), (d, e), (b, c), (a.clone(), a)];
+    let expected = [Some(false), Some(true), Some(false), None];
+    assert_eq!(folders(&renamed), expected);
 }
 
 pub async fn monitor(
@@ -54,6 +83,7 @@ pub async fn monitor(
                     }
                 }
                 group.finish(&mut changes);
+                changes.folders = folders(&changes.renamed);
             }
         }
         if updates.send(changes).await.is_err() {

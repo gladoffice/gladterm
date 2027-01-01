@@ -112,8 +112,9 @@ add9d7531d1b21646317a8958e38fc727506fa39d24bdecb44154d943c82753a  LOBE-LICENSE
 625f0f619133f89bbbb2abe37369613dfa1885eba1e50d02170deb62bb42cb6b  OpenCode-MIT.txt
 1db0ef638a5527da6b45c0c24b824104429d6e72c566634a6306b0ea896a1ace  libghostty-vt.txt
 752daf2fb234ca4a1fa372c073fe127f44b7b90fd2529ae44273a64f9d53da7a  LICENSE-APACHE
-efa1224931b98468f5005f77285457f8d2eab0a77a15941aa10abbab1ae9a74e  LICENSE-zed-xim
-cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30  LICENSE
+efa1224931b98468f5005f77285457f8d2eab0a77a15941aa10abbab1ae9a74e  LICENSE-zed-xim'
+# The other texts of these two versions. A record knows better what belongs here.
+unrecorded='cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30  LICENSE
 1f6f20a12630e403bd272980976b530dd02437f1cac65aed87dcfe4e9260daab  NOTICE.md
 b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57  lucide-license
 13ac45973594f2148873afe39491c521d9ee1a336003aed354114053c8cacf50  gladterm.svg
@@ -146,14 +147,16 @@ c52afd22b156330cb7af446b66d69075f58c39c1fbc18251c66b2a4abb4d13c3  theme-licenses
 67d2fbf04509f2991ec4e995e739367c9d051014ecaec0fd95e7c2ce7a0f979d  ui/grid.py'
 # Both wrote this entry, dev.8 without the files to open.
 entry=$(desktop_entry | sha256sum)
-recorded+=$'\n'"${entry%% *}  gladterm.desktop"
+unrecorded+=$'\n'"${entry%% *}  gladterm.desktop"
 entry=$(desktop_entry | sed 's/ %F$//; /^MimeType=/d' | sha256sum)
-recorded+=$'\n'"${entry%% *}  gladterm.desktop"
+unrecorded+=$'\n'"${entry%% *}  gladterm.desktop"
 if [[ -e $record || -L $record ]]; then
     # A list of the user must not decide what goes away.
     [[ -f $record && ! -L $record && $(head -n 1 -- "$record") == "$header" ]] \
         || die "Move the existing $record out of the way first."
     recorded+=$'\n'$(< "$record")
+else
+    recorded+=$'\n'$unrecorded
 fi
 # Whether this is still the file that an installer put there. Others stay.
 ours() {
@@ -194,13 +197,15 @@ if (( $# )); then
     file=$(changed)
     # Without its links, the rest would block every later installation.
     [[ -z $file ]] || die "Nothing was removed, because $dir/$file has changed since the installation. An older installer can do that. Run this installer without --uninstall to replace it, then uninstall again."
-    rm -f -- "$cli" "$desktop" "$icon"
     for file in "${own[@]}" "${shared[@]}"; do
         if ours "$file"; then rm -- "$dir/$file"; fi
     done
     if [[ ! -f $record ]]; then
         for file in "${built[@]}"; do rm -f -- "$dir/$file"; done
     fi
+    # Last, because without a record the link tells that the programs are ours. An
+    # interrupted removal can run again.
+    rm -f -- "$cli" "$desktop" "$icon"
     rm -f -- "$record"
     for path in "$dir/ui" "$dir/plugins" "$dir/gladterm-zsh" "$dir"; do
         if [[ -d $path ]]; then rmdir -- "$path" || die "Kept additional files under $dir."; fi

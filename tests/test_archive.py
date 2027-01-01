@@ -47,10 +47,10 @@ class Install(unittest.TestCase):
             (root / "native-ui/target/release" / name).write_text("ours")
         return root
 
-    def run_script(self, root, *args):
+    def run_script(self, root, *args, path="/usr/bin:/bin"):
         return subprocess.run(
             [root / "scripts/install.sh", *args],
-            env={"HOME": str(self.home), "PATH": "/usr/bin:/bin"},
+            env={"HOME": str(self.home), "PATH": path},
             capture_output=True,
             text=True,
             check=False,
@@ -159,7 +159,7 @@ class Install(unittest.TestCase):
         record = self.installed / "installed.sha256"
         notice = next(x for x in record.read_text().split("\n") if "NOTICE.md" in x)
         script = self.archive / "scripts/install.sh"
-        text = script.read_text().replace("recorded='", f"recorded='{notice}\n")
+        text = script.read_text().replace("unrecorded='", f"unrecorded='{notice}\n")
         script.write_text(text)
         record.unlink()
 
@@ -181,6 +181,42 @@ class Install(unittest.TestCase):
             (self.installed / name).unlink()
         self.install(self.archive, "--uninstall")
         self.assertFalse(self.installed.exists())
+
+    def test_a_record_knows_better_than_an_earlier_version(self):
+        self.install(self.archive)
+        entry = self.installed / "gladterm.desktop"
+        # As dev.8 wrote it, but here somebody removed the files to open.
+        text = (
+            entry.read_text().replace(" %F", "").replace("MimeType=text/plain;\n", "")
+        )
+        entry.write_text(text)
+        result = self.run_script(self.archive, "--uninstall")
+        self.assertIn(f"Nothing was removed, because {entry}", result.stderr)
+        self.assertEqual(entry.read_text(), text)
+
+    def test_an_interrupted_removal_can_run_again(self):
+        tools = self.home / "tools"
+        tools.mkdir()
+        stop = tools / "rm"
+        for record in (True, False):
+            for name in ("gladterm-ui", "installed.sha256"):
+                with self.subTest(record=record, name=name):
+                    self.install(self.archive)
+                    if not record:
+                        self.forget()
+                        for other in ("7zz", "ffmpeg", "THIRD-PARTY-LICENSES.txt"):
+                            (self.installed / other).unlink()
+                    stop.write_text(
+                        f'#!/bin/sh\ncase "$*" in *{name}) kill $PPID; exit 1 ;; esac\n'
+                        'exec /usr/bin/rm "$@"\n'
+                    )
+                    stop.chmod(0o755)
+                    path = f"{tools}:/usr/bin:/bin"
+                    done = self.run_script(self.archive, "--uninstall", path=path)
+                    self.assertNotEqual(done.returncode, 0)
+                    self.assertTrue(self.installed.exists())
+                    self.install(self.archive, "--uninstall")
+                    self.assertFalse(self.installed.exists())
 
     def test_an_installation_without_a_record(self):
         self.install(self.archive)

@@ -30,8 +30,10 @@ fn run() -> Result<(), String> {
     let mut command = Command::new(&program);
     // Explorer starts a program in the folder of that program. This is no project,
     // and Windows does not let anybody delete the working folder of a program.
+    // Arguments can name files in it.
     let real = |folder: &Path| fs::canonicalize(folder).ok();
-    if let Some(own) = program.parent().and_then(real)
+    if env::args_os().len() == 1
+        && let Some(own) = program.parent().and_then(real)
         && env::current_dir().is_ok_and(|folder| real(&folder) == Some(own))
         && let Some(home) = env::home_dir()
     {

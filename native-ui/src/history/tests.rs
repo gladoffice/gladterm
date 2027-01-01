@@ -2302,8 +2302,14 @@ fn compressed_codex_conversations_are_found_and_read() {
     fs::write(&packed, whole).unwrap();
     // A damaged one is reported and hides nothing else.
     fs::write(&packed, b"\x28\xb5\x2f\xfd").unwrap();
+    log::UNPACKED.set(0);
     let (hits, skipped) = same_with_index(home, &target("needle", None));
     assert_eq!((hits.len(), skipped), (0, 1));
+    // Later searches count it too, but only a changed file is tried again.
+    assert_eq!(same_with_index(home, &target("other", None)).1, 1);
+    assert_eq!(log::UNPACKED.get(), 1);
+    fs::write(&packed, pack(text.as_bytes())).unwrap();
+    assert_eq!(find(home, "Question 2999 ", None).len(), 1);
 }
 
 #[test]

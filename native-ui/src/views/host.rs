@@ -286,6 +286,12 @@ fn plain(text: &str) -> String {
     super::mark_directions(&text.replace(char::is_control, "�")).into_owned()
 }
 
+/// The same for a path. Its end matters most.
+fn plain_path(path: &str) -> String {
+    let start = path.char_indices().rev().nth(LONGEST - 1);
+    plain(&path[start.map_or(0, |(at, _)| at)..])
+}
+
 impl HostView {
     /// It loads nothing before it is visible.
     pub(crate) fn new(route: Route, host: Arc<str>, cx: &mut Context<Self>) -> Self {
@@ -509,7 +515,7 @@ impl HostView {
 
     fn label(&self, path: &HostPath) -> String {
         let tree = self.tree.as_ref();
-        let path = tree.map(|tree| plain(&tree.root.folder.text(path)));
+        let path = tree.map(|tree| plain_path(&tree.root.folder.text(path)));
         format!("{}:{}", self.host, path.unwrap_or_default())
     }
 
@@ -1009,6 +1015,14 @@ mod tests {
     fn a_text_of_the_host_has_a_limit() {
         assert_eq!(plain("a\nb"), "a�b");
         assert_eq!(plain(&"é".repeat(LONGEST + 1)), "é".repeat(LONGEST));
+    }
+
+    #[test]
+    fn a_long_path_keeps_its_end() {
+        assert_eq!(plain_path("/s/a\nb"), "/s/a�b");
+        let long = format!("{}/name", "/é".repeat(LONGEST));
+        let shown = plain_path(&long);
+        assert!(shown.ends_with("/é/name") && shown.chars().count() == LONGEST);
     }
 
     #[test]

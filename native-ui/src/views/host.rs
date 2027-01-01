@@ -6,7 +6,8 @@ mod preview;
 mod search;
 
 use super::{
-    browser::tool, chevron, explorer, icons, image::Viewport, note, notice, status_bar, tip,
+    browser::tool, chevron, edit::encoding::Encodings, explorer, icons, image::Viewport, note,
+    notice, status_bar, tip,
 };
 use crate::{
     button::button,
@@ -199,7 +200,7 @@ pub(crate) struct HostView {
     /// The Find field that went away with its file.
     old_field: Option<FocusHandle>,
     /// The open list of encodings.
-    encodings: Option<preview::Encodings>,
+    encodings: Option<Encodings>,
     tree_error: Option<String>,
     file_error: Option<String>,
     /// The host could not be reached the last time.

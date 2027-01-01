@@ -6,13 +6,12 @@ use crate::{
     i18n::{shortcut, tr},
     platform::shortcuts::match_step,
     project_search::pattern,
-    speech::Spoken,
     tabs::{Route, path_end},
     theme::UiColors,
     views::{
         browser::{tool, tool_icon},
         data::{self, Encoding},
-        edit::encoding::choice,
+        edit::encoding::{Encodings, Pressed},
         image::{self, Picture, Viewport},
         note, notice, strip,
     },
@@ -26,28 +25,10 @@ use futures_util::{
 };
 use gladterm_control::files::{MOST, START};
 use gpui::{
-    Context, Div, Entity, FocusHandle, KeyDownEvent, Modifiers, ScrollHandle, Stateful,
-    Subscription, Task, Window, div, prelude::*, px, relative, rgb,
+    Context, Div, Entity, FocusHandle, KeyDownEvent, Modifiers, Stateful, Subscription, Task,
+    Window, div, prelude::*, px, relative, rgb,
 };
 use std::io;
-
-/// The open list of encodings, and the row that Return takes.
-pub(super) struct Encodings {
-    cursor: usize,
-    scroll: ScrollHandle,
-}
-
-/// Text on a host is only read, so a byte order mark is no choice.
-fn encodings() -> impl Iterator<Item = Encoding> {
-    let plain = |encoding: &Encoding| encoding.without_bom() == *encoding;
-    Encoding::ALL.iter().copied().filter(plain)
-}
-
-/// The next row, from the last one to the first and back.
-fn moved(cursor: usize, up: bool) -> usize {
-    let count = encodings().count();
-    (cursor + if up { count - 1 } else { 1 }) % count
-}
 
 /// Of a longer text only the start is shown.
 const TEXT: usize = 4 * 1024 * 1024;
@@ -323,14 +304,6 @@ impl HostView {
         }));
     }
 
-    fn open_encodings(&mut self, now: Encoding) {
-        let cursor = encodings().position(|encoding| encoding == now.without_bom());
-        let scroll = ScrollHandle::new();
-        let cursor = cursor.unwrap_or(0);
-        scroll.scroll_to_item(cursor);
-        self.encodings = Some(Encodings { cursor, scroll });
-    }
-
     /// The open list takes its keys before the text, the tree and the button.
     pub(super) fn encoding_key(
         &mut self,
@@ -340,37 +313,22 @@ impl HostView {
     ) {
         let find = self.find.as_ref();
         if self.code().is_none()
-            || e.keystroke.modifiers != Modifiers::default()
-            || e.prefer_character_input
             || find.is_some_and(|find| find.input.read(cx).canceling_composition())
         {
             return;
         }
-        let Some(list) = &mut self.encodings else {
-            return;
-        };
-        let key = e.keystroke.key.as_str();
-        match key {
-            "up" | "down" => {
-                list.cursor = moved(list.cursor, key == "up");
-                list.scroll.scroll_to_item(list.cursor);
-            }
-            // The key that opened the list can still be down.
-            "enter" if e.is_held => {}
-            "enter" => {
-                if let Some(encoding) = encodings().nth(list.cursor) {
-                    self.choose_encoding(encoding, cx);
-                    w.focus(&self.text_focus, cx);
-                }
-            }
-            "escape" => self.encodings = None,
-            _ => return,
+        match self.encodings.as_mut().and_then(|list| list.key(e)) {
+            None => return,
+            Some(Pressed::Moved) => {}
+            Some(Pressed::Closed) => self.encodings = None,
+            Some(Pressed::Chosen(encoding)) => self.choose_encoding(encoding, w, cx),
         }
         cx.stop_propagation();
         cx.notify();
     }
 
-    fn choose_encoding(&mut self, encoding: Encoding, cx: &mut Context<Self>) {
+    fn choose_encoding(&mut self, encoding: Encoding, w: &mut Window, cx: &mut Context<Self>) {
+        w.focus(&self.text_focus, cx);
         self.encodings = None;
         self.file_error = None;
         cx.notify();
@@ -554,23 +512,8 @@ impl HostView {
         now: Encoding,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
-        let scroll = &list.scroll;
-        let rows = encodings().enumerate().map(|(at, encoding)| {
-            let marked = at == list.cursor;
-            let row = choice(encoding, now.without_bom() == encoding, marked, cx);
-            let row = row.said_when(marked, encoding.label());
-            row.on_click(cx.listener(move |view, _, w, cx| {
-                view.choose_encoding(encoding, cx);
-                w.focus(&view.text_focus, cx);
-            }))
-        });
-        let list = div()
-            .id("host-encoding-list")
-            .min_h_0()
-            .overflow_y_scroll()
-            .track_scroll(scroll)
-            .children(rows)
-            .children(crate::scrollbar::vertical(scroll, cx));
+        let now = now.without_bom();
+        let list = list.list("host-encoding-list", now, cx, Self::choose_encoding);
         crate::context_menu::popup(cx)
             .id("host-encodings")
             .occlude()
@@ -633,7 +576,7 @@ impl HostView {
                 cx.listener(move |view, _, _, cx| {
                     match view.encodings {
                         Some(_) => view.encodings = None,
-                        None => view.open_encodings(now),
+                        None => view.encodings = Some(Encodings::plain(now)),
                     }
                     cx.notify();
                 }),
@@ -693,14 +636,6 @@ mod tests {
     use super::*;
     use async_io::{Timer, block_on};
     use std::time::{Duration, Instant};
-
-    #[test]
-    fn the_arrows_go_round_the_encodings() {
-        let last = encodings().count() - 1;
-        assert!(last > 1);
-        assert_eq!([moved(0, false), moved(last, false)], [1, 0]);
-        assert_eq!([moved(1, true), moved(0, true)], [0, last]);
-    }
 
     #[test]
     fn a_file_waits_for_a_place_until_another_ends() {

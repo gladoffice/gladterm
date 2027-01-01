@@ -60,6 +60,11 @@ pub fn for_programs(path: &Path) -> &Path {
     path
 }
 
+/// Only Windows has paths that name another computer.
+pub fn same_computer(_: &Path, _: &Path) -> bool {
+    true
+}
+
 /// Every name of an existing entry is fine here. Windows has exceptions.
 pub fn special(_: &std::ffi::OsStr) -> bool {
     false

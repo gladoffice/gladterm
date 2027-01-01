@@ -154,6 +154,17 @@ Programs can show pictures between the text of a terminal. This needs no setting
 - **Unicode placeholders** let Kitty pictures work inside tmux. Allow them with `set -g allow-passthrough on` in tmux.
 - **iTerm2** inline pictures work as PNG, also those of the current `imgcat`.
 
+### Pictures in Claude Code
+
+In [fullscreen rendering](https://code.claude.com/docs/en/fullscreen), Claude Code 2.1.346 and later shows small pictures for images that you paste or that it reads. Click one to enlarge it. Claude Code turns this on by itself only in terminals that it knows by name. GladTerm therefore sets two [documented variables](https://code.claude.com/docs/en/env-vars) for Claude Code and no other program, unless you have set them: `CLAUDE_CODE_IMAGE_THUMBNAILS=1` and `CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1`. The second one also shows the pictures of Claude Code mods.
+
+- **Turn it off** with `export CLAUDE_CODE_IMAGE_THUMBNAILS=0` in your shell settings, or with `"env": {"CLAUDE_CODE_IMAGE_THUMBNAILS": "0"}` in the settings of Claude Code.
+- **Where it works.** For Claude Code from the **+** menu, `gladterm claude` and `claude` in a default Bash or Zsh tab, on Linux and macOS. After `command claude`, with your own alias or function named `claude` or in another shell, set both variables yourself.
+- **tmux and screen.** GladTerm sets nothing there, because Claude Code would show empty boxes while tmux does not pass pictures on. With `allow-passthrough` on, you can set both variables inside tmux. If Claude Code itself starts tmux or another terminal, that one inherits them. Unset `CLAUDE_CODE_FORCE_TERMINAL_IMAGES` there if you see empty boxes.
+- **SSH.** A `claude` that you start in an SSH session does not get the variables. Set them on that computer, but only for sessions from a terminal that shows pictures. [Tabs of a GladTerm host](../remote.md#full-desktop-tabs-over-ssh) need nothing.
+
+### Limits
+
 Pictures stay when you close the window and open the session again. They disappear with their rows from the scrollback. If you change the width while a full-screen program such as Vim runs, the pictures and prompt marks from before it are gone when it ends. Copying text next to a picture leaves the picture out.
 
 Each terminal keeps up to 64 pictures with 8 million pixels and 6 MiB in total. All frames of an animation count. The oldest pictures go first. A larger picture is not shown. All animations of a terminal together can paint about 33 million pixels. A program that needs more gets an error and can send the picture again. Programs cannot make GladTerm read a picture from a file or shared memory.

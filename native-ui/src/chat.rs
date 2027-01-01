@@ -1094,8 +1094,8 @@ impl Chat {
         self.pending.is_some()
     }
 
-    /// Returns a message that the terminal has by now. It is no draft any more,
-    /// although the program did not report it yet.
+    /// Returns a message that the terminal has by now, although the program did
+    /// not report it yet.
     pub fn leave_pty_chat(&mut self) -> Option<String> {
         // A key that was not written yet is given up.
         self.pressing = None;
@@ -2276,9 +2276,8 @@ impl Client {
                     chat.pending = None;
                     chat.sending = false;
                     return match received {
-                        Ok(Ok(_)) => this.conversation.clear_sent_draft(&message.text, cx),
                         Ok(Err(reason)) => this.status(reason, cx),
-                        Err(_) => this.status(UNCONFIRMED, cx),
+                        _ => this.status(UNCONFIRMED, cx),
                     };
                 }
                 if let Ok(Err(reason)) = &received

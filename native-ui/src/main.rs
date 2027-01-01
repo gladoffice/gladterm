@@ -273,15 +273,10 @@ impl Client {
         if (matches!(mode, Mode::Terminal | Mode::Disconnected) || self.view.watching())
             && let Some(chat) = &mut self.chat
         {
-            let sent = chat.leave_pty_chat();
-            // The user did not ask to leave, so the text stays until they look.
-            if off {
-                if sent.is_some() || chat.abandon() {
-                    self.notice = chat::UNCONFIRMED.into();
-                }
-            // Without the service nobody knows what became of it.
-            } else if let Some(text) = sent.filter(|_| !matches!(mode, Mode::Disconnected)) {
-                self.conversation.clear_sent_draft(&text, cx);
+            // Nobody confirmed the text, so it stays until the user looks.
+            let sent = chat.leave_pty_chat().is_some();
+            if sent && (off || !matches!(mode, Mode::Disconnected)) || off && chat.abandon() {
+                self.notice = chat::UNCONFIRMED.into();
             }
         }
         if matches!(mode, Mode::Terminal) {

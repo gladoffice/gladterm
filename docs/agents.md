@@ -387,7 +387,7 @@ Claude Code and Codex share the same GPUI message list, editor, and status area.
 
 When Claude Code offers a dim suggestion in its empty prompt, Chat shows the text in the empty composer. Press **Tab** or **Right**, or click **Terminal suggestions**, to copy it into a local draft. Review or edit it before pressing **Enter**. Typing your own message ignores the suggestion. Chat never submits the suggestion on its own. If the original input is ambiguous, check **Adapter → Sending** or press **F6** to inspect the prompt.
 
-To send a follow-up while Claude works, press **Enter**. Claude decides when it reads the message. The draft stays until Claude reports the message. If no report comes within 15 seconds, for example because one of its hooks refused the message, the wait ends. The draft also stays if you press **F6** before the report. Look in the terminal before you send again, or you risk a duplicate.
+To send a follow-up while Claude works, press **Enter**. Claude decides when it reads the message. The draft stays until Claude reports the message. If no report comes within 15 seconds, for example because one of its hooks refused the message, the wait ends. Press **F6** and look before you send again, or you risk a duplicate.
 
 - **During a permission request.** Claude replaces its prompt with the dialog, so Chat accepts messages again soon after you answer, even if the approved tool is still running.
 - **Text in the original prompt.** Chat sends only while that prompt is empty. Press **F6** to check any text there. A status label in the upper border of the prompt is fine.

@@ -45,7 +45,7 @@ Local and remote tabs can share a window. Check the SSH destination in the tab t
 - **Esc** first stops what still loads, then closes the Find bar, leaves the text and closes it.
 - A file that arrives over a slow line can delay typed characters a little. **Esc** or closing the view stops it.
 - **Changes** and **History** above the list show Git of the open folder on the host. Choose a file for what changed in it since the last commit, staged or not, or a commit for its patch. A new file opens as text. A patch longer than 256 KiB is marked as a partial preview. The history shows up to 10,000 commits. Times are in the time zone of the host.
-- Git only reads here: it runs on the host without the programs, hooks and filters that a repository can name, and without a network. To stage, commit or switch branches, use Git in the terminal. A repository with its own filters shows only its history.
+- Git only reads here. It needs version 2.26 or later and runs on the host without the programs, hooks and filters that a repository can name, and without a network. To stage, commit or switch branches, use Git in the terminal. A repository with its own filters shows only its history.
 - **Parent folder** or **Backspace** leaves the project. Links are shown but never followed, so that nothing leads out of the open folder unnoticed.
 - The list does not follow changes. Press **F5** to read it again. A hidden view loads nothing and reads again when you return to it. After a drop, what you have read stays, and **F5** also connects again.
 - If another folder takes the place of the open one, the view says that the folder no longer exists. **F5** opens the new one.

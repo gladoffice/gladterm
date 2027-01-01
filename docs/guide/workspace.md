@@ -416,6 +416,8 @@ Choose a file in **Files**, or open **Editor** with **Ctrl+Shift+K**. A new Edit
 
 Click the Editor address or press **Ctrl+L** to see the last 100 files opened across all windows, newest first. The list skips the current file. Scroll for older files or type part of a filename or folder to filter the list. Matching ignores case. Click a file or select it with **Up** or **Down** and press **Enter**. With no selection, **Enter** opens the path you typed. **Esc** closes the list, then a second **Esc** restores the previous address. Choose **Clear history** at the bottom to clear the list for all windows. The list is kept in `~/.local/state/gladterm/recent-files.json`, which only your account can read.
 
+Files with a [bookmark](#bookmark-folders-and-files) come first in this list. **Clear history** keeps them.
+
 Without a file, Editor is an empty document that you can type in right away. **Save** asks for a path and never replaces an existing file. Once it contains text, closing it asks whether to save, as with any edited file.
 
 Editor opens text, binary data as hex and supported pictures as images. If a file has two views, a switch beside the path selects one: **Text** or **Image** for SVG, **Hex** or **Image** for other pictures, **Hex** or **Player** for [sound files](#play-a-sound-file) and [videos](#play-a-video) and **Hex** or **Preview** for the [formats below](#preview-other-formats). Click a file once to preview it. Selecting another file replaces that preview. Double-click a file in Files or start editing to keep the document open. A document tab strip appears when you open a second file. An italic title marks the preview and a dot marks unsaved changes. Each document keeps its own selection, scroll position and undo history.
@@ -608,6 +610,7 @@ The button before the path shows what the folder follows: a [terminal or nothing
 
 Type to edit the path instead. The menu closes, and **Enter** goes to the folder. To choose from the menu, press **Down**, then use the arrow keys and **Enter**. **Esc** closes the menu, and a second **Esc** leaves the field.
 
+- **Bookmarks** come first if you have any. See [Bookmark folders and files](#bookmark-folders-and-files).
 - **Active terminal in this window** follows the selected local terminal as you switch tabs and run `cd`.
 - **Choose folder…** opens the folder dialog of your desktop.
 - **Session (PTY)** lists the running sessions on this computer by number, with their folders. Choose one to follow that session. Hover over a row to see the name of the session.
@@ -621,6 +624,16 @@ A choice in the menu changes Files and Git together. The Files pane you used las
 A Git pane can have a [folder of its own](#inspect-git-changes). Its button is then orange. Open the menu and choose **Rejoin the project** to return, or choose a folder there to move Files and this pane together. With several Files panes, the buttons of those that do not lead are orange. Click in one to make its folder the project.
 
 Changing the project leaves unsaved files alone. A Git pane with an unfinished commit message keeps its repository, message and staged files, and turns into a pane with its own folder. Finish or clear the message, then choose **Rejoin the project**.
+
+### Bookmark folders and files
+
+Click the bookmark at the end of the address in **Files** or **Editor** to keep that folder or file at hand. A filled bookmark is on. Click it again to remove it. A pane that is too narrow shows the empty bookmark only while you point at the address. **Add bookmark** and **Remove bookmark** are also in the right-click menu of a file or folder, in the **Folder actions** menu of Files and in the menu of Editor. From anywhere else, run **Add or remove bookmark** in the command palette. It applies to the Files or Editor pane you used last.
+
+Bookmarks are on top of the list that opens below an address. Files, Git and Search list your folders, and Editor lists your files. In Editor, type to filter bookmarks and recent files together.
+
+Right-click a bookmark in the list to rename it, move it up or down or remove it. With the keyboard, select it and press **Right** or the **Menu** key. A new name changes only the list. An empty one brings back the name of the file or folder.
+
+A bookmark follows a file or folder that you rename or move in GladTerm. If the target is missing, its bookmark turns gray and stays until you remove it. All windows share up to 100 folders and 100 files. They are kept in `~/.local/state/gladterm/bookmarks.json`, which only your account can read.
 
 ### Inspect Git changes
 

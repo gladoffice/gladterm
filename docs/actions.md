@@ -80,6 +80,7 @@ The keys are those of Linux. [GladTerm on macOS](macos.md#keyboard) lists the ke
 | `view.editor` | ctrl-shift-k | **Editor** Edit text or binary files. |
 | `view.git` | ctrl-shift-g | **Git** Browse commits and review changes. |
 | `project.choose` |  | **Choose project…** Choose a recent folder or the folder of a session for Files and Git. |
+| `bookmark.toggle` |  | **Add or remove bookmark** Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark. |
 
 ## Editor
 

@@ -1,6 +1,6 @@
 //! Enhanced reporting is negotiated by the foreground program. Plain text
 //! still goes through the input method unless all keys were requested.
-use super::{Client, Frame, Preferences};
+use super::{Client, Frame, Grid, Preferences};
 use crate::input::{Event, Key, Modes};
 use gladterm_control::Action;
 use gpui::{Context, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, Window};
@@ -70,6 +70,20 @@ pub(crate) fn all_keys(k: &Keystroke) -> Vec<u8> {
         modify_keys: 0,
     };
     key(k).enhanced(modes, Event::Press).unwrap()
+}
+
+impl Grid {
+    /// Whether to ignore this key as a Return right after an error, in whatever
+    /// encoding. Its repeats follow it, even when the error is old by then. Its
+    /// release is never sent, because no press is noted for it.
+    fn ignores_return(&mut self, k: &Keystroke, held: bool, just_warned: bool) -> bool {
+        let control = k.modifiers.control && matches!(k.key.as_str(), "j" | "m");
+        if k.key != "enter" && !control {
+            return false;
+        }
+        self.return_ignored = just_warned || held && self.return_ignored;
+        self.return_ignored
+    }
 }
 
 impl Client {
@@ -155,6 +169,10 @@ impl Client {
         if crate::platform::input::system_key(k) {
             return;
         }
+        let just_warned = self.view.just_warned();
+        if self.grid.ignores_return(k, e.is_held, just_warned) {
+            return cx.stop_propagation();
+        }
         let k = &self.frame.with_shift(k, window.modifiers());
         if let Some(data) = self
             .frame
@@ -190,5 +208,26 @@ impl Client {
         {
             self.raw(data, w, cx)
         }
+    }
+}
+
+#[test]
+fn a_return_right_after_an_error_is_ignored_with_its_repeats() {
+    let mut grid = Grid::default();
+    let mut ignored = |key: &'static str, held, just_warned| {
+        let key = Keystroke::parse(key).unwrap();
+        grid.ignores_return(&key, held, just_warned)
+    };
+    for key in ["enter", "shift-enter", "ctrl-m", "ctrl-j"] {
+        assert!(ignored(key, false, true), "{key}");
+        // Held until the error is old, also while another key is pressed.
+        assert!(ignored(key, true, false), "{key}");
+        assert!(!ignored("a", false, true));
+        assert!(ignored(key, true, false), "{key}");
+        // A new press counts again, and so do its repeats.
+        assert!(!ignored(key, false, false), "{key}");
+        assert!(!ignored(key, true, false), "{key}");
+        // One that was held before the error stops, too.
+        assert!(ignored(key, true, true), "{key}");
     }
 }

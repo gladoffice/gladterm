@@ -65,6 +65,7 @@
   "Always allowed": "Toujours autorisé",
   "Always blink": "Toujours faire clignoter le curseur",
   "Always use scheme background": "Toujours utiliser l’arrière-plan de la palette",
+  "An incomplete file stays under this name. {}": "Un fichier incomplet reste sous ce nom. {}",
   "An agent asks for permission": "Un agent demande une autorisation",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Un autre Claude Code envoie des événements ici. Passez au terminal ou lancez Claude Code dans un nouvel onglet.",
   "Another screenshot is in progress. Finish or cancel it first.": "Une autre capture d’écran est en cours. Terminez-la ou annulez-la d’abord.",
@@ -1215,6 +1216,7 @@
   "Save as…": "Enregistrer sous…",
   "Save changes to {}?": "Enregistrer les modifications apportées à « {} » ?",
   "Save everything in the current view as one tall picture, including scrollback.": "Enregistrer tout le contenu de la vue actuelle, historique du terminal compris, en une seule image en hauteur.",
+  "Save image as…": "Enregistrer l’image sous…",
   "Save or clear drafts in other tabs before resetting the layout.": "Enregistrez ou effacez les brouillons des autres onglets avant de réinitialiser la disposition.",
   "Save or clear your draft before leaving Chat.": "Enregistrez ou effacez votre brouillon avant de quitter le chat.",
   "Save or discard your edits first.": "Enregistrez ou abandonnez d’abord vos modifications.",
@@ -2075,5 +2077,7 @@
   "Move up": "Monter",
   "Move down": "Descendre",
   "Add or remove bookmark": "Ajouter ou retirer un signet",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Ajoute un signet pour le fichier de l’éditeur ou le dossier de Fichiers, selon celui utilisé en dernier. Relancez la commande pour retirer le signet."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Ajoute un signet pour le fichier de l’éditeur ou le dossier de Fichiers, selon celui utilisé en dernier. Relancez la commande pour retirer le signet.",
+  "Search stopped early. Matches can be missing.": "Recherche arrêtée avant la fin. Des résultats peuvent manquer.",
+  "Ctrl+click to open on the host": "Ctrl+clic pour ouvrir sur l’hôte"
 }

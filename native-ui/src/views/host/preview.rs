@@ -11,14 +11,11 @@ use crate::{
     views::{
         browser::{tool, tool_icon},
         data::{self, Encoding},
-        edit::encoding::choice,
+        edit::encoding::{Encodings, Pressed},
         image::{self, Picture, Viewport},
         note, notice, strip,
     },
-    wire::{
-        host::{HostPath, Root, Start},
-        within,
-    },
+    wire::host::{HostPath, Root, Start},
 };
 use crop::Rope;
 use futures_channel::mpsc::UnboundedSender;
@@ -28,15 +25,13 @@ use futures_util::{
 };
 use gladterm_control::files::{MOST, START};
 use gpui::{
-    Context, Div, Entity, FocusHandle, KeyDownEvent, Modifiers, Stateful, Subscription, Window,
-    div, prelude::*, px, relative, rgb,
+    Context, Div, Entity, FocusHandle, KeyDownEvent, Modifiers, Stateful, Subscription, Task,
+    Window, div, prelude::*, px, relative, rgb,
 };
 use std::io;
 
 /// Of a longer text only the start is shown.
 const TEXT: usize = 4 * 1024 * 1024;
-/// Seconds for all of a large file. 8 MiB fit if 14 KiB arrive in each.
-const TRANSFER: u64 = 600;
 
 /// What has arrived of a file.
 pub(super) struct Got {
@@ -79,8 +74,7 @@ impl Got {
         }
     }
 
-    /// The user can choose another encoding while the bytes are on their way. A drawing
-    /// stays as it is, because this runs in the interface.
+    /// The user can choose another encoding while the bytes are on their way.
     fn follow(mut self, chosen: Option<Encoding>) -> Self {
         // A picture comes without its bytes.
         if self.chosen != chosen && !self.start.bytes.is_empty() {
@@ -104,18 +98,17 @@ impl Got {
     }
 }
 
-/// Wait until fewer than two large files are on their way. A host that hangs or
-/// sends very slowly takes one place, and only until its time is over.
+/// Wait until fewer than two large files are on their way. A host that hangs
+/// loses its place because every read has a time limit.
 async fn turn() -> MutexGuard<'static, ()> {
     static PLACES: [Mutex<()>; 2] = [const { Mutex::new(()) }; 2];
     let [one, two] = &PLACES;
     select(one.lock(), two.lock()).await.factor_first().0
 }
 
-/// The time counts from the start of the work, not of the wait.
-async fn in_turn<T>(seconds: u64, work: impl Future<Output = io::Result<T>>) -> io::Result<T> {
+async fn in_turn<T>(work: impl Future<Output = io::Result<T>>) -> io::Result<T> {
     let _turn = turn().await;
-    within(seconds, work).await
+    work.await
 }
 
 pub(super) async fn fetch(
@@ -133,8 +126,8 @@ pub(super) async fn fetch(
         let start = files.read(&path, START, is_text, |_| ()).await?;
         drop(files);
         let size = start.size;
-        let progress = |read| {
-            let _ = steps.unbounded_send(Step::Percent(read as u64 * 100 / size.max(1)));
+        let progress = |percent| {
+            let _ = steps.unbounded_send(Step::Percent(percent));
         };
         if image::is_raster(&start.bytes) {
             if size > MOST as u64 {
@@ -143,7 +136,7 @@ pub(super) async fn fetch(
             if !start.partial {
                 return Ok(Got::picture(size, image::from_bytes(&start.bytes)));
             }
-            let all = in_turn(TRANSFER, async {
+            let all = in_turn(async {
                 let mut files = open(&route, &root).await?;
                 files.read(&path, MOST, |_| true, progress).await
             });
@@ -159,12 +152,17 @@ pub(super) async fn fetch(
         if !drawing {
             let _ = steps.unbounded_send(Step::Start(got));
         }
-        let all = in_turn(TRANSFER, async {
+        let all = in_turn(async {
             let mut files = open(&route, &root).await?;
             // Again from its start, so that all of it is from one moment.
             files.read(&path, TEXT, |_| true, progress).await
         });
-        Ok(Got::new(all.await?, encoding))
+        let all = all.await?;
+        // Another file can have taken its place since the first look.
+        if image::is_raster(&all.bytes) && !all.partial {
+            return Ok(Got::picture(all.size, image::from_bytes(&all.bytes)));
+        }
+        Ok(Got::new(all, encoding))
     };
     let all = all.await;
     let _ = steps.unbounded_send(Step::Done(all));
@@ -179,6 +177,8 @@ pub(super) struct Shown {
     /// The encoding that the user chose for this file, until F5.
     pub chosen: Option<Encoding>,
     picture: Option<Picture>,
+    /// Draws the picture again after another choice.
+    drawing: Option<Task<()>>,
     /// Whether the picture is on screen and not its source.
     pictured: bool,
 }
@@ -207,6 +207,15 @@ impl Shown {
         let (_, code) = self.text.as_ref()?;
         (!self.bytes.is_empty() && !self.pictured).then_some(code)
     }
+
+    pub fn show_source(&mut self) {
+        self.pictured = false;
+    }
+
+    /// Whether this looks like the same version.
+    pub fn begins_with(&self, got: &Got) -> bool {
+        self.size == got.start.size && self.bytes.starts_with(&got.start.bytes)
+    }
 }
 
 impl HostView {
@@ -222,7 +231,10 @@ impl HostView {
     /// The same file stays where it was.
     pub(super) fn show(&mut self, path: HostPath, got: Got, cx: &mut Context<Self>) {
         let chosen = self.chosen(&path);
+        let decoded = got.chosen;
         let got = got.follow(chosen);
+        let again = got.text.as_ref().filter(|_| got.chosen != decoded);
+        let again = again.map(|(_, text)| text.clone());
         let old = self.file.take();
         if let Some(old) = &old {
             old.release(cx);
@@ -232,10 +244,11 @@ impl HostView {
             self.file_error = None; // It told about the file that leaves.
             self.viewport = Viewport::default();
             self.drop_find(cx);
-            self.encodings = false;
+            self.encodings = None;
         }
         let as_text = |file: &Shown| file.picture.is_some() && !file.pictured;
-        let pictured = got.picture.is_some() && !old.as_ref().is_some_and(as_text);
+        let source = got.text.is_some() && old.as_ref().is_some_and(as_text);
+        let pictured = got.picture.is_some() && !source;
         let old = old.and_then(|file| file.text);
         let text = got.text.map(|(encoding, text)| {
             let code = match old {
@@ -263,14 +276,60 @@ impl HostView {
             text,
             chosen,
             picture: got.picture,
+            drawing: None,
             pictured,
         });
+        if let Some(text) = again {
+            self.draw_again(text, cx);
+        }
         self.mark_found(cx);
         cx.notify();
     }
 
-    fn choose_encoding(&mut self, encoding: Encoding, cx: &mut Context<Self>) {
-        self.encodings = false;
+    /// A drawing follows the encoding of its source.
+    fn draw_again(&mut self, text: Rope, cx: &mut Context<Self>) {
+        let Some(file) = self.file.as_mut().filter(|file| file.picture.is_some()) else {
+            return;
+        };
+        let drawn = cx.background_spawn(async move { image::from_svg(&text) });
+        file.drawing = Some(cx.spawn(async move |this, cx| {
+            let picture = drawn.await;
+            let _ = this.update(cx, |view, cx| {
+                if let Some(file) = &mut view.file {
+                    file.release(cx);
+                    file.picture = Some(picture);
+                    cx.notify();
+                }
+            });
+        }));
+    }
+
+    /// The open list takes its keys before the text, the tree and the button.
+    pub(super) fn encoding_key(
+        &mut self,
+        e: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let find = self.find.as_ref();
+        if self.code().is_none()
+            || find.is_some_and(|find| find.input.read(cx).canceling_composition())
+        {
+            return;
+        }
+        match self.encodings.as_mut().and_then(|list| list.key(e)) {
+            None => return,
+            Some(Pressed::Moved) => {}
+            Some(Pressed::Closed) => self.encodings = None,
+            Some(Pressed::Chosen(encoding)) => self.choose_encoding(encoding, w, cx),
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    fn choose_encoding(&mut self, encoding: Encoding, w: &mut Window, cx: &mut Context<Self>) {
+        w.focus(&self.text_focus, cx);
+        self.encodings = None;
         self.file_error = None;
         cx.notify();
         let Some(file) = &mut self.file else {
@@ -283,24 +342,28 @@ impl HostView {
             Some((encoding, text)) => {
                 file.chosen = Some(encoding.without_bom());
                 *now = encoding;
-                code.update(cx, |code, cx| code.show_version(Rope::from(text), cx));
+                let text = Rope::from(text);
+                code.update(cx, |code, cx| code.show_version(text.clone(), cx));
+                self.draw_again(text, cx);
             }
             None => self.file_error = Some(data::decode_error(encoding).to_string()),
         }
     }
 
-    fn mark_found(&self, cx: &mut Context<Self>) {
+    pub(super) fn mark_found(&self, cx: &mut Context<Self>) {
         let Some(code) = self.code() else {
             return;
         };
-        let query = self.find.as_ref().map(|find| find.input.read(cx).text());
-        let query = query.filter(|query| !query.is_empty());
-        let found = query.and_then(|query| {
-            Some(Found {
-                pattern: pattern(query, true, false, false).ok()?,
-                scope: None,
-                revision: 0,
-            })
+        let pattern = match (&self.find, &self.search) {
+            (Some(find), _) => pattern(find.input.read(cx).text(), true, false, false).ok(),
+            (None, Some(search)) => search.pattern.clone(),
+            (None, None) => None,
+        };
+        let pattern = pattern.filter(|pattern| !pattern.as_str().is_empty());
+        let found = pattern.map(|pattern| Found {
+            pattern,
+            scope: None,
+            revision: 0,
         });
         code.clone()
             .update(cx, |code, cx| code.show_found(found, cx));
@@ -443,20 +506,14 @@ impl HostView {
             .children(failed.map(|text| notice(ui, text)))
     }
 
-    fn encoding_list(&self, now: Encoding, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let plain = |encoding: &&Encoding| encoding.without_bom() == **encoding;
-        let rows = Encoding::ALL.iter().filter(plain).map(|&encoding| {
-            let row = choice(encoding, now.without_bom() == encoding, cx);
-            row.on_click(cx.listener(move |view, _, w, cx| {
-                view.choose_encoding(encoding, cx);
-                w.focus(&view.text_focus, cx);
-            }))
-        });
-        let list = div()
-            .id("host-encoding-list")
-            .min_h_0()
-            .overflow_y_scroll()
-            .children(rows);
+    fn encoding_list(
+        &self,
+        list: &Encodings,
+        now: Encoding,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let now = now.without_bom();
+        let list = list.list("host-encoding-list", now, cx, Self::choose_encoding);
         crate::context_menu::popup(cx)
             .id("host-encodings")
             .occlude()
@@ -467,10 +524,10 @@ impl HostView {
             .w(px(224.))
             .max_w_full()
             .on_mouse_down_out(cx.listener(|view, _, _, cx| {
-                view.encodings = false;
+                view.encodings = None;
                 cx.notify();
             }))
-            .child(crate::scrollbar::Panel(list))
+            .child(list)
     }
 
     pub(super) fn preview(&self, file: &Shown, ui: UiColors, cx: &Context<Self>) -> Div {
@@ -498,7 +555,7 @@ impl HostView {
                         if let Some(file) = &mut view.file {
                             file.pictured = picture;
                         }
-                        view.encodings = false;
+                        view.encodings = None;
                         cx.notify();
                     }))
             };
@@ -508,14 +565,22 @@ impl HostView {
         }
         let mut open = None;
         if let (Some((encoding, _)), Some(_)) = (&file.text, file.code()) {
+            let now = *encoding;
             let choose = tool("Change Encoding", div().child(encoding.label()), ui)
                 .w_auto()
                 .px_1()
-                .aria_expanded(self.encodings)
-                .on_click(cx.listener(|view, _, _, cx| {
-                    view.encodings = !view.encodings;
+                .aria_expanded(self.encodings.is_some());
+            let choose = crate::button::opener(
+                choose,
+                self.encodings.is_some(),
+                cx.listener(move |view, _, _, cx| {
+                    match view.encodings {
+                        Some(_) => view.encodings = None,
+                        None => view.encodings = Some(Encodings::plain(now)),
+                    }
                     cx.notify();
-                }));
+                }),
+            );
             let search = crate::icons::search()
                 .size(px(15.))
                 .text_color(rgb(ui.text));
@@ -524,7 +589,10 @@ impl HostView {
             let copy = tool("Copy", crate::icon!("copy", 15.), ui)
                 .on_click(cx.listener(|view, _, _, cx| view.copy_text(cx)));
             bar = bar.child(choose).child(find).child(copy);
-            open = self.encodings.then(|| self.encoding_list(*encoding, cx));
+            open = self
+                .encodings
+                .as_ref()
+                .map(|list| self.encoding_list(list, now, cx));
         }
         let close = tool("Close", crate::icon!("x", 15.), ui);
         let bar = bar.child(close.on_click(cx.listener(|view, _, _, cx| {
@@ -567,24 +635,22 @@ impl HostView {
 mod tests {
     use super::*;
     use async_io::{Timer, block_on};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     #[test]
-    fn a_slow_transfer_gives_its_place_back() {
-        // Something arrives all the time, but never all of it in time.
-        let slow = || {
-            in_turn(1, async {
-                for _ in 0..40 {
-                    Timer::after(Duration::from_millis(50)).await;
-                }
-                Ok(())
-            })
+    fn a_file_waits_for_a_place_until_another_ends() {
+        let pause = |ms| async move {
+            Timer::after(Duration::from_millis(ms)).await;
+            Ok(Instant::now())
         };
-        let (one, two, next) =
-            block_on(async { futures_util::join!(slow(), slow(), in_turn(1, async { Ok(()) })) });
-        for slow in [one, two] {
-            assert_eq!(slow.unwrap_err().kind(), io::ErrorKind::TimedOut);
-        }
-        assert!(next.is_ok());
+        let (short, long, next) = block_on(async {
+            futures_util::join!(
+                in_turn(pause(100)),
+                in_turn(pause(1000)),
+                in_turn(async { Ok(Instant::now()) })
+            )
+        });
+        let next = next.unwrap();
+        assert!(short.unwrap() <= next && next < long.unwrap());
     }
 }

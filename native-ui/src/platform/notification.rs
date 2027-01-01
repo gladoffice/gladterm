@@ -134,8 +134,6 @@ async fn follow(
         .await?
         .add_match_rule(signals)
         .await?;
-    let app = std::env::current_exe().unwrap_or_default();
-    let app = app.file_name().unwrap_or_default().to_string_lossy();
     let mut notices = Notices::default();
     let mut ending = None;
     let mut next = Next::Order(first);
@@ -150,7 +148,14 @@ async fn follow(
                 let call = Message::method_call(PATH, "Notify")?
                     .destination(NAME)?
                     .interface(NAME)?
-                    .build(&body(&app, "", &notice.title, &notice.body, &actions, keep))?;
+                    .build(&body(
+                        "GladTerm",
+                        "",
+                        &notice.title,
+                        &notice.body,
+                        &actions,
+                        keep,
+                    ))?;
                 notices.asked(notice.tag, call.primary_header().serial_num());
                 bus.send(&call).await?;
             }

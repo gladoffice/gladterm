@@ -20,9 +20,8 @@ pub(crate) use selection::{begin_copy, is_last_copy, note_copy, notice};
 pub(crate) mod pictures;
 use super::{
     BAR, Client, Mode,
-    wire::{Frame, Run},
+    wire::{Frame, MAX_INPUT, Run, TOO_LONG},
 };
-pub(super) use crate::input::paste;
 use gpui::{
     App, Bounds, ClipboardItem, Context, Div, ElementInputHandler, EntityInputHandler, Keystroke,
     Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
@@ -174,6 +173,8 @@ impl Drag {
 pub struct Grid {
     pub metrics: Metrics,
     releases: std::collections::HashMap<String, Vec<u8>>,
+    /// The Return that is held down came too early after an error.
+    return_ignored: bool,
     hovered_link: Option<String>,
     hover_cell: Option<Cell>,
     selection: Option<Span>,
@@ -193,6 +194,8 @@ pub struct Grid {
     /// before the reply to the one before.
     program_copies: [u64; 2],
     layouts: std::rc::Rc<std::cell::RefCell<layout::Layouts>>,
+    /// The pictures of the last paint, for a click.
+    painted: std::rc::Rc<std::cell::RefCell<pictures::Painted>>,
     search: Option<Search>,
 }
 
@@ -273,6 +276,7 @@ impl Grid {
 
     pub(super) fn drop_layouts(&self) {
         self.layouts.take();
+        self.painted.take();
     }
 
     pub fn reset(&mut self) {
@@ -359,6 +363,7 @@ impl Grid {
         let still = cx.reduce_motion();
         // Many tiny pictures would need too many rectangles.
         let mut budget = 4096;
+        self.painted.borrow_mut().clear();
         let below = self.paint_pictures(frame, bounds, true, still, &mut budget, window);
         let marks = self.search.as_ref().map(|search| search.marks(frame));
         let mut marks = marks.iter().flat_map(|m| m.iter()).peekable();
@@ -756,6 +761,17 @@ impl Client {
     }
 
     pub(super) fn raw(&mut self, data: Vec<u8>, window: &mut Window, cx: &mut Context<Self>) {
+        self.write(data, false, window, cx);
+    }
+
+    /// Only movement of the mouse may be dropped on its way to the program.
+    fn write(
+        &mut self,
+        data: Vec<u8>,
+        movement: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(speech) = &mut self.speech {
             speech.typed = Some(std::time::Instant::now());
         }
@@ -764,7 +780,9 @@ impl Client {
             && (self.accepts_grid_input()
                 || (self.frame.inline.is_some() && data == [3] && self.can_type()))
             && self.frame.exit.is_none()
-            && let Err(e) = self.view.input(data, self.native_target().cloned())
+            && let Err(e) = self
+                .view
+                .input(data, self.native_target().cloned(), movement)
         {
             // Continuing after a missing byte could execute a different command.
             self.pause(&e, window, cx);
@@ -941,7 +959,8 @@ impl Client {
                 }
                 return;
             }
-            return self.grid_menu(self.grid.selected(frame), e, window, cx);
+            let picture = pictures::uppermost(&self.grid.painted.borrow(), e.position);
+            return self.grid_menu(self.grid.selected(frame), picture, e, window, cx);
         }
         let local = self.local_position(e.position);
         if e.button == MouseButton::Left
@@ -1041,14 +1060,20 @@ impl Client {
             if self.grid.last_motion == Some((point, e.modifiers)) {
                 return;
             }
+            // Keys need the room in the queue more than old positions do.
+            if self.view.is_behind() {
+                self.grid.last_motion = None;
+                return;
+            }
             self.grid.last_motion = Some((point, e.modifiers));
-            self.raw(
+            self.write(
                 frame.mouse(
                     point,
                     e.modifiers,
                     32 + self.grid.buttons.last().copied().unwrap_or(3),
                     false,
                 ),
+                true,
                 window,
                 cx,
             );
@@ -1114,6 +1139,16 @@ impl Client {
     }
 }
 
+/// Text as a paste that the view can send. After an error nothing was sent, so
+/// typing can go on.
+pub(super) fn paste(text: &str, bracketed: bool) -> Result<Vec<u8>, &'static str> {
+    let data = crate::input::paste(text, bracketed)?;
+    if data.len() > MAX_INPUT {
+        return Err(TOO_LONG);
+    }
+    Ok(data)
+}
+
 // An append-only sink. Already committed PTY input cannot be edited or queried by an IME.
 impl EntityInputHandler for Client {
     fn paste(&mut self, item: ClipboardItem, window: &mut Window, cx: &mut Context<Self>) {
@@ -1126,11 +1161,8 @@ impl EntityInputHandler for Client {
             if !self.grid.mark.is_empty() {
                 return self.status(super::COMPOSING, cx);
             }
-            match paste(&text, frame.mode("bracketed")) {
+            match self.view.encode_paste(&text, frame.mode("bracketed")) {
                 Ok(data) if self.ime.review_paste() => {
-                    if data.len() > 128 * 1024 {
-                        return self.status("Paste in chunks smaller than 128 KiB.", cx);
-                    }
                     self.preview(frame.seq, text, data, window, cx);
                 }
                 // The user pastes into what they see, like typing. A program
@@ -1394,6 +1426,16 @@ pub(crate) mod tests {
             paste("hi\r\nworld", true).unwrap(),
             b"\x1b[200~hi\nworld\x1b[201~"
         );
+    }
+
+    #[test]
+    fn a_paste_that_cannot_be_sent_is_refused_before_it_pauses_typing() {
+        for bracketed in [false, true] {
+            let brackets = if bracketed { 12 } else { 0 };
+            let longest = "a".repeat(MAX_INPUT - brackets);
+            assert_eq!(paste(&longest, bracketed).unwrap().len(), MAX_INPUT);
+            assert_eq!(paste(&(longest + "a"), bracketed), Err(TOO_LONG));
+        }
     }
 
     #[test]

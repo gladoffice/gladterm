@@ -38,7 +38,7 @@ In one run on December 22, 2026, with other builds running, the 50 plain shells 
 
 ## Workspace queries
 
-Run `python3 bench/daemon.py overview`. The test used a Linux release build with the default engine, plain Bash shells idle at their prompts, and no agent logs. At each session count, the driver ran `list`, `overview`, `overview`, then `list`. Each batch used 10 warmup requests followed by 100 timed requests, each on a fresh connection. Round-trip time includes the local connection and decoding in the Python client. Daemon CPU time comes from changes in `schedstat` across the service's threads and excludes Bash and the client. This test used no CPU pinning. The ranges show the two runs for each operation.
+Run `python3 bench/daemon.py overview`. The test used a Linux release build with the default engine, plain Bash shells idle at their prompts, and no agent logs. At each session count, the driver ran `list`, `overview`, `overview`, then `list`. Each batch used 10 warmup requests followed by 100 timed requests, each on a fresh connection. Round-trip time includes the local connection and decoding in the Python client. Daemon CPU time came from changes in `schedstat` across the service's threads and excludes Bash and the client. The current driver reads the CPU clock of the process. This test used no CPU pinning. The ranges show the two runs for each operation.
 
 | PTYs | Median `list` (ms) | Median `overview` (ms) | `overview` p95 (ms) | Daemon CPU per `overview` (ms) |
 |---:|---:|---:|---:|---:|
@@ -70,7 +70,7 @@ The [script](daemon.py) starts a fresh [gladtermd](../src/main.rs) with an isola
   `/proc/PID/smaps_rollup` supplies proportional set size (PSS), which apportions shared pages, and resident set size (RSS), both in KiB. Child PSS is summed separately and excludes the driver. Figures omit kernel PTY and socket buffers and swapped-out pages.
 - **CPU**
 
-  The driver measures the change in cumulative runtime in the first column of `/proc/PID/task/TID/schedstat` for live threads, in ms. It samples process groups sequentially, so the readings are not atomic. Activity below the sampling resolution and threads that have already exited cannot be measured separately. Total CPU time can exceed elapsed time.
+  For these results the driver measured the change in cumulative runtime in the first column of `/proc/PID/task/TID/schedstat` for live threads, in ms. The current driver reads the CPU clock of the process, which includes threads that have ended. It samples process groups sequentially, so the readings are not atomic. Activity below the sampling resolution is not visible, and neither was the time of threads that had already exited. Total CPU time can exceed elapsed time.
 - **Builds**
 
   The main experiment used the initial build. The `cycles` and `contention` runs followed fixes to PTY slave descriptor inheritance and child exit handling. Both builds used the same snapshot format and yielded after each PTY read. The main results include only metrics recorded at the time. The current script also reports latency from the scheduled send time and checks the session list after closing all sessions.
@@ -139,7 +139,7 @@ Try immutable row caches, a style table, runs of equal-width text, and explicit 
 
 The foreground shell and 10 redraw processes stayed alive while each of the other 39 Bash shells produced two batches of 4,000 lines × 80 digits. The driver saw the end marker for each command after both batches. Each of the 39 sessions retained 1,000 lines. Daemon PSS rose from 38,679 KiB near the end of the redraw test to 131,950 KiB after the first batch and stayed at 131,950 KiB after the second. It fell to 39,587 KiB after all 50 processes closed. Application PSS, measured separately, was 144,397 / 160,153 KiB after the two batches. The main experiment did not capture transient peaks.
 
-A separate test ran 10 consecutive cycles on one daemon. Each cycle opened 50 Bash shells, had 5 of them print 2,000 lines each to force scrollback eviction, then closed them all. After every cycle, the driver checked that the PIDs were gone, the session list was empty, and the FD count had fallen from 111 to 11. One series used the system glibc 2.43. The other loaded jemalloc 5.3.0 into the daemon alone. The table shows daemon PSS in KiB after closing the sessions.
+A separate test ran 10 consecutive cycles on one daemon. Each cycle opened 50 Bash shells, had 5 of them print 2,000 lines each to force scrollback eviction, then closed them all. After every cycle, the driver checked that the PIDs were gone, the session list was empty, and the FD count had fallen from 111 to 11. The current driver prints 4,200 lines, because a session now keeps 4,000, and fails if the FD count does not return to its value before the cycle. One series used the system glibc 2.43. The other loaded jemalloc 5.3.0 into the daemon alone. The table shows daemon PSS in KiB after closing the sessions.
 
 | Allocator | Cycle 1 | Cycle 3 | Cycle 5 | Cycle 7 | Cycle 10 |
 |---|---:|---:|---:|---:|---:|
@@ -180,7 +180,7 @@ This daemon-only MVP run used a release build with both engines. As above, `meas
 PYTHONPATH=bench taskset -c 0,2,4,6 /usr/bin/python3 - <<'PY'
 from pathlib import Path
 from engines import server, bench
-for engine in ('ghostty', 'alacritty'):
+for engine in ('libghostty', 'alacritty'):
     print(engine, flush=True)
     with server(Path('target/release/gladtermd').resolve(), engine) as (c, pid, home):
         sessions = bench.spawn(c, pid, 100, idle=False)
@@ -265,7 +265,7 @@ taskset -c 0-7 /usr/bin/python3 bench/daemon_latency.py before target/release/gl
 ```
 
 - Each phase still runs 200 Bash commands. `input_ack_ms` measures the time from sending input until the daemon accepts it. Some bytes may still be queued. `after_ack_ms` measures the time from receiving that acknowledgment until the driver reads the formatted result. Both intervals include client and system scheduling delays. Their percentiles cannot be added. Each set reports p50, p95, p99, and the maximum, in that order.
-- In `quiet`, writers stay idle. In `hidden`, they redraw 30 times per second on the same schedule. `phased` staggers those schedules evenly. In `saturated`, writers run continuously for 4 seconds. The output includes actual frames written by each program and `runqueue_ms`, the time the daemon, foreground Bash, and driver each spent runnable but waiting for a CPU over the whole run. CPU pinning neither reserves the cores nor locks their frequency.
+- In `quiet`, writers stay idle. In `hidden`, they redraw 30 times per second on the same schedule. `phased` staggers those schedules evenly. In `saturated`, writers run continuously for 4 seconds. The output includes actual frames written by each program and `main_thread_runqueue_ms`, the time the main thread of the daemon, foreground Bash, and driver each spent runnable but waiting for a CPU over the whole run. CPU pinning neither reserves the cores nor locks their frequency. The results below come from a driver that pinned only the main thread of the daemon. Its worker threads could use the other CPUs. That thread handles all PTYs and connections.
 - To investigate the regressions above, we first compared queued and direct input with 50 sessions and 16 KiB read buffers in both builds. At saturation, the median time from submission to visible output was 15.36 / 15.03 ms for queued input and 6.85 / 6.71 ms for direct writes. Of 200 commands, the number sent over 20 ms late fell from 142 / 153 to 1 / 15. With the other sessions idle, RTT p99 changed from 11.09 / 11.95 to 8.03 / 10.10 ms. The earlier idle regression did not recur. Synchronized redraws still produced long tails. The direct-write runs had RTT p99 of 14.90 / 22.89 ms, with input acceptance alone at 7.79 / 14.07 ms p99. Terminal rendering cannot explain all that delay.
 - An experimental build read only 1 KiB while the PTY stayed ready and allowed 4 KiB after a wait. With 100 sessions and 12 saturated writers, RTT p50 fell from 8.05 / 8.36 to 3.22 / 4.48 ms. With 50 sessions and one writer, total frames across two runs fell from 26,882 to 19,650. We dropped the change because it cost too much throughput.
 - With a fixed 4 KiB read size, one writer produced 20,066 frames over two runs. The 16 KiB build produced 20,802 in the same comparison. We also tried Tokio's `event_interval(1)` in the 4 KiB build. With 50 sessions and 12 saturated writers, p99 rose from 38.70 / 29.68 to 60.89 / 51.52 ms, and the daemon's cumulative wait for CPU rose from 324 / 277 to 815 / 431 ms. The results give no clear reason to shorten the polling interval.

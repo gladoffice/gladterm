@@ -49,7 +49,7 @@ pub(super) struct Edit {
     owner: gpui::EntityId,
     revision: u64,
     inspection: Option<Arc<Inspection>>,
-    encoding_open: bool,
+    encodings: Option<encoding::Encodings>,
     reopen_encoding: bool,
     language_filter: Option<language::Filter>,
     navigation: navigate::Navigation,
@@ -211,16 +211,18 @@ impl Edit {
                         cx.stop_propagation();
                         return;
                     }
-                    if e.keystroke.key == "escape" {
+                    if v.encoding_key(e, w, cx) {
+                        cx.stop_propagation();
+                        cx.notify();
+                    } else if e.keystroke.key == "escape" {
                         let Some(edit) = v.editor_mut() else { return };
-                        if (edit.language_filter.is_some() || edit.encoding_open)
+                        if edit.language_filter.is_some()
                             && !edit
                                 .language_filter
                                 .as_ref()
                                 .is_some_and(|f| f.draft.read(cx).canceling_composition())
                         {
                             edit.language_filter = None;
-                            edit.encoding_open = false;
                             w.focus(&v.editor_focus, cx);
                             cx.stop_propagation();
                             cx.notify();

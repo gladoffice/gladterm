@@ -9,6 +9,7 @@ from pathlib import Path
 from statistics import median
 from time import monotonic, sleep
 
+import private
 from daemon import cpu_ms, memory, report, resources
 from gui import process
 
@@ -173,8 +174,7 @@ def exercise(api, server, main, pids, cycles):
 
 
 if __name__ == "__main__":
-    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
-        sys.exit("Run via native-ui/tests/run.sh on a private display.")
+    private.require()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cycles", type=int, default=100)
     args = parser.parse_args()

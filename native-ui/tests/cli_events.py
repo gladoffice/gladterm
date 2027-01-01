@@ -2,8 +2,8 @@
 
 import json
 import subprocess as sp
-from contextlib import contextmanager
-from queue import Queue
+from contextlib import contextmanager, suppress
+from queue import Empty, Queue
 from threading import Thread
 
 from cli import APP, BASH, DENIED, HOME, TIMEOUT, USAGE, Agent, main, rules
@@ -17,7 +17,6 @@ class Events:
         self.process = process
         self.lines = Queue()
         Thread(target=self.read, daemon=True).start()
-        assert self.next()["name"] == "events.started"
 
     def read(self):
         for line in self.process.stdout:
@@ -35,7 +34,9 @@ class Events:
 def listen(*args):
     with sp.Popen([APP, "events", *map(str, args)], stdout=sp.PIPE, text=True) as p:
         try:
-            yield Events(p)
+            events = Events(p)
+            assert events.next()["name"] == "events.started"
+            yield events
         finally:
             p.terminate()
 
@@ -143,11 +144,21 @@ def exercise(cli):
 
             wait("end of the flood", ended, timeout=60)
             assert cli.active() == first, "the window still answers"
-            for line in p.stdout:
-                event = json.loads(line)
-                if event["name"] == "events.dropped":
-                    assert event["count"] > 0
-                    break
+            events = Events(p)
+            assert events.next("events.dropped")["count"] > 0
+            session = api.call("spawn", argv=BASH, cwd=str(HOME), cols=80, rows=24)[
+                "id"
+            ]
+
+            def heard():
+                # The rest of the flood can still push this one out. Then repeat it.
+                run()
+                with suppress(Empty):
+                    while events.lines.get(timeout=2).get("session") != session:
+                        pass
+                    return True
+
+            wait("an event after the loss", heard)
         finally:
             p.terminate()
 

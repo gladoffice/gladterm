@@ -2,13 +2,13 @@
 """Measure a fresh daemon, Bash prompt and first visible prompt on a private X display."""
 
 import os
-import sys
 from contextlib import closing
 from pathlib import Path
 from statistics import median
 from time import monotonic as now
 
 import gi
+import private
 from daemon import Client, report
 from desktop import ROOT, process, until
 
@@ -32,12 +32,15 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
         )
         return bytes((11, 239, 121)) * 8 in image.get_pixels()
 
+    engine = os.environ["GLADTERM_ENGINE"]
+    report("config", engine=engine)
     prompts, windows = [], []
     for i in range(6):
         sock = home / f"launch-{i}"
         until(lambda: not painted())
         start = now()
-        with process(ROOT / "target/release/gladtermd", sock, cwd=home):
+        daemon = ROOT / "target/release/gladtermd"
+        with process(daemon, "--engine", engine, sock, cwd=home):
             until(sock.exists)
             with closing(Client(sock)) as api:
                 sid = api.call(op="spawn", argv=[], cols=100, rows=40)["id"]
@@ -60,6 +63,5 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
 
 
 if __name__ == "__main__":
-    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
-        sys.exit("Run via native-ui/tests/run.sh")
+    private.require()
     main()

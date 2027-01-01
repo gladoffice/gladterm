@@ -1,5 +1,5 @@
 //! Search control labels in both languages without examining terminal contents.
-use super::{CATALOG, Page, Section, SettingsWindow, Widget};
+use super::{CATALOG, Page, Section, SettingsWindow, Widget, page_of};
 use crate::{
     agents::Kind,
     chat_view::{Draft, TextEdit},
@@ -382,6 +382,8 @@ impl SettingsWindow {
             || (k.modifiers.control && k.key == "tab")
             || (k.modifiers == Modifiers::secondary_key(cx)
                 && matches!(k.key.as_bytes(), [b'0'..=b'9']))
+            || (self.keys.pressed(e).and_then(page_of).is_some()
+                && !crate::platform::input::types_character(e, cx))
         {
             return false;
         }

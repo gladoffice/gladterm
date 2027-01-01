@@ -1431,6 +1431,8 @@ fn run() -> Result<()> {
         platform::menu::on_reopen(cx, open_main);
         #[cfg(windows)]
         platform::session_end::install(cx, Tabs::stops_session, Tabs::save_at_session_end);
+        #[cfg(target_os = "linux")]
+        Tabs::hold_session(cx);
         update::start(cx);
         tabs::watch_settings(notices[0].clone(), cx);
         if files {

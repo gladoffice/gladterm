@@ -2,12 +2,12 @@
 
 ## Reproducing the tests
 
-Run these commands from the repository root on Linux. Install the GTK client dependencies, NumPy for the system Python, Xvfb and xauth. The script starts its own Xvfb with a temporary HOME, forces GDK to use X11 and creates a private `gladtermd` and PTY for each group. It shuts them down after each group. CPUs 12–15 are the four efficiency cores on the test machine. Adjust the CPU list for your machine or omit `taskset`.
+Run these commands from the repository root on Linux. Install the GTK client dependencies, NumPy for the system Python, Xvfb and xauth. [run.sh](../native-ui/tests/run.sh) starts an Xvfb with a temporary HOME, and the script refuses to run without it. It creates a private `gladtermd` and PTY for each group. It shuts them down after each group. CPUs 12–15 are the four efficiency cores on the test machine. Adjust the CPU list for your machine or omit `taskset`.
 
 ```sh
 cargo build --locked --release
-/usr/bin/python3 bench/gui.py
-taskset -c 12-15 /usr/bin/python3 bench/gui.py --controls
+native-ui/tests/run.sh bench/gui.py
+taskset -c 12-15 native-ui/tests/run.sh bench/gui.py --controls
 ```
 
 The [driver](gui.py) runs `/usr/bin/python3 -m ui.app SOCKET ID`. The Reader results below come from a retired mode that added `--plugin plugins/lens.py --rich`. Use the [last commit that can run it](https://github.com/gladoffice/gladterm/blob/fae4d21b89de1928aa0c81ed18498dd6f64c340d/bench/gui.py) to repeat them. A separate Python program in the PTY refreshes 12 rows of a 100×40 screen per frame. Each 919-byte frame contains ten colored progress bars with Chinese labels, two URLs, an increasing frame number and synchronized update sequences. The plain terminal ran without a plugin process. Reader created two inline buttons. The workload is synthetic, and the test uses the real GTK client, grid, plugin and interprocess communication.
@@ -63,7 +63,7 @@ To isolate the cost of rebuilding links, we ran `--controls` in a single Reader 
 
 ## Keypress to pixel in an interactive Bash session
 
-Run `/usr/bin/python3 bench/keys.py` from the repository root. This test also needs xdotool, libXtst and libX11. It starts its own Xvfb, a release build of gladtermd, a plain terminal window and an interactive Bash shell. It uses `x` and `BackSpace` to capture two reference images of the prompt. Each group alternates the keys for 50 pairs, injecting key presses and releases with XTest. Timing starts just before the XTest call and ends when the pixels in a 170×110 region near the upper left match the expected image. The script sleeps 1 ms between unsuccessful reads and fails after two seconds. It uses the real GTK key handlers and measures through to pixel readback, beyond receipt of the JSON reply.
+Run `native-ui/tests/run.sh bench/keys.py` from the repository root. This test also needs xdotool, libXtst and libX11. It starts a release build of gladtermd, a plain terminal window and an interactive Bash shell. It uses `x` and `BackSpace` to capture two reference images of the prompt. Each group alternates the keys for 50 pairs, injecting key presses and releases with XTest. Timing starts just before the XTest call and ends when the pixels in a 170×110 region near the upper left match the expected image. The script sleeps 1 ms between unsuccessful reads and fails after two seconds. It uses the real GTK key handlers and measures through to pixel readback, beyond receipt of the JSON reply.
 
 | Raw grid | Samples | p50 ms | p95 ms | p99 ms | max ms |
 |---|---:|---:|---:|---:|---:|

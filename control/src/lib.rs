@@ -6,12 +6,16 @@ mod conversation;
 pub mod crash_log;
 pub mod files;
 pub mod json;
+#[cfg(unix)]
+pub mod no_locks;
 pub mod permission;
 #[cfg_attr(target_os = "macos", path = "platform/macos.rs")]
 #[cfg_attr(windows, path = "platform/windows.rs")]
 #[cfg_attr(not(any(target_os = "macos", windows)), path = "platform/linux.rs")]
 mod platform;
 pub mod readable;
+#[cfg(feature = "search")]
+pub mod search;
 #[cfg(unix)]
 #[path = "platform/unix.rs"]
 mod unix;

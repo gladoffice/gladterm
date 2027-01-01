@@ -273,7 +273,7 @@ impl Views {
             buffer,
             // A PDF preview includes its own page number and raster.
             inspection: inspection.map(Arc::new),
-            encoding_open: false,
+            encodings: None,
             reopen_encoding: false,
             language_filter: None,
             navigation: navigate::Navigation::default(),

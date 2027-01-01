@@ -139,6 +139,9 @@ def exercise(local, remote, accept, unknown=None):
 
         sleep(0.3)
         command("never replay")
+        # The system cleans /tmp while a tab is offline for days.
+        path.unlink(missing_ok=True)
+        path.parent.rmdir()
         x("key", "F5")
         with accept():
             wait(

@@ -6,10 +6,12 @@ import socket
 import subprocess as sp
 import threading
 import time
-from contextlib import closing, contextmanager
+from base64 import urlsafe_b64decode, urlsafe_b64encode
+from contextlib import closing, contextmanager, suppress
 from pathlib import Path
 from select import select
 from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit, urlunsplit
 
 from tests.ssh_tunnel import SSHD, server_config
 from ui.wire import Connection
@@ -106,6 +108,63 @@ def invitation(path, *, control=False, prefix=(), address="127.0.0.1"):
             except sp.TimeoutExpired:
                 process.kill()
                 raise
+
+
+@contextmanager
+def unconfirmed(code):
+    """Yield an invitation like CODE for one connection that loses an answer.
+
+    A line of more than 300 bytes still reaches the computer. Nothing comes back from
+    then on, and the connection ends with this context.
+    """
+    start, secret = code.split("#")
+    url = urlsplit(urlsafe_b64decode(urlsplit(start).path.lstrip("/") + "=="))
+    silent = threading.Event()
+
+    def forward(source, target, answers):
+        # An end of the connection in any form ends both directions.
+        try:
+            while data := source.recv(65536):
+                if answers and silent.is_set():
+                    continue
+                if not answers and len(data) > 300:
+                    silent.set()
+                target.sendall(data)
+        except OSError:
+            pass
+        for end in (source, target):
+            with suppress(OSError):
+                end.shutdown(socket.SHUT_RDWR)
+
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        # A Mac does not wake a waiting accept when the listener ends.
+        listener.settimeout(120)
+
+        def serve():
+            try:
+                phone = listener.accept()[0]
+            except OSError:
+                return
+            with phone, socket.create_connection(("127.0.0.1", url.port)) as host:
+                ends.extend((phone, host))
+                back = threading.Thread(target=forward, args=(host, phone, True))
+                back.start()
+                forward(phone, host, False)
+                back.join()
+
+        ends = [listener]
+        thread = threading.Thread(target=serve)
+        thread.start()
+        port = listener.getsockname()[1]
+        address = url._replace(netloc=f"{url.hostname.decode()}:{port}".encode())
+        path = urlsafe_b64encode(urlunsplit(address)).decode().rstrip("=")
+        try:
+            yield f"gladterm://pair/{path}#{secret}"
+        finally:
+            for end in ends:
+                with suppress(OSError):
+                    end.shutdown(socket.SHUT_RDWR)
+            thread.join()
 
 
 @contextmanager

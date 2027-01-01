@@ -28,7 +28,7 @@ Drag from one edge of a character to the other to select just that character. Se
 
 **Settings → Terminal** has two independent options, both off by default. **Ctrl+V to paste** uses the same clipboard checks as **Ctrl+Shift+V**. If the clipboard holds only a picture, the program receives Ctrl+V, so Claude Code can attach it. **Ctrl+C to copy when text is selected** copies a selection and otherwise sends Ctrl+C to the program. Clear the selection before interrupting a running command. Leave Ctrl+V off if you use it for literal input in a shell or block selection in Vim.
 
-Programs in the focused pane can copy text with OSC 52, for example when you select text in Claude Code. Vim, Neovim and tmux need their own OSC 52 option. This also works over SSH, needs no helper such as `wl-copy` and accepts up to about 768 KiB. GladTerm ignores requests from other panes, from inactive windows and from sessions you only watch. Programs can never read the clipboard. To turn this off, clear **Settings → Terminal → Let programs copy to the clipboard**. A session service started before an upgrade needs a [restart](../linux-release.md#switch-the-daemon) first.
+Programs in the focused pane can copy text with OSC 52, for example when you select text in Claude Code. Vim, Neovim and tmux need their own OSC 52 option. This also works over SSH, needs no helper such as `wl-copy` and accepts up to about 768 KiB. GladTerm ignores requests from other panes, from inactive windows and from sessions you only watch. A window that becomes active again within two seconds still accepts the request, because a tool such as `wl-copy` can take the focus for a moment. Programs can never read the clipboard. To turn this off, clear **Settings → Terminal → Let programs copy to the clipboard**. A session service started before an upgrade needs a [restart](../linux-release.md#switch-the-daemon) first.
 
 Programs that capture the mouse can receive vertical and horizontal wheel events. GladTerm supports legacy cell coordinates and the [xterm extended coordinate formats](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html#h3-Extended-coordinates) UTF-8 (1005), SGR (1006) and SGR pixels (1016). Pixels refer to cells of 9 by 19, the size that programs get when they ask. They stay the same at every font size and scale, in splits and over SSH. A program using SGR receives a separate release for each button you press. Hold **Shift** and scroll to read local history instead.
 
@@ -39,7 +39,7 @@ Programs that capture the mouse can receive vertical and horizontal wheel events
 | Shift+Insert or middle-click | Paste the Linux primary selection. A program using the mouse may receive the click itself. |
 | Right-click | Open the terminal menu by default. With **Settings → Terminal → Right-click to copy or paste** enabled, copy and clear the selection, or paste if nothing is selected. |
 | Shift+right-click | Open the terminal menu even when the program captures the mouse. |
-| Ctrl+click a source location | Open `src/main.rs:12:4` or `/path/file#L12` in Editor. Relative paths use the local foreground process's working directory at click time. Remote connections, explicit sockets and programs capturing the mouse keep their own behavior. |
+| Ctrl+click a source location | Open `src/main.rs:12:4` or `/path/file#L12` in Editor. Relative paths use the local foreground process's working directory at click time. On Windows, a path on another computer, such as `\\server\share\main.rs:12` or one on a mapped network drive, opens only if that directory is on the same share or drive. In an SSH terminal, the file [opens in Files on the host](remote.md#look-at-files-on-the-host) and never on this computer. Explicit sockets and programs capturing the mouse keep their own behavior. |
 | Ctrl+= or Ctrl++ / Ctrl+- / Ctrl+0 | Enlarge, shrink or reset the grid font in this pane |
 
 Releasing a drag also writes the selection to Linux PRIMARY. Other applications can read it. Both paste paths reject control characters. Newlines and tabs require the program to enable bracketed paste. If blocked, remove any trailing newline or paste one line at a time. GladTerm adds no Enter. An interactive program can still act on a single character.
@@ -154,7 +154,28 @@ Programs can show pictures between the text of a terminal. This needs no setting
 - **Unicode placeholders** let Kitty pictures work inside tmux. Allow them with `set -g allow-passthrough on` in tmux.
 - **iTerm2** inline pictures work as PNG, also those of the current `imgcat`.
 
+### Pictures in Claude Code
+
+In [fullscreen rendering](https://code.claude.com/docs/en/fullscreen), Claude Code 2.1.346 and later shows small pictures for images that you paste or that it reads. Click one to enlarge it. Claude Code turns this on by itself only in terminals that it knows by name. GladTerm therefore sets two [documented variables](https://code.claude.com/docs/en/env-vars) for Claude Code and no other program, unless you have set them: `CLAUDE_CODE_IMAGE_THUMBNAILS=1` and `CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1`. The second one also shows the pictures of Claude Code mods.
+
+- **Turn it off** with `export CLAUDE_CODE_IMAGE_THUMBNAILS=0` in your shell settings, or with `"env": {"CLAUDE_CODE_IMAGE_THUMBNAILS": "0"}` in the settings of Claude Code.
+- **Where it works.** For Claude Code from the **+** menu, `gladterm claude` and `claude` in a default Bash or Zsh tab, on Linux and macOS. After `command claude`, with your own alias or function named `claude` or in another shell, set both variables yourself.
+- **tmux and screen.** GladTerm sets nothing there, because Claude Code would show empty boxes while tmux does not pass pictures on. With `allow-passthrough` on, you can set both variables inside tmux. If Claude Code itself starts tmux or another terminal, that one inherits them. Unset `CLAUDE_CODE_FORCE_TERMINAL_IMAGES` there if you see empty boxes.
+- **SSH.** A `claude` that you start in an SSH session does not get the variables. Set them on that computer, but only for sessions from a terminal that shows pictures. In [tabs of a GladTerm host](../remote.md#full-desktop-tabs-over-ssh), start Claude Code with `gladterm claude`. It sets them there.
+
+### Limits
+
 Pictures stay when you close the window and open the session again. They disappear with their rows from the scrollback. If you change the width while a full-screen program such as Vim runs, the pictures and prompt marks from before it are gone when it ends. Copying text next to a picture leaves the picture out.
+
+Right-click a picture to use it outside the program. These entries stand above the usual ones of the menu:
+
+- **Open in Editor** shows it in GladTerm's own picture viewer, and **Open with default app** in the one of your system.
+- **Copy image** copies the picture itself. **Copy path** copies the full path of a file with it, which you can paste into any program.
+- **Save image as…** asks for a place and then shows the same links as after a screenshot.
+
+If a program uses the mouse, such as Claude Code, hold **Shift** while you right-click. Do the same if **Right-click to copy or paste** is on in Settings. You always get the whole picture in its own size with its transparency, even if the terminal shows it smaller or cuts it. An animation gives the frame that it showed when you clicked. You get the picture you clicked even if it scrolls away or the program replaces it while the menu is open. This also works for a session on a remote host. The file is then on this computer.
+
+A program sends only the pixels, so GladTerm does not know the original file. **Open in Editor**, **Open with default app** and **Copy path** write a PNG file such as `terminal-picture-2027-01-01-124705-0123456789abcdef.png`, which only you can read. The same picture uses the same file again. The files are in `~/.cache/gladterm/terminal-pictures` on Linux, `~/Library/Caches/gladterm/terminal-pictures` on macOS and `%LOCALAPPDATA%\gladterm\terminal-pictures` on Windows. They stay after you close the window, for 30 days after the last use. If they need more than 256 MB together, the oldest go earlier, but none that you used in the last week. GladTerm cleans up when you use the next picture. A picture that you changed, or saved there under another name, stays. Use **Save image as…** for one you want to keep.
 
 Each terminal keeps up to 64 pictures with 8 million pixels and 6 MiB in total. All frames of an animation count. The oldest pictures go first. A larger picture is not shown. All animations of a terminal together can paint about 33 million pixels. A program that needs more gets an error and can send the picture again. Programs cannot make GladTerm read a picture from a file or shared memory.
 

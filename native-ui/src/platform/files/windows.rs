@@ -316,6 +316,39 @@ pub fn within(path: &Path, folder: &Path) -> bool {
     fold(path).starts_with(fold(folder))
 }
 
+/// Whether a path is on a drive of this computer or on the network share that
+/// holds the folder. Only reads the names and the list of drives.
+pub fn same_computer(path: &Path, folder: &Path) -> bool {
+    same_share(path, folder, |letter| {
+        drive_type(&format!("{}:\\", letter as char)) == DRIVE_REMOTE
+    })
+}
+
+fn same_share(path: &Path, folder: &Path, mapped: impl Fn(u8) -> bool) -> bool {
+    let drive = |path: &Path| match path.components().next() {
+        Some(Component::Prefix(prefix)) => match prefix.kind() {
+            Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => {
+                Some(letter.to_ascii_uppercase())
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    if let Some(letter) = drive(path) {
+        return drive(folder) == Some(letter) || !mapped(letter);
+    }
+    let share = |path: &Path| match path.components().next() {
+        Some(Component::Prefix(prefix)) => match prefix.kind() {
+            Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share) => {
+                Some([server, share].map(|name| name.to_string_lossy().to_lowercase()))
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    share(path).is_some_and(|name| share(folder) == Some(name))
+}
+
 /// The usual form of a \\?\ path. Keep names that only that form can hold.
 fn plain(path: PathBuf) -> PathBuf {
     let mut parts = path.components();
@@ -1022,11 +1055,16 @@ fn drives() -> impl Iterator<Item = (PathBuf, u32)> {
     let mask = unsafe { GetLogicalDrives() };
     (0..26u8).filter(move |i| mask & 1 << i != 0).map(|i| {
         let root = format!("{}:\\", (b'A' + i) as char);
-        let text = wide(&root);
-        // SAFETY: the text ends with zero.
-        let kind = unsafe { GetDriveTypeW(PCWSTR(text.as_ptr())) };
+        let kind = drive_type(&root);
         (root.into(), kind)
     })
+}
+
+/// Also of a mapped drive without asking its server.
+fn drive_type(root: &str) -> u32 {
+    let text = wide(root);
+    // SAFETY: the text ends with zero.
+    unsafe { GetDriveTypeW(PCWSTR(text.as_ptr())) }
 }
 
 /// Drives in this computer that have a disk.
@@ -1228,6 +1266,42 @@ mod tests {
 
     static RUN: AtomicBool = AtomicBool::new(false);
 
+    #[test]
+    fn only_the_share_of_the_folder_counts_as_this_computer() {
+        let drive = r"C:\work";
+        let share = r"\\files\team\work";
+        for (folder, name, same) in [
+            (drive, r"src\main.rs", true),
+            (drive, r"\src\main.rs", true),
+            (drive, r"D:\src\main.rs", true),
+            (drive, r"\\?\D:\src\main.rs", true),
+            (drive, r"\\files\team\main.rs", false),
+            (drive, "//files/team/main.rs", false),
+            (drive, r"\\?\UNC\files\team\main.rs", false),
+            (drive, r"\\.\UNC\files\team\main.rs", false),
+            (
+                drive,
+                r"\\?\GLOBALROOT\Device\Mup\files\team\main.rs",
+                false,
+            ),
+            (share, r"src\main.rs", true),
+            (share, r"\\FILES\Team\main.rs", true),
+            (share, r"\\?\UNC\files\team\main.rs", true),
+            (share, r"C:\main.rs", true),
+            (drive, r"Z:\main.rs", false),
+            (drive, r"\\?\z:\main.rs", false),
+            (share, r"Z:\main.rs", false),
+            (r"Z:\work", r"src\main.rs", true),
+            (r"Z:\work", r"z:\main.rs", true),
+            (share, r"\\files\other\main.rs", false),
+            (share, r"\\other\team\main.rs", false),
+        ] {
+            let folder = Path::new(folder);
+            let found = same_share(&folder.join(name), folder, |letter| letter == b'Z');
+            assert_eq!(found, same, "{name}");
+        }
+    }
+
     /// A junction needs no special right, unlike a symbolic link.
     fn junction(link: &Path, target: &Path) {
         let done = std::process::Command::new("cmd")
@@ -1320,6 +1394,36 @@ mod tests {
         junction(&root.path().join("link"), &folder);
         assert!(with_project_file(root.path(), Path::new(r"link\new"), |_| Ok(())).is_err());
         Ok(())
+    }
+
+    #[test]
+    fn a_working_folder_behind_a_junction_makes_nothing_slow() -> io::Result<()> {
+        // The working folder belongs to a process of its own.
+        let Some(file) = std::env::var_os("GLADTERM_TEST_JUNCTION") else {
+            let root = tempfile::tempdir()?;
+            let root = canonicalize(root.path())?;
+            let (folder, link) = (root.join("folder"), root.join("link"));
+            fs::create_dir(&folder)?;
+            fs::write(folder.join("file"), "text")?;
+            junction(&link, &folder);
+            let status = std::process::Command::new(std::env::current_exe()?)
+                .current_dir(&link)
+                .env("GLADTERM_TEST_JUNCTION", folder.join("file"))
+                .args([
+                    "--exact",
+                    "platform::files::system::tests::a_working_folder_behind_a_junction_makes_nothing_slow",
+                ])
+                .status()?;
+            assert!(status.success() && folder.join("done").exists());
+            return Ok(());
+        };
+        let file = Path::new(&file);
+        let link = std::env::current_dir()?;
+        assert!(link.ends_with("link"), "{}", link.display());
+        assert!(!super::super::on_slow_mount(&[], file));
+        // The link itself still leads to the folder.
+        assert_eq!(super::super::resolve(&link.join("file")), file);
+        fs::write(file.with_file_name("done"), "")
     }
 
     #[test]

@@ -1376,7 +1376,7 @@ impl ChatView {
                     .map(|b| b.text.as_str())
                     .collect::<Vec<_>>()
                     .join("\n");
-                format!("{}: {text}", self.speaker(s, speaker))
+                crate::speech::reply(self.speaker(s, speaker), &text)
             })
             .collect::<Vec<_>>();
         (

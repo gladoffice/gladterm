@@ -65,6 +65,7 @@
   "Always allowed": "همیشه مجاز",
   "Always blink": "همیشه چشمک بزند",
   "Always use scheme background": "استفادهٔ همیشگی از پس‌زمینهٔ طرح رنگ",
+  "An incomplete file stays under this name. {}": "پرونده‌ای ناقص با این نام باقی می‌ماند. {}",
   "An agent asks for permission": "یک عامل اجازه می‌خواهد",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "یک Claude Code دیگر رویدادهایش را به اینجا می‌فرستد. از پایانه استفاده کنید یا Claude Code را در زبانه‌ای جدید آغاز کنید.",
   "Another screenshot is in progress. Finish or cancel it first.": "گرفتن تصویر صفحهٔ دیگری در جریان است. ابتدا آن را تمام یا لغو کنید.",
@@ -1215,6 +1216,7 @@
   "Save as…": "ذخیره با نام…",
   "Save changes to {}?": "تغییرات «{}» ذخیره شود؟",
   "Save everything in the current view as one tall picture, including scrollback.": "همهٔ محتوای نمای فعلی، همراه با تاریخچهٔ پیمایش، را به‌صورت یک تصویر بلند ذخیره کنید.",
+  "Save image as…": "ذخیرهٔ تصویر با نام…",
   "Save or clear drafts in other tabs before resetting the layout.": "پیش از بازنشانی چیدمان، پیش‌نویس‌های زبانه‌های دیگر را ذخیره یا پاک کنید.",
   "Save or clear your draft before leaving Chat.": "پیش از ترک گفتگو، پیش‌نویس را ذخیره یا پاک کنید.",
   "Save or discard your edits first.": "ابتدا ویرایش‌های خود را ذخیره کنید یا دور بیندازید.",
@@ -2075,5 +2077,7 @@
   "Move up": "انتقال به بالا",
   "Move down": "انتقال به پایین",
   "Add or remove bookmark": "افزودن یا حذف نشانک",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "برای پروندهٔ ویرایشگر یا پوشهٔ پرونده‌ها، هرکدام آخرین بار استفاده شده، نشانک می‌گذارد. برای حذف نشانک دوباره اجرا کنید."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "برای پروندهٔ ویرایشگر یا پوشهٔ پرونده‌ها، هرکدام آخرین بار استفاده شده، نشانک می‌گذارد. برای حذف نشانک دوباره اجرا کنید.",
+  "Search stopped early. Matches can be missing.": "جستجو زودتر متوقف شد. ممکن است برخی موارد منطبق نیامده باشند.",
+  "Ctrl+click to open on the host": "برای باز کردن در میزبان، Ctrl را نگه دارید و کلیک کنید"
 }

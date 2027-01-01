@@ -2,20 +2,29 @@
 """Compare the two unmodified GladTerm clients in a private Xvfb session."""
 
 import ctypes as c
-import json
 import os
 import random
 import shlex
 import subprocess as sp
 import sys
-import tempfile
 from contextlib import closing, contextmanager
 from pathlib import Path
 from time import monotonic as now
 from time import sleep
 
+import private
 from daemon import Client, memory, report, wait_until
-from gui import DURATION, HERE, ROOT, calibrate, cpu, measure, paint_control, process
+from gui import (
+    DURATION,
+    HERE,
+    ROOT,
+    calibrate,
+    cpu,
+    measure,
+    paint_control,
+    process,
+    stamps,
+)
 
 CLIENTS = {
     "gtk": [sys.executable, "-m", "ui.app"],
@@ -68,6 +77,22 @@ def controls(title="GladTerm.*Session"):
         x.XCloseDisplay(d)
 
 
+def fit(client, sid, window):
+    """Give the window the size for 100×40 cells, as in every comparison."""
+    size = client.poll(sid)
+    if (size["cols"], size["rows"]) != (100, 40):
+        width, height = map(int, xdo("getwindowgeometry", window).split()[-1].split("x"))
+        # GPUI cells of the default font have 8×18 pixels.
+        width, height = width - 8 * (size["cols"] - 100), height - 18 * (size["rows"] - 40)
+        xdo("windowsize", window, str(width), str(height))
+
+    def fits():
+        frame = client.poll(sid)
+        return (frame["cols"], frame["rows"]) == (100, 40)
+
+    until(fits)
+
+
 def timed(press, symbol, grab, wanted):
     start = now()
     press(symbol)
@@ -103,15 +128,11 @@ def hidden(name, hide, processes, send, serial):
     start = now() + 0.3
     send(f"120 {start} rich")
     wait_until(start)
-    before = {k: cpu(p) for k, p in processes.items()}
+    before, sampled = {k: cpu(p) for k, p in processes.items()}, now()
     wait_until(start + DURATION)
-    cpu_pct = {
-        k: round(100 * (cpu(p) - before[k]) / DURATION, 2) for k, p in processes.items()
-    }
-    stamps = Path.home() / "stamps"
-    until(stamps.exists)
-    count = len(json.loads(stamps.read_text()))
-    stamps.unlink()
+    after, seconds = {k: cpu(p) for k, p in processes.items()}, now() - sampled
+    cpu_pct = {k: round(100 * (after[k] - before[k]) / seconds, 2) for k in processes}
+    count = len(stamps(Path.home()))
     if count != 120 * DURATION:
         raise ValueError("Incomplete hidden workload")
     pss = {k: memory(p)["Pss"] for k, p in processes.items()}
@@ -151,6 +172,7 @@ def exercise(name, sock, daemon, client):
         controls() as (window, press, unmap, obscure),
     ):
         sleep(2)
+        fit(client, sid, window)
         report(
             name + "/env", load=os.getloadavg(), geo=xdo("getwindowgeometry", window)
         )
@@ -158,9 +180,7 @@ def exercise(name, sock, daemon, client):
         cmd = shlex.join([sys.executable, str(HERE), "--paint"])
         xdo("type", "--delay", "10", r"printf '\033[2J\033[H' && exec " + cmd)
         xdo("key", "Return")
-        frame = client.see(sid, ">>> Frame")
-        if (frame["cols"], frame["rows"]) != (100, 40):
-            raise ValueError("Unexpected PTY geometry")
+        client.see(sid, ">>> Frame")
         sleep(0.6)
         processes = {"gladtermd": daemon, "cli": info["pid"], "gui": gui}
         grid = calibrate(send)
@@ -182,41 +202,6 @@ def run(order):
 
 
 if __name__ == "__main__":
-    if "--private" in sys.argv:
-        run(sys.argv[2:])
-    else:
-        with tempfile.TemporaryDirectory() as home:
-            sp.run(
-                [
-                    "xvfb-run",
-                    "-a",
-                    "-n",
-                    "140",
-                    "-s",
-                    "-screen 0 1600x1100x24",
-                    "dbus-run-session",
-                    "--",
-                    sys.executable,
-                    __file__,
-                    "--private",
-                    *(sys.argv[1:] or CLIENTS),
-                ],
-                check=True,
-                env={
-                    "HOME": home,
-                    "XDG_RUNTIME_DIR": home,
-                    "PATH": os.environ["PATH"],
-                    "PS1": "$ ",
-                    "LANG": "C.UTF-8",
-                    "GDK_BACKEND": "x11",
-                    "GIO_USE_VFS": "local",
-                    "NO_AT_BRIDGE": "1",
-                    "GLADTERM_GPU": "1",
-                    "GLADTERM_UPDATE_PORT": "0",
-                    "PIPEWIRE_REMOTE": "none",
-                    "PULSE_SERVER": "unix:/dev/null",
-                    "ALSA_CONFIG_PATH": "/dev/null",
-                    "LP_NUM_THREADS": "3",
-                    "VK_DRIVER_FILES": "/usr/share/vulkan/icd.d/lvp_icd.json",
-                },
-            )
+    private.require()
+    os.environ |= {"PS1": "$ ", "GIO_USE_VFS": "local", "NO_AT_BRIDGE": "1", "GLADTERM_GPU": "1"}
+    run(sys.argv[1:] or CLIENTS)

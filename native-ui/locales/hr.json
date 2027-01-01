@@ -65,6 +65,7 @@
   "Always allowed": "Uvijek dopušteno",
   "Always blink": "Uvijek treperi",
   "Always use scheme background": "Uvijek koristi pozadinu sheme boja",
+  "An incomplete file stays under this name. {}": "Pod ovim nazivom ostaje nepotpuna datoteka. {}",
   "An agent asks for permission": "Agent traži dopuštenje",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Drugi Claude Code šalje događaje ovamo. Upotrijebite terminal ili pokrenite Claude Code u novoj kartici.",
   "Another screenshot is in progress. Finish or cancel it first.": "Drugo snimanje zaslona već je u tijeku. Najprije ga dovršite ili otkažite.",
@@ -1215,6 +1216,7 @@
   "Save as…": "Spremi kao…",
   "Save changes to {}?": "Spremiti promjene u datoteci „{}”?",
   "Save everything in the current view as one tall picture, including scrollback.": "Spremi sav sadržaj trenutačnog prikaza, uključujući prethodni ispis, kao jednu visoku sliku.",
+  "Save image as…": "Spremi sliku kao…",
   "Save or clear drafts in other tabs before resetting the layout.": "Spremite ili izbrišite skice na drugim karticama prije vraćanja rasporeda na zadano.",
   "Save or clear your draft before leaving Chat.": "Prije napuštanja razgovora spremite ili očistite skicu.",
   "Save or discard your edits first.": "Prvo spremite ili odbacite izmjene.",
@@ -2075,5 +2077,7 @@
   "Move up": "Pomakni gore",
   "Move down": "Pomakni dolje",
   "Add or remove bookmark": "Dodaj ili ukloni knjižnu oznaku",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Označava datoteku u Uređivaču ili mapu u Datotekama, ovisno o tome što je zadnje korišteno. Ponovno pokrenite za uklanjanje oznake."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Označava datoteku u Uređivaču ili mapu u Datotekama, ovisno o tome što je zadnje korišteno. Ponovno pokrenite za uklanjanje oznake.",
+  "Search stopped early. Matches can be missing.": "Pretraga je prekinuta prije kraja. Neki rezultati možda nedostaju.",
+  "Ctrl+click to open on the host": "Drži Ctrl i klikni za otvaranje na udaljenom računalu"
 }

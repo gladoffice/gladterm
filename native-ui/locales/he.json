@@ -65,6 +65,7 @@
   "Always allowed": "מותר תמיד",
   "Always blink": "להבהב תמיד",
   "Always use scheme background": "להשתמש תמיד ברקע של ערכת הצבעים",
+  "An incomplete file stays under this name. {}": "קובץ חלקי נשאר בשם הזה. {}",
   "An agent asks for permission": "סוכן מבקש הרשאה",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Claude Code נוסף שולח לכאן אירועים. יש לעבור למסוף או להפעיל את Claude Code בלשונית חדשה.",
   "Another screenshot is in progress. Finish or cancel it first.": "צילום מסך אחר מתבצע כעת. תחילה יש להשלים או לבטל אותו.",
@@ -1215,6 +1216,7 @@
   "Save as…": "שמירה בשם…",
   "Save changes to {}?": "לשמור את השינויים ב״{}״?",
   "Save everything in the current view as one tall picture, including scrollback.": "שמירת כל התוכן בתצוגה הנוכחית, כולל היסטוריית הגלילה, כתמונה גבוהה אחת.",
+  "Save image as…": "שמירת התמונה בשם…",
   "Save or clear drafts in other tabs before resetting the layout.": "יש לשמור או למחוק טיוטות בלשוניות אחרות לפני איפוס הפריסה.",
   "Save or clear your draft before leaving Chat.": "לפני היציאה מהצ׳אט יש לשמור את הטיוטה או לנקות אותה.",
   "Save or discard your edits first.": "תחילה יש לשמור את העריכות או לבטל אותן.",
@@ -2075,5 +2077,7 @@
   "Move up": "הזזה למעלה",
   "Move down": "הזזה למטה",
   "Add or remove bookmark": "הוספה או הסרה של סימנייה",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "הוספת סימנייה לקובץ בעורך או לתיקייה בקבצים, לפי מה שהיה בשימוש אחרון. הפעלה נוספת מסירה את הסימנייה."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "הוספת סימנייה לקובץ בעורך או לתיקייה בקבצים, לפי מה שהיה בשימוש אחרון. הפעלה נוספת מסירה את הסימנייה.",
+  "Search stopped early. Matches can be missing.": "החיפוש נעצר לפני הסוף. ייתכן שחסרות התאמות.",
+  "Ctrl+click to open on the host": "יש ללחוץ עם Ctrl כדי לפתוח במארח"
 }

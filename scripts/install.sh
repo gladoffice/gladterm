@@ -33,7 +33,8 @@ fi
 # NOTICE.md allows another build of these two.
 programs=(7zz ffmpeg)
 shared=("${programs[@]}" "${checkout_notices[@]##*/}" "${archive_notices[@]}")
-own=("${bins[@]}" gladterm-ui gladterm.desktop gladterm.svg "${notices[@]}" lucide-license
+built=("${bins[@]}" gladterm-ui)
+own=("${built[@]}" gladterm.desktop gladterm.svg "${notices[@]}" lucide-license
      "${other_licenses[@]}" "${font_licenses[@]}" "${shell_files[@]}" "${gtk_files[@]}")
 if [[ -f Cargo.toml ]]; then
     notices+=("${checkout_notices[@]}")
@@ -65,6 +66,29 @@ index_types() {
         update-desktop-database -q "${desktop%/*}" || true
     fi
 }
+# Exec is parsed as a desktop entry, then as quoted arguments. No shell is invoked.
+exe=$(printf '%s' "$cli" | sed 's/[\\"$`]/\\&/g; s/\\/\\\\/g; s/%/%%/g')
+# text/plain covers source code and other text. Do not name any type below it or a
+# picture. GLib prefers a program that names the exact type to the default for
+# text/plain, so GladTerm would replace the text editor for that type.
+desktop_entry() { cat <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=$title
+Comment=Resume the last terminal window
+Exec="$exe" %F
+Icon=$profile
+Terminal=false
+MimeType=text/plain;
+Categories=System;TerminalEmulator;
+Actions=New;
+
+[Desktop Action New]
+Name=New terminal window
+Name[zh_CN]=新建终端窗口
+Exec="$exe" open --ui gpui
+DESKTOP
+}
 # The checksum and name of each installed file. 1.0.0-alpha.1 and dev.8 did not
 # write it.
 record=$dir/installed.sha256
@@ -89,11 +113,50 @@ add9d7531d1b21646317a8958e38fc727506fa39d24bdecb44154d943c82753a  LOBE-LICENSE
 1db0ef638a5527da6b45c0c24b824104429d6e72c566634a6306b0ea896a1ace  libghostty-vt.txt
 752daf2fb234ca4a1fa372c073fe127f44b7b90fd2529ae44273a64f9d53da7a  LICENSE-APACHE
 efa1224931b98468f5005f77285457f8d2eab0a77a15941aa10abbab1ae9a74e  LICENSE-zed-xim'
+# The other texts of these two versions. A record knows better what belongs here.
+unrecorded='cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30  LICENSE
+1f6f20a12630e403bd272980976b530dd02437f1cac65aed87dcfe4e9260daab  NOTICE.md
+b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57  lucide-license
+13ac45973594f2148873afe39491c521d9ee1a336003aed354114053c8cacf50  gladterm.svg
+f69aec2ad43f9ee015675ce3c0da092c58af590367757929cc56fc15570ef6ab  theme-licenses.txt
+d19843da1154a6673b0d1fe7a2bd036e630a3059e1261b274cda2abdfb27f57f  7-Zip.txt
+991a56058a01e37032bdc6018f9e15272e73f8f8324dbfc04d178c49c70681f4  FFmpeg.txt
+d66c377db5070ef1442d47519a558300e21791bebec2efa56efc6bfbf6e2c643  CascadiaCode-OFL.txt
+055f91395bbf674dc6e1ef4a06ca5bd43d6080eb34dfb53be0831aa950457722  Geist-OFL.txt
+d741e57d5f865e294df801f96b7b5161a88b211df65887e4358d271c9fc5fb4f  IBMPlexSans-OFL.txt
+262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a  Inter-OFL.txt
+60d55f23c6ce05a81099a762cb67ca2c9b6ea251c7912720998b4c89ebfd4faa  JetBrainsMono-OFL.txt
+bae3beff9e15f1a680c2764c4bbdb25b995b9bf539aeaf8467482a495c75ad0c  JuliaMono-OFL.txt
+6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2  NotoColorEmoji-OFL.txt
+fcac737e761ec63dbfbdce11030a1780161920d80315edba9c8beff1c2bac5a2  SourceHanSans-OFL.txt
+84a7a98c82140fb12c37fe42b93805baa16024cb3e5acc599b7ffe612c55d847  SymbolsNerdFont-LICENSE.txt
+b400acb1a0d46650a3177332d5ee331668be7c8101e54aa9c48af736902df39d  gladterm-chat.sh
+890d4625f62560cf51b48f0833c8df13557a5fbbc75c2456be9fddf0d178519e  gladterm-bashrc
+c304a8246a22d6b681d6d3fe66a267a69fcc4b0b3f89a6439af4c880cc1dae7f  gladterm-zsh/.zshenv
+e1ee3a1ad3c66ca4d8be25c59c723ba22a58e4778a70445c466153908d0c7fab  ui/app.py
+1ba9a3bb591f3c525c6aaa13ebf69c76df789b9426718fb013e5c126477b1ddc  ui/grid.py
+7d94d72b9440d336de418475075badbb810fb610c0a8a69cabcf4a6523b3113d  ui/style.css
+dc8c68806f326b198c67b299e0f262a4b2ca40d70eef1d8a572cb6c5115cdd01  ui/wire.py
+6ed96f19a7b05e3accc7a8c81822222ba082d311e5abf42516a95149792a5444  gladterm-bashrc
+216ac1e74c66fb77cab34aadb9b5880c94e91e1ec4b3876a33097c1e7be5c007  gladterm-chat.sh
+7daf74f9151341077d7be0c0b8c254741f36929936446e4e50b2908b43dc0be4  gladterm.svg
+20e1d5c74477ae75a25f9c3e377cb89a2bf47f8a084b8282ded3a801c32bc396  gladterm-zsh/.zshenv
+80504ac8baf6c99f16a6cad34decc46978f67f7a78d923d5431e82c559924cbe  NOTICE.md
+c52afd22b156330cb7af446b66d69075f58c39c1fbc18251c66b2a4abb4d13c3  theme-licenses.txt
+6d75cb6373f4862487017209ac9a5fd2f5338d1e4eb6f7d3535c8e42bd918cd8  ui/app.py
+67d2fbf04509f2991ec4e995e739367c9d051014ecaec0fd95e7c2ce7a0f979d  ui/grid.py'
+# Both wrote this entry, dev.8 without the files to open.
+entry=$(desktop_entry | sha256sum)
+unrecorded+=$'\n'"${entry%% *}  gladterm.desktop"
+entry=$(desktop_entry | sed 's/ %F$//; /^MimeType=/d' | sha256sum)
+unrecorded+=$'\n'"${entry%% *}  gladterm.desktop"
 if [[ -e $record || -L $record ]]; then
     # A list of the user must not decide what goes away.
     [[ -f $record && ! -L $record && $(head -n 1 -- "$record") == "$header" ]] \
         || die "Move the existing $record out of the way first."
     recorded+=$'\n'$(< "$record")
+else
+    recorded+=$'\n'$unrecorded
 fi
 # Whether this is still the file that an installer put there. Others stay.
 ours() {
@@ -108,10 +171,12 @@ taken() {
     [[ -L $dir/$1 ]] || { [[ -e $dir/$1 ]] && ! ours "$1" && ! cmp -s "$stage/$1" "$dir/$1"; }
 }
 # The first program file that is not the recorded one. The installer of
-# 1.0.0-alpha.1 replaces them and leaves the record as it was.
+# 1.0.0-alpha.1 replaces them and leaves the record as it was. Nobody knows the
+# programs of an installation without a record, which can be built from source.
 changed() {
     local file
     for file in "${own[@]}"; do
+        if [[ ! -f $record && -L $cli && " ${built[*]} " == *" $file "* ]]; then continue; fi
         if [[ -e $dir/$file || -L $dir/$file ]] && ! ours "$file"; then
             printf '%s\n' "$file"
             return
@@ -129,18 +194,18 @@ if [[ -e $dir || -L $dir ]]; then
 fi
 
 if (( $# )); then
-    if [[ -f $record ]]; then
-        file=$(changed)
-        # Without its links, the rest would block every later installation.
-        [[ -z $file ]] || die "Nothing was removed, because $dir/$file has changed since the installation. An older installer can do that. Run this installer without --uninstall to replace it, then uninstall again."
-    fi
-    rm -f -- "$cli" "$desktop" "$icon"
+    file=$(changed)
+    # Without its links, the rest would block every later installation.
+    [[ -z $file ]] || die "Nothing was removed, because $dir/$file has changed since the installation. An older installer can do that. Run this installer without --uninstall to replace it, then uninstall again."
     for file in "${own[@]}" "${shared[@]}"; do
         if ours "$file"; then rm -- "$dir/$file"; fi
     done
     if [[ ! -f $record ]]; then
-        for file in "${own[@]}"; do rm -f -- "$dir/$file"; done
+        for file in "${built[@]}"; do rm -f -- "$dir/$file"; done
     fi
+    # Last, because without a record the link tells that the programs are ours. An
+    # interrupted removal can run again.
+    rm -f -- "$cli" "$desktop" "$icon"
     rm -f -- "$record"
     for path in "$dir/ui" "$dir/plugins" "$dir/gladterm-zsh" "$dir"; do
         if [[ -d $path ]]; then rmdir -- "$path" || die "Kept additional files under $dir."; fi
@@ -176,31 +241,11 @@ for file in "${gtk_files[@]}"; do
     install -Dm644 "$file" "$stage/$file"
 done
 
-# Exec is parsed as a desktop entry, then as quoted arguments. No shell is invoked.
-exe=$(printf '%s' "$cli" | sed 's/[\\"$`]/\\&/g; s/\\/\\\\/g; s/%/%%/g')
-# text/plain covers source code and other text. Do not name any type below it or a
-# picture. GLib prefers a program that names the exact type to the default for
-# text/plain, so GladTerm would replace the text editor for that type.
-cat > "$stage/gladterm.desktop" <<DESKTOP
-[Desktop Entry]
-Type=Application
-Name=$title
-Comment=Resume the last terminal window
-Exec="$exe" %F
-Icon=$profile
-Terminal=false
-MimeType=text/plain;
-Categories=System;TerminalEmulator;
-Actions=New;
-
-[Desktop Action New]
-Name=New terminal window
-Name[zh_CN]=新建终端窗口
-Exec="$exe" open --ui gpui
-DESKTOP
+desktop_entry > "$stage/gladterm.desktop"
 
 sums=$(cd "$stage" && find . -type f -printf '%P\0' | sort -z | xargs -0 sha256sum)
-mapfile -t staged < <(cut -c67- <<< "$sums")
+names=$(cut -c67- <<< "$sums")
+mapfile -t staged <<< "$names"
 printf '%s\n' "$header" "$sums" > "$stage/installed.sha256"
 
 # Another program does its work. An old notice would hide the current licenses.

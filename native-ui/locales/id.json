@@ -65,6 +65,7 @@
   "Always allowed": "Selalu diizinkan",
   "Always blink": "Selalu berkedip",
   "Always use scheme background": "Selalu gunakan latar belakang skema warna",
+  "An incomplete file stays under this name. {}": "Berkas yang tidak lengkap tetap ada dengan nama ini. {}",
   "An agent asks for permission": "Sebuah agen meminta izin",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Claude Code lain mengirim peristiwa ke sini. Gunakan Terminal atau mulai Claude Code di tab baru.",
   "Another screenshot is in progress. Finish or cancel it first.": "Tangkapan layar lain sedang berlangsung. Selesaikan atau batalkan dahulu.",
@@ -1215,6 +1216,7 @@
   "Save as…": "Simpan sebagai…",
   "Save changes to {}?": "Simpan perubahan pada “{}”?",
   "Save everything in the current view as one tall picture, including scrollback.": "Simpan semua isi tampilan saat ini, termasuk riwayat gulir, sebagai satu gambar tinggi.",
+  "Save image as…": "Simpan gambar sebagai…",
   "Save or clear drafts in other tabs before resetting the layout.": "Simpan atau hapus draf di tab lain sebelum mereset tata letak.",
   "Save or clear your draft before leaving Chat.": "Simpan atau kosongkan draf sebelum meninggalkan Obrolan.",
   "Save or discard your edits first.": "Simpan atau buang perubahan dahulu.",
@@ -2075,5 +2077,7 @@
   "Move up": "Pindahkan ke atas",
   "Move down": "Pindahkan ke bawah",
   "Add or remove bookmark": "Tambah atau hapus markah",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Tandai berkas di Editor atau folder di Berkas, mana yang terakhir dipakai. Jalankan lagi untuk menghapus markah."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Tandai berkas di Editor atau folder di Berkas, mana yang terakhir dipakai. Jalankan lagi untuk menghapus markah.",
+  "Search stopped early. Matches can be missing.": "Pencarian berhenti lebih awal. Sebagian kecocokan mungkin tidak ada.",
+  "Ctrl+click to open on the host": "Ctrl+klik untuk membuka di host"
 }

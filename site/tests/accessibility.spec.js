@@ -3,13 +3,19 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
-const click = (selector) => (page) => page.locator(selector).click();
+const click = (selector, opened) => async (page) => {
+  await page.locator(selector).click();
+  if (opened) await expect(page.locator(opened)).toBeVisible();
+};
 // Each kind of page, and the parts of the home page and its demo that appear on demand.
 const kinds = [
   ['/', click('.language summary')],
   ['/', click('[data-mode=terminal]')],
   ['/', click('[data-show=session]')],
-  ['/', click('#demo-notifications')],
+  // The open window covers a part of this button.
+  ['/', click('#demo-notifications', '.picker'), '#find-in-conversation'],
+  ['/', click('[data-panel=layout]', '.sample .layout')],
+  ['/', click('[data-panel=chat]', '.sample-chat')],
   // The demo has its own switch and starts dark.
   ['/', click('#demo-colors')],
   [
@@ -40,18 +46,16 @@ for (const [colorScheme, width] of [
     test.setTimeout(90000);
     await page.emulateMedia({ colorScheme });
     await page.setViewportSize({ width, height: 844 });
-    for (const [i, [path, act]] of kinds.entries()) {
+    for (const [i, [path, act, covered]] of kinds.entries()) {
       await page.goto(path);
       await act?.(page);
       await page.evaluate(axe);
-      const found = await page.evaluate(async () => {
-        // An open window of the demo hides parts of the controls behind it.
-        const area = document.querySelector('.picker:not([hidden])') ?? document;
-        const { violations } = await axe.run(area, {
+      const found = await page.evaluate(async (exclude) => {
+        const { violations } = await axe.run({ include: document, exclude }, {
           runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'],
         });
         return violations.flatMap(({ id, nodes }) => nodes.map(({ target }) => id + ' ' + target));
-      });
+      }, covered ? [covered] : []);
       expect.soft(found, path + ' ' + i).toEqual([]);
     }
   });
@@ -177,8 +181,12 @@ test('keep the Chat search in reach at 320 px with large text', async ({ page })
     await page.goto(path);
     await page.locator('.screen').evaluate((el) => el.style.setProperty('--zoom', 1.25));
     const pane = await page.locator('.chat-head').boundingBox();
-    const search = await page.locator('#find-in-conversation').boundingBox();
+    const button = page.locator('#find-in-conversation');
+    const search = await button.boundingBox();
+    expect(search.x).toBeGreaterThanOrEqual(pane.x);
     expect(search.x + search.width).toBeLessThanOrEqual(pane.x + pane.width);
+    await button.click();
+    await expect(page.locator('.picker input')).toBeFocused();
   }
 });
 

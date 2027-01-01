@@ -649,6 +649,7 @@ impl Prompt {
                 data: self.data,
             },
             Review::Transcript(_) | Review::Viewport(_) | Review::Thread(_) => Command::Input {
+                movement: false,
                 id: self.id,
                 errors: 0,
                 expected: Some(latest.seq),
@@ -1325,6 +1326,10 @@ enum Command {
         /// How many errors the window had shown when the user typed this.
         #[serde(skip)]
         errors: u64,
+        /// Only reports of a moved mouse, which the service may drop. An older
+        /// service ignores this.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        movement: bool,
     },
     ClearScrollback {
         id: u64,
@@ -1376,6 +1381,12 @@ impl Answer {
         Some((file, local_reader(self.reader.as_deref()?)?))
     }
 }
+
+/// The most bytes in one input.
+pub const MAX_INPUT: usize = 128 * 1024;
+pub const TOO_LONG: &str = "Paste in chunks smaller than 128 KiB.";
+/// How many requests can wait for the service.
+const WAITING: usize = 128;
 
 type Accepted = Result<(), String>;
 pub(crate) type Response = Result<Answer, String>;
@@ -1560,7 +1571,7 @@ impl Session {
             mut control,
             frames,
         } = self;
-        let (commands, queue) = async_channel::bounded(128);
+        let (commands, queue) = async_channel::bounded(WAITING);
         let (pacing, intervals) = async_channel::bounded(1);
         let hides = Arc::new(AtomicU64::new(1));
         let hidden = hides.clone();
@@ -1603,6 +1614,11 @@ impl Session {
 }
 
 impl View {
+    /// Whether movement of the mouse should be dropped. It is the only input that
+    /// may be: the next movement or click tells the program the position again.
+    pub fn is_behind(&self) -> bool {
+        self.commands.len() >= WAITING / 4
+    }
     pub fn detach(&self) {
         // A rendered frame can still hold the page after the tab is gone.
         self.commands.close();
@@ -1613,9 +1629,9 @@ impl View {
             return Err("Disconnected. Reattach to the session.".into());
         }
         if let Command::Input { data, .. } = &msg
-            && data.len() > 128 * 1024
+            && data.len() > MAX_INPUT
         {
-            return Err("Paste in chunks smaller than 128 KiB.".into());
+            return Err(TOO_LONG.into());
         }
         self.commands.try_send((msg, completion)).map_err(|_| {
             "Queue full. Some input was lost. Check the line before pressing Enter.".into()
@@ -1738,16 +1754,24 @@ impl View {
     pub fn hides(&self) -> u64 {
         self.hides.load(Relaxed)
     }
-    pub fn input(&self, data: Vec<u8>, target: Option<Foreground>) -> Accepted {
+    /// Whether the user cannot know the last error yet.
+    pub fn just_warned(&self) -> bool {
+        self.warned.is_some_and(|at| at.elapsed() < NOTICED)
+    }
+    /// The bytes of a paste. Typing goes on after a refused one, but a Return that
+    /// was meant for the pasted text would run what is at the prompt.
+    pub fn encode_paste(&mut self, text: &str, bracketed: bool) -> Result<Vec<u8>, &'static str> {
+        crate::grid::paste(text, bracketed).inspect_err(|_| self.saw_error())
+    }
+    pub fn input(&self, data: Vec<u8>, target: Option<Foreground>, movement: bool) -> Accepted {
         // Nobody reads a message this fast, and Return would run what is left at
         // the prompt.
-        if matches!(data[..], [b'\r' | b'\n'])
-            && self.warned.is_some_and(|at| at.elapsed() < NOTICED)
-        {
+        if matches!(data[..], [b'\r' | b'\n']) && self.just_warned() {
             return Ok(());
         }
         self.send(
             Command::Input {
+                movement,
                 id: self.id,
                 data,
                 errors: self.errors,
@@ -1766,6 +1790,7 @@ impl View {
         target: Option<Foreground>,
     ) -> Result<Waiting, String> {
         self.request(Command::Input {
+            movement: false,
             id: self.id,
             data,
             errors: self.errors,
@@ -2059,6 +2084,7 @@ async fn write_commands(
                 data,
                 expected: None,
                 target,
+                movement,
                 ..
             } = &mut request
             && !stands_alone(data)
@@ -2071,6 +2097,7 @@ async fn write_commands(
                             data: more,
                             target: next_target,
                             expected: None,
+                            movement: moved,
                             ..
                         },
                         None,
@@ -2078,7 +2105,9 @@ async fn write_commands(
                         && data.len() + more.len() <= 4095
                         && !stands_alone(&more) =>
                     {
-                        data.extend(more)
+                        data.extend(more);
+                        // Together with a key it must arrive.
+                        *movement &= moved;
                     }
                     other => {
                         pending = Some(other);
@@ -2417,6 +2446,7 @@ mod tests {
             assert!(future::poll_once(writer.as_mut()).await.is_none());
             for byte in b" ab\r" {
                 let key = Command::Input {
+                    movement: false,
                     id: 1,
                     errors: 0,
                     data: vec![*byte],
@@ -2446,11 +2476,84 @@ mod tests {
     fn return_waits_until_the_user_can_know_an_error() {
         // The queue has room for one.
         let (mut view, _writer) = View::unconnected(Access::Control);
-        let input = |view: &View, text: &str| view.input(text.into(), None).is_ok();
+        let input = |view: &View, text: &str| view.input(text.into(), None, false).is_ok();
         view.saw_error();
         assert!(input(&view, "\r") && input(&view, "\r") && input(&view, "a"));
         view.warned = Instant::now().checked_sub(NOTICED);
         assert!(!input(&view, "\r"));
+    }
+
+    #[test]
+    fn movement_during_a_stall_leaves_room_for_clicks_and_keys() {
+        let (mut view, _) = View::unconnected(Access::Control);
+        let (commands, queue) = async_channel::bounded(WAITING);
+        view.commands = commands;
+        for column in 1..1000 {
+            if !view.is_behind() {
+                let report = format!("\x1b[<35;{column};1M");
+                view.input(report.into(), None, true).unwrap();
+            }
+        }
+        let typed = ["\x1b[<0;9;1M", "\x1b[<0;9;1m", "l", "s", "\r"];
+        for data in typed {
+            view.input(data.into(), None, false).unwrap();
+        }
+        let sent: Vec<_> = std::iter::from_fn(|| queue.try_recv().ok())
+            .filter_map(|(command, _)| match command {
+                Command::Input { data, .. } => Some(String::from_utf8(data).unwrap()),
+                _ => None,
+            })
+            .collect();
+        assert!(sent.ends_with(&typed.map(String::from)));
+        // The program saw where the movement began.
+        assert_eq!(sent[0], "\x1b[<35;1;1M");
+    }
+
+    #[test]
+    fn a_return_after_a_refused_paste_runs_nothing() {
+        let (mut view, _writer) = View::unconnected(Access::Control);
+        let long = "a".repeat(200 * 1024);
+        assert_eq!(view.encode_paste(&long, true), Err(TOO_LONG));
+        view.input(b"\r".into(), None, false).unwrap();
+        assert_eq!(view.commands.len(), 0);
+        view.input(b"a".into(), None, false).unwrap();
+        assert_eq!(view.commands.len(), 1);
+    }
+
+    #[test]
+    fn only_movement_alone_is_marked_for_the_service() {
+        async_io::block_on(async {
+            let (client, server) = local::pair().unwrap();
+            let mut connection = Connection(BufReader::new(client));
+            let mut peer = BufReader::new(server);
+            let (mut view, _) = View::unconnected(Access::Control);
+            let (commands, queue) = async_channel::bounded(8);
+            view.commands = commands;
+            let (events, _updates) = async_channel::bounded(1);
+            let user = async {
+                // The first goes alone. What waits at its reply goes together.
+                for batch in [[true; 3], [true, true, false], [false, true, true]] {
+                    for movement in batch {
+                        view.input(b"m".into(), None, movement).unwrap();
+                    }
+                    for part in [&batch[..1], &batch[1..]] {
+                        let mut packet = String::new();
+                        peer.read_line(&mut packet).await.unwrap();
+                        let sent: Value = serde_json::from_str(&packet).unwrap();
+                        assert_eq!(sent["data"].as_array().unwrap().len(), part.len());
+                        let marked = sent.get("movement") == Some(&json!(true));
+                        assert_eq!(marked, part.iter().all(|&m| m), "{packet}");
+                        peer.get_mut().write_all(b"{\"ok\":true}\n").await.unwrap();
+                    }
+                    Timer::after(Duration::from_millis(50)).await;
+                }
+            };
+            let writer = async {
+                let _ = write_commands("", &mut connection, &queue, &events).await;
+                panic!("the connection ended");
+            };
+            future::or(user, writer).await;
+        });
     }
 
     #[test]
@@ -2465,6 +2568,7 @@ mod tests {
             tx.try_send((Command::Directory { id: 1 }, Some(done)))
                 .unwrap();
             let key = Command::Input {
+                movement: false,
                 id: 1,
                 errors: 0,
                 data: b"cd /\r".to_vec(),
@@ -2509,6 +2613,7 @@ mod tests {
             let (events, updates) = async_channel::bounded::<Event>(1);
             let input = |text: &str, errors| {
                 let key = Command::Input {
+                    movement: false,
                     id: 1,
                     errors,
                     data: text.into(),
@@ -2768,6 +2873,7 @@ mod tests {
             program: "agent".into(),
         };
         let adapter = Command::Input {
+            movement: false,
             id: 1,
             errors: 0,
             data: b"message\r".to_vec(),
@@ -2897,6 +3003,7 @@ mod tests {
                 assert!(changed(refused.recv().await.unwrap()));
                 assert!(waiting.is_empty());
                 let key = Command::Input {
+                    movement: false,
                     id: 1,
                     errors: 0,
                     data: b"x".to_vec(),

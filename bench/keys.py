@@ -5,11 +5,11 @@ import ctypes as c
 import os
 import subprocess as sp
 import sys
-import tempfile
 from contextlib import closing
 from pathlib import Path
 from time import monotonic, sleep
 
+import private
 from daemon import Client, painters, report
 from gui import ROOT, process
 
@@ -104,35 +104,11 @@ def measure(client):
 
 
 if __name__ == "__main__":
-    if "--private" in sys.argv:
-        with process(
-            ROOT / "target/release/gladtermd", Path.home() / "socket", cwd=Path.home()
-        ):
-            sleep(0.2)
-            with closing(Client(Path.home() / "socket")) as client:
-                measure(client)
-    else:
-        with tempfile.TemporaryDirectory() as home:
-            sp.run(
-                [
-                    "xvfb-run",
-                    "-a",
-                    "-s",
-                    "-screen 0 1600x1100x24",
-                    sys.executable,
-                    __file__,
-                    "--private",
-                ],
-                env={
-                    "GDK_BACKEND": "x11",
-                    "PATH": os.environ["PATH"],
-                    "PS1": "$ ",
-                    "LANG": "C.UTF-8",
-                    "GLADTERM_UPDATE_PORT": "0",
-                    "PIPEWIRE_REMOTE": "none",
-                    "PULSE_SERVER": "unix:/dev/null",
-                    "ALSA_CONFIG_PATH": "/dev/null",
-                    "HOME": home,
-                },
-                check=True,
-            )
+    private.require()
+    os.environ["PS1"] = "$ "
+    with process(
+        ROOT / "target/release/gladtermd", Path.home() / "socket", cwd=Path.home()
+    ):
+        sleep(0.2)
+        with closing(Client(Path.home() / "socket")) as client:
+            measure(client)

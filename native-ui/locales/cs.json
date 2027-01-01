@@ -65,6 +65,7 @@
   "Always allowed": "Vždy povoleno",
   "Always blink": "Vždy blikat",
   "Always use scheme background": "Vždy použít pozadí barevného schématu",
+  "An incomplete file stays under this name. {}": "Pod tímto názvem zůstává neúplný soubor. {}",
   "An agent asks for permission": "Agent žádá o oprávnění",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Události sem posílá i jiný Claude Code. Použijte terminál nebo spusťte Claude Code na nové kartě.",
   "Another screenshot is in progress. Finish or cancel it first.": "Právě probíhá jiné pořizování snímku obrazovky. Nejprve ho dokončete nebo zrušte.",
@@ -1215,6 +1216,7 @@
   "Save as…": "Uložit jako…",
   "Save changes to {}?": "Uložit změny v souboru „{}“?",
   "Save everything in the current view as one tall picture, including scrollback.": "Uložit celý obsah aktuálního zobrazení včetně historie výstupu jako jeden vysoký obrázek.",
+  "Save image as…": "Uložit obrázek jako…",
   "Save or clear drafts in other tabs before resetting the layout.": "Před obnovením výchozího rozvržení uložte nebo vymažte koncepty na ostatních kartách.",
   "Save or clear your draft before leaving Chat.": "Před opuštěním chatu uložte nebo vymažte koncept.",
   "Save or discard your edits first.": "Nejprve uložte nebo zahoďte úpravy.",
@@ -2075,5 +2077,7 @@
   "Move up": "Přesunout nahoru",
   "Move down": "Přesunout dolů",
   "Add or remove bookmark": "Přidat nebo odebrat záložku",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Přidá záložku na soubor v Editoru nebo složku v Souborech, podle toho, co jste použili naposledy. Opětovným spuštěním záložku odeberete."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Přidá záložku na soubor v Editoru nebo složku v Souborech, podle toho, co jste použili naposledy. Opětovným spuštěním záložku odeberete.",
+  "Search stopped early. Matches can be missing.": "Hledání skončilo předčasně. Některé shody mohou chybět.",
+  "Ctrl+click to open on the host": "Podržte Ctrl a kliknutím otevřete na hostiteli"
 }

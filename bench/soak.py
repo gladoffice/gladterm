@@ -19,6 +19,7 @@ from time import monotonic as now
 from time import process_time, sleep
 
 import daemon as bench
+from engines import has_ghostty
 
 TARGET = Path(__file__).resolve().parents[1] / "target"
 HISTORY_LIMIT = 4000  # Keep in step with src/screen.rs and native/ghostty.c.
@@ -312,6 +313,7 @@ def run(log, args):
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            process_group=0,  # Ctrl+C stops only the driver, which then ends the daemon.
             preexec_fn=die_with_driver,  # noqa: PLW1509 - single-threaded driver
         )
         test = Soak(daemon.pid, path, log, args.engine)
@@ -359,12 +361,18 @@ def main():
     args = parser.parse_args()
     if not (10 <= args.period <= args.seconds <= 28800):
         parser.error("require 10 <= period <= seconds <= 28800")
+    if args.engine == "libghostty" and not has_ghostty(TARGET / "release/gladtermd"):
+        parser.error("build a release gladtermd with Ghostty")
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     os.nice(15)
     out = TARGET / "soak"
     out.mkdir(exist_ok=True)
-    with (out / f"{args.engine}-{args.log}.jsonl").open("a") as stream:
+
+    def no_follow(path, flags):
+        return os.open(path, flags | os.O_NOFOLLOW, 0o600)
+
+    with open(out / f"{args.engine}-{args.log}.jsonl", "a", opener=no_follow) as stream:
         fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
         stream.truncate(0)
         start = now()

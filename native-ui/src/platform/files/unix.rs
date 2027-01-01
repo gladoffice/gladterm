@@ -60,6 +60,11 @@ pub fn for_programs(path: &Path) -> &Path {
     path
 }
 
+/// Only Windows has paths that name another computer.
+pub fn same_computer(_: &Path, _: &Path) -> bool {
+    true
+}
+
 /// Every name of an existing entry is fine here. Windows has exceptions.
 pub fn special(_: &std::ffi::OsStr) -> bool {
     false
@@ -122,17 +127,17 @@ impl Inodes {
 /// the lock instead of `file`.
 pub fn lock_to_save(file: &File) -> Result<Option<File>, fs::TryLockError> {
     let error = fs::TryLockError::Error;
-    match file.try_lock() {
+    let lock = match file.try_lock() {
         // NFS refuses an exclusive lock on a file opened for reading. A shared
         // one would let two windows save at the same time.
         Err(fs::TryLockError::Error(e)) if e.raw_os_error() == Some(libc::EBADF) => {
             let path = system::pinned_path(file).map_err(error)?;
             let writable = File::options().write(true).open(path).map_err(error)?;
-            writable.try_lock()?;
-            Ok(Some(writable))
+            writable.try_lock().map(|()| Some(writable))
         }
         result => result.map(|()| None),
-    }
+    };
+    gladterm_control::no_locks::or_local(lock)
 }
 
 #[cfg(all(test, target_os = "linux"))]
@@ -290,10 +295,7 @@ impl<'a> SearchRoot<'a> {
             .open(path)?;
         // Inspect the opened root, even if a parent link or ".." masked it.
         let absolute = system::real_path(&directory)?;
-        if ["/proc", "/sys", "/dev"]
-            .iter()
-            .any(|base| absolute.starts_with(base))
-        {
+        if gladterm_control::search::is_virtual(&absolute) {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
         Ok(Self { path, directory })
@@ -371,10 +373,7 @@ pub(super) fn run(command: &mut Command) -> io::Result<()> {
 // Unlike std::fs::rename, this fails atomically if a file, folder or link
 // already occupies the destination, even if it appeared during a copy.
 pub fn rename_new(source: &Path, destination: &Path) -> io::Result<()> {
-    use std::os::unix::ffi::OsStrExt;
-    let from = CString::new(source.as_os_str().as_bytes())?;
-    let to = CString::new(destination.as_os_str().as_bytes())?;
-    let Err(error) = system::rename_new(&from, &to) else {
+    let Err(error) = rename_step(source, destination) else {
         return Ok(());
     };
     // A link followed by unlink can delete a concurrent save at the old name.
@@ -383,6 +382,59 @@ pub fn rename_new(source: &Path, destination: &Path) -> io::Result<()> {
         Some(libc::EINVAL | libc::EOPNOTSUPP | libc::ENOSYS) => Err(io::Error::other(tr(
             "This filesystem cannot guarantee that existing files are kept. Use your file manager instead.",
         ))),
+        Some(libc::EEXIST)
+            if cfg!(target_os = "linux") && finds_itself(source, destination).unwrap_or(false) =>
+        {
+            rename_twice(source, destination)
+        }
         _ => Err(error),
     }
+}
+
+fn rename_step(source: &Path, destination: &Path) -> io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    let from = CString::new(source.as_os_str().as_bytes())?;
+    let to = CString::new(destination.as_os_str().as_bytes())?;
+    system::rename_new(&from, &to)
+}
+
+fn identity(path: &Path) -> io::Result<(u64, u64)> {
+    let info = path.symlink_metadata()?;
+    Ok((info.dev(), info.ino()))
+}
+
+/// Whether the new name leads to the same entry only because the folder ignores
+/// upper and lower case. A file with a second name anywhere is never certain.
+fn finds_itself(source: &Path, destination: &Path) -> io::Result<bool> {
+    let folder = |path: &Path| {
+        let info = path.parent().unwrap().metadata()?;
+        io::Result::Ok((info.dev(), info.ino()))
+    };
+    let info = source.symlink_metadata()?;
+    Ok(source.file_name() != destination.file_name()
+        && folder(source)? == folder(destination)?
+        && (info.is_dir() || info.nlink() == 1)
+        && (info.dev(), info.ino()) == identity(destination)?)
+}
+
+/// Linux refuses such a name in one step.
+fn rename_twice(source: &Path, destination: &Path) -> io::Result<()> {
+    let number = u64::from_ne_bytes(gladterm_control::random()?);
+    let name = format!(".gladterm-rename-{number:016x}");
+    let between = source.with_file_name(&name);
+    let wanted = identity(source)?;
+    rename_step(source, &between)?;
+    // Another program can have saved a new file under the old name just before.
+    let moved = if identity(&between).is_ok_and(|found| found == wanted) {
+        rename_step(&between, destination)
+    } else {
+        Err(io::Error::other(tr(
+            "This item changed. Refresh Files and select it again.",
+        )))
+    };
+    moved.map_err(|error| match rename_step(&between, source) {
+        Ok(()) => error,
+        // Say where the file is now.
+        Err(back) => io::Error::other(format!("{name}: {back}")),
+    })
 }

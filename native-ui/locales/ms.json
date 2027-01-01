@@ -65,6 +65,7 @@
   "Always allowed": "Sentiasa dibenarkan",
   "Always blink": "Sentiasa berkelip",
   "Always use scheme background": "Sentiasa gunakan latar belakang skema warna",
+  "An incomplete file stays under this name. {}": "Fail yang tidak lengkap kekal dengan nama ini. {}",
   "An agent asks for permission": "Ejen meminta keizinan",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Claude Code lain menghantar peristiwa ke sini. Gunakan Terminal atau mulakan Claude Code dalam tab baharu.",
   "Another screenshot is in progress. Finish or cancel it first.": "Tangkapan skrin lain sedang berjalan. Selesaikan atau batalkan dahulu.",
@@ -1215,6 +1216,7 @@
   "Save as…": "Simpan sebagai…",
   "Save changes to {}?": "Simpan perubahan pada “{}”?",
   "Save everything in the current view as one tall picture, including scrollback.": "Simpan semua kandungan paparan semasa, termasuk sejarah tatalan, sebagai satu gambar tinggi.",
+  "Save image as…": "Simpan imej sebagai…",
   "Save or clear drafts in other tabs before resetting the layout.": "Simpan atau kosongkan draf dalam tab lain sebelum menetapkan semula susun atur.",
   "Save or clear your draft before leaving Chat.": "Simpan atau kosongkan draf sebelum meninggalkan Sembang.",
   "Save or discard your edits first.": "Simpan atau buang suntingan dahulu.",
@@ -2075,5 +2077,7 @@
   "Move up": "Alih ke atas",
   "Move down": "Alih ke bawah",
   "Add or remove bookmark": "Tambah atau alih keluar penanda halaman",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Tandakan fail dalam Penyunting atau folder dalam Fail, mengikut yang terakhir digunakan. Jalankan semula untuk mengalih keluar penanda."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Tandakan fail dalam Penyunting atau folder dalam Fail, mengikut yang terakhir digunakan. Jalankan semula untuk mengalih keluar penanda.",
+  "Search stopped early. Matches can be missing.": "Carian berhenti awal. Sesetengah padanan mungkin tiada.",
+  "Ctrl+click to open on the host": "Ctrl+klik untuk buka pada hos"
 }

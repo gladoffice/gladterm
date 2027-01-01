@@ -3,11 +3,11 @@
 import json
 import os
 import subprocess
-import sys
 from contextlib import closing, contextmanager
 from pathlib import Path
 from time import sleep
 
+import private
 from daemon import Client, memory, report
 from desktop import ROOT, controls, process, until, xdo
 
@@ -37,7 +37,6 @@ def gladterm():
             controls() as (win, *_),
         ):
             yield win, gui, daemon
-    sock.unlink(missing_ok=True)
 
 
 @contextmanager
@@ -167,6 +166,5 @@ printf '%s' "$WEZTERM_UNIX_SOCKET" > "$HOME/wez-socket"
 
 
 if __name__ == "__main__":
-    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
-        sys.exit("Run via native-ui/tests/run.sh on a private display.")
+    private.require()
     main()

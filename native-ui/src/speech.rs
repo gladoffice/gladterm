@@ -628,8 +628,8 @@ impl Reader {
         let count = hidden + spoken.len();
         spoken.drain(..spoken.len().saturating_sub(SPOKEN_LINES));
         let mut text = spoken.join("\n");
-        let cut = text.len().saturating_sub(SPOKEN_CHARS);
-        text.drain(..text.ceil_char_boundary(cut));
+        let cut = text.chars().count().saturating_sub(SPOKEN_CHARS);
+        text = text.chars().skip(cut).collect();
         if count > SPOKEN_LINES {
             text = format!("{}\n{text}", msg("{} lines", &[&count]));
         }
@@ -667,6 +667,27 @@ impl Speech {
         self.said = Some((self.count, text));
     }
 
+    /// The pane is hidden. Keep only the last notice that the user heard.
+    pub fn rest(&mut self) {
+        *self = Self {
+            notice: self.notice.take(),
+            ..Self::default()
+        };
+    }
+
+    /// Read a new notice once the user is there to hear it. Without one before,
+    /// this pane has just begun to speak. Nothing interrupts a password, except
+    /// the end of the connection.
+    fn notify(&mut self, notice: &str, heard: bool, offline: bool) {
+        if self.notice.as_deref() == Some(notice) || !heard && self.notice.is_some() {
+            return;
+        }
+        let first = self.notice.replace(notice.to_owned()).is_none();
+        if !first && (offline || !self.secret) && !notice.is_empty() {
+            self.say(crate::i18n::tr(notice).to_owned());
+        }
+    }
+
     /// Keep the position of the terminal for the next tree.
     pub fn locate(&self) -> impl Fn(Point<Pixels>) + 'static + use<> {
         let cells = self.cells.clone();
@@ -702,12 +723,15 @@ impl Speech {
     }
 }
 
+/// A reply with the name of its author, which does not count for the limit.
+pub(crate) fn reply(speaker: &str, text: &str) -> String {
+    format!("{speaker}: {}", excerpt(text))
+}
+
 fn excerpt(text: &str) -> String {
-    let end = text.floor_char_boundary(SPOKEN_CHARS);
-    if end == text.len() {
-        text.to_owned()
-    } else {
-        format!("{}…", &text[..end])
+    match text.char_indices().nth(SPOKEN_CHARS) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text.to_owned(),
     }
 }
 
@@ -783,28 +807,23 @@ impl Client {
             // Messages that still load are not new either.
             speech.section = (!loading).then_some(end);
             if let Some(reply) = reply.filter(|_| !first && heard) {
-                speech.say(excerpt(&reply));
+                speech.say(reply);
             }
         } else {
             speech.section = None;
         }
-        if speech.notice.as_ref() != Some(&self.notice) {
-            let notice = crate::i18n::tr(&self.notice).to_owned();
-            if speech.notice.replace(self.notice.clone()).is_some()
-                && heard
-                && !secret
-                && !notice.is_empty()
-            {
-                speech.say(notice);
-            }
-        }
+        let offline = matches!(self.mode, crate::Mode::Disconnected);
+        speech.notify(&self.notice, heard, offline);
         // The answers are in the title bar, outside of the terminal with the focus.
         let answer = match self.mode {
             crate::Mode::Review { paste: true, .. } => Some("Paste once"),
             crate::Mode::Review { .. } => Some("Cancel"),
             _ => None,
         };
-        let before = std::mem::replace(&mut speech.answer, answer);
+        let before = speech.answer;
+        if heard {
+            speech.answer = answer;
+        }
         if let Some(answer) = answer.filter(|_| heard && before != answer) {
             let answer = crate::i18n::tr(answer).to_owned();
             speech.say(match before {
@@ -877,6 +896,40 @@ mod tests {
             width,
             Default::default(),
         )
+    }
+
+    #[test]
+    fn a_notice_waits_for_the_user() {
+        let mut speech = Speech::default();
+        speech.notify("Old", false, false);
+        speech.notify("Old", true, false);
+        speech.notify("Offline", false, false);
+        assert!(speech.said.is_none());
+        speech.notify("Offline", true, false);
+        assert_eq!(speech.said, Some((1, "Offline".into())));
+        speech.notify("Offline", true, false);
+        assert_eq!(speech.count, 1);
+        // The same after the tab was hidden.
+        speech.rest();
+        speech.notify("Offline", true, false);
+        assert!(speech.said.is_none());
+        speech.rest();
+        speech.notify("Connected", true, false);
+        assert_eq!(speech.said, Some((1, "Connected".into())));
+        // At a hidden password prompt.
+        speech.secret = true;
+        speech.notify("Old", true, false);
+        assert_eq!(speech.count, 1);
+        speech.notify("Offline", true, true);
+        assert_eq!(speech.said, Some((2, "Offline".into())));
+    }
+
+    #[test]
+    fn a_reply_is_cut_after_characters() {
+        let text = "字".repeat(SPOKEN_CHARS);
+        assert_eq!(reply("Claude", &text), format!("Claude: {text}"));
+        let long = format!("{text}字");
+        assert_eq!(reply("Claude", &long), format!("Claude: {text}…"));
     }
 
     #[test]

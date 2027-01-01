@@ -35,6 +35,18 @@ pub(super) struct Space {
 
 pub(super) const TILE_GAP: f32 = 4.;
 
+/// The width of an icon with its name, in a list of this width.
+fn tile_width(list: Pixels, lanes: usize) -> Pixels {
+    (list - px(2. * TILE_GAP)) / lanes as f32
+}
+
+/// The column at this distance from the left edge of the list. The margins
+/// belong to the columns beside them.
+pub(super) fn lane_at(x: Pixels, list: Pixels, lanes: usize) -> usize {
+    let lane = (x - px(TILE_GAP)) / tile_width(list, lanes);
+    (lane.max(0.) as usize).min(lanes - 1)
+}
+
 pub(super) fn row_height(cx: &gpui::App) -> Pixels {
     pane_text(cx).max(px(17.)) + px(4.)
 }
@@ -78,6 +90,13 @@ pub(super) fn value(column: Column, width: u16, text: String) -> Div {
         .truncate()
         .when(column.right(), |d| d.text_right())
         .child(text)
+}
+
+fn text_width(text: &str, w: &Window) -> Pixels {
+    let style = w.text_style();
+    let size = style.font_size.to_pixels(w.rem_size());
+    let run = style.to_run(text.len());
+    w.text_system().layout_line(text, size, &[run], None).width
 }
 
 /// The lines that a page key moves by in a list of `lines`.
@@ -316,11 +335,25 @@ impl Views {
         f32::from(self.look.name_width).max(f32::from(self.width.get()) - others as f32)
     }
 
-    fn details_row(&mut self, index: usize, ui: UiColors, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn details_row(
+        &mut self,
+        index: usize,
+        ui: UiColors,
+        w: &Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let entry = self.tree[index].1.clone();
         let mut row = self.tree_row(index, Some(self.name_width()), ui, cx);
         for (column, width) in self.look.columns.clone() {
-            let text = self.cell(&entry, column, cx);
+            let mut text = self.cell(&entry, column, cx);
+            // The title names the column, so the number says enough in a narrow one.
+            if column == Column::Size
+                && entry.is_dir
+                && let Some(items) = self.known(&entry).items
+                && text_width(&text, w) > px(f32::from(width) - 16.)
+            {
+                text = items.to_string();
+            }
             row = row.child(value(column, width, text));
         }
         // The list is wider than its columns while it is scrolled sideways.
@@ -425,13 +458,15 @@ impl Views {
                 .map(|index| self.tree_row(index, None, ui, cx))
                 .collect(),
             Mode::Details => {
-                let rows = range.map(|index| self.details_row(index, ui, cx)).collect();
+                let rows = range
+                    .map(|index| self.details_row(index, ui, w, cx))
+                    .collect();
                 self.load_counts(cx);
                 rows
             }
             Mode::Icons => {
                 let lanes = self.lanes();
-                let width = (self.width.get() - px(2. * TILE_GAP)) / lanes as f32;
+                let width = tile_width(self.width.get(), lanes);
                 range
                     .map(|line| {
                         let start = line * lanes;
@@ -871,5 +906,20 @@ impl Views {
 
     pub(crate) fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
         self.change_look(|look| look.mode = mode, cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn columns_begin_after_the_margin() {
+        let lane = |x| lane_at(px(x), px(408.), 4);
+        assert_eq!(
+            [0., 103., 105., 203., 205., 407.].map(lane),
+            [0, 0, 1, 1, 2, 3]
+        );
+        assert_eq!((lane(-20.), lane(900.)), (0, 3));
     }
 }

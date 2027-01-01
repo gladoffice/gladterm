@@ -14,7 +14,7 @@ from pathlib import Path
 import classic
 from conflict import conflict
 from crash import window
-from editor import clipboard
+from editor import clipboard, set_clipboard
 from flow import (
     CLI,
     ROOT,
@@ -306,6 +306,7 @@ def selection_actions(heading_y):
     assert clipboard() == heading, repr(clipboard())
     menu(172, 706, 2)  # paste
     menu(172, 706, "last")  # select all
+    set_clipboard("unchanged")
     menu(172, 706, 0)  # cut
     assert clipboard() == heading, repr(clipboard())
     menu(155, heading_y, 1)  # quote the same selection

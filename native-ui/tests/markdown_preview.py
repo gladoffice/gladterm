@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import socket
 import unittest
 from pathlib import Path
 
@@ -164,6 +165,23 @@ class MarkdownPreview(ProjectDesktop):
             wait("replaced picture", lambda: count(BLUE, PAGE) == 0)
             self.assertGreater(count(RED, PAGE), 6000)
             click(380, 380)
+
+    def test_pictures_of_the_web_are_never_requested(self):
+        with socket.create_server(("127.0.0.1", 0)) as server:
+            site = f"http://127.0.0.1:{server.getsockname()[1]}"
+            Image.new("RGB", (48, 48), RED).save("src/chart.png")
+            self.document.write_text(
+                f"# Title\n\n![a]({site}/a.png)\n\n<img src='{site}/b.png'>\n\n"
+                "![](chart.png)\n"
+            )
+            with self.project_window():
+                self.open_document()
+                wait("the local picture", lambda: count(RED, PAGE) > 2000)
+                x("sleep", 1)
+                click(380, 380)
+            server.settimeout(0)
+            with self.assertRaises(BlockingIOError):
+                server.accept()
 
     def test_check_tasks(self):
         text = "# Title\n\n- [ ] one\n- [x] two\n"

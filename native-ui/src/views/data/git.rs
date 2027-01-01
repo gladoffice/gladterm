@@ -220,6 +220,13 @@ pub(in crate::views) fn run_limited(
                     tr("This folder is not in a Git repository. Choose another folder.").into(),
                 );
             }
+            // Its usage follows, which helps nobody here.
+            _ if err.starts_with(b"error: unknown option") => {
+                return Err(msg(
+                    "Cannot start Git. Check the folder and Git installation. {}",
+                    &[&"Git 2.26 or later is needed."],
+                ));
+            }
             _ if !err.is_empty() => return Err(String::from_utf8_lossy(&err).trim().to_owned()),
             Ok(status) => return Err(msg("Git failed ({}). Check the repository.", &[&status])),
             Err(e) => return Err(msg("Cannot read Git output. {}", &[&e])),
@@ -253,6 +260,8 @@ pub(in crate::views) struct History {
     pub graph: Vec<Node>,
     pub columns: usize,
     pub next: Option<Cursor>,
+    /// Why older commits did not load.
+    pub failure: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -488,6 +497,8 @@ pub(in crate::views) struct Patch {
     pub split: Vec<SplitLine>,
     pub highlights: Vec<Option<std::ops::Range<usize>>>,
     pub message: Vec<Row>,
+    /// Why the files are missing. Their list alone can exceed the limit.
+    pub unlisted: Option<&'static str>,
     pub files: Vec<Change>,
 }
 
@@ -508,7 +519,7 @@ fn foreign_filter(scope: &str, key: &str, kinds: &[&str]) -> bool {
         && !(cfg!(windows) && scope == "system" && key.starts_with("filter.lfs."))
 }
 
-fn check_filters(command: impl Fn() -> Command) -> Result<(), String> {
+fn check_filters(root: &Path, command: impl Fn() -> Command) -> Result<(), String> {
     // --no-ext-diff and --no-textconv do not disable clean filters.
     let (list, truncated) =
         run(command().args(["config", "-z", "--list", "--name-only", "--show-scope"]))?;
@@ -530,9 +541,7 @@ fn check_filters(command: impl Fn() -> Command) -> Result<(), String> {
     if !own {
         // Git leaves out the settings of a repository that it does not trust.
         // Usually it says so now. Else only a repository without any may go on.
-        let query = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
-        let (folder, _) = run(command().args(query))?;
-        let settings = Path::new(folder.trim_end_matches(['\r', '\n'])).join("config");
+        let settings = source::shared_folder(root, command())?.join("config");
         let none = match settings.metadata() {
             Ok(file) => file.len() == 0,
             Err(e) => e.kind() == io::ErrorKind::NotFound,
@@ -585,16 +594,21 @@ pub(super) fn diff(
             return Err(tr("Select a commit from Git history.").into());
         }
         cmd.args([
+            // The repository can choose another way for -m.
+            "-c",
+            "log.diffMerges=first-parent",
             "show",
             "--date=format:%Y-%m-%d %H:%M:%S %z",
             DETAILS,
             "--encoding=UTF-8",
             "--no-show-signature",
             "--no-notes",
-            "--diff-merges=first-parent",
+            // Git before 2.31 has no --diff-merges=first-parent.
+            "-m",
+            "--first-parent",
         ]);
     } else {
-        check_filters(|| git(root))?;
+        check_filters(root, || git(root))?;
         cmd.arg("diff");
     }
     let commit = revision.is_some();
@@ -728,6 +742,8 @@ fn patch(
 fn patch_document(root: &Path, text: &str, truncated: bool, commit: bool) -> Document {
     let mut patch = Patch::default();
     let mut clipped = truncated;
+    // Else a message alone exceeded the limit, and nobody knows the files.
+    let listed = !commit || text.contains('\0');
     let changes = if commit {
         let (message, rest) = text.split_once('\0').unwrap_or((text, ""));
         let (fields, text) = message.split_once("\n\n").unwrap_or((message, ""));
@@ -751,7 +767,14 @@ fn patch_document(root: &Path, text: &str, truncated: bool, commit: bool) -> Doc
     } else {
         text
     };
-    let (raw, body) = changes.split_once("\0\0").unwrap_or(("", ""));
+    let (raw, body) = match changes.split_once("\0\0") {
+        Some(parts) => parts,
+        None => {
+            let text = tr("Git returned too many changes. Use Git in the terminal.");
+            patch.unlisted = (truncated && listed).then_some(text);
+            ("", patch.unlisted.unwrap_or(""))
+        }
+    };
     let mut records = raw.split_terminator('\0');
     let mut doc = lines(body, clipped);
     let mut sections = doc

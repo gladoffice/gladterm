@@ -41,6 +41,7 @@ mod multi;
 pub(crate) use drop::offered;
 pub(crate) use multi::Batch;
 mod navigation;
+pub(crate) use navigation::{resolve, typed};
 mod order;
 mod outline;
 mod place;

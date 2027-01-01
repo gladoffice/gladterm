@@ -5,7 +5,8 @@ import resource
 from time import sleep
 
 from cli import APP, BASH, HOME, main
-from flow import screen, wait, x
+from crash import window
+from flow import screen, title, wait, x
 from sessions import close_window
 
 from tests.test_daemon import visible
@@ -57,7 +58,24 @@ def exercise(cli):
     # A window that cannot save its layout keeps the last good one.
     close_window(cli.wid)
     wait("saved layout", LAYOUT.is_file)
-    json.loads(LAYOUT.read_text())
+    wait(
+        "first window closed",
+        lambda: not any(s["controlled"] for s in cli.api.call("list")["sessions"]),
+    )
+    saved = LAYOUT.read_bytes()
+    with window(cli=START) as wid:
+        title(wid, "Session 1")
+        cli.json("tab", "new", "--", *BASH)
+        pid = int(x("getwindowpid", wid))
+        limit(pid, 0)
+        close_window(wid)
+        title(wid, "Save failed")
+        assert LAYOUT.read_bytes() == saved
+        limit(pid, resource.RLIM_INFINITY)
+        x("key", "Escape")
+        close_window(wid)
+        wait("new layout", lambda: LAYOUT.read_bytes() != saved)
+    assert len(json.loads(LAYOUT.read_text())["tabs"]) > len(json.loads(saved)["tabs"])
 
 
 def pictured(cli):

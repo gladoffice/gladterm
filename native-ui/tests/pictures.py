@@ -192,6 +192,7 @@ class Pictures(Desktop):
 
         def wakeups(app):
             """How often the main thread of the window woke up in two seconds."""
+
             def count():
                 status = Path(f"/proc/{app.pid}/status").read_text()
                 return int(status.partition("\nvoluntary_ctxt_switches:")[2].split()[0])
@@ -208,6 +209,7 @@ class Pictures(Desktop):
                 "other tab",
                 lambda: not any(solid(c, 0, 0, 4, 2) for c in (RED, BLUE)),
             )
+            self.addCleanup(self.api.call, "close", id=self.sid + 1)
             sleep(1)
             hidden = wakeups(app)
             send("\x1b_Ga=a,i=1,s=1\x1b\\")

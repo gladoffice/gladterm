@@ -65,6 +65,7 @@
   "Always allowed": "Alati lubatud",
   "Always blink": "Vilgub alati",
   "Always use scheme background": "Kasuta alati värviskeemi tausta",
+  "An incomplete file stays under this name. {}": "Selle nimega jääb alles poolik fail. {}",
   "An agent asks for permission": "Agent küsib luba",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Siia saadab sündmusi ka teine Claude Code. Kasuta terminali või käivita Claude Code uuel kaardil.",
   "Another screenshot is in progress. Finish or cancel it first.": "Teine ekraanipilt on pooleli. Lõpeta või tühista see esmalt.",
@@ -1215,6 +1216,7 @@
   "Save as…": "Salvesta nimega…",
   "Save changes to {}?": "Kas salvestada faili „{}“ muudatused?",
   "Save everything in the current view as one tall picture, including scrollback.": "Salvesta kogu praeguse vaate sisu koos kerimisajalooga ühe kõrge pildina.",
+  "Save image as…": "Salvesta pilt nimega…",
   "Save or clear drafts in other tabs before resetting the layout.": "Enne paigutuse lähtestamist salvesta või kustuta teiste kaartide mustandid.",
   "Save or clear your draft before leaving Chat.": "Enne vestlusest väljumist salvesta või tühjenda mustand.",
   "Save or discard your edits first.": "Esmalt salvesta muudatused või loobu neist.",
@@ -2075,5 +2077,7 @@
   "Move up": "Liiguta üles",
   "Move down": "Liiguta alla",
   "Add or remove bookmark": "Lisa või eemalda järjehoidja",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Lisab järjehoidja Redaktori failile või Failide kaustale, olenevalt sellest, kumba viimati kasutati. Järjehoidja eemaldamiseks käivita uuesti."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Lisab järjehoidja Redaktori failile või Failide kaustale, olenevalt sellest, kumba viimati kasutati. Järjehoidja eemaldamiseks käivita uuesti.",
+  "Search stopped early. Matches can be missing.": "Otsing peatus enne lõppu. Mõni vaste võib puududa.",
+  "Ctrl+click to open on the host": "Ctrl+klõpsuga ava hostis"
 }

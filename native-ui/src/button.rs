@@ -5,10 +5,10 @@ use crate::{
     theme::{Theme, UiColors},
 };
 use gpui::{
-    App, BoxShadow, ClickEvent, Div, ElementId, FocusHandle, Global, MouseButton, Pixels, Point,
-    Rgba, Role, SharedString, Stateful, Window, WindowId, div, prelude::*, px, rgb,
+    AccessibleAction, App, BoxShadow, ClickEvent, Div, ElementId, FocusHandle, Global, MouseButton,
+    Pixels, Point, Rgba, Role, SharedString, Stateful, Window, WindowId, div, prelude::*, px, rgb,
 };
-use std::{cell::Cell, collections::HashMap, time::Duration};
+use std::{cell::Cell, collections::HashMap, rc::Rc, time::Duration};
 
 /// A press that was meant for something below or before what just appeared does
 /// not count.
@@ -102,6 +102,28 @@ pub fn on_key_press(
     })
 }
 
+thread_local! {
+    /// Whether the last press of the mouse was on the button of an open menu.
+    static ON_OPEN: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The button of a menu that closes at any press outside it. Such a press on
+/// the button itself closes the menu too, and must not open it again when it
+/// ends. Enter still reaches `press`.
+pub fn opener(
+    button: Stateful<Div>,
+    open: bool,
+    press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    button
+        .on_mouse_down(MouseButton::Left, move |_, _, _| ON_OPEN.set(open))
+        .on_click(move |e, w, cx| {
+            if matches!(e, ClickEvent::Keyboard(_)) || !ON_OPEN.take() {
+                press(e, w, cx);
+            }
+        })
+}
+
 /// What had the keyboard in a window before it went to the bars.
 #[derive(Default)]
 struct Origins(HashMap<WindowId, FocusHandle>);
@@ -142,6 +164,19 @@ pub fn once(
             cx.stop_propagation();
         }
     }
+}
+
+/// GPUI turns the click of a screen reader into one with the mouse on the
+/// center. A place or a list can cut that off, and then something else is there.
+pub fn pressable(
+    element: Stateful<Div>,
+    act: impl Fn(&mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let act = Rc::new(act);
+    let read = act.clone();
+    element
+        .on_click(move |_, w, cx| act(w, cx))
+        .on_a11y_action(AccessibleAction::Click, move |_, w, cx| read(w, cx))
 }
 
 /// A button that stays in its place while it has nothing to do. Readers say so.

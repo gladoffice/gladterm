@@ -30,10 +30,10 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 | | |
 |---|---|
-| Code read | `e6a56145` and `4398cd67`: the Markdown button of your own messages in Chat. `bc02f111` to `dcdcf2ee`: the menu of pictures in Chat |
-| Models | Codex (`gpt-6.3-astra`) read both twice. Claude Opus 5.6 wrote the code and the repairs. |
-| Findings | Four about the button, for example a late answer that left no way back to the source, and formatting every message when a conversation opened. Seven about the menu, for example a file created during **Save image as** could be replaced. |
-| Outcome | All four about the button and four about the menu were repaired. Three are left on purpose: for a file on disk, the menu uses the file as it is now, like a click does, and it can offer an entry that then shows an error while the preview loads. After you confirm that **Save image as** replaces a file, it also replaces a newer version of that file. |
+| Code read | `e6a56145` and `4398cd67`: the Markdown button of your own messages in Chat. `bc02f111` to `dcdcf2ee`: the menu of pictures in Chat. `a805da63`: Refresh beside Parent folder in Files, and how the three were merged |
+| Models | Codex (`gpt-6.3-astra`) read the first two twice and the third once. Claude Opus 5.6 wrote the code and the repairs. |
+| Findings | Four about the button, for example a late answer that left no way back to the source, and formatting every message when a conversation opened. Seven about the menu, for example a file created during **Save image as** could be replaced. Two about Refresh: the demo on the website cut off a button at 1,024 pixels, and in a pane of about 90 pixels Refresh stands below Parent folder. |
+| Outcome | The demo was repaired. Panes that narrow stay as they are. All four about the button and four about the menu were repaired. Three are left on purpose: for a file on disk, the menu uses the file as it is now, like a click does, and it can offer an entry that then shows an error while the preview loads. After you confirm that **Save image as** replaces a file, it also replaces a newer version of that file. |
 
 ### 2027-01-01 · The last changes of beta.2 and the packages of the website
 

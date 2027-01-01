@@ -50,13 +50,18 @@ def exercise(command):
             with invitation(path, control=True) as (process, code):
                 os.write(reader, code.encode())
                 os.close(reader)
-                while test.poll() is None and "text 你好" not in text(client):
+                while test.poll() is None and (
+                    "text 你好" not in text(client)
+                    or client.call("list")["sessions"][0]["controlled"]
+                ):
                     time.sleep(1)
                 revoked = test.poll() is None
                 process.stdin.close()
                 test.wait()
     assert test.returncode == 0 and revoked
-    print("Simulator pairing, held Enter, Chinese text, rotation and revocation OK")
+    print(
+        "Simulator pairing, held Enter, Chinese text, rotation, kept draft and revocation OK"
+    )
 
 
 if __name__ == "__main__":

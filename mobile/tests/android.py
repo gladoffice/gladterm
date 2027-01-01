@@ -2,7 +2,9 @@
 
 import os
 import re
+import signal
 import socket
+import struct
 import subprocess as sp
 import time
 import xml.etree.ElementTree as ET
@@ -120,6 +122,20 @@ def fill(index, value):
     field = device()(className="android.widget.EditText", instance=index)
     field.set_text(value)
     wait(lambda: field.get_text() == value)
+
+
+@contextmanager
+def stopped(path):
+    """Hold the service that listens at PATH."""
+    with socket.socket(socket.AF_UNIX) as client:
+        client.connect(str(path))
+        peer = client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+    service = struct.unpack("3i", peer)[0]
+    os.kill(service, signal.SIGSTOP)
+    try:
+        yield
+    finally:
+        os.kill(service, signal.SIGCONT)
 
 
 @contextmanager
@@ -404,9 +420,16 @@ def exercise():
         wait(controlled)
         find("In control")
         fill(0, "unsent")
-        children[-1].terminate()
+        # The bridge gives up on a silent service and closes cleanly. The key waits
+        # behind a poll then, so the app must warn about it.
+        key = settled("Left arrow")
+        with stopped(path):
+            time.sleep(1)
+            tap(key)
+            find("Sent input may have taken effect")
         wait(lambda: not controlled())
         find("Disconnected")
+        assert secure() is protects_terminal()
         find("unsent")
         click("Reconnect")
         find("Control allowed")

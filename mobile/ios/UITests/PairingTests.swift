@@ -176,8 +176,14 @@ final class PairingTests: XCTestCase {
             XCTAssertFalse(app.buttons["Enter"].isEnabled)
         }
         app.buttons["Send"].tap()
-        // The computer revokes the share as soon as it has this text.
+        expect("text 你好")
+        draft.tap()
+        draft.typeText("kept")
+        app.buttons["Release"].tap()
+        // The computer revokes the share as soon as it has control again.
         expect("Open sharing on your computer")
+        expect("Not sent")
+        expect("kept")
     }
 
     func testHostFormShowsValidationInFrench() {

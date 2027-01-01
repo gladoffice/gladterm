@@ -803,6 +803,53 @@ pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result
     )
 }
 
+/// Write a new file under its own name. A failed one goes, unless another program
+/// put its own there.
+fn create_directly(
+    target: &Path,
+    write: impl FnOnce(&mut fs::File) -> io::Result<()>,
+) -> io::Result<fs::File> {
+    let mut file = fs::File::create_new(target)?;
+    if let Err(error) = write(&mut file) {
+        if let (Ok(made), Ok(found)) = (file.info(), files::link_info(target))
+            && (made.dev(), made.ino()) == (found.dev(), found.ino())
+        {
+            let _ = fs::remove_file(target);
+        }
+        return Err(error);
+    }
+    Ok(file)
+}
+
+#[cfg(test)]
+#[test]
+fn a_new_file_that_cannot_be_written_leaves_nothing_behind() -> io::Result<()> {
+    let folder = tempfile::tempdir()?;
+    let path = folder.path().join("new");
+    let full = |file: &mut fs::File| {
+        file.write_all(b"half")?;
+        Err(io::ErrorKind::StorageFull.into())
+    };
+    let error = create_directly(&path, full).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::StorageFull);
+    assert!(!path.exists());
+    // Another program replaces it meanwhile. Windows refuses that.
+    #[cfg(unix)]
+    {
+        let other = folder.path().join("other");
+        fs::write(&other, "other")?;
+        let replaced = |_: &mut fs::File| {
+            fs::rename(&other, &path)?;
+            Err(io::ErrorKind::StorageFull.into())
+        };
+        create_directly(&path, replaced).unwrap_err();
+        assert_eq!(fs::read(&path)?, b"other");
+        create_directly(&path, |_| Ok(())).unwrap_err();
+        assert_eq!(fs::read(&path)?, b"other");
+    }
+    Ok(())
+}
+
 /// Save a new document. This never replaces or removes another file. The name
 /// appears with the whole text or not at all, if the file system can do that.
 fn create(root: &Path, path: &Path, relative: &Path, source: &Source) -> Result<Metadata, String> {
@@ -823,10 +870,10 @@ fn create(root: &Path, path: &Path, relative: &Path, source: &Source) -> Result<
             Ok(file) => file,
             Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => return Err(e.error),
             // This file system may lack such a rename, as FAT does on a Mac.
-            Err(_) => {
-                let mut file = fs::File::create_new(target)?;
-                write(&mut file)?;
-                file
+            Err(e) => {
+                // The disk may have no room for the text twice.
+                drop(e);
+                create_directly(target, write)?
             }
         };
         file.info()

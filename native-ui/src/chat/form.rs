@@ -183,6 +183,20 @@ impl Form {
         at == now && count <= total
     }
 
+    /// Whether the questions have the same names, answered or not.
+    fn same_tabs(&self, other: &Self) -> bool {
+        // A narrow window may cut the end of a name, such as `Environ…`.
+        let same = |a: &str, b: &str| match (a.strip_suffix('…'), b.strip_suffix('…')) {
+            (None, None) => a == b,
+            (a_cut, b_cut) => {
+                let (a, b) = (a_cut.unwrap_or(a), b_cut.unwrap_or(b));
+                b_cut.is_some() && a.starts_with(b) || a_cut.is_some() && b.starts_with(a)
+            }
+        };
+        let mut tabs = self.tabs.iter().zip(&other.tabs);
+        self.tabs.len() == other.tabs.len() && tabs.all(|(a, b)| same(&a.label, &b.label))
+    }
+
     /// Whether a later form shows the same page, whatever is chosen on it.
     pub fn same_page(&self, other: &Self) -> bool {
         let fixed = |form: &Self| form.text_row().unwrap_or(form.options.len());
@@ -194,7 +208,7 @@ impl Form {
             && self.same_place(other)
             && self.request == other.request
             && self.tab == other.tab
-            && self.tabs.len() == other.tabs.len()
+            && self.same_tabs(other)
             && same_text(&self.question, &other.question)
             && self.answers.len() == other.answers.len()
             && answers.all(|(a, b)| a.0 == b.0 && same_text(&a.1, &b.1))
@@ -224,11 +238,9 @@ impl Form {
 
     /// Whether a later form belongs to the same dialog, maybe on another tab.
     pub fn same_dialog(&self, other: &Self) -> bool {
-        let labels =
-            |form: &Self| -> Vec<_> { form.tabs.iter().map(|t| t.label.clone()).collect() };
         let id = |form: &Self| form.request.as_ref().map(|request| request.id.clone());
         self.same_page(other)
-            || !self.tabs.is_empty() && labels(self) == labels(other) && id(self) == id(other)
+            || !self.tabs.is_empty() && self.same_tabs(other) && id(self) == id(other)
     }
 
     /// Whether Shift+Tab can be offered. Nobody knows which permissions it
@@ -1200,6 +1212,23 @@ pub(crate) mod tests {
         let (first, last) = (form(TABS), form(SUBMIT));
         assert!(first.same_dialog(&last) && !first.same_page(&last));
         assert!(!first.same_dialog(&form(SINGLE)));
+    }
+
+    #[test]
+    fn other_names_of_the_tabs_belong_to_another_dialog() {
+        let named = |name: &str| form(&TABS.replace(" Parts ", &format!(" {name} ")));
+        let staging = named("Staging");
+        let production = named("Production");
+        assert!(!staging.same_page(&production) && !staging.same_dialog(&production));
+        // An answer and another width leave the dialog the same.
+        for name in ["Staging ✔", "Stag…", "Stag… ✔"] {
+            let later = named(name);
+            assert!(
+                staging.same_page(&later) && later.same_page(&staging),
+                "{name}"
+            );
+        }
+        assert!(!named("Stag…").same_page(&production));
     }
 
     #[test]

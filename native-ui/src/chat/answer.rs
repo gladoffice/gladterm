@@ -66,9 +66,7 @@ impl Then {
     pub fn reached(&self, before: &Form, now: Option<&Form>) -> bool {
         match self {
             Self::Page(wanted) => now.is_some_and(|now| same_state(wanted, now)),
-            Self::Tab(tab) => {
-                now.is_some_and(|now| now.tab == *tab && now.tabs.len() == before.tabs.len())
-            }
+            Self::Tab(tab) => now.is_some_and(|now| now.tab == *tab && now.same_dialog(before)),
             Self::Leave => now.is_none_or(|now| !before.same_page(now)),
         }
     }

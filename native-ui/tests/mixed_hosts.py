@@ -23,6 +23,7 @@ from flow import (
     ROOT,
     Connection,
     at_rest,
+    capture,
     click,
     hold_reader,
     open_notifications,
@@ -262,6 +263,7 @@ def mixed(cli, east, west):
             promote(first, second, east)
             close(wid)
         reopen(cli, first, east, west)
+        reopen_sessions(cli, first, agent)
         restore(cli, first, agent, east, west)
     finally:
         for writer in writers:
@@ -406,6 +408,35 @@ def reopen(cli, first, east, west):
     for pane in after:
         first.panes[pane["host"] or "here", pane["session"]] = pane["pane"]
     write("again", "again")
+
+
+def reopen_sessions(cli, first, agent):
+    """Sessions comes back with this computer, although east is in front."""
+    east = first.panes["east", 1]
+    cli.text("terminal", "rename", "--pane", agent.pane, "only-here")
+
+    def panes():
+        return {p for tab in cli.json("tab", "list")["tabs"] for p in tab["panes"]}
+
+    before = panes()
+    for command in (("tab", "new"), ("pane", "split", "right", "--pane", east)):
+        first.show("here", "Session 1")
+        view = cli.json(*command, "--tool", "sessions", "--focus")["pane"]
+        title(first.wid, "Sessions")
+        sleep(1)
+        first.show("east", "Session 1")
+        cli.text("pane", "close", "--pane", view)
+        x("sleep", 0.5, "key", "ctrl+alt+shift+t")
+        title(first.wid, "Sessions")
+        sleep(1)
+        capture("sessions-reopened")
+        # The list of another host has nothing of this name.
+        x("key", "ctrl+f")
+        x("type", "only-here")
+        x("sleep", 0.3, "key", "Return")
+        title(first.wid, "Session 3")
+        (view,) = panes() - before
+        cli.text("pane", "close", "--pane", view)
 
 
 def restore(cli, first, agent, east, west):

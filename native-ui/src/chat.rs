@@ -1115,6 +1115,25 @@ impl Chat {
         self.sent.pop_back().map(|sent| sent.text)
     }
 
+    /// Take back what the writer does not have yet. The text stays a draft.
+    pub fn take_back(&mut self) {
+        self.pressing = None;
+        if self.write.take_if(|write| write.take()).is_some() {
+            self.withdraw();
+        }
+    }
+
+    /// Do not wait for a message that Chat gave up while it was being written.
+    /// Returns whether there was one. Nobody knows what becomes of it.
+    pub fn abandon(&mut self) -> bool {
+        let left = std::mem::take(&mut self.left);
+        if left {
+            self.write = None;
+            self.withdraw();
+        }
+        left
+    }
+
     /// Give up the message on its way. If the writer has it already, the task
     /// that waits for the result stays and settles the draft.
     fn withdraw(&mut self) {
@@ -2206,6 +2225,7 @@ impl Client {
             // Commands can open a picker without ever starting a model turn.
             // Freeze the editor through the guarded write and let the CLI own
             // subsequent input. Never associate this text with a future turn.
+            let claim = rx.claim.clone();
             let reply = cx.spawn_in(window, async move |this, cx| {
                 let received = rx.recv().await;
                 let _ = this.update_in(cx, |this, w, cx| match received {
@@ -2222,7 +2242,11 @@ impl Client {
                     }
                 });
             });
-            self.switch(Mode::Sending { _reply: reply }, window, cx);
+            let sending = Mode::Sending {
+                _reply: reply,
+                message: Some(claim),
+            };
+            self.switch(sending, window, cx);
             return;
         }
         let chat = self.chat.as_mut().unwrap();

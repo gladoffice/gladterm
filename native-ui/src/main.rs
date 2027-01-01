@@ -140,6 +140,8 @@ enum Mode {
     // must not reach a changed prompt while the sequence check is pending.
     Sending {
         _reply: Task<()>,
+        /// The write of a command from Chat.
+        message: Option<wire::Claim>,
     },
 }
 
@@ -270,14 +272,15 @@ impl Client {
         if (matches!(mode, Mode::Terminal | Mode::Disconnected) || self.view.watching())
             && let Some(chat) = &mut self.chat
         {
-            match chat.leave_pty_chat() {
-                // The user did not ask to leave, so the text stays until they look.
-                Some(_) if off => self.notice = chat::UNCONFIRMED.into(),
-                // Without the service nobody knows what became of it.
-                Some(text) if !matches!(mode, Mode::Disconnected) => {
-                    self.conversation.clear_sent_draft(&text, cx);
+            let sent = chat.leave_pty_chat();
+            // The user did not ask to leave, so the text stays until they look.
+            if off {
+                if sent.is_some() || chat.abandon() {
+                    self.notice = chat::UNCONFIRMED.into();
                 }
-                _ => {}
+            // Without the service nobody knows what became of it.
+            } else if let Some(text) = sent.filter(|_| !matches!(mode, Mode::Disconnected)) {
+                self.conversation.clear_sent_draft(&text, cx);
             }
         }
         if matches!(mode, Mode::Terminal) {
@@ -464,8 +467,24 @@ impl Client {
     /// Leave Chat if nothing holds it. Tells whether to try again later.
     fn leaves(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let in_chat = |mode: &Mode| matches!(mode, Mode::Chat(_) | Mode::Sleeping);
-        if !self.chat_off(cx) || !in_chat(&self.mode) {
+        if !self.chat_off(cx) {
             return false;
+        }
+        if let Mode::Sending {
+            message: Some(write),
+            ..
+        } = &self.mode
+            && write.take()
+        {
+            self.switch(Mode::Terminal, window, cx);
+            self.status(self.terminal_help(), cx);
+            self.resize(window, cx);
+        }
+        if !in_chat(&self.mode) {
+            return false;
+        }
+        if let Some(chat) = &mut self.chat {
+            chat.take_back();
         }
         let typing = window.is_window_active() && self.focus.contains_focused(window, cx);
         let gate = self.ime.outside_switch(typing);
@@ -747,7 +766,11 @@ impl Client {
                 }
             });
         });
-        self.switch(Mode::Sending { _reply: reply }, window, cx);
+        let sending = Mode::Sending {
+            _reply: reply,
+            message: None,
+        };
+        self.switch(sending, window, cx);
         self.status("Waiting for the terminal to accept the paste…", cx);
     }
 

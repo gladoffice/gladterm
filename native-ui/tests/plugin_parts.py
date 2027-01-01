@@ -401,9 +401,19 @@ def exercise(api):
         last = named("More8", *SWITCHES)
         place = Atspi.Component.get_extents(last, Atspi.CoordType.WINDOW)
         assert place.y > bar[3], place.y
+        main = PLUGINS / "more8/main.lua"
+        main.write_text("function view(ctx) error('broken') end")
         before = enabled()
         assert last.do_action(0)
-        wait("More8 on", lambda: enabled() != before)
+        wait("a change", lambda: enabled() != before)
+        assert sorted(enabled()) == sorted([*before, "more8"]), enabled()
+        wait("its error", lambda: row("more8")["state"] == "failed")
+        main.write_text(SECOND)
+        button = wait("Reload", lambda: named("Reload", Atspi.Role.BUTTON))
+        place = Atspi.Component.get_extents(button, Atspi.CoordType.WINDOW)
+        assert place.y > bar[3], place.y
+        assert button.do_action(0)
+        wait("it works", lambda: row("more8")["state"] == "running")
 
 
 if __name__ == "__main__":

@@ -196,11 +196,21 @@ final class PairingTests: XCTestCase {
         app.buttons["Take control"].tap()
         expect("In control")
         draft.tap()
-        draft.typeText("unconfirmed " + String(repeating: "x", count: 300))
+        draft.typeText("kept line " + String(repeating: "x", count: 300))
         app.buttons["Send"].tap()
         expect("Delivery unknown")
-        expect("unconfirmed x")
+        expect("kept line x")
         XCTAssertFalse(text("Not sent").exists)
+
+        // simulator.py checks that the line arrived only once.
+        app.buttons.matching(NSPredicate(format: "label == 'Back to hosts'")).firstMatch.tap()
+        try join(pipe + ".3")
+        XCTAssertFalse(text("Delivery unknown").exists)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'PTY 1'")).firstMatch.tap()
+        app.buttons["Take control"].tap()
+        expect("In control")
+        expect("lines 1")
+        sleep(2)
     }
 
     func testHostFormShowsValidationInFrench() {

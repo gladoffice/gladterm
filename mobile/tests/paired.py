@@ -8,6 +8,7 @@ import re
 import shlex
 import signal
 import socket
+import sys
 import time
 import unittest
 from base64 import urlsafe_b64decode, urlsafe_b64encode
@@ -36,6 +37,15 @@ from host import ROOT, daemon, fill_screen, invitation, text, unconfirmed
 from PIL import Image
 
 IME = "dev.gladterm.ime"
+# Count what arrives, because a second copy could scroll the first one away.
+COUNTER = r"""
+import os, tty
+tty.setraw(0)
+seen = b""
+while True:
+    os.write(1, b"lines %d\r\n" % seen.count(b"kept line"))
+    seen += os.read(0, 4096)
+"""
 
 
 def encode(data):
@@ -137,18 +147,19 @@ class Paired(unittest.TestCase):
     def text(self):
         return text(self.client)
 
-    def controlled(self):
-        return self.client.call("list")["sessions"][0]["controlled"]
+    def controlled(self, session=1):
+        sessions = self.client.call("list")["sessions"]
+        return next(s for s in sessions if s["id"] == session)["controlled"]
 
-    def control(self, code):
+    def control(self, code, session=1):
         paste(code)
         find("Control allowed")
-        click("PTY 1")
+        click(f"PTY {session}")
         find("Read only")
-        assert not self.controlled()
+        assert not self.controlled(session)
         click("Take control")
         find("In control")
-        assert self.controlled()
+        assert self.controlled(session)
 
     def edit(self):
         with keyboard_moves_the_field():
@@ -373,13 +384,20 @@ class Paired(unittest.TestCase):
             assert "unsent" not in self.text()
 
     def test_a_line_without_an_answer_stays_as_unknown(self):
+        argv = [sys.executable, "-I", "-c", COUNTER]
+        counter = self.client.call("spawn", argv=argv, cols=44, rows=12)["id"]
+
+        def received():
+            return text(self.client, counter).split()[-2:]
+
+        wait(lambda: received() == ["lines", "0"])
         with share(self.path) as (_, code):
             with unconfirmed(code) as code:
-                self.control(code)
+                self.control(code, counter)
                 self.edit()
                 ime(commit="kept line " + "x" * 300)
                 click("Send")
-                wait(lambda: "kept line" in self.text())
+                wait(lambda: received() == ["lines", "1"])
                 ime(commit="later")
                 wait(lambda: draft() == "later")
             for part in ("Disconnected", "Delivery unknown", "kept line"):
@@ -388,9 +406,10 @@ class Paired(unittest.TestCase):
             find("later", exact=True)
             click("Back to pairing")
         with share(self.path) as (_, code):
-            self.control(code)
+            self.control(code, counter)
             assert not shown("later") and not shown("Delivery unknown")
-            self.assertEqual(self.text().count("kept line"), 1)
+            time.sleep(2)
+            self.assertEqual(received(), ["lines", "1"])
 
     def test_airplane_mode(self):
         with share(self.path) as (process, code):

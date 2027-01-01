@@ -1,7 +1,8 @@
 """Pair the app in the simulator with a real service on this Mac.
 
-Run COMMAND, which starts testPairedTerminal. The test reads two invitations from the
-pipes INVITATION and INVITATION.2. xcodebuild takes the name from TEST_RUNNER_INVITATION.
+Run COMMAND, which starts testPairedTerminal. The test reads invitations from the
+pipes INVITATION, INVITATION.2 and INVITATION.3. xcodebuild takes the name from
+TEST_RUNNER_INVITATION.
 """
 
 import errno
@@ -24,7 +25,10 @@ time.sleep(20)
 show("Second?")
 show("received " + os.read(0, 1).hex())
 show("text " + os.read(0, 99).decode())
-time.sleep(600)
+seen = b""
+while True:
+    show("lines %d" % seen.count(b"kept line"))
+    seen += os.read(0, 4096)
 """
 
 
@@ -44,8 +48,9 @@ def exercise(command):
     with daemon([sys.executable, "-I", "-c", PROGRAM]) as (path, client):
         pipe = path.parent / "invitation"
         second = path.parent / "invitation.2"
-        os.mkfifo(pipe)
-        os.mkfifo(second)
+        third = path.parent / "invitation.3"
+        for name in (pipe, second, third):
+            os.mkfifo(name)
         env = {**os.environ, "TEST_RUNNER_INVITATION": str(pipe)}
         with sp.Popen(command, env=env) as test:
             reader = requested(pipe, test)
@@ -62,8 +67,14 @@ def exercise(command):
             with invitation(path, control=True) as (_, code), unconfirmed(code) as code:
                 os.write(reader, code.encode())
                 os.close(reader)
+                reader = requested(third, test)
+            with invitation(path, control=True) as (_, code):
+                os.write(reader, code.encode())
+                os.close(reader)
                 test.wait()
-    assert test.returncode == 0 and revoked
+        assert test.returncode == 0 and revoked
+        # The program counts what arrived, whatever the phone shows.
+        assert text(client).split()[-2:] == ["lines", "1"], text(client)
     print(
         "Simulator pairing, held Enter, Chinese text, rotation, kept draft, revocation "
         "and a line without an answer OK"

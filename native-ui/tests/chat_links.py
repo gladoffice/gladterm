@@ -344,9 +344,8 @@ def by_keyboard():
         copies("Copy", REFERENCE)
 
         # The other message. Its buttons need no mouse either.
+        # Plain text has no other view.
         xdo("key", "Up", "Tab", "Tab")
-        on("Preview")
-        xdo("key", "Tab")
         copies("Copy", "show links")
         picture("prompt")
         xdo("key", "Escape", "Escape", "ctrl+a", "ctrl+c")

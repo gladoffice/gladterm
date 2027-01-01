@@ -177,10 +177,7 @@ impl ChatView {
         let section = &self.layout.sections[index];
         let mut controls = vec![Control::Fold];
         if !self.layout.folded(index) {
-            if ["message-", "user-"]
-                .iter()
-                .any(|id| section.id.starts_with(id))
-            {
+            if self.layout.has_views(index) {
                 controls.push(Control::View);
             }
             controls.push(Control::Copy);

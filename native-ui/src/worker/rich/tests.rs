@@ -983,3 +983,26 @@ fn a_preview_shows_the_longest_message_and_marks_a_cut() {
     let cut = super::preview(&"a\n".repeat(most));
     assert_eq!(cut.last().unwrap().0.text, "…");
 }
+
+#[test]
+fn only_a_prompt_with_markdown_has_a_preview_of_its_own() {
+    for plain in [
+        "",
+        "Please fix lines.rs\n\nand 2 * 3 in a_b_c",
+        "  indented\n#1 is open ",
+        "中文\nhttps://example.org/a_b",
+        // This fence never ends.
+        "```sh\nls",
+    ] {
+        assert!(!super::has_markdown(plain), "{plain}");
+    }
+    for markdown in [
+        "# Plan",
+        "Use `ls`",
+        "a\n- b",
+        "```sh\nls\n```",
+        "| a |\n|---|\n| b |",
+    ] {
+        assert!(super::has_markdown(markdown), "{markdown}");
+    }
+}

@@ -105,8 +105,10 @@ def hover(bubble, inside=True):
     x("sleep", 0.3)
 
 
-def buttons(bubble, right, always, side=None):
-    """The three buttons beside the name. Nothing else moves with them."""
+def buttons(bubble, right, always, side=None, markdown=True):
+    """The buttons beside the name. Nothing else moves with them. Only Markdown has a
+    button for its other view."""
+    number = 3 if markdown else 2
     hover(bubble, False)
     rest = name_row(bubble)
     hover(bubble)
@@ -117,14 +119,16 @@ def buttons(bubble, right, always, side=None):
         assert rest == shown
         shown = rest
     else:
-        assert len(shown) == len(rest) + 3, (rest, shown)
+        assert len(shown) == len(rest) + number, (rest, shown)
         assert all(group in shown for group in rest), "the name moved"
-    three = shown[:3] if right else shown[-3:]
+    found = shown[:number] if right else shown[-number:]
+    # The name has a picture, a title and an arrow.
+    assert len(shown) == number + 3, shown
     if side is not None:
         # Each button has a margin around its icon.
-        edge = three[0][0] if right else three[-1][1]
+        edge = found[0][0] if right else found[-1][1]
         assert abs(edge - side) < 12, (edge, side)
-    return [sum(group) // 2 for group in three], bubble[3] - 22
+    return [sum(group) // 2 for group in found], bubble[3] - 22
 
 
 def exercise(name):
@@ -145,7 +149,7 @@ def exercise(name):
     [question], reply = spans(classic.MESSAGE), replied()[0]
     # The buttons meet the inner edge of a bubble that is wide enough.
     buttons(reply, False, always, reply[1])
-    buttons(question, right, always, question[0] if right else None)
+    buttons(question, right, always, question[0] if right else None, markdown=False)
     for _ in range(2):
         x("type", "Thanks a lot")
         x("key", "shift+Return")
@@ -165,7 +169,7 @@ def exercise(name):
         for left, end, *_ in (question, thanks):
             assert end > 900 if right else left < 30, (left, end)
     buttons(done, False, always, done[1] if wide else None)
-    (_, copy, _), y = buttons(thanks, right, always)
+    (copy, _), y = buttons(thanks, right, always, markdown=False)
     if not always:
         # The first tap of a finger only shows the buttons, the second one copies.
         set_clipboard("before")
@@ -221,6 +225,11 @@ def markdown():
     y = shown[3] - 22
     click(copy, y)
     wait("the original text", lambda: clipboard() == typed)
+    # The next message and its reply change nothing above them.
+    send("Thanks a lot")
+    wait("the next reply", lambda: len(replied()) > 1)
+    x("mousemove", 500, 400, "click", "--repeat", 20, 4)
+    wait("the same preview", lambda: spans(classic.MESSAGE)[0] == shown)
     click(view, y)
     wait("typed text again", lambda: spans(classic.MESSAGE)[0][2:] == plain[2:])
 

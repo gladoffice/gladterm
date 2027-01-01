@@ -19,6 +19,8 @@ pub(super) struct Layout {
     /// Lines of the first message that are missing above its first row.
     pub hidden: usize,
     views: Vec<View>,
+    /// The messages of the user that look different as Markdown.
+    markdown: Vec<bool>,
     lines: Rc<[Line]>,
     /// The document has this many blocks. Higher numbers are lines of `Preview`.
     count: usize,
@@ -186,14 +188,36 @@ impl Layout {
                 }
             }
         }
+        let markdown = self.find_markdown(before, blocks, &sections);
         let mut layout = Self {
             sections,
             views,
+            markdown,
             lines: lines.into(),
             ..Self::default()
         };
         layout.build(blocks.len());
         layout
+    }
+
+    /// Format only the messages that are new or changed.
+    fn find_markdown(&self, before: &[Block], blocks: &[Block], next: &[Section]) -> Vec<bool> {
+        let user = |s: &Section| s.id.starts_with("user-");
+        let old = self.sections.iter().zip(&self.markdown);
+        let known: HashMap<_, _> = old
+            .filter(|(s, _)| user(s))
+            .map(|(s, &markdown)| (&*s.id, (&before[s.start].text, markdown)))
+            .collect();
+        let sections = next.iter().map(|s| {
+            user(s) && {
+                let text = &blocks[s.start].text;
+                match known.get(&*s.id) {
+                    Some(&(old, markdown)) if old == text => markdown,
+                    _ => crate::worker::rich::has_markdown(text),
+                }
+            }
+        });
+        sections.collect()
     }
 
     fn build(&mut self, len: usize) {
@@ -391,6 +415,11 @@ impl Layout {
 
     pub fn alternate(&self, index: usize) -> bool {
         self.views[index].alternate
+    }
+
+    /// Whether the source and the preview of a message look different.
+    pub fn has_views(&self, index: usize) -> bool {
+        self.markdown[index] || self.sections[index].id.starts_with("message-")
     }
 
     /// Whether a Markdown card shows its source as code.
@@ -599,6 +628,7 @@ mod tests {
             layout.show_preview(i, preview, blocks.len());
         }
         let text = |layout: &Layout, row| layout.visible(&blocks, row).unwrap().text.clone();
+        assert!([0, 1, 2].iter().all(|&i| layout.has_views(i)));
         assert_eq!(layout.len(3), 3 + 6 + 1 + 3);
         assert_eq!(text(&layout, 1), "Plan");
         assert_eq!(text(&layout, 2), "•  one");
@@ -612,8 +642,9 @@ mod tests {
         let mut more = blocks.to_vec();
         more.push(block("Next"));
         let mut next = sections;
-        next.push(section("message-2", 3));
+        next.push(section("user-2", 3));
         let layout = layout.project(&blocks, &more, next, vec![Line::default(); 4]);
+        assert!(layout.has_views(0) && !layout.has_views(3));
         assert_eq!(layout.visible(&more, 1).unwrap().text, "Plan");
         assert_eq!(layout.shown(2), 10..13);
         // Without them the text is there as it was typed.

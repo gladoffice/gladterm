@@ -327,5 +327,12 @@ pub fn preview(text: &str) -> std::rc::Rc<[(Block, Line)]> {
     doc.blocks.into_iter().zip(lines).collect()
 }
 
+/// Whether the preview of a prompt looks different from what the user typed.
+pub fn has_markdown(text: &str) -> bool {
+    preview(text)
+        .iter()
+        .any(|(_, line)| *line != Line::default())
+}
+
 #[cfg(test)]
 mod tests;

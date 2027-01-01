@@ -10,6 +10,9 @@ cat > "$home/gladterm" <<'SH'
 printf '<%s>' "${0##*/}" "$@" >> "$HOME/calls"
 if [ "${0##*/}" = bound ]; then printf '<%s>' "${PWD##*/}" >> "$HOME/calls"; fi
 if [ -n "${GLADTERM_CHAT_CLI-}" ]; then echo "leaked launcher" >> "$HOME/calls"; fi
+if [ -n "${SHOW_PICTURES-}" ]; then
+    printf ' %s %s' "${CLAUDE_CODE_IMAGE_THUMBNAILS-unset}" "${CLAUDE_CODE_FORCE_TERMINAL_IMAGES-unset}" >> "$HOME/calls"
+fi
 echo >> "$HOME/calls"
 if [ "${0##*/}" = gladterm ]; then exit "${CHAT_STATUS-0}"; fi
 SH
@@ -105,6 +108,18 @@ SH
 source shell/gladterm-chat.sh
 codex
 SH
+    run -i <<'SH'
+source shell/gladterm-chat.sh
+export SHOW_PICTURES=1
+claude -c
+codex exec
+command claude
+export CLAUDE_CODE_IMAGE_THUMBNAILS=0
+claude -c
+unset CLAUDE_CODE_IMAGE_THUMBNAILS
+export TMUX=socket
+claude -c
+SH
     diff -u - "$home/calls" <<'EXPECTED'
 <kimi>
 <qwen>
@@ -144,6 +159,11 @@ status 37
 <codex><--personal>
 <claude>
 <codex>
+<claude><-c> 1 1
+<codex><exec> unset unset
+<claude> unset unset
+<claude><-c> 0 1
+<claude><-c> unset unset
 EXPECTED
     echo "$shell Chat dispatch passed"
 done

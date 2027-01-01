@@ -1201,7 +1201,8 @@ async fn serve(engine: Engine, path: PathBuf) -> io::Result<()> {
                                 tokio::time::sleep(Duration::from_millis(100)).await;
                                 continue;
                             }
-                            Err(e) if matches!(e.kind(), io::ErrorKind::ConnectionAborted | io::ErrorKind::Interrupted) => continue,
+                            // The client has already gone. Windows documents a reset for it.
+                            Err(e) if matches!(e.kind(), io::ErrorKind::ConnectionAborted | io::ErrorKind::ConnectionReset | io::ErrorKind::Interrupted) => continue,
                             Err(e) => return Err(e),
                         };
                         let srv = server.clone();

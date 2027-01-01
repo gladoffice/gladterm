@@ -176,6 +176,8 @@ pub(super) struct Shown {
     text: Option<(Encoding, Entity<Draft>)>,
     /// The encoding that the user chose for this file, until F5.
     pub chosen: Option<Encoding>,
+    /// Why the text is not in the encoding that the user chose.
+    pub undecoded: Option<String>,
     picture: Option<Picture>,
     /// Draws the picture again after another choice.
     drawing: Option<Task<()>>,
@@ -210,6 +212,19 @@ impl Shown {
 
     pub fn show_source(&mut self) {
         self.pictured = false;
+    }
+
+    /// The text in the encoding that the user chose, unless that does not fit.
+    fn decode(&mut self, encoding: Encoding) -> Option<(Encoding, String)> {
+        let decoded = data::text_in(encoding, &self.bytes, self.partial);
+        self.undecoded = match &decoded {
+            Some((encoding, _)) => {
+                self.chosen = Some(encoding.without_bom());
+                None
+            }
+            None => Some(data::decode_error(encoding).to_string()),
+        };
+        decoded
     }
 
     /// Whether this looks like the same version.
@@ -275,11 +290,12 @@ impl HostView {
             };
             (encoding, code)
         });
-        if let (Some(chosen), Some((now, _))) = (chosen, &text)
-            && now.without_bom() != chosen
-        {
-            self.file_error = Some(data::decode_error(chosen).to_string());
-        }
+        let undecoded = match (chosen, &text) {
+            (Some(chosen), Some((now, _))) if now.without_bom() != chosen => {
+                Some(data::decode_error(chosen).to_string())
+            }
+            _ => None,
+        };
         self.file = Some(Shown {
             path,
             size: got.start.size,
@@ -287,6 +303,7 @@ impl HostView {
             partial: got.start.partial,
             text,
             chosen,
+            undecoded,
             picture: got.picture,
             drawing: None,
             pictured,
@@ -342,25 +359,16 @@ impl HostView {
     fn choose_encoding(&mut self, encoding: Encoding, w: &mut Window, cx: &mut Context<Self>) {
         w.focus(&self.text_focus, cx);
         self.encodings = None;
-        if !self.lost {
-            self.file_error = None;
-        }
         cx.notify();
         let Some(file) = &mut self.file else {
             return;
         };
-        let Some((now, code)) = &mut file.text else {
-            return;
-        };
-        match data::text_in(encoding, &file.bytes, file.partial) {
-            Some((encoding, text)) => {
-                file.chosen = Some(encoding.without_bom());
-                *now = encoding;
-                let text = Rope::from(text);
-                code.update(cx, |code, cx| code.show_version(text.clone(), cx));
-                self.draw_again(text, cx);
-            }
-            None => self.file_error = Some(data::decode_error(encoding).to_string()),
+        let decoded = file.decode(encoding);
+        if let (Some((encoding, text)), Some((now, code))) = (decoded, &mut file.text) {
+            *now = encoding;
+            let text = Rope::from(text);
+            code.update(cx, |code, cx| code.show_version(text.clone(), cx));
+            self.draw_again(text, cx);
         }
     }
 
@@ -650,6 +658,28 @@ mod tests {
     use super::*;
     use async_io::{Timer, block_on};
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn an_encoding_that_does_not_fit_is_an_error_of_the_text_only() {
+        let mut file = Shown {
+            path: HostPath::default(),
+            size: 2,
+            bytes: b"\xd6\xd0".to_vec(),
+            partial: false,
+            text: None,
+            chosen: None,
+            undecoded: None,
+            picture: None,
+            drawing: None,
+            pictured: false,
+        };
+        let named = |name| Encoding::ALL.iter().copied().find(|e| e.label() == name);
+        let [utf8, gbk] = ["UTF-8", "GBK"].map(|name| named(name).unwrap());
+        assert!(file.decode(utf8).is_none());
+        assert!(file.undecoded.is_some() && file.chosen.is_none());
+        assert_eq!(file.decode(gbk).unwrap().1, "中");
+        assert!(file.undecoded.is_none() && file.chosen == Some(gbk));
+    }
 
     #[test]
     fn a_file_waits_for_a_place_until_another_ends() {

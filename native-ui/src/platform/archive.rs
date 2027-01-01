@@ -186,11 +186,30 @@ fn unescape(name: &[u8]) -> Cow<'_, [u8]> {
 
 /// The content of one compressed file, in a file without a name.
 pub fn unpack(file: &File, max_bytes: usize) -> io::Result<File> {
-    let program = seven_zip().ok_or(ErrorKind::NotFound)?;
-    let mut out = tempfile::tempfile()?;
+    unpack_with(seven_zip().ok_or(ErrorKind::NotFound)?, file, max_bytes)
+}
+
+fn unpack_with(program: impl AsRef<OsStr>, file: &File, max_bytes: usize) -> io::Result<File> {
+    let (mut out, mut messages) = (tempfile::tempfile()?, Vec::new());
     let args = ["x", "-so", "-bd", preview::STDIN];
-    preview::write(file, program, &args, max_bytes, &mut out)?;
-    Ok(out)
+    let status =
+        preview::write_with_messages(file, program, &args, max_bytes, &mut out, &mut messages)?;
+    if status.success() {
+        return Ok(out);
+    }
+    // 7-Zip has the same exit code for a damaged file and for a full disk.
+    let messages = String::from_utf8_lossy(&messages);
+    let damaged = [
+        "Data Error",
+        "Unexpected end of data",
+        "Cannot open the file as archive",
+    ];
+    let kind = if damaged.iter().any(|text| messages.contains(text)) {
+        ErrorKind::InvalidData
+    } else {
+        ErrorKind::Other
+    };
+    Err(io::Error::new(kind, status.to_string()))
 }
 
 /// The programs of Windows end a line with two characters.
@@ -732,6 +751,37 @@ fn bsd_row(line: &str) -> Option<(u64, &str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn only_what_7_zip_calls_damaged_is_damaged() {
+        use std::{fs, os::unix::fs::PermissionsExt};
+        let home = tempfile::tempdir().unwrap();
+        let program = home.path().join("7zz");
+        let file = tempfile::tempfile().unwrap();
+        for (script, kind) in [
+            (
+                "echo 'ERROR: Data Error : a' >&2; exit 2",
+                ErrorKind::InvalidData,
+            ),
+            (
+                "echo 'errno=28 : No space left' >&2; exit 2",
+                ErrorKind::Other,
+            ),
+            ("kill -9 $$", ErrorKind::Other),
+        ] {
+            fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
+            fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+            // Another test can start a program while this one is still open to write.
+            let error = loop {
+                match unpack_with(&program, &file, 100).unwrap_err() {
+                    e if e.kind() == ErrorKind::ExecutableFileBusy => {}
+                    e => break e,
+                }
+            };
+            assert_eq!(error.kind(), kind, "{script}");
+        }
+    }
 
     #[test]
     fn lines_of_windows_separate_the_records_too() {

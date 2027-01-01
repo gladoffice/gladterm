@@ -2069,11 +2069,11 @@
   "Files on a Windows host are not supported yet.": "Fail pada hos Windows belum disokong.",
   "The folder of this terminal is unknown. Change to another folder there and try again.": "Folder terminal ini tidak diketahui. Tukar ke folder lain di sana dan cuba lagi.",
   "Not in the part that is shown. The file is longer.": "Tiada dalam bahagian yang dipaparkan. Fail ini lebih panjang.",
-  "Bookmarks": "Bookmarks",
-  "Add bookmark": "Add bookmark",
-  "Remove bookmark": "Remove bookmark",
-  "Move up": "Move up",
-  "Move down": "Move down",
-  "Add or remove bookmark": "Add or remove bookmark",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark."
+  "Bookmarks": "Penanda halaman",
+  "Add bookmark": "Tambah penanda halaman",
+  "Remove bookmark": "Alih keluar penanda halaman",
+  "Move up": "Alih ke atas",
+  "Move down": "Alih ke bawah",
+  "Add or remove bookmark": "Tambah atau alih keluar penanda halaman",
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Tandakan fail dalam Penyunting atau folder dalam Fail, mengikut yang terakhir digunakan. Jalankan semula untuk mengalih keluar penanda."
 }

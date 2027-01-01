@@ -416,6 +416,8 @@ Choisissez un fichier dans **Fichiers** ou ouvrez **Éditeur** avec **Ctrl+Shift
 
 Cliquez sur l’adresse de l’éditeur ou appuyez sur **Ctrl+L** pour voir les 100 derniers fichiers ouverts dans toutes les fenêtres, du plus récent au plus ancien. La liste omet le fichier actuel. Faites défiler pour voir les fichiers plus anciens, ou saisissez une partie d’un nom de fichier ou de dossier pour filtrer la liste. La recherche ignore la casse. Cliquez sur un fichier, ou sélectionnez-le avec **Up** ou **Down** et appuyez sur **Entrée**. Sans sélection, **Entrée** ouvre le chemin que vous avez saisi. **Échap** ferme la liste, puis un second **Échap** rétablit l’adresse précédente. Choisissez **Effacer l’historique** en bas pour vider la liste pour toutes les fenêtres. La liste est conservée dans `~/.local/state/gladterm/recent-files.json`, que seul votre compte peut lire.
 
+Les fichiers qui ont un [signet](#bookmark-folders-and-files) viennent en premier dans cette liste. **Effacer l’historique** les conserve.
+
 Sans fichier ouvert, l’éditeur affiche un document vide dans lequel vous pouvez écrire immédiatement. **Enregistrer** vous demande un chemin et ne remplace jamais un fichier existant. Dès que le document contient du texte, sa fermeture vous demande si vous souhaitez l’enregistrer, comme pour tout fichier modifié.
 
 L’éditeur affiche le texte sous forme de texte, les données binaires en hexadécimal et les images prises en charge sous forme d’images. Si un fichier admet deux vues, un bouton à côté du chemin permet de choisir : **Texte** ou **Image** pour le SVG, **Hexa** ou **Image** pour les autres images, **Hexa** ou **Lecteur** pour les [fichiers audio](#play-a-sound-file) et les [vidéos](#play-a-video), et **Hexa** ou **Aperçu** pour les [formats ci-dessous](#preview-other-formats). Cliquez une fois sur un fichier pour l’ouvrir en aperçu. Sélectionner un autre fichier remplace cet aperçu. Double-cliquez sur le fichier dans Fichiers ou commencez à le modifier pour le garder ouvert. Une barre d’onglets de documents apparaît lorsque vous ouvrez un deuxième fichier. Un titre en italique signale un aperçu ; un point signale des modifications non enregistrées. Chaque document conserve sa propre sélection, sa position de défilement et son historique d’annulation.
@@ -608,6 +610,7 @@ Le bouton devant le chemin indique si le dossier [suit un terminal ou non](#foll
 
 Pour modifier directement le chemin, commencez à le saisir. Le menu se ferme ; **Entrée** ouvre le dossier. Pour choisir dans le menu, appuyez sur **↓**, puis utilisez les touches fléchées et **Entrée**. **Échap** ferme le menu ; une deuxième pression sur **Échap** quitte le champ.
 
+- Les **Signets** viennent en premier, si vous en avez. Voir [Mettre des signets sur des dossiers et des fichiers](#bookmark-folders-and-files).
 - **Terminal actif dans cette fenêtre** suit le terminal local sélectionné lorsque vous changez d’onglet ou exécutez `cd`.
 - **Choisir un dossier…** ouvre la boîte de dialogue de sélection de dossiers de votre bureau.
 - **Session (PTY)** liste les sessions en cours sur cet ordinateur, par numéro, avec leur dossier. Choisissez une session pour la suivre. Survolez une ligne pour voir le nom de la session.
@@ -621,6 +624,16 @@ Un choix dans ce menu change à la fois le dossier de Fichiers et celui de Git. 
 Un volet Git peut avoir [son propre dossier](#inspect-git-changes). Son bouton est alors orange. Pour revenir au projet, ouvrez le menu et choisissez **Rejoindre le projet** ; pour déplacer Fichiers et ce volet ensemble, choisissez un dossier dans le même menu. S’il y a plusieurs volets Fichiers, le bouton est orange dans ceux qui ne déterminent pas le projet. Cliquez dans l’un d’eux pour que son dossier devienne le projet.
 
 Changer de projet ne touche pas aux fichiers non enregistrés. Un volet Git dont le message de commit est en cours de rédaction conserve son dépôt, son message et ses fichiers indexés ; il a désormais son propre dossier. Terminez ou effacez le message, puis choisissez **Rejoindre le projet**.
+
+### Mettre des signets sur des dossiers et des fichiers
+
+Cliquez sur le signet à la fin de l’adresse dans **Fichiers** ou **Éditeur** pour garder ce dossier ou ce fichier à portée de main. Un signet plein est actif. Cliquez de nouveau pour le retirer. Un volet trop étroit n’affiche le signet vide que lorsque vous pointez l’adresse. **Ajouter un signet** et **Retirer le signet** figurent aussi dans le menu contextuel d’un fichier ou d’un dossier, dans le menu **Actions du dossier** de Fichiers et dans le menu de l’éditeur. Depuis tout autre endroit, exécutez **Ajouter ou retirer un signet** dans la palette de commandes. La commande s’applique au volet Fichiers ou Éditeur que vous avez utilisé en dernier.
+
+Les signets sont en haut de la liste qui s’ouvre sous une adresse. Fichiers, Git et Rechercher listent vos dossiers, et l’éditeur liste vos fichiers. Dans l’éditeur, saisissez du texte pour filtrer ensemble les signets et les fichiers récents.
+
+Faites un clic droit sur un signet de la liste pour le renommer, le monter, le descendre ou le retirer. Au clavier, sélectionnez-le et appuyez sur **→** ou sur la touche **Menu**. Un nouveau nom ne change que la liste. Un nom vide rétablit celui du fichier ou du dossier.
+
+Un signet suit un fichier ou un dossier que vous renommez ou déplacez dans GladTerm. Si la cible manque, son signet devient gris et reste jusqu’à ce que vous le retiriez. Toutes les fenêtres partagent jusqu’à 100 dossiers et 100 fichiers. Ils sont conservés dans `~/.local/state/gladterm/bookmarks.json`, que seul votre compte peut lire.
 
 ### Examiner les modifications Git
 

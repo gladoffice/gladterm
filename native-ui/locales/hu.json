@@ -2069,11 +2069,11 @@
   "Files on a Windows host are not supported yet.": "A Windows rendszerű gazdagépek fájljai még nem támogatottak.",
   "The folder of this terminal is unknown. Change to another folder there and try again.": "A terminál mappája ismeretlen. Válts ott egy másik mappára, és próbáld újra.",
   "Not in the part that is shown. The file is longer.": "Nincs a megjelenített részben. A fájl hosszabb.",
-  "Bookmarks": "Bookmarks",
-  "Add bookmark": "Add bookmark",
-  "Remove bookmark": "Remove bookmark",
-  "Move up": "Move up",
-  "Move down": "Move down",
-  "Add or remove bookmark": "Add or remove bookmark",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark."
+  "Bookmarks": "Könyvjelzők",
+  "Add bookmark": "Könyvjelző hozzáadása",
+  "Remove bookmark": "Könyvjelző eltávolítása",
+  "Move up": "Mozgatás fel",
+  "Move down": "Mozgatás le",
+  "Add or remove bookmark": "Könyvjelző hozzáadása vagy eltávolítása",
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Könyvjelzőt tesz a Szerkesztő fájljára vagy a Fájlok mappájára, attól függően, melyiket használtad utoljára. Futtasd újra a könyvjelző eltávolításához."
 }

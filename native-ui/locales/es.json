@@ -2069,11 +2069,11 @@
   "Files on a Windows host are not supported yet.": "Los archivos de un host Windows aún no son compatibles.",
   "The folder of this terminal is unknown. Change to another folder there and try again.": "Se desconoce la carpeta de esta terminal. Cambia allí a otra carpeta y vuelve a intentarlo.",
   "Not in the part that is shown. The file is longer.": "No está en la parte que se muestra. El archivo es más largo.",
-  "Bookmarks": "Bookmarks",
-  "Add bookmark": "Add bookmark",
-  "Remove bookmark": "Remove bookmark",
-  "Move up": "Move up",
-  "Move down": "Move down",
-  "Add or remove bookmark": "Add or remove bookmark",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark."
+  "Bookmarks": "Marcadores",
+  "Add bookmark": "Añadir marcador",
+  "Remove bookmark": "Quitar marcador",
+  "Move up": "Subir",
+  "Move down": "Bajar",
+  "Add or remove bookmark": "Añadir o quitar marcador",
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Pone un marcador al archivo del Editor o a la carpeta de Archivos, según cuál se haya usado en último lugar. Ejecútalo otra vez para quitarlo."
 }

@@ -635,7 +635,7 @@ usage: git config" >&2; exit 129; }} ;;
 esac
 exec '{}' "$@""#,
                     ancient.display(),
-                    super::super::program().display()
+                    gladterm_control::git::program().display()
                 ),
             );
             let path = std::env::var_os("PATH").unwrap();

@@ -8,7 +8,7 @@ use gpui::{
     App, Bounds, Element, ElementId, Font, FontStyle, FontWeight, GlobalElementId, Hitbox,
     HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, Point, RenderImage,
     ShapedLine, SharedString, Size, StrikethroughStyle, TextAlign, TextRun, UnderlineStyle, Window,
-    WrappedLine, fill, point, px, quad, size,
+    WindowTextSystem, WrappedLine, fill, point, px, quad, size,
 };
 use std::{cell::RefCell, ops::Range, rc::Rc, sync::Arc};
 use unicode_linebreak::{BreakOpportunity, linebreaks};
@@ -136,7 +136,10 @@ impl Shape {
     fn x(&self, at: usize) -> Pixels {
         match self {
             Self::Line(line) => line.x_for_index(at),
-            Self::Mixed(line) => line.position_for_index(at, px(1.)).unwrap_or_default().x,
+            Self::Mixed(line) => {
+                let end = at.min(line.len());
+                line.position_for_index(end, px(1.)).unwrap_or_default().x
+            }
         }
     }
 
@@ -386,7 +389,7 @@ impl Flow {
 
     /// The widths without wrapping and with a break at every opportunity.
     pub(super) fn natural(&self, window: &Window) -> (Pixels, Pixels) {
-        let shaped = self.shape(None, window);
+        let shaped = self.shape(None, window.text_system());
         let mut widest = px(0.);
         let mut word = px(0.);
         let (mut line, mut start) = (0, 0);
@@ -459,7 +462,7 @@ impl Flow {
         size(wanted, object.size.height * (wanted / object.size.width))
     }
 
-    fn shape(&self, width: Option<Pixels>, window: &Window) -> Shaped {
+    fn shape(&self, width: Option<Pixels>, system: &WindowTextSystem) -> Shaped {
         let mut stops = vec![(0, px(0.))];
         let mut x = px(0.);
         let mut lines = Vec::with_capacity(self.segments.len());
@@ -471,7 +474,7 @@ impl Flow {
                 continue;
             }
             let pad = self.pad(segment.class);
-            let line = window.text_system().shape_line(
+            let line = system.shape_line(
                 SharedString::new(&*mark_directions(&self.text[segment.range.clone()])),
                 segment.size,
                 &segment.runs,
@@ -524,8 +527,8 @@ impl Flow {
         }
     }
 
-    fn lay_out(&self, width: Pixels, window: &Window) -> Laid {
-        let shaped = self.shape(Some(width), window);
+    fn lay_out(&self, width: Pixels, system: &WindowTextSystem) -> Laid {
+        let shaped = self.shape(Some(width), system);
         let limit = if self.wrap {
             width + px(0.5)
         } else {
@@ -561,7 +564,7 @@ impl Flow {
                 fits = end;
             }
         }
-        self.place(width, &shaped, ranges, window)
+        self.place(width, &shaped, ranges, system)
     }
 
     fn place(
@@ -569,9 +572,8 @@ impl Flow {
         width: Pixels,
         shaped: &Shaped,
         ranges: Vec<Range<usize>>,
-        window: &Window,
+        system: &WindowTextSystem,
     ) -> Laid {
-        let system = window.text_system();
         let font = system.resolve_font(&self.look.font);
         let metrics = |size| (system.ascent(font, size), system.descent(font, size).abs());
         let (ascent, descent) = metrics(self.look.size);
@@ -596,6 +598,7 @@ impl Flow {
             let mut x = px(0.);
             let (mut up, mut down) = (above, self.look.line - above);
             let mut pieces = Vec::new();
+            let visible = self.visible_end(range.start, range.end);
             while let Some(segment) = self.segments.get(first) {
                 if segment.range.start >= range.end {
                     break;
@@ -627,8 +630,10 @@ impl Flow {
                     let (cursor, ordered) = cursors[first].as_mut().unwrap();
                     let local = part.start - segment.range.start..part.end - segment.range.start;
                     let mixed = (!*ordered).then(|| {
+                        // At the end of a row blanks have no width, as in GPUI's own rows.
+                        let part = part.start..part.end.min(visible).max(part.start);
                         let text = SharedString::new(&*mark_directions(&self.text[part.clone()]));
-                        let runs = slice(&segment.runs, local.clone());
+                        let runs = slice(&segment.runs, local.start..local.start + part.len());
                         system.shape_text(text, segment.size, &runs, None, None)
                     });
                     let mixed = mixed.and_then(Result::ok).and_then(|mut lines| lines.pop());
@@ -664,8 +669,10 @@ impl Flow {
                 first += 1;
             }
             // Spaces at the end of a line do not count for the alignment.
-            let visible = self.visible_end(range.start, range.end);
-            let trailing = shaped.x(range.end) - shaped.x(visible);
+            let trailing = match pieces.last().and_then(|piece| piece.text.as_ref()) {
+                Some(Shape::Mixed(_)) => px(0.),
+                _ => shaped.x(range.end) - shaped.x(visible),
+            };
             let shown = (x - trailing).max(px(0.));
             let shift = match align {
                 Align::Center => ((width - shown) / 2.).max(px(0.)),
@@ -949,7 +956,7 @@ impl Element for FlowElement {
                 let laid = match &*state {
                     Some((last, laid)) if *last == width => laid.clone(),
                     _ => {
-                        let laid = Rc::new(flow.lay_out(width, window));
+                        let laid = Rc::new(flow.lay_out(width, window.text_system()));
                         *state = Some((width, laid.clone()));
                         laid
                     }
@@ -1247,5 +1254,60 @@ mod tests {
         assert_eq!(line.mixed(&(0..text.len())), Some(vec![px(0.)..width]));
         let sides = (line.index(px(-1.)), line.index(width + px(1.)));
         assert_eq!(sides, (text.len(), 0));
+    }
+
+    /// A wrapped Hebrew row ends at the right edge, with its blank beyond the left end.
+    #[test]
+    fn wrapped_rows_from_right_to_left_stay_at_the_edge() {
+        let text = "הפעלה תמשיך לפעול ברקע";
+        let font = Face::Chat.font(&Default::default());
+        let color = gpui::black();
+        let flow = Flow {
+            start: Position::default(),
+            text: text.into(),
+            segments: vec![Segment {
+                range: 0..text.len(),
+                class: Class::Text,
+                size: px(14.),
+                runs: vec![TextRun {
+                    len: text.len(),
+                    font: font.clone(),
+                    ..Default::default()
+                }],
+                marked: false,
+            }],
+            objects: Vec::new(),
+            links: Vec::new(),
+            look: Look {
+                font: font.clone(),
+                mono: font,
+                size: px(14.),
+                line: px(20.),
+                color,
+                link: color,
+                code: color,
+                border: color,
+                mark: color,
+                selection: color,
+            },
+            align: Align::Start,
+            wrap: true,
+            selection: None,
+            geometry: Default::default(),
+            spoken: None,
+            heading: None,
+        };
+        let width = px(90.);
+        let laid = flow.lay_out(width, &system());
+        assert!(laid.lines.len() > 1);
+        for line in &laid.lines {
+            let piece = &line.pieces[0];
+            assert!(piece.x >= px(0.));
+            assert!((piece.x + piece.width - width).abs() < px(0.01));
+            // The selection has nothing for the blank.
+            let covered = line.mixed(&line.range).unwrap();
+            assert_eq!(covered.len(), 1);
+            assert!((covered[0].start - piece.x).abs() < px(0.01));
+        }
     }
 }

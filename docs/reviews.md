@@ -64,6 +64,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Findings | Most were about checks that could pass without testing what they name, and about published numbers that claimed more than was measured. |
 | Outcome | Repaired. The numbers that could not be confirmed were measured again or taken out. The search of 105 GiB of conversations was run again with checks of every match. It showed that closing the search window did not stop the index, which is repaired. |
 
+### 2027-01-01 · Pictures and sent files in Chat
+
+| | |
+|---|---|
+| Change | The commits from "Show pictures, sent files and review findings in Chat" to "Describe saving a pasted picture" |
+| Models | Claude Opus 5.6 wrote them. Codex (`gpt-6.3-astra`) read the first version, 8 findings. The agent that merged the repairs read those that save and open files. |
+| Outcome | Seven were repaired. The most serious one: a pasted picture that was edited and saved went away when GladTerm quit. Save now asks for a place. |
+| Run on Linux | All 1,533 unit tests of the desktop, and the window tests for pictures and bubbles in Chat. Saving such a picture from the hex editor and the refusal on the command line were not tried. |
+| Known and left | If a program rewrites a conversation file and another picture takes exactly the same place, Chat shows that one. |
+
 ### 2027-01-01 · Questions, drafts and answers in Chat
 
 | | |

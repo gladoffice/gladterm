@@ -67,6 +67,16 @@ def painter():
         print(f"\x1b[40;1H{sent}/{mode}/done\x1b[K", end="", flush=True)
 
 
+def stop(child):
+    """End a child process, also one that does not react."""
+    child.terminate()
+    try:
+        child.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        child.kill()
+        child.wait()
+
+
 def report(phase, **data):
     print(json.dumps({"phase": phase, **data}), flush=True)
 
@@ -477,7 +487,7 @@ def main():
                 }
                 scenario[args.scenario](path, daemon.pid)
             finally:
-                daemon.terminate()
+                stop(daemon)
 
 
 if __name__ == "__main__":

@@ -13,6 +13,7 @@ from time import sleep
 import private
 from daemon import Client, cpu_ms, memory, picture, report, resources, wait_until
 from desktop import ROOT, controls, fit, keyboard, process, until, xdo
+from engines import has_ghostty
 from gui import cpu
 
 HOME = Path.home()
@@ -58,6 +59,16 @@ def exercise(api, server, gui, count, win, press, styles):
         xdo("key", shortcut)
         until(lambda: xdo("getwindowname", win) == f"GladTerm · Session {target}")
 
+    def check(n):
+        """Every tab has the size and the content that the results claim."""
+        frame = api.poll(n)
+        assert (frame["cols"], frame["rows"]) == (100, 40), (
+            n,
+            frame["cols"],
+            frame["rows"],
+        )
+        assert not styles or sum(map(len, frame["lines"])) >= 3744, n
+
     def sample(label, n):
         # Allow one outstanding poll and the idle delta base to expire.
         sleep(3.25 if styles else 1.25)
@@ -84,16 +95,19 @@ def exercise(api, server, gui, count, win, press, styles):
     api.see(1, "ready>")
     sleep(1)
     fit(api, 1, win)
+    check(1)
     sample("idle", 1)
     if not styles:
         type_keys("one")
     for n in range(2, count + 1):
         change("ctrl+shift+t", n)
-        frame = api.see(n, "ready>")
-        if styles:
-            assert sum(map(len, frame["lines"])) >= 3744
+        api.see(n, "ready>")
+        until(lambda n=n: api.poll(n)["rows"] == 40)
+        check(n)
         if n in (50, count):
             sample("idle", n)
+    for n in range(1, count + 1):
+        check(n)
     if styles:
         change("ctrl+Page_Down", 1)
         xdo("type", "echo $((7*11))")
@@ -189,6 +203,8 @@ argv = {"/bin/bash","--noprofile","--rcfile",os.getenv("HOME") .. "/init","-i"}
         (HOME / "init").write_text(
             f"PS1='ready> '\nprintf '%s' '{image}\x1b[0m\x1b[H'\n"
         )
+    if engine == "libghostty" and not has_ghostty(args.daemon.resolve()):
+        sys.exit(f"{args.daemon} was built without Ghostty")
     script = HOME / "paint"
     script.symlink_to(Path(__file__).resolve())
     report(

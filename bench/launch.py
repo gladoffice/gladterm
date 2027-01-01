@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Measure a fresh daemon, Bash prompt and first visible prompt on a private X display."""
 
+import os
 from contextlib import closing
 from pathlib import Path
 from statistics import median
@@ -31,12 +32,15 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
         )
         return bytes((11, 239, 121)) * 8 in image.get_pixels()
 
+    engine = os.environ["GLADTERM_ENGINE"]
+    report("config", engine=engine)
     prompts, windows = [], []
     for i in range(6):
         sock = home / f"launch-{i}"
         until(lambda: not painted())
         start = now()
-        with process(ROOT / "target/release/gladtermd", sock, cwd=home):
+        daemon = ROOT / "target/release/gladtermd"
+        with process(daemon, "--engine", engine, sock, cwd=home):
             until(sock.exists)
             with closing(Client(sock)) as api:
                 sid = api.call(op="spawn", argv=[], cols=100, rows=40)["id"]

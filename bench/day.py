@@ -141,6 +141,7 @@ class Day:
             self.cli.json("tab", "new", "--directory", WORK, "--", *argv)
         # All but the agents, which the rounds replace.
         self.lasting = self.live()
+        assert len(self.lasting) == SESSIONS - 2, self.lasting
         self.agents = [self.agent() for _ in range(2)]
 
     def live(self):
@@ -309,7 +310,8 @@ class Day:
             }
         live = self.live()
         record["sessions"] = len(live)
-        record["lost_sessions"] = len(self.lasting.items() - live.items())
+        agents = {agent.session: live.get(agent.session) for agent in self.agents}
+        record["wrong_sessions"] = len((self.lasting | agents).items() ^ live.items())
         record["tabs"] = len(self.cli.json("tab", "list")["tabs"])
         record["temp_files"], record["temp_bytes"] = tree(Path(os.environ["TMPDIR"]))
         record["state_files"], record["state_bytes"] = tree(HOME / ".local/state")
@@ -344,8 +346,9 @@ def exercise(cli, args):
             day.round()
         day.sample()
     report("growth_per_hour", problems=Counter(day.problems), **day.growth())
-    alive = {(s["sessions"], s["lost_sessions"]) for s in day.samples}
+    alive = {(s["sessions"], s["wrong_sessions"]) for s in day.samples}
     assert alive == {(SESSIONS, 0)}, "A session is gone, replaced or left over"
+    assert not day.problems, "Steps failed, see the problem records"
 
 
 if __name__ == "__main__":

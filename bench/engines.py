@@ -20,7 +20,7 @@ READER = r"""
 stty raw -echo
 printf '\033[Hbench-ready'
 while read -r name; do
-    cat "$name"
+    cat "$name" || exit 1  # Without an answer the driver fails.
     printf '\033[6n'
     read -r -d R
     printf '%s\n' "$REPLY" >> replies
@@ -270,7 +270,7 @@ def service(binary, engine, *, startup=None):
                 with closing(bench.Client(path)) as c:
                     yield c, daemon.pid, home
             finally:
-                daemon.terminate()
+                bench.stop(daemon)
 
 
 def trial(binary, engine, reverse):
@@ -394,7 +394,8 @@ def foreground(binary, engine, reverse):
 def reclaim(binary, engine):
     """Reopen immediately after a large batch, then leave the server empty.
 
-    The daemon trims its heap 3 s after every close, so both samples follow a trim.
+    The daemon trims its heap 3 s after every close, so both samples are
+    taken after the time of a trim. Whether it has finished is not checked.
     """
     with server(binary, engine) as (c, pid, _):
         bench.report("empty", engine=engine, **bench.resources(pid, {}))

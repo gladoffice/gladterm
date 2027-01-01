@@ -13,7 +13,7 @@ from time import monotonic as now
 from time import sleep
 
 import private
-from daemon import Client, memory, report, wait_until
+from daemon import Client, memory, report, stop, wait_until
 
 HERE = Path(__file__).resolve()
 ROOT = HERE.parents[1]
@@ -207,7 +207,7 @@ def process(*argv, **kwargs):
         try:
             yield child.pid
         finally:
-            child.terminate()
+            stop(child)
 
 
 def exercise(mode, directory, daemon, client, send):

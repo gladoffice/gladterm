@@ -103,6 +103,9 @@ return {
             )
             with process(binary, path, str(sid), cwd=home) as pid:
                 if mode == "redraw":
+                    with controls() as (win, *_):
+                        sleep(1)
+                        fit(client, sid, win)
                     sleep(1)
                     seq = client.poll(sid)["seq"]
                     before = cpu(pid)
@@ -125,6 +128,7 @@ return {
 
 
 if __name__ == "__main__":
+    private.require_home()
     if sys.argv[1:2] == ["--trace"]:
         with (Path.home() / "keystrokes").open("x") as trace:
             flood(False, hz=int(sys.argv[2]), trace=trace)

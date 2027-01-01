@@ -1650,8 +1650,16 @@ fn a_search_never_waits_for_the_index_and_typing_does_not_stop_it() {
         let (hits, unindexed) = search(1);
         assert_eq!((hits, unindexed.len()), (1, 1));
     }
+    // Closing the window cancels it, too, but leaves nothing to do.
+    let stops = index::stops();
     let (_, unindexed) = search(1);
-    index::build_later(folder.clone(), unindexed);
+    index::stop_indexing();
+    index::build_later(folder.clone(), unindexed, stops);
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(index_files(home).len(), 0);
+    let stops = index::stops();
+    let (_, unindexed) = search(1);
+    index::build_later(folder.clone(), unindexed, stops);
     let start = std::time::Instant::now();
     while !index_files(home)
         .iter()

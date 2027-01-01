@@ -374,9 +374,10 @@ impl Target {
             Self::Text { lines: true, .. } => None,
             _ => index::folder(),
         };
+        let stops = index::stops();
         let mut report = self.search_roots(limit, cancelled, emit, &Homes::new(), folder.clone());
         if let Some(folder) = folder {
-            index::build_later(folder, std::mem::take(&mut report.unindexed));
+            index::build_later(folder, std::mem::take(&mut report.unindexed), stops);
         }
         report
     }

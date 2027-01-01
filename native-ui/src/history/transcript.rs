@@ -124,9 +124,10 @@ impl Transcript {
         emit: impl FnMut(Hit) -> bool,
     ) -> Result<Report, regex::Error> {
         let folder = index_folder(query);
+        let stops = index::stops();
         let mut report = self.search_with(query, limit, folder.clone(), cancelled, emit)?;
         if let Some(folder) = folder {
-            index::build_later(folder, std::mem::take(&mut report.unindexed));
+            index::build_later(folder, std::mem::take(&mut report.unindexed), stops);
         }
         Ok(report)
     }

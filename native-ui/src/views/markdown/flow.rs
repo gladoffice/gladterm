@@ -8,9 +8,10 @@ use gpui::{
     App, Bounds, Element, ElementId, Font, FontStyle, FontWeight, GlobalElementId, Hitbox,
     HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, Point, RenderImage,
     ShapedLine, SharedString, Size, StrikethroughStyle, TextAlign, TextRun, UnderlineStyle, Window,
-    WindowTextSystem, WrappedLine, fill, point, px, quad, size,
+    WindowTextSystem, WrappedLine, fill, has_rtl_letter, point, px, quad, size, starts_from_right,
 };
 use std::{cell::RefCell, ops::Range, rc::Rc, sync::Arc};
+use unicode_bidi::{Level, ParagraphBidiInfo};
 use unicode_linebreak::{BreakOpportunity, linebreaks};
 
 /// Colors and typefaces for one kind of text.
@@ -108,7 +109,11 @@ struct Line {
     top: Pixels,
     height: Pixels,
     baseline: Pixels,
+    /// In the order of the text.
     pieces: Vec<Piece>,
+    /// Whether the row starts at the right, if any of it can go from right to left. Such
+    /// a row ends with its last visible letter.
+    rtl: Option<bool>,
 }
 
 struct Piece {
@@ -128,17 +133,18 @@ struct Piece {
 #[allow(clippy::large_enum_variant)]
 enum Shape {
     Line(ShapedLine),
-    /// Text with letters from right to left, in one row.
-    Mixed(WrappedLine),
+    /// Text with letters from right to left, in one row. It can have a mark of some
+    /// bytes in front that gives it the direction of the paragraph.
+    Mixed(WrappedLine, usize),
 }
 
 impl Shape {
     fn x(&self, at: usize) -> Pixels {
         match self {
             Self::Line(line) => line.x_for_index(at),
-            Self::Mixed(line) => {
-                let end = at.min(line.len());
-                line.position_for_index(end, px(1.)).unwrap_or_default().x
+            Self::Mixed(line, mark) => {
+                let at = (mark + at).min(line.len());
+                line.position_for_index(at, px(1.)).unwrap_or_default().x
             }
         }
     }
@@ -146,9 +152,10 @@ impl Shape {
     fn index(&self, x: Pixels) -> usize {
         match self {
             Self::Line(line) => line.closest_index_for_x(x),
-            Self::Mixed(line) => line
+            Self::Mixed(line, mark) => line
                 .closest_index_for_position(point(x, px(0.)), px(1.))
-                .unwrap_or_else(|end| end),
+                .unwrap_or_else(|end| end)
+                .saturating_sub(*mark),
         }
     }
 }
@@ -514,6 +521,7 @@ impl Flow {
                 }
             }
             x += pad * 2. + line.width();
+            let ordered = ordered && !has_rtl_letter(&line.text);
             lines.push(Some((line, ordered)));
         }
         stops.push((self.text.len(), x));
@@ -567,6 +575,47 @@ impl Flow {
         self.place(width, &shaped, ranges, system)
     }
 
+    /// The blanks at the ends of Latin text can belong to what is beside it. They become
+    /// parts of their own if they `split`.
+    fn parts(&self, range: Range<usize>, split: bool) -> impl Iterator<Item = Range<usize>> {
+        let text = &self.text[range.clone()];
+        let (first, last) = if split {
+            let blanks = text.len() - text.trim_start_matches(' ').len();
+            (blanks, text.trim_end_matches(' ').len().max(blanks))
+        } else {
+            (0, text.len())
+        };
+        [0..first, first..last, last..text.len()]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .map(move |part| range.start + part.start..range.start + part.end)
+    }
+
+    /// Shape a part of a row that has letters from right to left.
+    fn mixed(
+        &self,
+        segment: &Segment,
+        range: Range<usize>,
+        rtl: bool,
+        system: &WindowTextSystem,
+    ) -> Option<Shape> {
+        let local = range.start - segment.range.start..range.end - segment.range.start;
+        let mut runs = slice(&segment.runs, local);
+        let text = mark_directions(&self.text[range]);
+        // Code without wrapping has lines with a direction of their own.
+        let mark = if !self.wrap || !has_rtl_letter(&text) || starts_from_right(&text) == rtl {
+            ""
+        } else if rtl {
+            "\u{200f}"
+        } else {
+            "\u{200e}"
+        };
+        runs.first_mut()?.len += mark.len();
+        let text = SharedString::new(format!("{mark}{text}"));
+        let lines = system.shape_text(text, segment.size, &runs, None, None);
+        Some(Shape::Mixed(lines.ok()?.pop()?, mark.len()))
+    }
+
     fn place(
         &self,
         width: Pixels,
@@ -578,10 +627,12 @@ impl Flow {
         let metrics = |size| (system.ascent(font, size), system.descent(font, size).abs());
         let (ascent, descent) = metrics(self.look.size);
         let above = (self.look.line - ascent - descent) / 2. + ascent;
+        let rtl = self.wrap && self.right_to_left();
         let align = match self.align {
-            Align::Start if self.wrap && self.right_to_left() => Align::Right,
+            Align::Start if rtl => Align::Right,
             align => align,
         };
+        let bidi = rtl.then(|| ParagraphBidiInfo::new(&self.text, Some(Level::rtl())));
         let mut cursors: Vec<_> = shaped
             .lines
             .iter()
@@ -599,6 +650,11 @@ impl Flow {
             let (mut up, mut down) = (above, self.look.line - above);
             let mut pieces = Vec::new();
             let visible = self.visible_end(range.start, range.end);
+            let sorted = rtl
+                || (self.segments.iter().zip(&cursors).skip(first))
+                    .take_while(|(segment, _)| segment.range.start < range.end)
+                    .any(|(_, cursor)| matches!(cursor, Some((_, false))));
+            let end = if sorted { visible } else { range.end };
             while let Some(segment) = self.segments.get(first) {
                 if segment.range.start >= range.end {
                     break;
@@ -609,13 +665,13 @@ impl Flow {
                     first += 1;
                     continue;
                 }
-                let piece = if let Class::Object(index) = segment.class {
+                if let Class::Object(index) = segment.class {
                     let size = self.object_size(index, Some(width));
                     let scale = size.height / self.objects[index].size.height.max(px(1.));
                     let descent = self.objects[index].descent * scale;
                     up = up.max(size.height - descent + px(1.));
                     down = down.max(descent + px(1.));
-                    Piece {
+                    pieces.push(Piece {
                         range: part,
                         x,
                         width: size.width,
@@ -625,55 +681,52 @@ impl Flow {
                         ascent: size.height - descent,
                         descent,
                         text: None,
-                    }
+                    });
+                    x += size.width;
                 } else {
                     let (cursor, ordered) = cursors[first].as_mut().unwrap();
-                    let local = part.start - segment.range.start..part.end - segment.range.start;
-                    let mixed = (!*ordered).then(|| {
-                        // At the end of a row blanks have no width, as in GPUI's own rows.
-                        let part = part.start..part.end.min(visible).max(part.start);
-                        let text = SharedString::new(&*mark_directions(&self.text[part.clone()]));
-                        let runs = slice(&segment.runs, local.start..local.start + part.len());
-                        system.shape_text(text, segment.size, &runs, None, None)
-                    });
-                    let mixed = mixed.and_then(Result::ok).and_then(|mut lines| lines.pop());
-                    let (text, wide, ascent, descent) = match mixed {
-                        Some(line) => {
-                            let (wide, up, down) = (line.width(), line.ascent(), line.descent());
-                            (Shape::Mixed(line), wide, up, down.abs())
-                        }
-                        None => {
-                            let line = cursor.take_until(local.end);
-                            let (wide, up, down) = (line.width(), line.ascent, line.descent);
-                            (Shape::Line(line), wide, up, down.abs())
-                        }
-                    };
                     let pad = self.pad(segment.class);
-                    Piece {
-                        range: part,
-                        x,
-                        width: wide + pad * 2.,
-                        pad,
-                        class: segment.class,
-                        marked: segment.marked,
-                        ascent,
-                        descent,
-                        text: Some(text),
+                    let shown = part.start..part.end.min(end).max(part.start);
+                    for range in self.parts(shown, rtl && *ordered && pad == px(0.)) {
+                        let local =
+                            range.start - segment.range.start..range.end - segment.range.start;
+                        let mixed = (!*ordered)
+                            .then(|| self.mixed(segment, range.clone(), rtl, system))
+                            .flatten();
+                        let text =
+                            mixed.unwrap_or_else(|| Shape::Line(cursor.take_until(local.end)));
+                        let (wide, ascent, descent) = match &text {
+                            Shape::Mixed(line, _) => (line.width(), line.ascent(), line.descent()),
+                            Shape::Line(line) => (line.width(), line.ascent, line.descent),
+                        };
+                        let piece = Piece {
+                            range,
+                            x,
+                            width: wide + pad * 2.,
+                            pad,
+                            class: segment.class,
+                            marked: segment.marked,
+                            ascent,
+                            descent: descent.abs(),
+                            text: Some(text),
+                        };
+                        x += piece.width;
+                        pieces.push(piece);
                     }
-                };
-                x += piece.width;
-                pieces.push(piece);
+                    if end < part.end && *ordered {
+                        cursor.take_until(part.end - segment.range.start);
+                    }
+                }
                 if !last {
                     break;
                 }
                 first += 1;
             }
+            if let Some(bidi) = &bidi {
+                sort(&mut pieces, bidi);
+            }
             // Spaces at the end of a line do not count for the alignment.
-            let trailing = match pieces.last().and_then(|piece| piece.text.as_ref()) {
-                Some(Shape::Mixed(_)) => px(0.),
-                _ => shaped.x(range.end) - shaped.x(visible),
-            };
-            let shown = (x - trailing).max(px(0.));
+            let shown = (x - (shaped.x(end) - shaped.x(visible))).max(px(0.));
             let shift = match align {
                 Align::Center => ((width - shown) / 2.).max(px(0.)),
                 Align::Right => (width - shown).max(px(0.)),
@@ -690,6 +743,7 @@ impl Flow {
                 height,
                 baseline: up,
                 pieces,
+                rtl: sorted.then_some(rtl),
             });
             top += height;
         }
@@ -697,6 +751,22 @@ impl Flow {
             size: size(used.ceil(), top),
             lines,
         }
+    }
+}
+
+/// Put the pieces of a row that starts at the right in their places (rule L2). Latin ones
+/// beside each other keep their order.
+fn sort(pieces: &mut [Piece], bidi: &ParagraphBidiInfo) {
+    let levels: Vec<_> = (pieces.iter())
+        .map(|piece| match piece.text {
+            Some(Shape::Mixed(..)) => bidi.paragraph_level,
+            _ => *bidi.levels[piece.range.clone()].iter().max().unwrap(),
+        })
+        .collect();
+    let mut x = px(0.);
+    for index in ParagraphBidiInfo::reorder_visual(&levels) {
+        pieces[index].x = x;
+        x += pieces[index].width;
     }
 }
 
@@ -760,11 +830,7 @@ impl Line {
 
     /// What a range of a line with text from right to left covers.
     fn mixed(&self, range: &Range<usize>) -> Option<Vec<Range<Pixels>>> {
-        let is_mixed =
-            |piece: &Piece| matches!(&piece.text, Some(Shape::Mixed(line)) if line.has_rtl());
-        if !self.pieces.iter().any(is_mixed) {
-            return None;
-        }
+        self.rtl?;
         let mut spans = Vec::new();
         for piece in &self.pieces {
             let start = range.start.max(piece.range.start);
@@ -773,10 +839,11 @@ impl Line {
                 continue;
             }
             match &piece.text {
-                Some(Shape::Mixed(line)) if line.has_rtl() => {
-                    let local = start - piece.range.start..end - piece.range.start;
+                Some(Shape::Mixed(line, mark)) if line.has_rtl() => {
+                    let at = |at: usize| mark + at - piece.range.start;
                     let left = piece.x + piece.pad;
-                    let found = line.bidi_spans(&local).into_iter().flatten();
+                    let found = line.bidi_spans(&(at(start)..at(end)));
+                    let found = found.into_iter().flatten();
                     spans.extend(found.map(|(_, span)| left + span.start..left + span.end));
                 }
                 _ if end == piece.range.end => spans.push(self.x(start)..piece.x + piece.width),
@@ -787,20 +854,22 @@ impl Line {
     }
 
     fn index(&self, x: Pixels) -> usize {
+        let rtl = self.rtl == Some(true);
         for piece in &self.pieces {
-            if x < piece.x + piece.width {
+            // Only the pieces of a sorted row can lie at the right of the next ones.
+            if x < piece.x + piece.width && (self.rtl.is_none() || x >= piece.x) {
                 return match &piece.text {
                     Some(text) => piece.range.start + text.index(x - piece.x - piece.pad),
-                    None if x < piece.x + piece.width / 2. => piece.range.start,
+                    None if (x < piece.x + piece.width / 2.) != rtl => piece.range.start,
                     None => piece.range.end,
                 };
             }
         }
-        // At the right of Hebrew text is its start.
-        (self.pieces.last()).map_or(self.range.start, |piece| match &piece.text {
-            Some(text @ Shape::Mixed(_)) => piece.range.start + text.index(x - piece.x - piece.pad),
-            _ => piece.range.end,
-        })
+        let left = self.pieces.iter().all(|piece| x < piece.x);
+        if self.rtl.is_some() && left != rtl {
+            return self.range.start;
+        }
+        self.pieces.last().map_or(self.range.start, |p| p.range.end)
     }
 }
 
@@ -1104,7 +1173,7 @@ impl Flow {
                 let (at, align) = (point(x, y), TextAlign::Left);
                 let _ = match text {
                     Shape::Line(line) => line.paint(at, height, align, None, window, cx),
-                    Shape::Mixed(line) => line.paint(at, height, align, None, window, cx),
+                    Shape::Mixed(line, _) => line.paint(at, height, align, None, window, cx),
                 };
             } else if let Class::Object(index) = piece.class {
                 let area =
@@ -1209,7 +1278,7 @@ mod tests {
         let shape = if text.is_ascii() {
             Shape::Line(system().shape_line(text.to_owned().into(), px(14.), &[run], None))
         } else {
-            Shape::Mixed(mixed)
+            Shape::Mixed(mixed, 0)
         };
         Line {
             range: range.clone(),
@@ -1227,6 +1296,7 @@ mod tests {
                 descent,
                 text: Some(shape),
             }],
+            rtl: gpui::has_rtl_letter(text).then(|| starts_from_right(text)),
         }
     }
 
@@ -1256,27 +1326,40 @@ mod tests {
         assert_eq!(sides, (text.len(), 0));
     }
 
-    /// A wrapped Hebrew row ends at the right edge, with its blank beyond the left end.
-    #[test]
-    fn wrapped_rows_from_right_to_left_stay_at_the_edge() {
-        let text = "הפעלה תמשיך לפעול ברקע";
+    /// A paragraph of these parts. An empty one stands for a formula.
+    fn flow(parts: &[(&str, Class, bool)]) -> Flow {
         let font = Face::Chat.font(&Default::default());
         let color = gpui::black();
-        let flow = Flow {
-            start: Position::default(),
-            text: text.into(),
-            segments: vec![Segment {
-                range: 0..text.len(),
-                class: Class::Text,
+        let mut text = String::new();
+        let mut segments = Vec::new();
+        for (part, class, marked) in parts {
+            let start = text.len();
+            match class {
+                Class::Object(_) => text.push(ATOM),
+                _ => text.push_str(part),
+            }
+            segments.push(Segment {
+                range: start..text.len(),
+                class: *class,
                 size: px(14.),
                 runs: vec![TextRun {
-                    len: text.len(),
+                    len: text.len() - start,
                     font: font.clone(),
                     ..Default::default()
                 }],
-                marked: false,
+                marked: *marked,
+            });
+        }
+        Flow {
+            start: Position::default(),
+            text: text.into(),
+            segments,
+            objects: vec![Object {
+                size: size(px(20.), px(10.)),
+                percent: None,
+                descent: px(2.),
+                paint: Paint::Label("x".into(), color),
             }],
-            objects: Vec::new(),
             links: Vec::new(),
             look: Look {
                 font: font.clone(),
@@ -1296,18 +1379,149 @@ mod tests {
             geometry: Default::default(),
             spoken: None,
             heading: None,
+        }
+    }
+
+    /// The visible text of a row from left to right, each letter at its place.
+    fn shown(flow: &Flow, line: &Line) -> String {
+        let text = &flow.text[line.range.clone()];
+        let mut letters: Vec<_> = (text.char_indices())
+            .filter_map(|(at, c)| {
+                let at = line.range.start + at;
+                let spans = line.mixed(&(at..at + c.len_utf8())).unwrap();
+                spans.first().map(|span| (span.start, c))
+            })
+            .collect();
+        letters.sort_by_key(|letter| letter.0);
+        letters.into_iter().map(|(_, c)| c).collect()
+    }
+
+    /// A wrapped Hebrew row ends at the right edge. Its last blank takes no room, also
+    /// with a style of its own.
+    #[test]
+    fn wrapped_rows_from_right_to_left_stay_at_the_edge() {
+        let text = |text| (text, Class::Text, false);
+        for (parts, width) in [
+            (vec![text("הפעלה תמשיך לפעול ברקע")], 90.),
+            (
+                vec![
+                    text("שלום "),
+                    (" ", Class::Text, true),
+                    text("extraordinary"),
+                ],
+                90.,
+            ),
+            (
+                vec![text("extraordinary "), text("שלום "), text("שלום")],
+                90.,
+            ),
+        ] {
+            let flow = flow(&parts);
+            let laid = flow.lay_out(px(width), &system());
+            assert!(laid.lines.len() > 1);
+            let rtl = flow.right_to_left();
+            for line in &laid.lines {
+                let all = line.mixed(&line.range);
+                let Some(all) = all else {
+                    assert!(!rtl);
+                    continue;
+                };
+                let left = all.iter().map(|span| span.start).min().unwrap();
+                let right = all.iter().map(|span| span.end).max().unwrap();
+                let edge = if rtl { right - px(width) } else { left };
+                assert!(edge.abs() < px(0.01), "{} {all:?}", flow.text);
+                let row = &flow.text[line.range.clone()];
+                assert_eq!(shown(&flow, line).len(), row.trim_end().len(), "{row}");
+            }
+        }
+    }
+
+    /// Code, bold text and formulas follow the direction of the paragraph.
+    #[test]
+    fn pieces_of_a_hebrew_paragraph_go_from_right_to_left() {
+        let text = |text| (text, Class::Text, false);
+        let code = |text| (text, Class::Code, false);
+        let formula = ("", Class::Object(0), false);
+        for (parts, wanted) in [
+            (vec![text("אב "), code("x y"), text(" גד")], "דג x y בא"),
+            // Latin neighbors keep their order, and the blank between them.
+            (
+                vec![
+                    text("אב "),
+                    code("one"),
+                    text(" and "),
+                    code("two"),
+                    text(" גד"),
+                ],
+                "דג one and two בא",
+            ),
+            // A blank belongs to the side of the Hebrew word.
+            (vec![text("אב"), text(" see "), text("גד")], "דג see בא"),
+            (
+                vec![text("אב "), text("see"), text(" "), text("גד "), text("so")],
+                "so דג see בא",
+            ),
+            (vec![text("אב "), formula, text(" גד")], "דג \u{fffc} בא"),
+            // A piece can start with Latin letters or a number.
+            (
+                vec![text("אב "), code("x"), text(" 12 גד abc")],
+                "abc דג 12 x בא",
+            ),
+            // In an English paragraph the pieces go from left to right.
+            (
+                vec![text("see "), text("אב 12"), text(" or "), text("גד so")],
+                "see 12 בא or דג so",
+            ),
+        ] {
+            let flow = flow(&parts);
+            let laid = flow.lay_out(px(900.), &system());
+            let line = &laid.lines[0];
+            assert_eq!(shown(&flow, line), wanted);
+            // A click finds the letters, and both ends.
+            for (at, c) in flow.text.char_indices() {
+                let span = &line.mixed(&(at..at + c.len_utf8())).unwrap()[0];
+                let found = [span.start + px(0.5), span.end - px(0.5)].map(|x| line.index(x));
+                // GPUI takes the end for all of the last Latin letter of a piece.
+                let near = [at, at + c.len_utf8()];
+                assert!(
+                    near.iter().any(|at| found.contains(at)),
+                    "{wanted}: {at} {found:?}"
+                );
+            }
+            let (left, right) = (line.index(px(-5.)), line.index(px(905.)));
+            let ends = if flow.right_to_left() {
+                (right, left)
+            } else {
+                (left, right)
+            };
+            assert_eq!(ends, (0, flow.text.len()), "{wanted}");
+        }
+    }
+
+    #[test]
+    fn a_hebrew_row_that_starts_with_latin_letters_starts_at_the_right() {
+        let flow = flow(&[("שלום עולם extra אבג", Class::Text, false)]);
+        let laid = flow.lay_out(px(75.), &system());
+        let rows: Vec<_> = laid.lines.iter().map(|line| shown(&flow, line)).collect();
+        assert_eq!(rows, ["םלוע םולש", "גבא extra"]);
+    }
+
+    /// The marks in front of a piece must not show.
+    #[test]
+    fn marks_for_the_direction_take_no_room() {
+        let shape = |text: &str| {
+            let run = TextRun {
+                len: text.len(),
+                font: Face::Chat.font(&Default::default()),
+                ..Default::default()
+            };
+            let lines = system().shape_text(text.to_owned().into(), px(14.), &[run], None, None);
+            lines.unwrap().remove(0)
         };
-        let width = px(90.);
-        let laid = flow.lay_out(width, &system());
-        assert!(laid.lines.len() > 1);
-        for line in &laid.lines {
-            let piece = &line.pieces[0];
-            assert!(piece.x >= px(0.));
-            assert!((piece.x + piece.width - width).abs() < px(0.01));
-            // The selection has nothing for the blank.
-            let covered = line.mixed(&line.range).unwrap();
-            assert_eq!(covered.len(), 1);
-            assert!((covered[0].start - piece.x).abs() < px(0.01));
+        let plain = shape("אבג").width();
+        for mark in ['\u{200e}', '\u{200f}'] {
+            let line = shape(&format!("{mark}אבג"));
+            assert!((line.width() - plain).abs() < px(0.01), "{mark:?}");
         }
     }
 }

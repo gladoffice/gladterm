@@ -15,7 +15,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 /// Whether a text has a letter from right to left. Marks for the direction and digits
 /// are none. All such letters are in these blocks.
-fn has_rtl_letter(text: &str) -> bool {
+pub fn has_rtl_letter(text: &str) -> bool {
     !text.is_ascii()
         && text.chars().any(|c| {
             matches!(c,

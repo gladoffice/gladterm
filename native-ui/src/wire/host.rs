@@ -1,5 +1,6 @@
 //! Folders and files on the host of an SSH session. Its paths have types of
 //! their own without a way to a `Path`, so that nothing opens them here.
+mod search;
 use super::{Connection, decode_reply, within};
 use futures_lite::io::AsyncReadExt;
 use gladterm_control::files::{Entry, File, Opened, PAGE, PART, Page, Part, Request, SHOWN};
@@ -9,6 +10,8 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+
+pub use search::{Ended, Found};
 
 /// Seconds for each answer. The disk of the host can be slow or gone.
 const ANSWER: u64 = 10;
@@ -63,6 +66,11 @@ impl HostPath {
     /// Only to show it, and to know the language of a text.
     pub fn name(&self) -> &str {
         self.0.rsplit('/').next().unwrap_or_default()
+    }
+
+    /// Only to show it.
+    pub fn text(&self) -> &str {
+        &self.0
     }
 
     pub fn within(&self, folder: &Self) -> bool {
@@ -224,7 +232,7 @@ mod tests {
     /// A host that sends its answers without waiting for questions. It writes on
     /// its own, as a socket of macOS takes only 8 KB before someone reads. The
     /// thread's result keeps the other end open.
-    fn host(answers: &str) -> (Files, impl Sized + use<>) {
+    pub(super) fn host(answers: &str) -> (Files, impl Sized + use<>) {
         let (client, mut peer) = local::pair().unwrap();
         let answers = answers.to_owned();
         let sender = std::thread::spawn(move || {

@@ -2075,5 +2075,6 @@
   "Move up": "Monter",
   "Move down": "Descendre",
   "Add or remove bookmark": "Ajouter ou retirer un signet",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Ajoute un signet pour le fichier de l’éditeur ou le dossier de Fichiers, selon celui utilisé en dernier. Relancez la commande pour retirer le signet."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Ajoute un signet pour le fichier de l’éditeur ou le dossier de Fichiers, selon celui utilisé en dernier. Relancez la commande pour retirer le signet.",
+  "Search stopped early. Matches can be missing.": "Recherche arrêtée avant la fin. Des résultats peuvent manquer."
 }

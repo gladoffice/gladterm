@@ -2075,5 +2075,6 @@
   "Move up": "Subir",
   "Move down": "Bajar",
   "Add or remove bookmark": "Añadir o quitar marcador",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Pone un marcador al archivo del Editor o a la carpeta de Archivos, según cuál se haya usado en último lugar. Ejecútalo otra vez para quitarlo."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Pone un marcador al archivo del Editor o a la carpeta de Archivos, según cuál se haya usado en último lugar. Ejecútalo otra vez para quitarlo.",
+  "Search stopped early. Matches can be missing.": "La búsqueda se detuvo antes de terminar. Pueden faltar coincidencias."
 }

@@ -2075,5 +2075,6 @@
   "Move up": "Преместване нагоре",
   "Move down": "Преместване надолу",
   "Add or remove bookmark": "Добавяне или премахване на отметка",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Отбелязва файла в Редактор или папката във Файлове, според това кое е ползвано последно. Изпълнете отново, за да премахнете отметката."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Отбелязва файла в Редактор или папката във Файлове, според това кое е ползвано последно. Изпълнете отново, за да премахнете отметката.",
+  "Search stopped early. Matches can be missing.": "Търсенето спря преждевременно. Може да липсват съвпадения."
 }

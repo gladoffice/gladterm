@@ -2075,5 +2075,6 @@
   "Move up": "Flyt op",
   "Move down": "Flyt ned",
   "Add or remove bookmark": "Tilføj eller fjern bogmærke",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Sæt bogmærke ved filen i Editor eller mappen i Filer, alt efter hvad der sidst blev brugt. Kør igen for at fjerne bogmærket."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Sæt bogmærke ved filen i Editor eller mappen i Filer, alt efter hvad der sidst blev brugt. Kør igen for at fjerne bogmærket.",
+  "Search stopped early. Matches can be missing.": "Søgningen stoppede før tid. Der kan mangle resultater."
 }

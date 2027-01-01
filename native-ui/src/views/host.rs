@@ -3,8 +3,11 @@
 //! one forgotten check would change a local file under the name of a remote one.
 //! Each action has its own connection, so nothing runs on the host in between.
 mod preview;
+mod search;
 
-use super::{chevron, explorer, icons, image::Viewport, note, notice, status_bar, tip};
+use super::{
+    browser::tool, chevron, explorer, icons, image::Viewport, note, notice, status_bar, tip,
+};
 use crate::{
     button::button,
     i18n::{msg, tr},
@@ -178,6 +181,9 @@ pub(crate) struct HostView {
     /// Where a picture is and how large.
     viewport: Viewport,
     find: Option<Find>,
+    search: Option<search::Search>,
+    /// Where to go in the file that was asked for.
+    jump: Option<search::Jump>,
     /// The Find field that went away with its file.
     old_field: Option<FocusHandle>,
     /// Whether the list of encodings is open.
@@ -316,6 +322,8 @@ impl HostView {
             text_focus: cx.focus_handle(),
             viewport: Viewport::default(),
             find: None,
+            search: None,
+            jump: None,
             old_field: None,
             encodings: false,
             tree_error: None,
@@ -363,6 +371,7 @@ impl HostView {
         } else {
             self.anew = false;
             self.reading = None;
+            self.stop_search();
         }
         self.sync(cx);
     }
@@ -457,6 +466,8 @@ impl HostView {
                 self.selected = None;
                 self.scroll = Default::default();
                 self.close_file(cx);
+                // Its rows name files of the other folder.
+                self.close_search(cx);
                 Tree::new(root)
             }
         };
@@ -585,6 +596,7 @@ impl HostView {
         self.asked = Some(path.clone());
         self.file_error = None;
         self.percent = None;
+        self.jump = None;
         self.reading = Some(cx.spawn(async move |this, cx| {
             // Dropping it closes the connection.
             let _work = work;
@@ -603,14 +615,29 @@ impl HostView {
                 return;
             }
             // Do not shrink a text that is here in full.
-            Step::Start(_) if self.file.as_ref().is_some_and(|f| f.path == *path) => return,
-            Step::Start(got) => return self.show(path.clone(), got, cx),
+            Step::Start(got) if self.file.as_ref().is_some_and(|f| f.path == *path) => {
+                if self
+                    .file
+                    .as_ref()
+                    .is_some_and(|file| file.begins_with(&got))
+                {
+                    self.follow_jump(false, cx);
+                }
+                return;
+            }
+            Step::Start(got) => {
+                self.show(path.clone(), got, cx);
+                return self.follow_jump(false, cx);
+            }
             Step::Done(done) => done,
         };
         self.reading = None;
         self.reached(done.as_ref().err());
         match done {
-            Ok(got) => self.show(path.clone(), got, cx),
+            Ok(got) => {
+                self.show(path.clone(), got, cx);
+                self.follow_jump(true, cx);
+            }
             Err(error) => {
                 let text = self.explain(&error);
                 self.file_error = Some(if refused(&error) {
@@ -625,6 +652,7 @@ impl HostView {
     fn close_file(&mut self, cx: &mut gpui::App) {
         self.asked = None;
         self.reading = None;
+        self.jump = None;
         if let Some(file) = self.file.take() {
             file.release(cx);
         }
@@ -654,6 +682,7 @@ impl HostView {
             self.loading = None;
             self.reading = None;
             self.goal = None;
+            self.jump = None;
             self.stale = false;
             self.anew = false;
             self.asked = self.file.as_ref().map(|file| file.path.clone());
@@ -664,6 +693,8 @@ impl HostView {
             w.focus(&self.focus, cx);
         } else if self.file.is_some() || self.file_error.is_some() {
             self.close_file(cx);
+        } else if self.search.is_some() {
+            self.close_search(cx);
         } else {
             return false;
         }
@@ -671,8 +702,13 @@ impl HostView {
         true
     }
 
-    /// The text takes Tab for itself.
-    fn tab(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+    /// The text takes Tab for itself, and the field for a search the arrows.
+    fn capture_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        if self.search_key(e, w, cx) {
+            cx.stop_propagation();
+            w.prevent_default();
+            return;
+        }
         let mods = e.keystroke.modifiers;
         if e.keystroke.key != "tab" || !mods.is_subset_of(&Modifiers::shift()) {
             return;
@@ -861,6 +897,15 @@ impl HostView {
                 let hint = tr("Parent folder").into();
                 bar.child(Self::tool("host-up", up, hint, ui, cx, Self::up))
             })
+            .children(folder.is_some().then(|| {
+                let search = crate::icons::search().size(px(15.));
+                tool(
+                    "Search files",
+                    div().child(search.text_color(rgb(ui.muted))),
+                    ui,
+                )
+                .on_click(cx.listener(|view, _, w, cx| view.open_search(w, cx)))
+            }))
             .child(Self::tool(
                 "host-refresh",
                 again,
@@ -941,7 +986,7 @@ impl Render for HostView {
             .track_focus(&self.focus)
             .role(Role::Group)
             .aria_label(self.label(&HostPath::default()))
-            .capture_key_down(cx.listener(Self::tab))
+            .capture_key_down(cx.listener(Self::capture_key))
             .on_key_down(cx.listener(Self::key))
             .on_mouse_down(
                 MouseButton::Left,
@@ -960,7 +1005,10 @@ impl Render for HostView {
             .text_color(rgb(ui.text))
             .child(self.bar(ui, cx))
             .children(errors)
-            .child(self.tree(ui, cx))
+            .child(match &self.search {
+                Some(search) => self.results(search, ui, cx).into_any_element(),
+                None => self.tree(ui, cx).into_any_element(),
+            })
             .children(left_out.then(|| notice(ui, tr("Some names are not shown."))))
             .children(self.file.as_ref().map(|file| self.preview(file, ui, cx)))
             .child(

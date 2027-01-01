@@ -45,67 +45,11 @@ pub fn backup(path: &Path, bytes: &[u8]) -> io::Result<()> {
     publish(file, &copy)
 }
 
-pub const RULE_FILE_LIMIT: u64 = 1024 * 1024;
+pub use gladterm_control::search::RULE_FILE_LIMIT;
 
-/// Refuse a folder whose rule files could block the walker or fill the memory.
-/// The walker opens them itself, so a file can still change after this check.
+/// See [`gladterm_control::search::check_rules`].
 pub fn check_rules(folder: &Path, parents: bool, dot_ignore: bool) -> io::Result<()> {
-    use io::{BufRead, Read};
-
-    fn check_file(path: &Path, pointer: bool) -> io::Result<Option<String>> {
-        let Ok(m) = fs::metadata(path) else {
-            return Ok(None);
-        };
-        if m.is_dir() {
-            return Ok(None);
-        }
-        let kind = io::ErrorKind::InvalidData;
-        let invalid = || io::Error::new(kind, format!("{}: {kind}", path.display()));
-        if !m.is_file() || m.len() > RULE_FILE_LIMIT {
-            return Err(invalid());
-        }
-        if !pointer && m.len() != 0 {
-            return Ok(None);
-        }
-        let Ok(mut file) = open_source(path) else {
-            return Ok(None);
-        };
-        // A virtual file can report zero bytes even when it produces data.
-        if m.len() == 0 {
-            return match file.read(&mut [0])? {
-                0 => Ok(None),
-                _ => Err(invalid()),
-            };
-        }
-        let mut lines = io::BufReader::new(file.take(RULE_FILE_LIMIT)).lines();
-        Ok(lines.next().and_then(Result::ok))
-    }
-
-    let check = |dir: &Path| {
-        check_file(&dir.join(".gitignore"), false)?;
-        if dot_ignore {
-            check_file(&dir.join(".ignore"), false)?;
-        }
-        // Match ignore's resolve_git_commondir, including its relative paths.
-        let mut git = dir.join(".git");
-        if let Some(line) = check_file(&git, true)?
-            && let Some(real) = line.strip_prefix("gitdir: ").map(Path::new)
-            && let Some(common) = check_file(&real.join("commondir"), true)?
-        {
-            git = if common.starts_with('.') {
-                real.join(common)
-            } else {
-                common.into()
-            };
-        }
-        check_file(&git.join("info/exclude"), false)?;
-        Ok(())
-    };
-    if parents {
-        folder.canonicalize()?.ancestors().try_for_each(check)
-    } else {
-        check(folder)
-    }
+    gladterm_control::search::check_rules(folder, parents, dot_ignore, |path| open_source(path))
 }
 
 /// Use the folder from Settings. An empty value means Pictures/GladTerm.

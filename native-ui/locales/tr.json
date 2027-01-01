@@ -2075,5 +2075,6 @@
   "Move up": "Yukarı taşı",
   "Move down": "Aşağı taşı",
   "Add or remove bookmark": "Yer imi ekle veya kaldır",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "En son hangisi kullanıldıysa Düzenleyici’deki dosyaya veya Dosyalar’daki klasöre yer imi koyar. Yer imini kaldırmak için yeniden çalıştırın."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "En son hangisi kullanıldıysa Düzenleyici’deki dosyaya veya Dosyalar’daki klasöre yer imi koyar. Yer imini kaldırmak için yeniden çalıştırın.",
+  "Search stopped early. Matches can be missing.": "Arama erken durdu. Bazı eşleşmeler eksik olabilir."
 }

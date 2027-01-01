@@ -2075,5 +2075,6 @@
   "Move up": "نقل لأعلى",
   "Move down": "نقل لأسفل",
   "Add or remove bookmark": "إضافة إشارة مرجعية أو إزالتها",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "وضع إشارة مرجعية على الملف في المحرر أو على المجلد في الملفات، أيهما استُخدم آخرًا. شغّل الأمر مرة أخرى لإزالتها."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "وضع إشارة مرجعية على الملف في المحرر أو على المجلد في الملفات، أيهما استُخدم آخرًا. شغّل الأمر مرة أخرى لإزالتها.",
+  "Search stopped early. Matches can be missing.": "توقف البحث مبكرًا. قد تكون بعض التطابقات ناقصة."
 }

@@ -2075,5 +2075,6 @@
   "Move up": "ย้ายขึ้น",
   "Move down": "ย้ายลง",
   "Add or remove bookmark": "เพิ่มหรือนำบุ๊กมาร์กออก",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "บุ๊กมาร์กไฟล์ในโปรแกรมแก้ไขหรือโฟลเดอร์ในไฟล์ แล้วแต่ว่าใช้รายการใดล่าสุด เรียกใช้อีกครั้งเพื่อนำบุ๊กมาร์กออก"
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "บุ๊กมาร์กไฟล์ในโปรแกรมแก้ไขหรือโฟลเดอร์ในไฟล์ แล้วแต่ว่าใช้รายการใดล่าสุด เรียกใช้อีกครั้งเพื่อนำบุ๊กมาร์กออก",
+  "Search stopped early. Matches can be missing.": "การค้นหาหยุดก่อนเสร็จ ผลลัพธ์อาจไม่ครบ"
 }

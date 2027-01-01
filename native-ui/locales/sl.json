@@ -2075,5 +2075,6 @@
   "Move up": "Premakni gor",
   "Move down": "Premakni dol",
   "Add or remove bookmark": "Dodaj ali odstrani zaznamek",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Doda zaznamek za datoteko v Urejevalniku ali mapo v Datotekah, glede na to, kaj je bilo uporabljeno nazadnje. Znova zaženite, da zaznamek odstranite."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Doda zaznamek za datoteko v Urejevalniku ali mapo v Datotekah, glede na to, kaj je bilo uporabljeno nazadnje. Znova zaženite, da zaznamek odstranite.",
+  "Search stopped early. Matches can be missing.": "Iskanje se je ustavilo predčasno. Nekateri zadetki morda manjkajo."
 }

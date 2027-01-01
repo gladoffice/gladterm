@@ -1,12 +1,18 @@
 //! The view of files on the host of an SSH session.
 use super::{HostView, Item, Tabs};
-use gpui::{Context, Window, prelude::*};
+use gpui::{App, Context, Entity, Window, prelude::*};
 use std::sync::Arc;
 
 impl Tabs {
     pub(in crate::tabs) fn view_of_host(&self, host: &str) -> Option<&Item> {
         let shows = |item: &&Item| matches!(item, Item::Host(_, name) if **name == *host);
         self.items().find(shows)
+    }
+
+    /// The view of a host that has the keyboard.
+    pub(in crate::tabs) fn focused_host(&self, w: &Window, cx: &App) -> Option<Entity<HostView>> {
+        let item = self.focused_tool(w, cx)?;
+        self.docks.hosts.get(&item.id()).cloned()
     }
 
     /// Show the project of the terminal in front. A window has one such view for

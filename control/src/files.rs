@@ -12,6 +12,9 @@ pub const MOST: usize = 8 * 1024 * 1024;
 /// Entries in one answer, and in all answers for one folder.
 pub const PAGE: usize = 500;
 pub const SHOWN: usize = 10_000;
+/// Matches in one answer, and in all answers for one search.
+pub const MATCHES_PAGE: usize = 100;
+pub const MATCHES: usize = 2000;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
@@ -27,6 +30,55 @@ pub enum Request {
     Read { path: String, most: usize },
     /// Its next part.
     Next,
+    /// Look for a text in the files of the folder, once in a connection. Closing
+    /// the connection ends it.
+    Search(Search),
+    /// The matches since the last answer. It can have none although more follow.
+    Matches,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Search {
+    pub query: String,
+    pub case_sensitive: bool,
+    pub whole_word: bool,
+    pub regex: bool,
+    pub hidden: bool,
+    pub ignored: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Match {
+    /// Below the folder.
+    pub path: String,
+    /// Counted from 1.
+    pub line: usize,
+    /// Characters before the match in its line.
+    pub column: usize,
+    /// The line, or the part of a long one around the match.
+    pub text: String,
+    /// The bytes of `text` that match.
+    pub start: usize,
+    pub end: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cut {
+    /// There are more than [`MATCHES`].
+    Many,
+    Time,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct Matches {
+    pub matches: Vec<Match>,
+    pub more: bool,
+    /// Files and folders that could not be read.
+    pub skipped: usize,
+    /// Why the search ended before it had seen everything.
+    pub cut: Option<Cut>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

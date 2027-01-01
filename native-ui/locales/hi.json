@@ -2075,5 +2075,6 @@
   "Move up": "ऊपर ले जाएँ",
   "Move down": "नीचे ले जाएँ",
   "Add or remove bookmark": "बुकमार्क जोड़ें या हटाएँ",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "संपादक की फ़ाइल या फ़ाइलें पैन का फ़ोल्डर, जो भी आख़िर में इस्तेमाल हुआ हो, उसे बुकमार्क करें। बुकमार्क हटाने के लिए फिर से चलाएँ।"
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "संपादक की फ़ाइल या फ़ाइलें पैन का फ़ोल्डर, जो भी आख़िर में इस्तेमाल हुआ हो, उसे बुकमार्क करें। बुकमार्क हटाने के लिए फिर से चलाएँ।",
+  "Search stopped early. Matches can be missing.": "खोज समय से पहले रुक गई। कुछ मिलान छूटे हो सकते हैं।"
 }

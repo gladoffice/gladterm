@@ -2075,5 +2075,6 @@
   "Move up": "Pindahkan ke atas",
   "Move down": "Pindahkan ke bawah",
   "Add or remove bookmark": "Tambah atau hapus markah",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Tandai berkas di Editor atau folder di Berkas, mana yang terakhir dipakai. Jalankan lagi untuk menghapus markah."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Tandai berkas di Editor atau folder di Berkas, mana yang terakhir dipakai. Jalankan lagi untuk menghapus markah.",
+  "Search stopped early. Matches can be missing.": "Pencarian berhenti lebih awal. Sebagian kecocokan mungkin tidak ada."
 }

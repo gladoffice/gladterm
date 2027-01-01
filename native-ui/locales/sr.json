@@ -2075,5 +2075,6 @@
   "Move up": "Помери нагоре",
   "Move down": "Помери надоле",
   "Add or remove bookmark": "Додај или уклони обележивач",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Обележава датотеку у Уређивачу или фасциклу у Датотекама, зависно од тога шта је последње коришћено. Покрените поново да бисте уклонили обележивач."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Обележава датотеку у Уређивачу или фасциклу у Датотекама, зависно од тога шта је последње коришћено. Покрените поново да бисте уклонили обележивач.",
+  "Search stopped early. Matches can be missing.": "Претрага је прекинута пре краја. Нека подударања можда недостају."
 }

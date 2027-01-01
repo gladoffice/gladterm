@@ -12,6 +12,8 @@ pub mod permission;
 #[cfg_attr(not(any(target_os = "macos", windows)), path = "platform/linux.rs")]
 mod platform;
 pub mod readable;
+#[cfg(feature = "search")]
+pub mod search;
 #[cfg(unix)]
 #[path = "platform/unix.rs"]
 mod unix;

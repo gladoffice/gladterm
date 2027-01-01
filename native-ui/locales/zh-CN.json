@@ -2075,5 +2075,6 @@
   "Move up": "上移",
   "Move down": "下移",
   "Add or remove bookmark": "添加或移除书签",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "为编辑器中的文件或文件窗格中的文件夹添加书签，以最近使用的为准。再次运行可移除该书签。"
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "为编辑器中的文件或文件窗格中的文件夹添加书签，以最近使用的为准。再次运行可移除该书签。",
+  "Search stopped early. Matches can be missing.": "搜索提前停止，可能缺少部分匹配项。"
 }

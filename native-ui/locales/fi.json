@@ -2075,5 +2075,6 @@
   "Move up": "Siirrä ylös",
   "Move down": "Siirrä alas",
   "Add or remove bookmark": "Lisää tai poista kirjanmerkki",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Lisää kirjanmerkin Editorin tiedostoon tai Tiedostojen kansioon sen mukaan, kumpaa käytettiin viimeksi. Poista kirjanmerkki suorittamalla uudelleen."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Lisää kirjanmerkin Editorin tiedostoon tai Tiedostojen kansioon sen mukaan, kumpaa käytettiin viimeksi. Poista kirjanmerkki suorittamalla uudelleen.",
+  "Search stopped early. Matches can be missing.": "Haku päättyi kesken. Osumia voi puuttua."
 }

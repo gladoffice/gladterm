@@ -2075,5 +2075,6 @@
   "Move up": "انتقال به بالا",
   "Move down": "انتقال به پایین",
   "Add or remove bookmark": "افزودن یا حذف نشانک",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "برای پروندهٔ ویرایشگر یا پوشهٔ پرونده‌ها، هرکدام آخرین بار استفاده شده، نشانک می‌گذارد. برای حذف نشانک دوباره اجرا کنید."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "برای پروندهٔ ویرایشگر یا پوشهٔ پرونده‌ها، هرکدام آخرین بار استفاده شده، نشانک می‌گذارد. برای حذف نشانک دوباره اجرا کنید.",
+  "Search stopped early. Matches can be missing.": "جستجو زودتر متوقف شد. ممکن است برخی موارد منطبق نیامده باشند."
 }

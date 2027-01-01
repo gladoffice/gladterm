@@ -28,7 +28,8 @@ sha2 = "0.11"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
-rustix = { version = "1", features = ["fs"] }
+gladterm-control = { path = "control", features = ["search"] }
+rustix = { version = "1", features = ["fs", "process"] }
 rustix-openpty = "0.2"
 
 [target.'cfg(windows)'.dependencies]

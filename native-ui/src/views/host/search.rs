@@ -1,0 +1,506 @@
+//! Looks for a text in the files of the folder on screen. The host walks and
+//! matches. The results take the place of the tree until the search closes.
+use super::{HostView, open, plain, plain_path};
+use crate::{
+    chat_view::{Column, Draft, TextEdit},
+    i18n::{msg, tr},
+    tabs::tip,
+    theme::{UiColors, ui_text},
+    views::{browser::tool, explorer, strip},
+    wire::host::{Found, HostPath},
+};
+use futures_channel::mpsc;
+use futures_util::StreamExt;
+use gladterm_control::{
+    files::{Cut, MATCHES, Search as Query},
+    search::Query as Pattern,
+};
+use gpui::{
+    Context, Div, HighlightStyle, KeyDownEvent, Modifiers, MouseButton, Role, ScrollStrategy,
+    Stateful, StyledText, Subscription, Task, UniformListScrollHandle, Window, div, prelude::*, px,
+    rgb, uniform_list,
+};
+use std::{io, ops::Range, time::Duration};
+
+/// Each search starts a program on the host, so wait for a pause in typing.
+const PAUSE: Duration = Duration::from_millis(300);
+
+/// Said for every search that ended before the host was done.
+const STOPPED: &str = "Search stopped early. Matches can be missing.";
+
+pub(super) struct Search {
+    input: gpui::Entity<Draft>,
+    /// What the rows are for.
+    pub query: Query,
+    /// Dropping it closes the connection, which ends the search on the host.
+    running: Option<Task<()>>,
+    rows: Vec<Found>,
+    selected: usize,
+    status: String,
+    scroll: UniformListScrollHandle,
+    _typing: Subscription,
+}
+
+/// A place in a file whose text is still on its way.
+pub(super) struct Jump {
+    pub path: HostPath,
+    pub line: usize,
+    pub column: Column,
+}
+
+/// Like `plain`, and where the match is afterwards.
+fn preview(text: &str, matched: Range<usize>) -> (String, Range<usize>) {
+    let mut shown = plain(text[..matched.start].trim_start());
+    let start = shown.len();
+    shown += &plain(&text[matched.clone()]);
+    let end = shown.len();
+    shown += &plain(&text[matched.end..]);
+    (shown, start..end)
+}
+
+impl HostView {
+    pub(crate) fn open_search(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.tree.is_none() {
+            return;
+        }
+        let search = self.search.get_or_insert_with(|| {
+            let input = cx.new(|cx| Draft::pane_field("Search files", cx).localized());
+            let typing = cx.observe(&input, |view: &mut Self, _, cx| view.typed(PAUSE, cx));
+            Search {
+                input,
+                query: Query::default(),
+                running: None,
+                rows: Vec::new(),
+                selected: 0,
+                status: String::new(),
+                scroll: Default::default(),
+                _typing: typing,
+            }
+        });
+        let input = search.input.clone();
+        w.focus(&input.read(cx).focus.clone(), cx);
+        input.update(cx, |field, cx| field.edit(TextEdit::SelectAll, w, cx));
+        cx.notify();
+    }
+
+    pub(super) fn close_search(&mut self, cx: &mut Context<Self>) {
+        if let Some(search) = self.search.take() {
+            self.old_field = Some(search.input.read(cx).focus.clone());
+            self.mark_found(cx);
+            cx.notify();
+        }
+    }
+
+    /// Returns whether one was running.
+    pub(super) fn stop_search(&mut self) -> bool {
+        let Some(search) = &mut self.search else {
+            return false;
+        };
+        let running = search.running.take().is_some();
+        if running {
+            search.status = tr(STOPPED).into();
+        }
+        running
+    }
+
+    /// The field also reports a moved caret.
+    fn typed(&mut self, pause: Duration, cx: &mut Context<Self>) {
+        let Some(search) = &self.search else {
+            return;
+        };
+        let input = search.input.read(cx);
+        if !input.composing() && input.text() != search.query.query {
+            self.look_for(pause, cx);
+        }
+    }
+
+    /// Ask the host, instead of what it still looks for.
+    fn look_for(&mut self, pause: Duration, cx: &mut Context<Self>) {
+        let (Some(search), Some(tree)) = (&mut self.search, &self.tree) else {
+            return;
+        };
+        search.query.query = search.input.read(cx).text().to_owned();
+        search.running = None;
+        search.rows.clear();
+        search.selected = 0;
+        search.scroll = Default::default();
+        search.status.clear();
+        let query = search.query.clone();
+        // A wrong pattern needs no answer of the host.
+        let pattern = Pattern::contents(
+            &query.query,
+            query.case_sensitive,
+            query.whole_word,
+            query.regex,
+        );
+        if query.query.is_empty() {
+        } else if let Err(error) = pattern {
+            search.status = tr(error.lines().last().unwrap_or_default()).into();
+        } else {
+            search.status = tr("Searching…").into();
+            let (route, root) = (self.route.clone(), tree.root.clone());
+            search.running = Some(cx.spawn(async move |this, cx| {
+                async_io::Timer::after(pause).await;
+                let (send, mut pages) = mpsc::unbounded();
+                let work = cx.background_spawn(async move {
+                    let files = open(&route, &root).await?;
+                    let page = |found| _ = send.unbounded_send(found);
+                    files.search(query, page).await
+                });
+                while let Some(found) = pages.next().await {
+                    let _ = this.update(cx, |view, cx| view.found(found, cx));
+                }
+                let ended = work.await;
+                let _ = this.update(cx, |view, cx| view.searched(ended, cx));
+            }));
+        }
+        self.mark_found(cx);
+        cx.notify();
+    }
+
+    fn found(&mut self, mut found: Vec<Found>, cx: &mut Context<Self>) {
+        if let Some(search) = &mut self.search {
+            search.rows.append(&mut found);
+            cx.notify();
+        }
+    }
+
+    fn searched(&mut self, ended: io::Result<crate::wire::host::Ended>, cx: &mut Context<Self>) {
+        let status = match &ended {
+            Err(error) => self.explain(error),
+            Ok(ended) => {
+                let count = self.search.as_ref().map_or(0, |search| search.rows.len());
+                match (ended.cut, ended.skipped) {
+                    (Some(Cut::Many), _) => msg(
+                        "Showing the first {} matches. Refine your search.",
+                        &[&MATCHES],
+                    ),
+                    (Some(Cut::Time), _) => tr(STOPPED).into(),
+                    (None, 0) if count == 0 => tr("No matches").into(),
+                    (None, 0) => String::new(),
+                    (None, skipped) => msg("{} matches · {} skipped", &[&count, &skipped]),
+                }
+            }
+        };
+        self.reached(ended.as_ref().err());
+        if let Some(search) = &mut self.search {
+            search.running = None;
+            search.status = status;
+        }
+        cx.notify();
+    }
+
+    fn toggle(&mut self, option: fn(&mut Query) -> &mut bool, cx: &mut Context<Self>) {
+        if let Some(search) = &mut self.search {
+            let on = option(&mut search.query);
+            *on = !*on;
+            self.look_for(Duration::ZERO, cx);
+        }
+    }
+
+    fn select_match(&mut self, at: usize, cx: &mut Context<Self>) {
+        if let Some(search) = &mut self.search {
+            search.selected = at.min(search.rows.len().saturating_sub(1));
+            search
+                .scroll
+                .scroll_to_item(search.selected, ScrollStrategy::Nearest);
+            cx.notify();
+        }
+    }
+
+    fn open_match(&mut self, at: usize, cx: &mut Context<Self>) {
+        self.select_match(at, cx);
+        let found = self.search.as_ref().and_then(|search| search.rows.get(at));
+        if let Some(found) = found {
+            let jump = Jump {
+                path: found.path.clone(),
+                line: found.line,
+                column: Column::Characters(found.column),
+            };
+            self.selected = Some(jump.path.clone());
+            self.read_at(jump, cx);
+        }
+    }
+
+    /// Read a file and go to a place in it as soon as that is here.
+    pub(super) fn read_at(&mut self, jump: Jump, cx: &mut Context<Self>) {
+        self.read(jump.path.clone(), cx);
+        self.jump = Some(jump);
+    }
+
+    /// The text on screen is from after the click. Unless it is `all`, the rest
+    /// can still have the place.
+    pub(super) fn follow_jump(&mut self, all: bool, cx: &mut Context<Self>) {
+        let (Some(jump), Some(file)) = (&self.jump, &mut self.file) else {
+            return;
+        };
+        if jump.path != file.path {
+            return;
+        }
+        let partial = file.is_partial();
+        // A drawing has the place only in its source.
+        file.show_source();
+        let here = file.code().cloned().filter(|code| {
+            let lines = code.read(cx).line_count();
+            // The last line of a part can be cut.
+            jump.line < lines || !partial && all
+        });
+        if let Some(code) = here {
+            let (line, column) = (jump.line, jump.column);
+            code.update(cx, |code, cx| code.jump_to_location(line, column, cx));
+        } else if !all {
+            return;
+        } else if partial {
+            self.file_error =
+                Some(tr("Not in the part that is shown. The file is longer.").to_owned());
+        }
+        self.jump = None;
+    }
+
+    fn in_query(&self, w: &Window, cx: &gpui::App) -> bool {
+        let search = self.search.as_ref();
+        search.is_some_and(|search| search.input.read(cx).focus.is_focused(w))
+    }
+
+    /// Keys of the results, also while the keyboard is in the field. This sees
+    /// them before the field does. Returns whether a key was used.
+    pub(super) fn search_key(
+        &mut self,
+        e: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(search) = &self.search else {
+            return false;
+        };
+        let typing = self.in_query(w, cx);
+        if search.input.read(cx).canceling_composition()
+            || e.keystroke.modifiers != Modifiers::default()
+            || !typing && !self.focus.is_focused(w)
+        {
+            return false;
+        }
+        let (at, last) = (search.selected, search.rows.len().saturating_sub(1));
+        let page = || explorer::page_lines(&search.scroll, search.rows.len());
+        let to = match e.keystroke.key.as_str() {
+            "down" => at + 1,
+            "up" => at.saturating_sub(1),
+            "pagedown" => at + page(),
+            "pageup" => at.saturating_sub(page()),
+            "home" if !typing => 0,
+            "end" if !typing => last,
+            "enter" if !e.is_held => {
+                if typing && search.input.read(cx).text() != search.query.query {
+                    self.look_for(Duration::ZERO, cx);
+                } else {
+                    self.open_match(at, cx);
+                }
+                return true;
+            }
+            "escape" if self.stop_search() => {
+                cx.notify();
+                return true;
+            }
+            "escape" if typing => {
+                self.close_search(cx);
+                return true;
+            }
+            // The tree is not on screen.
+            "left" | "right" | "backspace" => return !typing,
+            _ => return false,
+        };
+        self.select_match(to, cx);
+        true
+    }
+
+    fn option(
+        &self,
+        label: &'static str,
+        icon: Div,
+        on: bool,
+        option: fn(&mut Query) -> &mut bool,
+        ui: UiColors,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        tool(label, icon, ui)
+            .aria_toggled(on.into())
+            .text_color(rgb(if on { ui.link } else { ui.muted }))
+            .when(on, |s| s.bg(rgb(ui.selected)))
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .on_click(cx.listener(move |view, _, _, cx| view.toggle(option, cx)))
+    }
+
+    /// The field and the results.
+    pub(super) fn results(
+        &self,
+        search: &Search,
+        ui: UiColors,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let close = tool("Close", crate::icon!("x", 15.), ui);
+        let bar = strip(ui, cx)
+            .min_h(px(40.))
+            .py_1()
+            .child(div().min_w(px(70.)).flex_1().child(search.input.clone()))
+            .child(close.on_click(cx.listener(|view, _, _, cx| view.close_search(cx))));
+        let query = &search.query;
+        let case = crate::icon!("case-sensitive", 15.);
+        let word = crate::icon!("whole-word", 15.);
+        let regex = crate::icon!("regex", 15.);
+        let hidden = crate::icon!("eye", 15.);
+        let ignored = crate::icon!("list-collapse", 15.);
+        let options = div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap_1()
+            .px_2()
+            .py_1()
+            .child(
+                div()
+                    .id("host-search-status")
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(rgb(ui.muted))
+                    .when(!search.status.is_empty(), |s| {
+                        s.tooltip(tip(search.status.clone()))
+                    })
+                    .child(crate::speech::text(search.status.clone())),
+            )
+            .child(self.option(
+                "Match case",
+                case,
+                query.case_sensitive,
+                |query| &mut query.case_sensitive,
+                ui,
+                cx,
+            ))
+            .child(self.option(
+                "Whole word",
+                word,
+                query.whole_word,
+                |query| &mut query.whole_word,
+                ui,
+                cx,
+            ))
+            .child(self.option(
+                "Regex",
+                regex,
+                query.regex,
+                |query| &mut query.regex,
+                ui,
+                cx,
+            ))
+            .child(self.option(
+                "Include hidden files",
+                hidden,
+                query.hidden,
+                |query| &mut query.hidden,
+                ui,
+                cx,
+            ))
+            .child(self.option(
+                "Include ignored files",
+                ignored,
+                query.ignored,
+                |query| &mut query.ignored,
+                ui,
+                cx,
+            ));
+        let count = search.rows.len();
+        let rows = uniform_list(
+            "host-matches",
+            count,
+            cx.processor(move |view, range: Range<usize>, _, cx| {
+                let rows = view.search.as_ref().map_or(0, |search| search.rows.len());
+                let rows = range.filter(|at| *at < rows);
+                rows.map(|at| view.match_row(at, ui, cx)).collect()
+            }),
+        );
+        // The preview has a button with the same name.
+        div()
+            .id("host-search")
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .child(bar)
+            .child(options)
+            .child(
+                div()
+                    .id("host-match-list")
+                    .role(Role::ListBox)
+                    .aria_label(tr("Search files"))
+                    .aria_size_of_set(count)
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(rows.track_scroll(&search.scroll).flex_1().min_h_0()),
+            )
+            .children(crate::scrollbar::vertical(&search.scroll, cx))
+    }
+
+    fn match_row(&self, at: usize, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
+        let search = self.search.as_ref().unwrap();
+        let found = &search.rows[at];
+        let place = format!("{}:{}", plain_path(found.path.text()), found.line);
+        let (text, matched) = preview(&found.text, found.matched.clone());
+        let spoken = format!("{place}: {text}");
+        let selected = search.selected == at;
+        let mark = HighlightStyle {
+            color: Some(rgb(ui.on_accent).into()),
+            background_color: Some(rgb(ui.accent).into()),
+            ..Default::default()
+        };
+        let marks = (!matched.is_empty()).then_some((matched, mark));
+        let line = ui_text(cx) + px(6.);
+        div()
+            .id(("host-match", at))
+            .role(Role::ListBoxOption)
+            .aria_label(spoken)
+            .aria_position_in_set(at)
+            .aria_selected(selected)
+            .when(selected, |row| row.aria_active_descendant())
+            .h(line * 2. + px(8.))
+            .w_full()
+            .px_3()
+            .py_1()
+            .line_height(line)
+            .cursor_pointer()
+            .hover(move |row| row.bg(rgb(ui.hover)))
+            .when(selected, |row| {
+                row.bg(rgb(ui.selected)).child(explorer::selection_bar(ui))
+            })
+            .tooltip(tip(place.clone()))
+            .child(
+                div()
+                    .text_color(rgb(ui.link))
+                    .child(crate::tabs::path_end(place)),
+            )
+            .child(
+                div()
+                    .truncate()
+                    .child(StyledText::new(text).with_highlights(marks)),
+            )
+            .on_click(cx.listener(move |view, _, _, cx| view.open_match(at, cx)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_match_stays_marked_when_a_line_of_the_host_is_made_harmless() {
+        let line = "\t a\u{1b}[31m中\u{202e}b";
+        let start = line.find('中').unwrap();
+        let (shown, matched) = preview(line, start..start + 3);
+        assert_eq!(&shown[matched], "中");
+        assert!(!shown.contains(['\u{1b}', '\u{202e}', '\t']));
+        // A match can begin in the space at the start of the line.
+        let (shown, matched) = preview("  ab", 1..3);
+        assert_eq!(&shown[matched], " a");
+    }
+}

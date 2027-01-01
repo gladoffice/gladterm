@@ -2075,5 +2075,6 @@
   "Move up": "Alih ke atas",
   "Move down": "Alih ke bawah",
   "Add or remove bookmark": "Tambah atau alih keluar penanda halaman",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Tandakan fail dalam Penyunting atau folder dalam Fail, mengikut yang terakhir digunakan. Jalankan semula untuk mengalih keluar penanda."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Tandakan fail dalam Penyunting atau folder dalam Fail, mengikut yang terakhir digunakan. Jalankan semula untuk mengalih keluar penanda.",
+  "Search stopped early. Matches can be missing.": "Carian berhenti awal. Sesetengah padanan mungkin tiada."
 }

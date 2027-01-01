@@ -81,6 +81,8 @@ jobs:
         run: |
           test "$(uname -m)" = "${{ matrix.arch }}"
           scripts/package-linux.sh
+          # The window test looks for the programs where a plain build puts them.
+          tar -xzf target/dist/*.tar.gz --strip-components=1 --wildcards '*/target/release/*'
           native-ui/tests/run.sh native-ui/tests/builtin_views.py BuiltinViews.test_move_and_reopen_docked_files
           tests/linux-preview.sh target/dist/*.tar.gz "$OLD_PREVIEW"
           # Go back and forth beside running shells with the settings of both.

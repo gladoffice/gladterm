@@ -457,7 +457,11 @@ fn slow_place(mounts: &[(PathBuf, bool)], path: &Path) -> Option<PathBuf> {
             if mount.is_some_and(|(_, slow)| *slow) {
                 return Some(next.join(after));
             }
-            if let Ok(target) = fs::read_link(&next) {
+            // Windows takes `C:` alone for the current folder on that drive, which
+            // can be a link.
+            if matches!(part, Component::Normal(_))
+                && let Ok(target) = fs::read_link(&next)
+            {
                 links += 1;
                 if links > 40 {
                     return Some(next.join(after));

@@ -1323,6 +1323,36 @@ mod tests {
     }
 
     #[test]
+    fn a_working_folder_behind_a_junction_makes_nothing_slow() -> io::Result<()> {
+        // The working folder belongs to a process of its own.
+        let Some(file) = std::env::var_os("GLADTERM_TEST_JUNCTION") else {
+            let root = tempfile::tempdir()?;
+            let root = canonicalize(root.path())?;
+            let (folder, link) = (root.join("folder"), root.join("link"));
+            fs::create_dir(&folder)?;
+            fs::write(folder.join("file"), "text")?;
+            junction(&link, &folder);
+            let status = std::process::Command::new(std::env::current_exe()?)
+                .current_dir(&link)
+                .env("GLADTERM_TEST_JUNCTION", folder.join("file"))
+                .args([
+                    "--exact",
+                    "platform::files::system::tests::a_working_folder_behind_a_junction_makes_nothing_slow",
+                ])
+                .status()?;
+            assert!(status.success() && folder.join("done").exists());
+            return Ok(());
+        };
+        let file = Path::new(&file);
+        let link = std::env::current_dir()?;
+        assert!(link.ends_with("link"), "{}", link.display());
+        assert!(!super::super::on_slow_mount(&[], file));
+        // The link itself still leads to the folder.
+        assert_eq!(super::super::resolve(&link.join("file")), file);
+        fs::write(file.with_file_name("done"), "")
+    }
+
+    #[test]
     fn a_search_never_follows_junctions() -> io::Result<()> {
         let root = tempfile::tempdir()?;
         let inside = root.path().join("inside");

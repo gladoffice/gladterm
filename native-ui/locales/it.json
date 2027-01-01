@@ -2076,5 +2076,7 @@
   "Move up": "Sposta su",
   "Move down": "Sposta giù",
   "Add or remove bookmark": "Aggiungi o rimuovi segnalibro",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Aggiunge un segnalibro al file nell’Editor o alla cartella in File, a seconda di quale è stato usato per ultimo. Esegui di nuovo per rimuoverlo."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Aggiunge un segnalibro al file nell’Editor o alla cartella in File, a seconda di quale è stato usato per ultimo. Esegui di nuovo per rimuoverlo.",
+  "Search stopped early. Matches can be missing.": "Ricerca interrotta prima della fine. Possono mancare corrispondenze.",
+  "Ctrl+click to open on the host": "Ctrl+clic per aprire sull’host"
 }

@@ -2076,5 +2076,7 @@
   "Move up": "위로 이동",
   "Move down": "아래로 이동",
   "Add or remove bookmark": "북마크 추가 또는 제거",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "편집기의 파일과 파일 보기의 폴더 중 마지막으로 사용한 것을 북마크합니다. 다시 실행하면 북마크를 제거합니다."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "편집기의 파일과 파일 보기의 폴더 중 마지막으로 사용한 것을 북마크합니다. 다시 실행하면 북마크를 제거합니다.",
+  "Search stopped early. Matches can be missing.": "검색이 도중에 중지되었습니다. 일부 일치 항목이 빠졌을 수 있습니다.",
+  "Ctrl+click to open on the host": "Ctrl을 누른 채 클릭하여 호스트에서 열기"
 }

@@ -2076,5 +2076,7 @@
   "Move up": "הזזה למעלה",
   "Move down": "הזזה למטה",
   "Add or remove bookmark": "הוספה או הסרה של סימנייה",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "הוספת סימנייה לקובץ בעורך או לתיקייה בקבצים, לפי מה שהיה בשימוש אחרון. הפעלה נוספת מסירה את הסימנייה."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "הוספת סימנייה לקובץ בעורך או לתיקייה בקבצים, לפי מה שהיה בשימוש אחרון. הפעלה נוספת מסירה את הסימנייה.",
+  "Search stopped early. Matches can be missing.": "החיפוש נעצר לפני הסוף. ייתכן שחסרות התאמות.",
+  "Ctrl+click to open on the host": "יש ללחוץ עם Ctrl כדי לפתוח במארח"
 }

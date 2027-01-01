@@ -207,6 +207,15 @@ impl Shown {
         let (_, code) = self.text.as_ref()?;
         (!self.bytes.is_empty() && !self.pictured).then_some(code)
     }
+
+    pub fn show_source(&mut self) {
+        self.pictured = false;
+    }
+
+    /// Whether this looks like the same version.
+    pub fn begins_with(&self, got: &Got) -> bool {
+        self.size == got.start.size && self.bytes.starts_with(&got.start.bytes)
+    }
 }
 
 impl HostView {
@@ -317,18 +326,20 @@ impl HostView {
         }
     }
 
-    fn mark_found(&self, cx: &mut Context<Self>) {
+    pub(super) fn mark_found(&self, cx: &mut Context<Self>) {
         let Some(code) = self.code() else {
             return;
         };
-        let query = self.find.as_ref().map(|find| find.input.read(cx).text());
-        let query = query.filter(|query| !query.is_empty());
-        let found = query.and_then(|query| {
-            Some(Found {
-                pattern: pattern(query, true, false, false).ok()?,
-                scope: None,
-                revision: 0,
-            })
+        let pattern = match (&self.find, &self.search) {
+            (Some(find), _) => pattern(find.input.read(cx).text(), true, false, false).ok(),
+            (None, Some(search)) => search.pattern.clone(),
+            (None, None) => None,
+        };
+        let pattern = pattern.filter(|pattern| !pattern.as_str().is_empty());
+        let found = pattern.map(|pattern| Found {
+            pattern,
+            scope: None,
+            revision: 0,
         });
         code.clone()
             .update(cx, |code, cx| code.show_found(found, cx));

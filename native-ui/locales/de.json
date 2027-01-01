@@ -2076,5 +2076,7 @@
   "Move up": "Nach oben",
   "Move down": "Nach unten",
   "Add or remove bookmark": "Lesezeichen hinzufügen oder entfernen",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Setzt ein Lesezeichen für die Datei im Editor oder den Ordner in Dateien, je nachdem, was zuletzt benutzt wurde. Erneut ausführen, um es zu entfernen."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Setzt ein Lesezeichen für die Datei im Editor oder den Ordner in Dateien, je nachdem, was zuletzt benutzt wurde. Erneut ausführen, um es zu entfernen.",
+  "Search stopped early. Matches can be missing.": "Suche vorzeitig beendet. Es können Treffer fehlen.",
+  "Ctrl+click to open on the host": "Mit Ctrl+Klick auf dem Host öffnen"
 }

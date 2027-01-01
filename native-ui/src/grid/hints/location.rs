@@ -29,6 +29,19 @@ impl Location {
         Some(Self { path, line, column })
     }
 
+    /// Whether this is only the end of a path with brackets or quotes in it, such
+    /// as `/etc/hosts:1` in `src/[id]/etc/hosts:1`. `before` is the text in front.
+    pub(super) fn is_rest(before: &str) -> bool {
+        let mark = |c: char| "()[]{}<>\"',;|".contains(c);
+        let word = before.trim_end_matches(mark);
+        before.ends_with([')', ']', '}', '>'])
+            || word.len() < before.len()
+                && word
+                    .rsplit(|c: char| c.is_whitespace() || mark(c))
+                    .next()
+                    .is_some_and(|word| word.contains(['/', '\\']))
+    }
+
     pub(super) fn resolve(&self, cwd: &Path, allow_directory: bool) -> std::io::Result<PathBuf> {
         use std::{env, io};
         let mut path = match self.path.strip_prefix("~") {
@@ -85,6 +98,33 @@ mod tests {
             "#L1",
         ] {
             assert!(Location::parse(word).is_none(), "{word}");
+        }
+    }
+
+    #[test]
+    fn the_rest_of_a_path_with_brackets_is_no_location() {
+        for before in [
+            "src/[id]",
+            "src/(a)",
+            "src/it'",
+            "a/b,",
+            "a/[[",
+            "a/[id]/(",
+            "\"src/{x}",
+        ] {
+            assert!(Location::is_rest(before), "{before}");
+        }
+        for before in [
+            "",
+            "error: ",
+            "(",
+            "at load(",
+            "in a/b \"",
+            "src/a.rs: [",
+            "a/b > ",
+            "x, ",
+        ] {
+            assert!(!Location::is_rest(before), "{before}");
         }
     }
 

@@ -95,10 +95,14 @@ class Front:
                     if self.mode == "old":
                         client.sendall(UNKNOWN)
                         continue
+                if self.mode == "browse" and line.startswith(b'{"op":"search"'):
+                    client.sendall(UNKNOWN.replace(b"files", b"search"))
+                    continue
                 held = {
                     "slow": b'{"op":"list","path"',
                     "first": b'{"op":"read","path"',
                     "start": b'"most":4194304}',
+                    "search": b'{"op":"search"',
                 }
                 if held.get(self.mode, b"no") in line:
                     while self.mode and not self.left(client):
@@ -647,9 +651,10 @@ def exercise(front, accept, ssh_pid):
             wait("views gone", lambda: find(ROW, "src") is None)
             wait("no helper", lambda: helpers() == 0)
     assert (SHOP / "src/main.rs").read_text() == "the text of this computer\n"
+    print("Files of an SSH host: tree, text, links, old and slow hosts, reconnect OK")
 
 
-def main():
+def main(run=exercise):
     (SHOP / "src").mkdir(parents=True)
     (SHOP / "src/main.rs").write_text("the text of this computer\n")
     host = app("app", "the text of the host")
@@ -708,7 +713,7 @@ def main():
             )
             ssh.chmod(0o700)
             os.environ["PATH"] = f"{HOME}:{os.environ['PATH']}"
-            exercise(front, accept, ssh_pid)
+            run(front, accept, ssh_pid)
         except Exception:
             print(everything())
             raise
@@ -716,7 +721,6 @@ def main():
             # bwrap ends with the daemon, but not the other way around.
             sp.run(["pkill", "-P", str(service.pid)], check=False)
             service.wait(10)
-    print("Files of an SSH host: tree, text, links, old and slow hosts, reconnect OK")
 
 
 if __name__ == "__main__":

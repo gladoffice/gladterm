@@ -2076,5 +2076,7 @@
   "Move up": "Přesunout nahoru",
   "Move down": "Přesunout dolů",
   "Add or remove bookmark": "Přidat nebo odebrat záložku",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Přidá záložku na soubor v Editoru nebo složku v Souborech, podle toho, co jste použili naposledy. Opětovným spuštěním záložku odeberete."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Přidá záložku na soubor v Editoru nebo složku v Souborech, podle toho, co jste použili naposledy. Opětovným spuštěním záložku odeberete.",
+  "Search stopped early. Matches can be missing.": "Hledání skončilo předčasně. Některé shody mohou chybět.",
+  "Ctrl+click to open on the host": "Podržte Ctrl a kliknutím otevřete na hostiteli"
 }

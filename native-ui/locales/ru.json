@@ -2076,5 +2076,7 @@
   "Move up": "Переместить вверх",
   "Move down": "Переместить вниз",
   "Add or remove bookmark": "Добавить или удалить закладку",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Добавляет в закладки файл в Редакторе или папку в Файлах — то, что использовалось последним. Запустите ещё раз, чтобы удалить закладку."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Добавляет в закладки файл в Редакторе или папку в Файлах — то, что использовалось последним. Запустите ещё раз, чтобы удалить закладку.",
+  "Search stopped early. Matches can be missing.": "Поиск прерван раньше времени. Часть совпадений может отсутствовать.",
+  "Ctrl+click to open on the host": "Нажмите Ctrl и щёлкните, чтобы открыть на узле"
 }

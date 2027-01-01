@@ -2076,5 +2076,7 @@
   "Move up": "Mou amunt",
   "Move down": "Mou avall",
   "Add or remove bookmark": "Afegeix o elimina una adreça d’interès",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Afegeix a les adreces d’interès el fitxer de l’Editor o la carpeta de Fitxers, el que s’hagi fet servir últimament. Torna a executar-ho per eliminar-lo."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Afegeix a les adreces d’interès el fitxer de l’Editor o la carpeta de Fitxers, el que s’hagi fet servir últimament. Torna a executar-ho per eliminar-lo.",
+  "Search stopped early. Matches can be missing.": "La cerca s’ha aturat abans d’acabar. Hi poden faltar coincidències.",
+  "Ctrl+click to open on the host": "Fes Ctrl+clic per obrir a l’amfitrió"
 }

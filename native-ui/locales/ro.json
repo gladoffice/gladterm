@@ -2076,5 +2076,7 @@
   "Move up": "Mută în sus",
   "Move down": "Mută în jos",
   "Add or remove bookmark": "Adaugă sau elimină marcaj",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Marchează fișierul din Editor sau dosarul din Fișiere, după cum a fost folosit ultimul. Rulează din nou pentru a elimina marcajul."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Marchează fișierul din Editor sau dosarul din Fișiere, după cum a fost folosit ultimul. Rulează din nou pentru a elimina marcajul.",
+  "Search stopped early. Matches can be missing.": "Căutarea s-a oprit înainte de final. Pot lipsi potriviri.",
+  "Ctrl+click to open on the host": "Ctrl+clic pentru a deschide pe gazdă"
 }

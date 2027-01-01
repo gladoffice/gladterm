@@ -518,6 +518,28 @@ def other_places(front):
     front.mode = None
     shows(FIRST)
     assert shown() == mine and edited()
+    # After F5 the new status asks for a patch, but not in the place of edits.
+    discard()
+    wait("the old text", lambda: shown() == "other\n" and not edited())
+    wait("a new file", lambda: find(RESULT, "? other.txt")).do_action(0)
+    wait("no helper", lambda: helpers() == 0)
+    write("my ")
+    git(HOST, "add", "other.txt")
+    x("key", F5)
+    wait("its new status", lambda: find(RESULT, "A other.txt"))
+    wait("no helper", lambda: helpers() == 0)
+    sleep(0.5)
+    assert shown() == mine and edited()
+    assert FIRST not in everything() and CHANGED not in everything()
+    # Without edits it does.
+    discard()
+    wait("the old text", lambda: shown() == "other\n" and not edited())
+    x("key", F5)
+    wait("its patch", lambda: "+other\n" in shown())
+    git(HOST, "rm", "-q", "--cached", "other.txt")
+    x("key", F5)
+    wait("a text again", lambda: shown() == "other\n")
+    write("my ")
     press("Files", TOGGLE)
     wait("the tree once more", lambda: find(ROW, "other.txt"))
 

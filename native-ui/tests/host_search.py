@@ -119,7 +119,9 @@ def search(front, wid):
     (HOST / "later/inside").touch()
     press("Search files")
     wait("the field", lambda: focused(field()))
-    press("Search filenames only", TOGGLE)
+    # The search is as it was before the other list.
+    assert read(field()) == "src"
+    result("src/")
     look_for("later")
     result("later/")
     x("key", "Return")
@@ -128,6 +130,7 @@ def search(front, wid):
     # F5 also looks again.
     press("Search files")
     wait("the field", lambda: focused(field()))
+    press("Search filenames only", TOGGLE)
     look_for("only for a while")
     shows("No matches")
     new = HOST / "new.txt"

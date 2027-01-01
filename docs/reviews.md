@@ -64,6 +64,44 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Findings | Most were about checks that could pass without testing what they name, and about published numbers that claimed more than was measured. |
 | Outcome | Repaired. The numbers that could not be confirmed were measured again or taken out. The search of 105 GiB of conversations was run again with checks of every match. It showed that closing the search window did not stop the index, which is repaired. |
 
+### 2027-01-01 · Pictures and sent files in Chat
+
+| | |
+|---|---|
+| Change | The commits from "Show pictures, sent files and review findings in Chat" to "Describe saving a pasted picture" |
+| Models | Claude Opus 5.6 wrote them. Codex (`gpt-6.3-astra`) read the first version, 8 findings. The agent that merged the repairs read those that save and open files. |
+| Outcome | Seven were repaired. The most serious one: a pasted picture that was edited and saved went away when GladTerm quit. Save now asks for a place. |
+| Run on Linux | All 1,533 unit tests of the desktop, and the window tests for pictures and bubbles in Chat. Saving such a picture from the hex editor and the refusal on the command line were not tried. |
+| Known and left | If a program rewrites a conversation file and another picture takes exactly the same place, Chat shows that one. |
+
+### 2027-01-01 · Questions, drafts and answers in Chat
+
+| | |
+|---|---|
+| Change | The commits from "Keep the keyboard when a question changes its page" to "Keep the warning about an unconfirmed message when F6 opens Terminal" |
+| Models | Claude Opus 5.6 wrote them. Codex (`gpt-6.3-astra`) read them twice, 6 findings each time. The agent that merged the last repairs read those. |
+| Outcome | New questions take no keys for half a second, wherever Chat shows them. The text of an answer or a message stays until it is confirmed. |
+| Run on Linux | 274 unit tests for Chat, and the window tests for forms, Codex and OpenCode. `chat_forms.py` failed once in 3 runs on a very busy computer, where two keys were ignored too long. The cause is not proven. |
+| Known and left | Two dialogs without a form that follow each other at once count as one. |
+
+### 2027-01-01 · Git on an SSH host
+
+| | |
+|---|---|
+| Change | The commits from "Share the protected Git commands with the command line" to "Name the version of Git that a host needs" |
+| Models | Claude Opus 5.6 wrote them. Codex (`gpt-6.3-astra`) read them twice, 7 and then 6 findings. |
+| Outcome | The first seven were repaired before the merge. Five of the second six are repaired after it. |
+| Known and left | F5 in Changes or History also prepares the hidden list of files again, which takes a moment with very large open folders. |
+
+### 2027-01-01 · Rare cases left from earlier reviews
+
+| | |
+|---|---|
+| Change | The commits from "Keep remote tabs connected during a long paste over a slow line" to "Leave the secret of a closed view to the tab that takes control" |
+| Models | Claude Opus 5.6 wrote them. Codex (`gpt-6.3-astra`) read them twice, 8 and then 3 findings. The agent that merged the last repair read it. |
+| Outcome | Repaired except for two. The limit for a paste over a slow line went back to the old one, because a longer wait could have let an old Return through late. |
+| Known and left | A very long paste over a slow line can still disconnect a remote tab. Edits of a checkout that was deleted are not found through a link that still points to it. **Ctrl+Shift+Up** can stop one row above a prompt that follows a full row. More than 64 calls to a network folder that does not answer delay terminals. |
+
 ### 2027-01-01 · Build downloads after a dropped connection
 
 | | |

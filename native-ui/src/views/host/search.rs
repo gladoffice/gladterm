@@ -37,6 +37,8 @@ pub(super) struct Search {
     pub pattern: Option<Regex>,
     /// Dropping it closes the connection, which ends the search on the host.
     running: Option<Task<()>>,
+    /// The rows are old or not all there, so look again once they are back.
+    old: bool,
     rows: Vec<Found>,
     selected: usize,
     status: String,
@@ -80,6 +82,13 @@ impl HostView {
         if self.tree.is_none() {
             return;
         }
+        if self.search.is_none() {
+            self.search = self.kept.take();
+            if self.search.as_ref().is_some_and(|search| search.old) {
+                self.search_again(cx);
+            }
+            self.mark_found(cx);
+        }
         let search = self.search.get_or_insert_with(|| {
             let input = cx.new(|cx| Draft::pane_field("Search files", cx).localized());
             let typing = cx.observe(&input, |view: &mut Self, _, cx| view.typed(PAUSE, cx));
@@ -88,6 +97,7 @@ impl HostView {
                 query: Query::default(),
                 pattern: None,
                 running: None,
+                old: false,
                 rows: Vec::new(),
                 selected: 0,
                 status: String::new(),
@@ -102,11 +112,30 @@ impl HostView {
     }
 
     pub(super) fn close_search(&mut self, cx: &mut Context<Self>) {
-        if let Some(search) = self.search.take() {
+        self.leave_search(cx);
+        self.kept = None;
+    }
+
+    /// Make room for another list.
+    pub(super) fn leave_search(&mut self, cx: &mut Context<Self>) {
+        let stopped = self.stop_search();
+        if let Some(mut search) = self.search.take() {
+            search.old |= stopped;
             self.old_field = Some(search.input.read(cx).focus.clone());
+            self.kept = Some(search);
             self.mark_found(cx);
             cx.notify();
         }
+    }
+
+    /// The path or the ID of what is selected in the list on screen.
+    pub(super) fn chosen_path(&self) -> Option<String> {
+        let folder = &self.tree.as_ref()?.root.folder;
+        let found = self.search.as_ref().map(|search| {
+            let found = search.rows.get(search.selected);
+            found.map(|found| &found.path)
+        });
+        self.git.chosen(folder, found, self.selected.as_ref())
     }
 
     /// Returns whether one was running.
@@ -139,6 +168,7 @@ impl HostView {
         };
         search.query.query = search.input.read(cx).text().to_owned();
         search.running = None;
+        search.old = false;
         search.pattern = None;
         search.rows.clear();
         search.selected = 0;
@@ -176,6 +206,9 @@ impl HostView {
 
     /// The same search in the files as they are now.
     pub(super) fn search_again(&mut self, cx: &mut Context<Self>) {
+        if let Some(kept) = &mut self.kept {
+            kept.old = true;
+        }
         if self
             .search
             .as_ref()

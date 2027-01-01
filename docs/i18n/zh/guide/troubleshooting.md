@@ -26,6 +26,8 @@
 
 如果彩色提示符在文件和编辑器窗格旁换行，拉宽窗口后光标又移到了提示符里面，请在会话所在的主机上运行`bash --version`。GNU的[Bash 5.3补丁20](https://ftp.gnu.org/gnu/bash/bash-5.3-patches/bash53-020)和[Readline 8.3补丁6](https://ftp.gnu.org/gnu/readline/readline-8.3-patches/readline83-006)修正了提示符宽度的计算方式。请使用包含修复的软件包，并启动一个新的Shell。重新连接已有会话仍然使用原来的Shell进程。
 
+Bash 5.1及更早版本在调整窗口大小后，还会为宽度超过窗口的单行提示符留下副本。Bash 5.2和Zsh 5.8或更新版本能正确重绘这类提示符。
+
 如果主机暂时不能升级，可以缩短提示符以免换行。在空的Bash提示符下运行`PS1='\$ '`，即可在当前Shell中试用短提示符。要让路径独占一行，可改用`PS1='\w\n\$ '`。两条命令都不会修改Shell启动文件。在受影响的版本中，按Backspace时Readline可能只移动光标而不擦除文字。有些程序会刻意让光标移过文字而不擦除，因此GladTerm必须保留原文。
 
 ## 会话与启动

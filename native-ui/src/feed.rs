@@ -712,6 +712,7 @@ impl Client {
                             }
                         }
                         let hidden = conversation.map_or(0, |state| state.hidden);
+                        this.conversation.set_pictures(update.pictures);
                         this.conversation.document(
                             doc.blocks, doc.sections, lines, hidden, edit_source, update.edits,
                         );

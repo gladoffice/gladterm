@@ -230,6 +230,8 @@ pub(super) struct Shown {
     pub choosing: Option<Task<()>>,
     /// Whether the host is new enough to save files.
     pub saves: bool,
+    /// Why the text is not in the encoding that the user chose.
+    pub undecoded: Option<String>,
     picture: Option<Picture>,
     /// Draws the picture again after another choice.
     drawing: Option<Task<()>>,
@@ -265,6 +267,16 @@ impl Shown {
 
     pub fn show_source(&mut self) {
         self.pictured = false;
+    }
+
+    /// Note whether the text is in the encoding that the user `wanted`.
+    fn choose(&mut self, wanted: Encoding, before: Option<Encoding>, fits: bool) {
+        self.chosen = if fits {
+            Some(wanted.without_bom())
+        } else {
+            before
+        };
+        self.undecoded = (!fits).then(|| data::decode_error(wanted).to_string());
     }
 
     /// Whether this looks like the same version.
@@ -329,11 +341,12 @@ impl HostView {
         let code = text.as_ref().map(|(_, code)| code);
         let code = code.filter(|_| got.version.is_some() && got.exact && got.picture.is_none());
         let edit = code.map(|code| Edit::new(code, cx));
-        if let (Some(chosen), Some((now, _))) = (chosen, &text)
-            && now.without_bom() != chosen
-        {
-            self.file_error = Some(data::decode_error(chosen).to_string());
-        }
+        let undecoded = match (chosen, &text) {
+            (Some(chosen), Some((now, _))) if now.without_bom() != chosen => {
+                Some(data::decode_error(chosen).to_string())
+            }
+            _ => None,
+        };
         self.file = Some(Shown {
             path,
             size: got.start.size,
@@ -345,6 +358,7 @@ impl HostView {
             chosen,
             choosing: None,
             saves: got.start.saves,
+            undecoded,
             picture: got.picture,
             drawing: None,
             pictured,
@@ -397,9 +411,6 @@ impl HostView {
     fn choose_encoding(&mut self, encoding: Encoding, w: &mut Window, cx: &mut Context<Self>) {
         w.focus(&self.text_focus, cx);
         self.encodings = None;
-        if !self.lost {
-            self.file_error = None;
-        }
         cx.notify();
         // The bytes give another text, without the edits.
         if self.protected(cx) {
@@ -426,7 +437,7 @@ impl HostView {
 
     fn chose(
         &mut self,
-        encoding: Encoding,
+        wanted: Encoding,
         found: Option<((Encoding, Rope), bool)>,
         before: Option<Encoding>,
         cx: &mut Context<Self>,
@@ -450,11 +461,11 @@ impl HostView {
                 code.update(cx, |code, cx| code.show_version(text.clone(), cx));
                 let editable = exact && file.version.is_some() && file.picture.is_none();
                 file.edit = editable.then(|| Edit::new(code, cx));
+                file.choose(wanted, before, true);
                 self.draw_again(text, cx);
             }
             None => {
-                file.chosen = before;
-                self.file_error = Some(data::decode_error(encoding).to_string());
+                file.choose(wanted, before, false);
             }
         }
     }
@@ -857,6 +868,33 @@ mod tests {
         read(false, true);
         read(true, true);
         assert_eq!(host.join().unwrap(), [false, false, true, true, true]);
+    }
+
+    #[test]
+    fn an_encoding_that_does_not_fit_is_an_error_of_the_text_only() {
+        let mut file = Shown {
+            path: HostPath::default(),
+            size: 2,
+            bytes: b"\xd6\xd0".to_vec(),
+            partial: false,
+            text: None,
+            version: None,
+            edit: None,
+            chosen: None,
+            choosing: None,
+            saves: true,
+            undecoded: None,
+            picture: None,
+            drawing: None,
+            pictured: false,
+        };
+        let named = |name| Encoding::ALL.iter().copied().find(|e| e.label() == name);
+        let [utf8, gbk] = ["UTF-8", "GBK"].map(|name| named(name).unwrap());
+        file.chosen = Some(utf8);
+        file.choose(utf8, None, false);
+        assert!(file.undecoded.is_some() && file.chosen.is_none());
+        file.choose(gbk, None, true);
+        assert!(file.undecoded.is_none() && file.chosen == Some(gbk));
     }
 
     #[test]

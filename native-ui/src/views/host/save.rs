@@ -392,6 +392,8 @@ impl HostView {
                 .as_ref()
                 .is_some_and(|(found, _)| found == encoding);
         if same {
+            // The encoding on screen is the one that was asked for.
+            file.undecoded = None;
             file.version.clone_from(&got.version);
             edit.state = State::Idle;
         }

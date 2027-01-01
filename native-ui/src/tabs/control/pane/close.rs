@@ -1,6 +1,7 @@
 //! Close a pane without a question. What the interface would ask needs an option.
 use super::{Answer, Order, queue::Turn, when_free};
 use crate::{
+    chat_view::lasting_folder,
     tabs::{Mode, Tabs, close::all_ended, unsaved::Going},
     theme::{ClosePolicy, Preferences},
     views::Views,
@@ -332,7 +333,7 @@ async fn save(
             view.update(cx, |view, cx| {
                 view.select_buffer(&document, cx);
                 ensure!(
-                    view.file().is_some(),
+                    view.file().is_some_and(|file| lasting_folder(file, cx).is_none()),
                     "A new file in this pane has no name yet. Save it in the editor or use --discard."
                 );
                 view.save(w, cx);

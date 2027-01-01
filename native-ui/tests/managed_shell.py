@@ -265,7 +265,7 @@ def main(name, binary, mode=None):
                     "request as a form",
                     lambda: count(classic.PERMISSION, (20, 120, 920, 700)) > 30000,
                 )
-                x("key", "Tab", "Escape")
+                x("key", "Tab", "sleep", 0.8, "key", "Escape")
                 wait("rejected", lambda: state() != "approval", timeout=12)
                 assert not (project / "approval-fixture.txt").exists()
                 print(

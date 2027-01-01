@@ -35,7 +35,7 @@ pub(super) trait Key: Clone + Eq + Hash + Send + 'static {
 }
 
 #[derive(Debug)]
-pub(super) enum State<T> {
+pub(crate) enum State<T> {
     Loading,
     Ready(Arc<T>),
     /// There is nothing to show for this file.
@@ -56,6 +56,20 @@ struct View<K> {
     round: u64,
     drawing: bool,
     _release: Option<Subscription>,
+}
+
+impl<K> View<K> {
+    /// Forget the last redraw with the first request of a new one.
+    fn begin(&mut self, round: &mut u64) -> bool {
+        let first = !self.drawing;
+        if first {
+            *round += 1;
+            self.wanted.clear();
+            self.round = *round;
+            self.drawing = true;
+        }
+        first
+    }
 }
 
 /// All files of a folder. Dropping the receiver cancels it.
@@ -107,13 +121,7 @@ impl<K: Key> Loader<K> {
             drawing: false,
             _release: None,
         });
-        let first = !view.drawing;
-        if first {
-            self.round += 1;
-            view.wanted.clear();
-            view.round = self.round;
-            view.drawing = true;
-        }
+        let first = view.begin(&mut self.round);
         let state = match self.entries.get_mut(&key) {
             Some(entry) => {
                 entry.used = self.round;
@@ -311,15 +319,28 @@ pub(super) fn get<K: Key, V: 'static>(key: K, cx: &mut Context<V>) -> State<K::I
 fn request<K: Key>(id: EntityId, key: K, cx: &mut App) -> State<K::Item> {
     let (state, first) = cx.global_mut::<Loader<K>>().want(id, key);
     if first {
-        // Choose what to load once the view has asked for everything.
-        cx.defer(move |cx| {
-            if let Some(view) = cx.global_mut::<Loader<K>>().views.get_mut(&id) {
-                view.drawing = false;
-            }
-            start::<K>(cx);
-        });
+        drawn::<K>(id, cx);
     }
     state
+}
+
+/// Choose what to load once the view has asked for everything.
+fn drawn<K: Key>(id: EntityId, cx: &mut App) {
+    cx.defer(move |cx| {
+        if let Some(view) = cx.global_mut::<Loader<K>>().views.get_mut(&id) {
+            view.drawing = false;
+        }
+        start::<K>(cx);
+    });
+}
+
+/// Call this first in a redraw that may show nothing of what the last one did.
+pub(super) fn redraw<K: Key>(id: EntityId, cx: &mut App) {
+    let loader = cx.default_global::<Loader<K>>();
+    let view = loader.views.get_mut(&id);
+    if view.is_some_and(|view| view.begin(&mut loader.round)) {
+        drawn::<K>(id, cx);
+    }
 }
 
 /// The view no longer shows any results. Closing the last one frees them all.
@@ -467,6 +488,11 @@ mod tests {
         assert!(loader.finish(number(1), value).0.is_empty());
         // The view drawn last comes first.
         assert_eq!(work(&mut loader), [30, 31, 20, 21]);
+        // Also if the next redraw shows none.
+        draw(&mut loader, 1, 40..42);
+        let view = loader.views.get_mut(&EntityId::from(1)).unwrap();
+        assert!(view.begin(&mut loader.round));
+        assert!(work(&mut loader).is_empty());
         // Nothing is left to do after scrolling stops.
         loader.finish(number(2), None);
         assert!(work(&mut loader).is_empty());

@@ -158,20 +158,23 @@ fn settled(key: u64, live: Option<&crate::worker::Live>) -> bool {
     live.and_then(|live| live.review) != Some(key)
 }
 
-impl FormView {
-    fn turn_to(&mut self, i: usize, cx: &mut Context<Client>) {
-        // All pages keep their choices here, sent or not.
-        self.picks.touched = false;
-        let asked = self.asked.as_ref().unwrap();
-        let (form, picks) = (asked.page(i), asked.picks[i].clone());
-        self.show(form, cx);
-        self.row = self.form.start(picks.chosen());
-        self.picks = picks;
-        self.fill(cx);
-    }
-}
-
 impl Client {
+    fn turn_to(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
+        let asked = self.form().unwrap().asked.as_ref().unwrap();
+        let (form, picks) = (asked.page(i), asked.picks[i].clone());
+        self.leave_field(w, cx);
+        let view = self.form().unwrap();
+        // All pages keep their choices here, sent or not.
+        view.picks.touched = false;
+        // The user turned this page, and no program.
+        let opened = view.opened;
+        view.show(form, cx);
+        view.opened = opened;
+        view.row = view.form.start(picks.chosen());
+        view.picks = picks;
+        view.fill(cx);
+    }
+
     /// Show the question that OpenCode waits for, if every part is known.
     pub(super) fn sync_question(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let in_chat = self.in_chat();
@@ -184,9 +187,14 @@ impl Client {
             Some(question) if shown == Some(question.key) => {}
             Some(question) if !question.fields.is_empty() => {
                 let asked = Asked::new(question.clone());
+                let old = self.form().map(|view| view.focus.clone());
                 let mut view = FormView::new(asked.page(0), TextRows::default(), cx);
                 view.asked = Some(asked);
-                chat.form = Some(Box::new(view));
+                // The next question can follow at once and keeps the keyboard.
+                if old.is_some_and(|old| old.contains_focused(w, cx)) {
+                    w.focus(&view.focus, cx);
+                }
+                self.chat.as_mut().unwrap().form = Some(Box::new(view));
                 cx.notify();
             }
             // While Terminal is open the choices wait here.
@@ -213,14 +221,17 @@ impl Client {
                     (Goal::Cancel, _) => None,
                     (_, Ok(answers)) => Some(answers),
                     (_, Err((missing, message))) => {
-                        view.turn_to(missing, cx);
+                        self.turn_to(missing, w, cx);
                         return self.status(message, cx);
                     }
                 };
-                return self.acp_command(acp::Command::Answer { key, answers }, w, cx);
+                self.acp_command(acp::Command::Answer { key, answers }, w, cx);
+                let sent = self.chat.as_ref().is_some_and(|chat| chat.awaiting_reply());
+                self.form().unwrap().confirming = sent;
+                return;
             }
         };
-        view.turn_to(next, cx);
+        self.turn_to(next, w, cx);
         cx.notify();
     }
 }

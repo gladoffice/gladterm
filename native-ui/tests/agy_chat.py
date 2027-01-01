@@ -313,7 +313,8 @@ def exercise(api):
         # Nothing is chosen in advance, and Enter confirms the marked choice.
         send("command")
         wait("form of a command", form)
-        x("key", "Tab")
+        # A new form takes no keys before someone can have read it.
+        x("key", "Tab", "sleep", 0.8)
         before = len(notes("key"))
         x("key", "Return")
         at_rest()
@@ -326,13 +327,13 @@ def exercise(api):
         # Escape refuses with the last option.
         send("command")
         wait("form of a command", form)
-        x("key", "Tab", "Escape")
+        x("key", "Tab", "sleep", 0.8, "key", "Escape")
         wait("command refused", lambda: notes("done")[1:] == ["No, cancel"])
         closed()
 
         send("colors")
         wait("form of a question", form)
-        x("key", "Tab", "1", "2", "Return")
+        x("key", "Tab", "sleep", 0.8, "key", "1", "2", "Return")
         wait("answer", lambda: notes("done")[2:] == [["Green", "Red"]])
         closed()
 

@@ -20,7 +20,7 @@ use crate::{
         git::{commit_row, lane_color, selectable},
         note, notice, tip,
     },
-    wire::host::{HostPath, Output, Root},
+    wire::host::{HostFolder, HostPath, Output, Root},
 };
 use crop::Rope;
 use gpui::{
@@ -90,6 +90,8 @@ pub(super) struct Git {
     asked_at: Option<usize>,
     selected: Option<Subject>,
     pub error: Option<String>,
+    /// Whether the text below waits for the list, which says what to show of it.
+    again: bool,
     /// What the user chose last. Its patch can still be on its way.
     pub asked: Option<Subject>,
     /// It stands in the place of a file.
@@ -142,6 +144,44 @@ impl Git {
         }
     }
 
+    /// What to show again below the list, and whether as a plain text. A file that
+    /// was chosen here follows its status. `file` is the one that is open as a text.
+    fn look_again(&self, file: Option<&HostPath>) -> Option<(Subject, bool)> {
+        let subject = match file {
+            Some(path) => Subject::File(path.clone()),
+            None => self.asked.clone()?,
+        };
+        let status = match &self.list {
+            Some(List::Changes(changes)) => self.find(&subject).map(|at| changes.files[at].status),
+            _ => None,
+        };
+        let text = match status {
+            Some(status) if file.is_none() || self.selected.as_ref() == Some(&subject) => {
+                status == '?'
+            }
+            _ => file.is_some(),
+        };
+        Some((subject, text))
+    }
+
+    /// The path or the ID of what is selected in the list on screen. `found` is
+    /// about a search in its place. Without a selection, Files means its folder.
+    pub fn chosen(
+        &self,
+        folder: &HostFolder,
+        found: Option<Option<&HostPath>>,
+        file: Option<&HostPath>,
+    ) -> Option<String> {
+        match (found, self.mode) {
+            (Some(found), _) => Some(folder.text(found?)),
+            (None, Mode::Files) => Some(folder.text(file.unwrap_or(&HostPath::default()))),
+            _ => Some(match self.selected.as_ref()? {
+                Subject::File(path) => folder.text(path),
+                Subject::Commit(id) => id.clone(),
+            }),
+        }
+    }
+
     /// Show another list. What was selected can be gone.
     fn replace(&mut self, list: Option<List>) {
         self.list = list;
@@ -157,11 +197,11 @@ impl Git {
             return None;
         };
         let count = page.rows.len();
-        if self.loading.is_some()
-            || end + 12 < count
-            || count >= COMMITS
-            || self.asked_at == Some(end)
-        {
+        if end + 12 < count {
+            self.asked_at = None;
+            return None;
+        }
+        if self.loading.is_some() || count >= COMMITS || self.asked_at == Some(end) {
             return None;
         }
         let next = page.history.as_ref()?.next.clone()?;
@@ -248,10 +288,11 @@ async fn patch(route: Route, root: Root, subject: Subject) -> io::Result<(Rope, 
 impl HostView {
     pub(super) fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
         // It stands in the place of the list.
-        self.close_search(cx);
+        self.leave_search(cx);
         if self.git.mode == mode {
             return;
         }
+        let again = self.git.again;
         self.git = Git {
             mode,
             asked: self.git.asked.take(),
@@ -259,12 +300,16 @@ impl HostView {
             ..Git::default()
         };
         self.list_git(cx);
+        if again {
+            self.preview_again(cx);
+        }
         cx.notify();
     }
 
     /// What is on screen stays until the new list is here.
     pub(super) fn list_git(&mut self, cx: &mut Context<Self>) {
         self.git.loading = None;
+        self.git.again = false;
         let (Some(tree), true) = (&self.tree, self.git.mode != Mode::Files) else {
             return;
         };
@@ -294,7 +339,32 @@ impl HostView {
                 self.git.error = Some(self.explain(&error));
             }
         }
+        // What was chosen meanwhile is new.
+        if std::mem::take(&mut self.git.again) && self.reading.is_none() {
+            self.preview_again(cx);
+        }
         cx.notify();
+    }
+
+    /// Load what is below the list again. In Changes that waits for the new list.
+    /// Unsaved text is only compared with its file, whatever Git says about that.
+    pub(super) fn preview_again(&mut self, cx: &mut Context<Self>) {
+        if self.protected(cx) {
+            if let Some(path) = self.file.as_ref().map(|file| file.path.clone()) {
+                self.read(path, None, cx);
+            }
+            return;
+        }
+        if self.git.mode == Mode::Changes && self.git.loading.is_some() {
+            self.git.again = true;
+            self.reading = None;
+            return;
+        }
+        match self.git.look_again(self.asked.as_ref()) {
+            Some((Subject::File(path), true)) => self.read(path, None, cx),
+            Some((subject, _)) => self.read_patch(subject, None, cx),
+            None => {}
+        }
     }
 
     fn extend_history(&mut self, end: usize, cx: &mut Context<Self>) {
@@ -439,15 +509,6 @@ impl HostView {
             self.select_git(to.min(count - 1), cx);
         }
         true
-    }
-
-    /// The path or the ID of what is selected in the list.
-    pub(super) fn chosen_git(&self) -> Option<String> {
-        let tree = self.tree.as_ref()?;
-        match self.git.selected.as_ref()? {
-            Subject::File(path) => Some(tree.root.folder.text(path)),
-            Subject::Commit(id) => Some(id.clone()),
-        }
     }
 
     pub(super) fn modes(&self, cx: &Context<Self>) -> Div {
@@ -688,6 +749,8 @@ mod tests {
         // Nothing arrived. Drawing the same rows again asks for nothing.
         assert!(git.next(200).is_none());
         assert!(git.next(199).is_some());
+        // After a look at the start, the same end asks again.
+        assert!(git.next(20).is_none() && git.next(199).is_some());
         git.extend(history(200, 200, true));
         assert_eq!(git.count(), 400);
         assert!(git.next(400).is_some() && !git.is_cut());
@@ -708,6 +771,58 @@ mod tests {
         let text = log::readable("Commit: a\n\nlong".into(), true, true);
         assert!(text.ends_with("long\n\n"));
         assert_eq!(log::readable(String::new(), false, false), "");
+    }
+
+    fn changed(files: &[(char, &str)]) -> Option<List> {
+        let change = |(status, name): &(char, &str)| Change {
+            status: *status,
+            path: HostPath::default().join(name),
+        };
+        Some(List::Changes(Changes {
+            files: files.iter().map(change).collect(),
+            left_out: false,
+        }))
+    }
+
+    #[test]
+    fn a_refreshed_file_shows_what_its_new_status_has() {
+        let path = HostPath::default().join("a");
+        let file = Subject::File(path.clone());
+        let mut git = Git {
+            mode: Mode::Changes,
+            asked: Some(file.clone()),
+            ..Git::default()
+        };
+        git.replace(changed(&[('A', "a")]));
+        git.selected = Some(file.clone());
+        assert_eq!(git.look_again(None), Some((file.clone(), false)));
+        git.replace(changed(&[('?', "a")]));
+        assert_eq!(git.look_again(None), Some((file.clone(), true)));
+        // The text of a new file gives way to a patch, unless Files opened it.
+        git.asked = None;
+        git.replace(changed(&[('A', "a")]));
+        assert_eq!(git.look_again(Some(&path)), Some((file.clone(), false)));
+        git.selected = None;
+        assert_eq!(git.look_again(Some(&path)), Some((file, true)));
+        assert_eq!(git.look_again(None), None);
+    }
+
+    #[test]
+    fn copy_takes_only_what_is_selected_on_screen() {
+        let folder = HostFolder::new("/srv").unwrap();
+        let [a, b] = ["a", "b"].map(|name| HostPath::default().join(name));
+        let mut git = Git::default();
+        assert_eq!(git.chosen(&folder, None, None).unwrap(), "/srv");
+        assert_eq!(git.chosen(&folder, None, Some(&a)).unwrap(), "/srv/a");
+        git.mode = Mode::Changes;
+        git.replace(changed(&[('M', "b")]));
+        git.selected = git.subject(0);
+        assert_eq!(git.chosen(&folder, None, Some(&a)).unwrap(), "/srv/b");
+        let found = git.chosen(&folder, Some(Some(&a)), Some(&b));
+        assert_eq!(found.unwrap(), "/srv/a");
+        assert_eq!(git.chosen(&folder, Some(None), Some(&a)), None);
+        git.replace(changed(&[]));
+        assert_eq!(git.chosen(&folder, None, Some(&a)), None);
     }
 
     #[test]

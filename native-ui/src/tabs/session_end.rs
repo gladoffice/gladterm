@@ -3,12 +3,11 @@
 //! so the questions here close nothing by themselves. Linux does not ask the
 //! program. There GladTerm says in advance that it has unsaved work.
 #[cfg(not(target_os = "linux"))]
-use super::{Panel, unsaved::open};
 use super::{
-    Tabs,
-    settings_window::SettingsWindow,
-    unsaved::{Going, Work},
+    Panel,
+    unsaved::{Work, open},
 };
+use super::{Tabs, settings_window::SettingsWindow, unsaved::Going};
 use crate::i18n::tr;
 #[cfg(target_os = "linux")]
 use crate::{chat_view::Draft, platform::session_end, views::Views};
@@ -30,7 +29,7 @@ fn at_stake(cx: &App) -> (bool, bool) {
     let mut busy = false;
     for main in main_windows(cx) {
         if let Ok(tabs) = main.read(cx) {
-            unsaved |= tabs.replacing(cx) || !tabs.work_at_stake(cx).is_empty();
+            unsaved = unsaved || tabs.replacing(cx) || tabs.has_work_at_stake(cx);
             busy |= (tabs.docks.panes.values()).any(|pane| pane.view.read(cx).busy());
         }
     }
@@ -44,25 +43,24 @@ fn reason((unsaved, busy): (bool, bool)) -> Option<&'static str> {
     busy.then(|| tr("Updating files…"))
 }
 
-impl Tabs {
-    /// What the end of the session would lose here, without what the user gave
-    /// up when it was about to end before. All windows go at once, so another
-    /// one does not keep a document.
-    fn work_at_stake(&self, cx: &App) -> Vec<Work> {
-        let mut work = self.unsaved(&Going::Window, cx);
-        for editor in self.going_editors(&Going::Window) {
-            let stamps = editor.read(cx).unsaved_stamps(cx).into_iter();
-            work.extend(stamps.map(Work::Document));
-        }
-        #[cfg(not(target_os = "linux"))]
-        return open(work, &self.given_up.at(Instant::now()));
-        #[cfg(target_os = "linux")]
-        work
-    }
-}
-
 #[cfg(target_os = "linux")]
 impl Tabs {
+    /// Linux looks while somebody types, so this copies no text. All windows go
+    /// at once, and no other one keeps a document.
+    fn has_work_at_stake(&self, cx: &App) -> bool {
+        let editors = self.going_editors(&Going::Window);
+        let mut panes = self.docks.panes.values();
+        !self.kept_drafts.is_empty()
+            || editors
+                .iter()
+                .any(|view| view.read(cx).editor_protected(cx))
+            || panes.any(|pane| pane.view.read(cx).has_commit_message(cx))
+            || self.pages.iter().any(|(_, client)| {
+                let chat = &client.read(cx).conversation;
+                chat.has_draft(cx) || chat.composing(cx)
+            })
+    }
+
     /// Ask the desktop to hold back a logout as long as something would be lost.
     /// Everything that can be unsaved, and whatever saves or drops it, notifies
     /// one of these views.
@@ -82,7 +80,8 @@ impl Tabs {
                 // Look once while somebody types.
                 async_io::Timer::after(std::time::Duration::from_secs(1)).await;
                 let next = cx.update(|cx| reason(at_stake(cx)));
-                if held != next {
+                // Also the same reason again, because the last try can have failed.
+                if held.is_some() || next.is_some() {
                     held = next;
                     let _ = hold.try_send(next);
                 }
@@ -105,6 +104,18 @@ fn watch<T: 'static>(changed: &async_channel::Sender<()>, cx: &mut App) {
 
 #[cfg(not(target_os = "linux"))]
 impl Tabs {
+    /// What the end of the session would lose here, without what the user gave
+    /// up when it was about to end before. All windows go at once, so another
+    /// one does not keep a document.
+    fn has_work_at_stake(&self, cx: &App) -> bool {
+        let mut work = self.unsaved(&Going::Window, cx);
+        for editor in self.going_editors(&Going::Window) {
+            let stamps = editor.read(cx).unsaved_stamps(cx).into_iter();
+            work.extend(stamps.map(Work::Document));
+        }
+        !open(work, &self.given_up.at(Instant::now())).is_empty()
+    }
+
     /// Why the session cannot end now, if anything would be lost. The windows
     /// with unsaved work then ask about it.
     pub(crate) fn stops_session(cx: &mut App) -> Option<&'static str> {

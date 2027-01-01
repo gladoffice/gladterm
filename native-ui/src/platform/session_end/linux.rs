@@ -10,11 +10,12 @@ use zbus::Connection;
 
 const NAME: &str = "org.gnome.SessionManager";
 const PATH: &str = "/org/gnome/SessionManager";
+const UNKNOWN: &str = "org.freedesktop.DBus.Error.ServiceUnknown";
 /// Only the end of the session. The computer can still sleep.
 const LOGOUT: u32 = 1;
 
-/// Send why the session should not end now, or None once it can. The connection
-/// exists only between these two. Without the service nothing happens.
+/// Send why the session should not end now, again with each change of the work,
+/// or None once it can. The connection exists only between these two. Without the service nothing happens.
 pub fn inhibitor(cx: &App) -> Sender<Option<&'static str>> {
     let (send, reasons) = async_channel::unbounded();
     cx.background_spawn(async move {
@@ -46,17 +47,26 @@ async fn follow<F: Future<Output = zbus::Result<Connection>>>(
     app: &str,
     connect: impl Fn() -> F,
 ) {
-    let mut held: Option<(Connection, u32)> = None;
+    let mut held: Option<(Connection, u32, &'static str)> = None;
     while let Ok(mut reason) = reasons.recv().await {
         while let Ok(newer) = reasons.try_recv() {
             reason = newer;
         }
+        if reason == held.as_ref().map(|held| held.2) {
+            continue;
+        }
         let next = match reason {
-            Some(reason) => hold(connect().await, app, reason).await.ok(),
+            Some(reason) => match hold(connect().await, app, reason).await {
+                Ok((bus, cookie)) => Some((bus, cookie, reason)),
+                // This desktop has no such service.
+                Err(zbus::Error::MethodError(name, ..)) if name.as_str() == UNKNOWN => return,
+                // Keep the old one. The next change of the work tries again.
+                Err(_) => continue,
+            },
             None => None,
         };
         // Another reason takes over before the old one goes.
-        if let Some((bus, cookie)) = std::mem::replace(&mut held, next) {
+        if let Some((bus, cookie, _)) = std::mem::replace(&mut held, next) {
             let _ = bus
                 .call_method(Some(NAME), PATH, Some(NAME), "Uninhibit", &cookie)
                 .await;
@@ -121,16 +131,25 @@ mod tests {
     struct Manager {
         calls: Sender<Call>,
         last: u32,
+        refuses: bool,
     }
 
     #[zbus::interface(name = "org.gnome.SessionManager")]
     impl Manager {
-        fn inhibit(&mut self, app: String, window: u32, reason: String, flags: u32) -> u32 {
-            let _ = self
-                .calls
-                .try_send(Call::Inhibit(app, window, reason, flags));
+        fn inhibit(
+            &mut self,
+            app: String,
+            window: u32,
+            reason: String,
+            flags: u32,
+        ) -> zbus::fdo::Result<u32> {
+            let call = Call::Inhibit(app, window, reason, flags);
+            let _ = self.calls.try_send(call);
+            if std::mem::take(&mut self.refuses) {
+                return Err(zbus::fdo::Error::Failed("Not now".into()));
+            }
             self.last += 1;
-            self.last
+            Ok(self.last)
         }
 
         fn uninhibit(&self, cookie: u32) {
@@ -151,16 +170,34 @@ mod tests {
         let steps = async {
             // A desktop without the service.
             let server = connect().await?;
-            assert!(hold(connect().await, "gladterm", "unsaved").await.is_err());
+            let (only, one) = async_channel::unbounded();
+            only.try_send(Some("unsaved"))?;
+            // Without the service this ends, although more could come.
+            follow(one, "gladterm", connect).await;
             server
                 .object_server()
-                .at(PATH, Manager { calls, last: 6 })
+                .at(
+                    PATH,
+                    Manager {
+                        calls,
+                        last: 6,
+                        refuses: true,
+                    },
+                )
                 .await?;
             server.request_name(NAME).await?;
             let inhibit = |reason: &str| Call::Inhibit("gladterm".into(), 0, reason.into(), 1);
 
-            send.try_send(Some("unsaved"))?;
-            assert_eq!(called.recv().await?, inhibit("unsaved"));
+            // A refusal is tried again with the next change.
+            for _ in 0..2 {
+                send.try_send(Some("unsaved"))?;
+                assert_eq!(called.recv().await?, inhibit("unsaved"));
+            }
+            // The first reason stays until the service takes the next one.
+            let manager = server.object_server().interface::<_, Manager>(PATH).await?;
+            manager.get_mut().await.refuses = true;
+            send.try_send(Some("busy"))?;
+            assert_eq!(called.recv().await?, inhibit("busy"));
             send.try_send(Some("busy"))?;
             assert_eq!(called.recv().await?, inhibit("busy"));
             assert_eq!(called.recv().await?, Call::Uninhibit(7));

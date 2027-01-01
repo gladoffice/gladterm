@@ -217,7 +217,12 @@ impl Views {
     /// The commit message that somebody wrote and has not used.
     pub(crate) fn commit_message(&self, cx: &App) -> Option<String> {
         let text = self.git_panel.draft.as_ref()?.read(cx).text();
-        (!text.trim().is_empty()).then(|| text.to_owned())
+        self.has_commit_message(cx).then(|| text.to_owned())
+    }
+
+    pub(crate) fn has_commit_message(&self, cx: &App) -> bool {
+        let draft = self.git_panel.draft.as_ref();
+        draft.is_some_and(|draft| !draft.read(cx).text().trim().is_empty())
     }
 
     pub(in crate::views) fn message_composing(&self, cx: &App) -> bool {

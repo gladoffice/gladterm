@@ -312,12 +312,13 @@ impl SearchWindow {
         }
         cx.notify();
         let Some(choice) = choice else { return };
-        if let Choice::Bookmark(path, edit) = choice {
-            return bookmarks::edit(List::Folders, path, edit, Self::bookmark_failed, w, cx);
+        if !keep {
+            w.focus(&p.input.read(cx).focus.clone(), cx);
         }
-        w.focus(&p.input.read(cx).focus.clone(), cx);
         match choice {
-            Choice::Bookmark(..) => {}
+            Choice::Bookmark(path, edit) => {
+                bookmarks::edit(List::Folders, path, edit, Self::bookmark_failed, w, cx);
+            }
             Choice::All => p.search_all(true, cx),
             Choice::Conversation => self.search_current(cx),
             Choice::Pick => p.pick_location(cx),

@@ -253,7 +253,10 @@ pub fn read_state<T: serde::de::DeserializeOwned + Default>(path: &Path) -> io::
         return Err(io::ErrorKind::InvalidData.into());
     }
     let mut data = Vec::new();
-    io::Read::read_to_end(&mut io::Read::take(file, STATE_SIZE), &mut data)?;
+    io::Read::read_to_end(&mut io::Read::take(file, STATE_SIZE + 1), &mut data)?;
+    if data.len() as u64 > STATE_SIZE {
+        return Err(io::ErrorKind::FileTooLarge.into());
+    }
     Ok(serde_json::from_slice(&data)?)
 }
 

@@ -276,7 +276,7 @@ impl Views {
             .update(cx, |field, cx| field.set_text(text, cx));
     }
 
-    fn shown_file(&self) -> String {
+    pub(super) fn shown_file(&self) -> String {
         self.file
             .as_deref()
             .map(super::display_path)

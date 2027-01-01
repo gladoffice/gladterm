@@ -1,4 +1,4 @@
-"""Paste a long text over SSH with an upload of 0.5 Mbit/s."""
+"""Paste a long text over SSH with an upload of 0.08 Mbit/s."""
 
 import os
 import random
@@ -18,7 +18,7 @@ from flow import SOCKET, set_clipboard, wait, x
 from tests.ssh_tunnel import isolated_server
 from tests.test_daemon import visible
 
-UPLOAD = 60_000  # Bytes per second.
+UPLOAD = 10_000  # Bytes per second.
 SIZE = 120_000
 PROBE = f"stty raw -echo; printf ready; head -c {SIZE} > new; mv new got; exec cat"
 
@@ -87,7 +87,7 @@ def exercise(cli):
             set_clipboard(text)
             x("key", "ctrl+shift+v")
             got = HOME / "got"
-            wait("whole paste", got.exists, timeout=20)
+            wait("whole paste", got.exists, timeout=60)
             assert got.read_text() == text
             sleep(5)  # Longer than any limit of the connection.
             hosts = cli.json("host", "list")["hosts"]

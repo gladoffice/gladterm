@@ -44,6 +44,12 @@ fn may_have_rtl(text: &str) -> bool {
         })
 }
 
+/// Whether the first letter of a text with a direction goes from right to left (rules
+/// P2 and P3).
+pub fn starts_from_right(text: &str) -> bool {
+    may_have_rtl(text) && unicode_bidi::get_base_direction(text) == unicode_bidi::Direction::Rtl
+}
+
 /// The glyphs of one cluster as the platform has placed them.
 struct Shaped {
     start: usize,

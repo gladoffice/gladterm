@@ -154,10 +154,6 @@ fn text_from_left_to_right_follows_the_standard() {
 #[test]
 fn a_click_on_one_row_finds_the_character_below_it() {
     for text in [MIXED, HEBREW, NUMBERS, BLANKS] {
-        // DirectWrite starts every paragraph from the left, which moves numbers and blanks.
-        if cfg!(windows) && [NUMBERS, BLANKS].contains(&text) {
-            continue;
-        }
         let clicks = faults(text, None).1;
         assert!(clicks.is_empty(), "{text}: {clicks:?}");
     }

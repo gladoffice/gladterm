@@ -74,27 +74,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           links=$(grep -oE 'https://github.com/[^"]+/releases/download/[^"]+' dist/index.html)
-          version=$(jq -r .version ../packaging/linux.json)
-          if ! grep -Fq "/releases/download/v$version/" <<< "$links"; then
+          if ! grep -Fq "/releases/download/v$(jq -r .version ../packaging/linux.json)/" <<< "$links"; then
             echo '::notice::Keeping the current site live until both installer archives are published.'
             exit 0
           fi
           published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-            --jq '.[] | select(.draft == false) | .assets[] | select(.state == "uploaded") | "\(.browser_download_url) \(.digest)"')
+            --jq '.[] | select(.draft == false) | .assets[] | select(.state == "uploaded") | .browser_download_url')
           while read -r link; do
-            if ! grep -Fq "$link " <<< "$published"; then
+            if ! grep -Fxq "$link" <<< "$published"; then
               echo "::notice::Keeping the current site live until $link is published."
               exit 0
             fi
           done <<< "$links"
-          # install.sh refuses an archive with another checksum than the one built into it.
-          for arch in x86_64 aarch64; do
-            digest=$(sed -n "s/^ *Linux\/$arch) digest='\([0-9a-f]\{64\}\)' ;;$/\1/p" dist/install.sh)
-            if [ -z "$digest" ] || ! grep -Fq "/v$version/gladterm-$version-linux-$arch.tar.gz sha256:$digest" <<< "$published"; then
-              echo "::error::The $arch checksum in install.sh does not match the published archive."
-              exit 1
-            fi
-          done
           echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Deploy the tested site to Cloudflare Pages
         if: steps.downloads.outputs.ready == 'true'

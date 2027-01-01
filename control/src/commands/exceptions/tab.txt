@@ -1,6 +1,7 @@
 menu.tab.Run = Runs an action. Each action has its own entry here
 menu.tab.OpenLocation = A click on a file link in a terminal. The editor commands open a file at a line
 menu.tab.OpenPicture = A click on a picture link in a terminal. The editor commands open pictures
+menu.tab.ShowPicture = A click on a picture in Chat. The editor commands open pictures
 menu.tab.UsePicture = A choice for the picture under the pointer. A command has no pointer, and the program that sent the picture has the file
 menu.tab.HostLocation = A click on a file link in an SSH terminal. Files on the host belongs to a person, see view.host_files
 menu.tab.ChatArchive = A click on an archive link in Chat. The command file show does it

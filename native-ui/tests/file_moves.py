@@ -347,6 +347,7 @@ class FileMoves(ProjectDesktop):
             keys("Return")
             wait("dialog closed", lambda: not rename_dialog())
             self.assertEqual(sorted(os.listdir(b"src")), names)
+            click(370, 340)
 
     def test_move_file_keeps_both_versions_on_collision_and_accepts_correction(self):
         original = self.source.read_bytes()

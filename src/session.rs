@@ -276,7 +276,10 @@ impl Client {
 #[cfg(windows)]
 pub fn remove_old_events(directory: &Path) {
     for entry in directory.read_dir().into_iter().flatten().flatten() {
-        let ours = entry.file_name().to_string_lossy().starts_with("events-");
+        // As `Events::new` names them.
+        let name = entry.file_name();
+        let random = name.to_str().and_then(|name| name.strip_prefix("events-"));
+        let ours = random.is_some_and(|id| id.len() == 16);
         // This fails while a service has the folder, and for one without the file.
         if ours && File::open(entry.path().join(OWNER)).is_ok() {
             // The next start tries again.
@@ -287,7 +290,7 @@ pub fn remove_old_events(directory: &Path) {
 
 /// Nobody can open this file as long as its service lives.
 #[cfg(windows)]
-const OWNER: &str = "owner";
+const OWNER: &str = "gladterm-service";
 
 pub struct Events {
     /// Closes before the folder is removed.

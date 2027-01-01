@@ -506,7 +506,7 @@ class Service(unittest.TestCase):
         old = home / "run/gladterm/run/events-0123456789abcdef"
         old.mkdir()
         (old / "events.jsonl").write_text("{}\n")
-        (old / "owner").touch()
+        (old / "gladterm-service").touch()
         again = second()
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertEqual(second("list").stdout.strip(), "")

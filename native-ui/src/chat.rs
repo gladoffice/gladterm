@@ -2316,7 +2316,7 @@ impl Client {
 
 impl Client {
     /// With no event channel nobody reports that the program took a message. Its
-    /// prompt tells when it did not: the text is still there.
+    /// prompt tells once it is empty again.
     fn watch_prompt(&mut self, text: String, seen: u64, w: &mut Window, cx: &mut Context<Self>) {
         let watch = cx.spawn_in(w, async move |this, cx| {
             let until = Instant::now() + Duration::from_secs(1);
@@ -2325,8 +2325,7 @@ impl Client {
                 async_io::Timer::after(Duration::from_millis(30)).await;
                 let Ok(still) = this.update(cx, |this, _| {
                     let chat = this.chat.as_ref().unwrap();
-                    let prompt = chat.harness.prompt_blocker(&this.frame);
-                    this.frame.seq == seen || matches!(prompt, Some(Blocker::OriginalDraft(_)))
+                    this.frame.seq == seen || chat.harness.prompt_blocker(&this.frame).is_some()
                 }) else {
                     return;
                 };

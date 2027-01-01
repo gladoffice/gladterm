@@ -306,13 +306,17 @@ class VideoPlayer(audio_player.Player):
             command = [APP, "file", "open", photo, "--keep"]
             with sp.Popen(command, stdout=sp.DEVNULL):
                 deadline = monotonic() + 10
+                # The program lives only for a moment, and a command takes longer.
+                look = monotonic() + 0.5
                 while monotonic() < deadline:
                     for program in map(int, decoders()):
                         with suppress(ProcessLookupError):
                             os.kill(program, signal.SIGSTOP)
                             return program
-                    if cli.json("editor", "show").get("sound"):
-                        break
+                    if monotonic() > look:
+                        if cli.json("editor", "show").get("sound"):
+                            break
+                        look = monotonic() + 0.5
             return None
 
         def exercise(cli):

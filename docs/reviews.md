@@ -26,7 +26,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
-### 2027-01-02 · One rule for Markdown in Chat, and videos in Chat
+### 2027-01-01 · One rule for Markdown in Chat, and videos in Chat
 
 | | |
 |---|---|

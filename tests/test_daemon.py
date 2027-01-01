@@ -2036,6 +2036,39 @@ os.write(1,b"received "+first+second)
         observer.call("input", id=self.sid, data=[ord("z")])
         self.wait_for("received " + "ab"[winner] + "z", exited=True)
 
+    def test_a_client_of_another_device_shares_its_terminal_only_on_request(self):
+        pid = self.spawn("print('precious', flush=True)\nwhile True: print('got', input())")
+        before = self.wait_for("precious")
+        # Only the desktop on this computer counts as a window. This one does not.
+        device = Connection(self.path)
+        self.addCleanup(device.close)
+        device.call("claim", id=self.sid)
+        for args in [
+            ("send", "x", "--enter"),
+            ("key", "enter"),
+            ("run", "x"),
+            ("clear",),
+            ("reset",),
+            ("scroll", "start"),
+            ("rename", "mine"),
+            ("signal", "kill"),
+            ("close", "--force"),
+        ]:
+            with self.subTest(args=args):
+                process = self.cli("terminal", *args)
+                output, _ = process.communicate(timeout=30)
+                self.assertEqual(process.returncode, 5, output)
+                self.assertIn("Add --shared", output)
+        self.assertTrue(alive(pid))
+        after = self.rpc("poll", id=self.sid, after=0, wait=0)
+        self.assertEqual(after["lines"], before["lines"])
+        session = next(s for s in self.rpc("list")["sessions"] if s["id"] == self.sid)
+        self.assertFalse(session.get("name"))
+        process = self.cli("terminal", "send", "x", "--enter", "--shared")
+        self.assertEqual(process.wait(timeout=30), 0, process.stdout.read())
+        process.stdout.close()
+        self.wait_for("got x")
+
     def test_watch_never_reclaims_a_free_terminal_without_explicit_claim(self):
         self.spawn("print('ready',flush=True);print('read',input())")
         self.wait_for("ready")

@@ -303,11 +303,13 @@ function filesOnly(on) {
   announceSizes();
 }
 function announceSizes() {
-  const style = getComputedStyle(screen);
   for (const handle of handles) {
     const across = above(handle.dataset.resize);
-    const size = parseFloat(style.getPropertyValue(property(handle.dataset.resize)));
-    handle.setAttribute('aria-valuenow', Math.round(size));
+    const pane = $('.' + handle.dataset.resize);
+    const share = across
+      ? pane.offsetHeight / panes.clientHeight
+      : pane.offsetWidth / panes.clientWidth;
+    handle.setAttribute('aria-valuenow', Math.round(share * 100) || 0);
     handle.setAttribute('aria-orientation', across ? 'horizontal' : 'vertical');
   }
 }
@@ -359,7 +361,9 @@ for (const handle of handles) {
     else resize(name, pane.offsetWidth + step * direction());
   };
 }
-announceSizes();
+// Closing one pane also changes the width of the other.
+const sizes = new ResizeObserver(announceSizes);
+for (const handle of handles) sizes.observe($('.' + handle.dataset.resize));
 const grip = $('#move-pane');
 let dragged = false;
 grip.onpointerdown = (event) => {

@@ -125,3 +125,63 @@ class ReleaseVersion(unittest.TestCase):
             self.assertNotEqual(failure.returncode, 0)
             self.assertIn("docs/linux-release.md", failure.stderr)
             self.assertIn("7.8.8", guide.read_text())
+
+
+class WebsiteInstaller(unittest.TestCase):
+    """Run the script of the website without a network."""
+
+    SCRIPT = ROOT / "scripts/install-web.sh"
+
+    def run_script(self, answer, *args):
+        """Return the errors and whether the download began."""
+        with tempfile.TemporaryDirectory() as temp:
+            tools = Path(temp) / "bin"
+            tools.mkdir()
+            for name, text in (
+                ("getconf", answer),
+                ("curl", "touch $HOME/began; exit 1"),
+            ):
+                (tools / name).write_text(f"#!/bin/sh\n{text}\n")
+                (tools / name).chmod(0o755)
+            done = subprocess.run(
+                ["sh", self.SCRIPT, *args],
+                env={"HOME": temp, "TMPDIR": temp, "PATH": f"{tools}:/usr/bin:/bin"},
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(done.returncode, 0)
+            return done.stderr, (Path(temp) / "began").exists()
+
+    def test_an_older_or_missing_glibc_stops_before_the_download(self):
+        for answer, found in (
+            ("echo glibc 2.35", "This system has glibc 2.35."),
+            ("echo glibc 2.4", "This system has glibc 2.4."),
+            # As on Alpine Linux, and without the program.
+            (
+                "echo 'getconf: unknown variable' >&2; exit 1",
+                "This system has no glibc",
+            ),
+            ("exit 127", "This system has no glibc"),
+        ):
+            with self.subTest(answer):
+                error, began = self.run_script(answer)
+                self.assertIn(found, error)
+                self.assertIn("#install-from-source", error)
+                self.assertFalse(began)
+                # Removal needs none of the programs.
+                self.assertTrue(self.run_script(answer, "--uninstall")[1])
+        for version in ("2.39", "2.40", "2.100", "3.0"):
+            with self.subTest(version):
+                error, began = self.run_script(f"echo glibc {version}")
+                self.assertIn("Download failed", error)
+                self.assertTrue(began)
+
+    def test_the_guides_name_the_same_glibc(self):
+        (needed,) = re.findall(r"^ *glibc=(.+)$", self.SCRIPT.read_text(), re.MULTILINE)
+        for name in (
+            *("docs/alpha-notes.md", "docs/compatibility.md", "docs/linux-release.md"),
+            *("packaging/homebrew/README.md", "packaging/snap/snapcraft.yaml.in"),
+        ):
+            named = re.findall(r"glibc (\d+\.\d+) or later", (ROOT / name).read_text())
+            self.assertEqual(set(named), {needed}, name)

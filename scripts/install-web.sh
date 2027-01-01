@@ -19,6 +19,16 @@
     for tool in curl sha256sum tar gzip bash mktemp install; do
         command -v "$tool" >/dev/null || fail "Install $tool and run this command again."
     done
+    # What the programs of a release need. Without it nothing starts, not even to
+    # say why, and an update would replace a working build from source.
+    glibc=2.39
+    if [ "$#" -eq 0 ]; then
+        found=$(getconf GNU_LIBC_VERSION 2>/dev/null) || found=
+        oldest=$(printf 'glibc %s\n' "$glibc" "${found#glibc }" | sort -V | head -n 1)
+        if [ -z "$found" ] || [ "$oldest" != "glibc $glibc" ]; then
+            fail "This release needs glibc $glibc or later, as in Ubuntu 24.04. This system has ${found:-no glibc that getconf finds}. Nothing was changed. Build GladTerm on this computer instead: https://github.com/gladoffice/gladterm/blob/main/docs/linux-release.md#install-from-source"
+        fi
+    fi
     work=$(mktemp -d "${TMPDIR:-/tmp}/gladterm.XXXXXXXX")
     trap 'rm -rf -- "$work"' EXIT
     trap 'exit 1' HUP INT TERM

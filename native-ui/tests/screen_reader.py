@@ -153,13 +153,16 @@ def terminal():
     return find(Atspi.Role.TERMINAL)
 
 
+WITH_TEXT = Atspi.Role.TERMINAL, Atspi.Role.ENTRY, Atspi.Role.PASSWORD_TEXT
+
+
 def everything():
     """Every name and text in the tree."""
     found = []
     for node in nodes():
         try:
             found.append(node.get_name() or "")
-            if node.get_role() in (Atspi.Role.TERMINAL, Atspi.Role.ENTRY):
+            if node.get_role() in WITH_TEXT:
                 found.append(text(node))
         except GLib.Error:
             pass
@@ -248,7 +251,8 @@ def hidden_input():
         assert terminal() is None
         x("type", SECRET)
         settled(1.5)
-        assert find(Atspi.Role.PASSWORD_TEXT)
+        field = find(Atspi.Role.PASSWORD_TEXT)
+        assert field and not text(field)
         shown = everything()
         assert "Secret:" not in shown and SECRET not in shown, shown
         x("key", "Return")
@@ -610,6 +614,15 @@ def sessions(api):
     wait("focus on a type", lambda: any(focused(n) for n in nodes(options)))
     x("key", "Escape")
     wait("types closed", lambda: find(Atspi.Role.LIST_BOX, "All types") is None)
+    # The button of an open menu closes it, also with the mouse.
+    opened = []
+    for _ in range(2):
+        button = find(Atspi.Role.BUTTON, "All types")
+        box = Atspi.Component.get_extents(button, Atspi.CoordType.SCREEN)
+        x("mousemove", box.x + box.width // 2, box.y + box.height // 2, "click", 1)
+        sleep(0.7)
+        opened.append(find(Atspi.Role.LIST_BOX, "All types") is not None)
+    assert opened == [True, False], opened
     before = len(api.call("list")["sessions"])
     walk("New shell")
     x("key", "Return")

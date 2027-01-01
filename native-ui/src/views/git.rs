@@ -319,7 +319,7 @@ impl Views {
                         }
                         Err(error) => {
                             history.next = None;
-                            views.git_panel.failure = Some(error);
+                            history.failure = Some(error);
                         }
                     }
                     cx.notify();
@@ -367,7 +367,7 @@ impl Views {
         .flex_1()
         .min_h_0();
         let mut footer = status_bar(ui, cx).text_color(rgb(ui.muted));
-        if let Some(error) = &self.git_panel.failure {
+        if let Some(error) = &history.failure {
             footer = footer
                 .child(
                     button(ui, "Refresh", false).on_click(cx.listener(|views, _, _, cx| {
@@ -578,6 +578,8 @@ impl Views {
             .on_click(cx.listener(|views, _, _, cx| views.toggle_files(cx)))
             .child(if self.git_panel.files {
                 tr("Back").to_owned()
+            } else if patch.unlisted.is_some() {
+                tr("File changes").to_owned()
             } else {
                 format!("{} ({})", tr("File changes"), patch.files.len())
             })
@@ -633,7 +635,8 @@ impl Views {
             .track_scroll(&page.list)
             .px_2()
             .py_1()
-            .children(details(&patch.message, &page.file, ui));
+            .children(details(&patch.message, &page.file, ui))
+            .children(patch.unlisted.map(crate::speech::text));
         let message = patch.message.len();
         for (index, change) in patch.files.iter().enumerate() {
             let selected = page.file.is(|&row| row == message + index);

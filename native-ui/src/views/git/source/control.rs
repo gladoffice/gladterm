@@ -58,6 +58,32 @@ fn group_name(group: Group) -> &'static str {
     }
 }
 
+/// Why a page shows nothing, or not all of the history.
+fn page_error(page: &Load<Page>) -> Option<&String> {
+    match page {
+        Load::Message(error) => Some(error).filter(|error| !error.is_empty()),
+        Load::Ready(Page::Preview(page)) => page.doc.history.as_ref()?.failure.as_ref(),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_failed_page_of_the_history_is_an_error_of_that_page_only() {
+    let page = |history| {
+        let doc = data::Document {
+            history,
+            ..Default::default()
+        };
+        Load::Ready(Page::Preview(Box::new(Preview::new(doc, None))))
+    };
+    let failed = History {
+        failure: Some("late".into()),
+        ..Default::default()
+    };
+    assert_eq!(page_error(&page(Some(failed.into()))).unwrap(), "late");
+    assert!(page_error(&page(None)).is_none());
+}
+
 impl Views {
     /// Git runs for this view, or a change of the repository is not finished.
     fn git_loading(&self) -> bool {
@@ -89,10 +115,7 @@ impl Views {
                 _ => None,
             };
         }
-        match &self.page {
-            Some(Load::Message(error)) if !error.is_empty() => Some(error.clone()),
-            _ => None,
-        }
+        page_error(self.page.as_ref()?).cloned()
     }
 
     pub(crate) fn check_git(&self) -> Result<()> {

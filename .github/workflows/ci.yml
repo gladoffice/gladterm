@@ -87,6 +87,7 @@ jobs:
             cargo test --locked --manifest-path "$manifest"
             cargo clippy --locked --manifest-path "$manifest" --all-targets -- -D warnings
           done
+          cargo clippy --locked --manifest-path control/Cargo.toml --all-features --all-targets -- -D warnings
           python3 mobile/tests/messages.py
 
       - name: Test the desktop and plugin API

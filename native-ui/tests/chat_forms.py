@@ -598,7 +598,7 @@ def exercise(api):
         # Enter chooses the marked row first and confirms it the second time.
         ask("one")
         x("key", "Down", "Return")
-        assert notes("key")[before:] == []
+        stays("no key after the first Enter", lambda: notes("key")[before:] == [])
         x("key", "Return")
         done(["Rice"])
         assert notes("key")[before:] == ["\x1b[B", "\r"]
@@ -718,7 +718,7 @@ def exercise(api):
         ask("plan", "permission prompt")
         before = len(notes("key"))
         x("key", "Return")
-        assert len(notes("key")) == before
+        stays("no key after the first Enter", lambda: len(notes("key")) == before)
         x("key", "Return")
         done(["Yes, manually approve edits"])
         assert notes("key")[before:] == ["\x1b[B", "\r"]
@@ -784,7 +784,7 @@ def exercise(api):
         assert count(classic.PERMISSION, FORM) > 30000
         before = len(notes("key"))
         x("key", "Return")
-        assert len(notes("key")) == before
+        stays("no key after the first Enter", lambda: len(notes("key")) == before)
         x("key", "Return")
         done(["Yes"])
         assert notes("key")[before:] == ["\r"]

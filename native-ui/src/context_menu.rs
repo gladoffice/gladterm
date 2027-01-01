@@ -8,15 +8,16 @@ use crate::{
         input::types_with_alt_gr,
         shortcuts::{key_name, matches},
     },
+    tabs::PictureUse,
     theme::{Color, Theme},
 };
 use gpui::{
-    Anchor, AnyElement, App, Bounds, ClipboardItem, Context, Div, EntityInputHandler, FocusHandle,
-    Global, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, Role, ScrollHandle,
-    SharedString, Stateful, Toggled, WeakEntity, Window, WindowId, anchored, deferred, div, point,
-    prelude::*, px, rgb,
+    Anchor, AnyElement, App, Bounds, ClipboardItem, Context, Div, ElementId, EntityInputHandler,
+    FocusHandle, Global, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, RenderImage,
+    Role, ScrollHandle, SharedString, Stateful, Toggled, WeakEntity, Window, WindowId, anchored,
+    deferred, div, point, prelude::*, px, rgb,
 };
-use std::{cell::Cell, ops::Range, rc::Rc};
+use std::{cell::Cell, collections::HashMap, ops::Range, path::PathBuf, rc::Rc, sync::Arc};
 
 pub fn popup(cx: &App) -> Div {
     let ui = Theme::get(cx).ui();
@@ -96,12 +97,15 @@ enum Command {
     Copy,
     Quote,
     Paste,
+    Picture(PictureUse),
 }
 
 type Entry<C> = (&'static str, &'static str, Option<C>);
 
 pub(crate) struct Menu {
     selection: String,
+    /// The clicked picture. It can scroll away or change under the menu.
+    picture: Option<Arc<RenderImage>>,
     actions: Actions<Command>,
 }
 
@@ -130,6 +134,9 @@ pub(crate) struct Item<C> {
     pub divider: bool,
     pub checked: bool,
     pub danger: bool,
+    /// The path that the row stands for. Its texts can change or be those of
+    /// another one.
+    pub target: Option<PathBuf>,
     /// What the row names is not there now.
     pub gone: bool,
     /// The color of a dot before the label.
@@ -279,6 +286,7 @@ impl Client {
     fn open_menu(
         &mut self,
         selection: String,
+        picture: Option<Arc<RenderImage>>,
         items: Vec<Entry<Command>>,
         at: Point<Pixels>,
         w: &mut Window,
@@ -289,9 +297,24 @@ impl Client {
         if self.composing(cx) {
             return self.status(crate::COMPOSING, cx);
         }
+        let mut actions = Actions::new(at, vec![]);
+        if picture.is_some() {
+            actions.group(
+                [
+                    ("Open in Editor", PictureUse::Open),
+                    ("Open with default app", PictureUse::OpenDefault),
+                    ("Copy image", PictureUse::CopyImage),
+                    ("Copy path", PictureUse::CopyPath),
+                    ("Save image as…", PictureUse::Save),
+                ]
+                .map(|(label, how)| (label, "", Some(Command::Picture(how)))),
+            );
+        }
+        actions.group(items);
         self.menu = Some(Box::new(Menu {
             selection,
-            actions: Actions::new(at, items),
+            picture,
+            actions,
         }));
         cx.notify();
     }
@@ -299,6 +322,7 @@ impl Client {
     pub(crate) fn grid_menu(
         &mut self,
         selected: Option<String>,
+        picture: Option<Arc<RenderImage>>,
         e: &MouseDownEvent,
         w: &mut Window,
         cx: &mut Context<Self>,
@@ -312,7 +336,8 @@ impl Client {
         {
             items.push(("Paste", "Ctrl+Shift+V", Some(Command::Paste)));
         }
-        self.open_menu(selected.unwrap_or_default(), items, e.position, w, cx);
+        let selected = selected.unwrap_or_default();
+        self.open_menu(selected, picture, items, e.position, w, cx);
     }
 
     pub(crate) fn document_menu(
@@ -337,7 +362,7 @@ impl Client {
             if self.conversation.editable_text(cx).is_ok() {
                 items.push(("Quote", "", Some(Command::Quote)));
             }
-            self.open_menu(text, items, at, w, cx);
+            self.open_menu(text, None, items, at, w, cx);
         }
     }
 
@@ -375,6 +400,11 @@ impl Client {
             Some(Command::Paste) => {
                 if let Some(item) = cx.read_from_clipboard() {
                     self.paste(item, window, cx);
+                }
+            }
+            Some(Command::Picture(how)) => {
+                if let Some(picture) = menu.picture {
+                    cx.emit(crate::tabs::Action::UsePicture(picture, how));
                 }
             }
             _ => {}
@@ -432,28 +462,44 @@ impl<C: Clone + 'static> Actions<C> {
         self.items.len()
     }
 
-    /// Put a part of its own in the place of some rows. The cursor stays on its
-    /// row, or in its place if that row is gone.
-    pub(crate) fn replace(&mut self, old: Range<usize>, rows: Self) {
+    /// Put a part of its own in the place of some rows. The cursor goes along with
+    /// its row. Nothing is selected if that row is gone or disabled, so that the
+    /// same key never runs another command. A submenu stays open if its row does
+    /// not move and its selected command remains.
+    pub(crate) fn replace(&mut self, old: Range<usize>, mut rows: Self) {
         let end = old.start + rows.len();
         let moved = |i: usize| {
             let after = i.checked_sub(old.end).map(|i| i + end);
             after.or((i < old.start).then_some(i))
         };
-        let cursor = self.cursor.get().map(|i| {
-            let row = &self.items[i];
-            let same = |new: &Item<C>| new.label == row.label && new.full == row.full;
-            let found = || Some(old.start + rows.items.iter().position(same)?);
-            moved(i).or_else(found).unwrap_or(i)
-        });
-        self.open.set(self.open.get().and_then(moved));
+        let found = |i: usize| {
+            let row = self.items[i].identity();
+            let mut rows = rows.items.iter();
+            Some(old.start + rows.position(|new| new.identity() == row)?)
+        };
+        let cursor = self.cursor.get();
+        let cursor = cursor.and_then(|i| moved(i).or_else(|| found(i)));
+        let open = self.open.get();
+        let kept = open.filter(|i| old.contains(i) && found(*i) == Some(*i));
+        self.open.set(kept.or_else(|| open.and_then(moved)));
+        if let Some(i) = kept
+            && let Some(mut menu) = self.items[i].submenu.take()
+            && let Some(new) = &mut rows.items[i - old.start].submenu
+        {
+            std::mem::swap(new, &mut menu);
+            let entered = new.entered();
+            new.replace(0..new.len(), *menu);
+            if entered && !new.entered() {
+                self.open.set(None);
+            }
+        }
         self.items.splice(old.clone(), rows.items);
         for i in [old.start, end] {
             if let Some(row) = self.items.get_mut(i) {
                 row.divider = i > 0;
             }
         }
-        let cursor = cursor.and_then(|i| step(&self.items, i.checked_sub(1), "down"));
+        let cursor = cursor.filter(|i| self.items[*i].enabled());
         if cursor != self.cursor.replace(cursor)
             && let Some(i) = cursor
         {
@@ -722,7 +768,7 @@ impl<C: Clone + 'static> Actions<C> {
 
     fn panel<T: 'static>(
         &self,
-        id: &'static str,
+        id: impl Into<ElementId>,
         wrap: bool,
         focus: Option<&FocusHandle>,
         cx: &Context<T>,
@@ -754,7 +800,12 @@ impl<C: Clone + 'static> Actions<C> {
                 .flatten()
                 .any(|at| i.abs_diff(*at) < reach)
         };
+        // A press belongs to its row, also if another one is there at the release.
+        let mut same = HashMap::<_, usize>::new();
         for (i, item) in self.items.iter().enumerate() {
+            let identity = item.identity();
+            let nth = same.entry(identity.clone()).or_default();
+            *nth += 1;
             if !wrap && !near(i) {
                 let height = if item.divider { 41. } else { 32. };
                 panel = panel.child(div().flex_none().h(px(height)));
@@ -765,7 +816,7 @@ impl<C: Clone + 'static> Actions<C> {
                 item.text(ui.muted),
                 item.keys().into(),
                 self.cursor.get() == Some(i) || opened.is_some_and(|(row, _)| row == i),
-                item.command.is_some() || item.submenu.is_some(),
+                item.enabled(),
                 wrap,
                 item.dot
                     .map(|color| {
@@ -781,12 +832,12 @@ impl<C: Clone + 'static> Actions<C> {
                     }),
                 cx,
             )
-            .id(("menu-command", i))
+            .id(ElementId::named_usize(identity.clone(), *nth))
             .role(Role::MenuItem)
             .aria_label(name.clone())
             .aria_position_in_set(i)
             // An item without a command tells why it cannot run or is only text.
-            .when(item.command.is_none() && item.submenu.is_none(), |s| {
+            .when(!item.enabled(), |s| {
                 s.a11y_synthetic_children(|node| node.parent_node().set_disabled())
             })
             .when_some(item.full.clone(), |s, full| {
@@ -861,7 +912,8 @@ impl<C: Clone + 'static> Actions<C> {
                         deferred(Flyout {
                             panel: Panel {
                                 panel: menu.panel(
-                                    "submenu",
+                                    // Another row has the same commands.
+                                    format!("submenu {identity}"),
                                     false,
                                     focus.filter(|_| inner),
                                     cx,
@@ -897,10 +949,22 @@ impl<C> Item<C> {
             divider: false,
             checked: false,
             danger: false,
+            target: None,
             gone: false,
             dot: None,
             logo: None,
         }
+    }
+
+    fn identity(&self) -> String {
+        match &self.target {
+            Some(path) => path.to_string_lossy().into_owned(),
+            None => format!("{}\n{}", self.label, self.full.as_deref().unwrap_or("")),
+        }
+    }
+
+    fn enabled(&self) -> bool {
+        self.command.is_some() || self.submenu.is_some()
     }
 
     fn text(&self, muted: u32) -> AnyElement {
@@ -955,5 +1019,5 @@ fn step<C>(items: &[Item<C>], cursor: Option<usize>, key: &str) -> Option<usize>
     };
     (0..n)
         .map(|d| (start + if forward { d } else { n - d }) % n)
-        .find(|&i| items[i].command.is_some() || items[i].submenu.is_some())
+        .find(|&i| items[i].enabled())
 }

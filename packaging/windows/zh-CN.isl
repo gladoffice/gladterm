@@ -82,6 +82,7 @@ PathTask=将gladterm命令添加到PATH
 FolderTask=在文件夹菜单中添加“在GladTerm中打开”
 OpenFolder=在GladTerm中打开
 Older=已安装GladTerm %1。此安装程序包含较旧的版本%2。%n%n要替换较新的版本吗？
+FolderTaken=%1已经存在，且不属于GladTerm。没有更改任何文件。请为GladTerm选择其他文件夹，或移走此文件夹。
 SessionsTitle=会话正在运行
 SessionsSubtitle=如何处理你的终端会话？
 SessionsText=GladTerm在后台服务中保留你的终端会话，该服务正在运行。更新时可以让它继续运行。

@@ -46,12 +46,18 @@ SHOP = HOME / "shop/app"
 HOST = HOME / "host-shop/app"
 ENTRY = Atspi.Role.ENTRY
 ROW, BUTTON = Atspi.Role.TREE_ITEM, Atspi.Role.BUTTON
+# Two parts of a transfer.
+PARTS = "".join(f"part {i}\n" for i in range(4000))
 # About 1.3 MiB.
 LINES = 120_000
 PINK, GREEN = (255, 0, 200), (0, 200, 90)
 DRAWING = f"""<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
 <rect width="100" height="100" fill="#00c85a"/>
 <image x="100" width="100" height="100" href="{SHOP}/secret.png"/>
+</svg>
+"""
+BLOCKS = """<svg xmlns="http://www.w3.org/2000/svg" width="400" height="100">
+<text y="70" font-family="DejaVu Sans" font-size="50" fill="#00c85a">████████</text>
 </svg>
 """
 GBK = ("中文编码的文本\n" * 20).encode("gbk")
@@ -83,22 +89,35 @@ class Front:
 
     def ask(self, client, service):
         with contextlib.suppress(OSError):
-            for line in client.makefile("rb"):
+            for line in self.requests(client):
                 if line.startswith(b'{"op":"files"'):
                     self.files += 1
                     if self.mode == "old":
                         client.sendall(UNKNOWN)
                         continue
+                if self.mode == "browse" and line.startswith(b'{"op":"search"'):
+                    client.sendall(UNKNOWN.replace(b"files", b"search"))
+                    continue
                 held = {
                     "slow": b'{"op":"list","path"',
                     "first": b'{"op":"read","path"',
                     "start": b'"most":4194304}',
+                    "search": b'{"op":"search"',
                 }
                 if held.get(self.mode, b"no") in line:
                     while self.mode and not self.left(client):
                         sleep(0.02)
                 service.sendall(line)
             service.shutdown(socket.SHUT_RDWR)
+
+    def requests(self, client):
+        """Whole lines, and at once the spaces that a window sends between them."""
+        line = b""
+        while byte := client.recv(1):
+            line += byte
+            if byte == b"\n" or not line.strip():
+                yield line
+                line = b""
 
     def left(self, client):
         with contextlib.suppress(BlockingIOError):
@@ -107,13 +126,28 @@ class Front:
     def copy(self, service, client):
         with contextlib.suppress(OSError):
             while data := service.recv(65536):
+                if self.mode == "trickle" and data.startswith(b'{"bytes":'):
+                    # The helper has sent all of this part and waits for the next
+                    # request. The first pause is inside the line before the part.
+                    while b"\n" not in data:
+                        data += service.recv(65536)
+                    head = data.index(b"\n") + 1
+                    rest = head + json.loads(data[:head])["bytes"] - len(data)
+                    data += service.recv(rest, socket.MSG_WAITALL) if rest else b""
+                    self.mode = None
+                    for end in [9, *[3000] * 9]:
+                        client.sendall(data[:end])
+                        data = data[end:]
+                        sleep(7)
                 client.sendall(data)
             client.shutdown(socket.SHUT_RDWR)
 
 
 def helpers():
     rows = sp.check_output(["ps", "-Ao", "args="], text=True).splitlines()
-    return sum("/gladterm --internal-files " in row for row in rows)
+    # Tests in other folders can run at the same time.
+    ours = [row for row in rows if row.startswith(f"{CLI[0].parent}/")]
+    return sum("/gladterm --internal-files " in row for row in ours)
 
 
 def shows(text):
@@ -270,6 +304,53 @@ def pictures(wid):
     wait("closed", lambda: count(GREEN) == 0)
 
 
+def drawing_follows_its_source(front):
+    """A drawing has the encoding of its text, also if that changes meanwhile."""
+    drawing = HOST / "drawing.svg"
+    drawing.write_text(BLOCKS)
+    row("drawing.svg").do_action(0)
+    wait("eight blocks", lambda: count(GREEN) > 3000)
+    blocks = count(GREEN)
+    press("Text", Atspi.Role.TOGGLE_BUTTON)
+    wait("its source", lambda: shown() == BLOCKS)
+    front.mode = "first"
+    x("key", F5)
+    wait("a waiting helper", lambda: helpers() == 1)
+    press("Change Encoding")
+    press("GBK", Atspi.Role.TOGGLE_BUTTON)
+    wrong = BLOCKS.encode().decode("gbk")
+    wait("the chosen encoding", lambda: shown() == wrong)
+    front.mode = None
+    wait("no helper", lambda: helpers() == 0)
+    assert shown() == wrong
+    press("Image", Atspi.Role.TOGGLE_BUTTON)
+    wait("other characters", lambda: 0 < count(GREEN) < blocks / 2)
+    press("Text", Atspi.Role.TOGGLE_BUTTON)
+    press("Change Encoding")
+    press("UTF-8", Atspi.Role.TOGGLE_BUTTON)
+    press("Image", Atspi.Role.TOGGLE_BUTTON)
+    wait("eight blocks again", lambda: count(GREEN) == blocks)
+    # A picture without a text takes its place.
+    press("Text", Atspi.Role.TOGGLE_BUTTON)
+    wait("its source again", lambda: shown() == BLOCKS)
+    drawing.write_bytes((HOST / "photo.png").read_bytes())
+    x("key", F5)
+    wait("the picture", lambda: count(PINK) > 5000)
+    x("key", "Escape")
+    wait("closed again", lambda: count(PINK) == 0)
+    # It can also take that place after the first look at a long drawing.
+    drawing.write_text(BLOCKS + " " * (300 << 10))
+    front.mode = "start"
+    row("drawing.svg").do_action(0)
+    sleep(1)
+    small = Image.new("RGB", (400, 400), PINK)
+    small.save(drawing, "PNG")
+    front.mode = None
+    wait("the small picture", lambda: count(PINK) > 5000)
+    x("key", "Escape")
+    wait("closed once more", lambda: count(PINK) == 0)
+
+
 def press(name, role=BUTTON):
     assert wait(name, lambda: find(role, name)).do_action(0), name
 
@@ -413,6 +494,33 @@ def exercise(front, accept, ssh_pid):
             wait("no helper", lambda: helpers() == 0)
             assert shown().startswith("漢漢"), "the text is gone"
 
+            # A part can take longer than the helper waits for a silent window.
+            (HOST / "other-gbk.txt").write_text(PARTS)
+            front.mode = "trickle"
+            row("other-gbk.txt").do_action(0)
+            slow = lambda: shown().startswith("part 0\n")
+            wait("the slow text", slow, timeout=100)
+            assert front.mode is None, "nothing was slow"
+            press("Copy")
+            wait("both parts", lambda: clipboard() == PARTS)
+            wait("no helper", lambda: helpers() == 0)
+
+            # The list of encodings takes its keys before the tree and the text.
+            row("gbk.txt").do_action(0)
+            wait("GBK", lambda: shown() == GBK.decode("gbk"))
+            choices = lambda: find(Atspi.Role.TOGGLE_BUTTON, "Big5")
+            press("Change Encoding")
+            wait("the list", choices)
+            x("key", "Down", "Up", "Escape")
+            wait("no list", lambda: not choices())
+            assert shown() == GBK.decode("gbk"), "Escape closed the file"
+            press("Change Encoding")
+            wait("the list", choices)
+            # GB18030 comes after GBK, and Big5 after it.
+            x("key", "Down", "Down", "Return")
+            wait("the chosen encoding", lambda: shown() == GBK.decode("big5"))
+            assert not choices() and in_text()
+
             # Another encoding needs nothing from the host.
             row("gbk.txt").do_action(0)
             wait("GBK", lambda: "中文编码" in shown())
@@ -430,6 +538,7 @@ def exercise(front, accept, ssh_pid):
             wait("GBK again", lambda: "中文编码" in shown())
 
             pictures(wid)
+            drawing_follows_its_source(front)
             # Nothing runs on the host while nobody asks.
             wait("no helper", lambda: helpers() == 0)
 
@@ -558,9 +667,10 @@ def exercise(front, accept, ssh_pid):
             wait("views gone", lambda: find(ROW, "src") is None)
             wait("no helper", lambda: helpers() == 0)
     assert (SHOP / "src/main.rs").read_text() == "the text of this computer\n"
+    print("Files of an SSH host: tree, text, links, old and slow hosts, reconnect OK")
 
 
-def main():
+def main(run=exercise):
     (SHOP / "src").mkdir(parents=True)
     (SHOP / "src/main.rs").write_text("the text of this computer\n")
     host = app("app", "the text of the host")
@@ -619,7 +729,7 @@ def main():
             )
             ssh.chmod(0o700)
             os.environ["PATH"] = f"{HOME}:{os.environ['PATH']}"
-            exercise(front, accept, ssh_pid)
+            run(front, accept, ssh_pid)
         except Exception:
             print(everything())
             raise
@@ -627,7 +737,6 @@ def main():
             # bwrap ends with the daemon, but not the other way around.
             sp.run(["pkill", "-P", str(service.pid)], check=False)
             service.wait(10)
-    print("Files of an SSH host: tree, text, links, old and slow hosts, reconnect OK")
 
 
 if __name__ == "__main__":

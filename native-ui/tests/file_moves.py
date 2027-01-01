@@ -1,5 +1,6 @@
 """Copy, move and trash real Files entries in the private test HOME."""
 
+import os
 import unittest
 from pathlib import Path
 from time import sleep
@@ -54,6 +55,10 @@ def review_trash(row, *, folder=False):
 
 def move_dialog():
     return count(classic.ACCENT, (500, 400, 700, 660)) > 300
+
+
+def rename_dialog():
+    return count(classic.ACCENT, (620, 478, 696, 504)) > 500
 
 
 def confirm_move():
@@ -331,6 +336,19 @@ class FileMoves(ProjectDesktop):
             copy_path(1, Path.cwd() / "src/fixed.rs")
             click(370, 340)
 
+    def test_rename_without_typing_keeps_a_name_that_is_not_utf8(self):
+        # From an old archive or disk. The field shows a replacement character.
+        self.source.rename(os.fsdecode(b"src/caf\xe9.rs"))
+        names = sorted(os.listdir(b"src"))
+        self.assertIn(b"caf\xe9.rs", names)
+        with self.project_window():
+            choose(1, "rename")
+            wait("Rename button", rename_dialog)
+            keys("Return")
+            wait("dialog closed", lambda: not rename_dialog())
+            self.assertEqual(sorted(os.listdir(b"src")), names)
+            click(370, 340)
+
     def test_move_file_keeps_both_versions_on_collision_and_accepts_correction(self):
         original = self.source.read_bytes()
         existing = Path.cwd() / "main.rs"
@@ -582,6 +600,30 @@ class FileMoves(ProjectDesktop):
             renamed = source.with_name("renamed")
             wait("renamed", renamed.exists)
             wait("dialog closed", lambda: navigation_buttons() == before)
+            click(370, 340)
+
+    def test_undo_asks_before_it_moves_a_standard_folder(self):
+        vault = Path("vault").resolve()
+        vault.mkdir()
+        moved = Path("src/vault").resolve()
+        config = Path.home() / ".config/user-dirs.dirs"
+        config.parent.mkdir(exist_ok=True)
+        with self.project_window():
+            wait("vault below the source files", lambda: file_visible(3))
+            drag_entry(92, file_row(3), 92, file_row(0))
+            wait("moved", moved.exists)
+            wait("Undo", lambda: text_at((165, 808, 212, 832)))
+            config.write_text(f'XDG_DESKTOP_DIR="{moved}"\n')
+            self.addCleanup(config.unlink)
+            click(188, 820)
+            wait("question for a standard folder", move_dialog)
+            keys("Return")  # The dialog starts at Cancel.
+            wait("canceled", lambda: not move_dialog())
+            self.assertTrue(moved.exists())
+            click(188, 820)
+            confirm_move()
+            wait("moved back", vault.exists)
+            self.assertFalse(moved.exists())
             click(370, 340)
 
     def test_a_double_click_answers_only_the_first_of_two_questions(self):

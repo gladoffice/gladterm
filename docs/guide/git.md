@@ -16,7 +16,7 @@ A file can appear in both **Staged changes** and **Changes**. Select each entry 
 2. Review **Staged changes**. Enter a commit message and choose **Commit staged**. Check the repository and message again before confirming. The commit includes the entire index. Closing Git asks before it discards a message. GladTerm leaves unstaged edits and untracked files alone and never pushes the commit.
 3. Select **History** to inspect the new commit. The list follows commits and branch switches in a terminal or a different client while its first rows show.
 
-If a file or the index changed since you reviewed it, check the new diff first. A failed operation leaves the message available to edit. Use Git in the terminal for merge conflicts, ongoing rebases, signed commits, custom hooks or clean filters. The panel refuses repositories that define hooks in their own Git configuration, and it refuses writes when Git cannot return a complete, unambiguous change list. Nested repositories, linked worktrees inside the project and changed submodules appear dimmed. Stage them in the terminal.
+If a file or the index changed since you reviewed it, check the new diff first. A failed operation leaves the message available to edit. Use Git in the terminal for merge conflicts, ongoing rebases, signed commits, custom hooks or clean filters. GladTerm needs Git 2.26 or later here. The panel refuses repositories that define hooks in their own Git configuration, and it refuses writes when Git cannot return a complete, unambiguous change list. Nested repositories, linked worktrees inside the project and changed submodules appear dimmed. Stage them in the terminal.
 
 ## Use Git with the keyboard
 

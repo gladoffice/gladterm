@@ -114,22 +114,24 @@ impl Edit {
             .truncate()
             .child(label(Some(manual.unwrap_or(active))));
         let open = self.language_filter.is_some();
-        bar.child(
-            tool("Syntax highlighting", name, ui)
-                .w_auto()
-                .flex_shrink_1()
-                .min_w_0()
-                .max_w(px(112.))
-                .px_1()
-                .aria_expanded(open)
-                .when(open, |button| button.bg(rgb(ui.selected)))
-                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                .on_click(Self::listener(cx, move |edit, _, w, cx| {
-                    if !open {
-                        edit.open_language(w, cx);
-                    }
-                })),
-        )
+        let button = tool("Syntax highlighting", name, ui)
+            .w_auto()
+            .flex_shrink_1()
+            .min_w_0()
+            .max_w(px(112.))
+            .px_1()
+            .aria_expanded(open)
+            .when(open, |button| button.bg(rgb(ui.selected)))
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default());
+        bar.child(crate::button::opener(
+            button,
+            open,
+            Self::listener(cx, move |edit, _, w, cx| {
+                if !open {
+                    edit.open_language(w, cx);
+                }
+            }),
+        ))
     }
 
     pub(super) fn language_picker(&self, pane: Div, ui: UiColors, cx: &Context<Views>) -> Div {

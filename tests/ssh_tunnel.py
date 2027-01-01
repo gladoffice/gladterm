@@ -92,8 +92,10 @@ def isolated_server(server_socket):
         if server_socket is not None:
             # Forwards of the user that fail. Our listener has the first port and
             # the server refuses the second. They must not end the connection.
+            # The first option would also drop the forward of GladTerm.
             with config.open("a") as file:
                 file.write(
+                    "  ClearAllForwardings yes\n"
                     f"  LocalForward 127.0.0.1:{port} 127.0.0.1:1\n"
                     f"  RemoteForward 127.0.0.1:{port} 127.0.0.1:1\n"
                 )
@@ -143,6 +145,7 @@ def tunnel(server_socket, local_socket):
         client = [
             "ssh", "-NT", "-F", config, "-oStrictHostKeyChecking=yes",
             "-oBatchMode=yes", "-oExitOnForwardFailure=no", "-oConnectTimeout=5",
+            "-oClearAllForwardings=no",
             "-L", f"{local}:{remote}", "workstation",
         ]
         # fmt: on

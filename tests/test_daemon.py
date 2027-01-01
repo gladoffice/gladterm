@@ -29,6 +29,13 @@ def request(op, **fields):
     return json.dumps(dict(op=op, **fields)).encode() + b"\n"
 
 
+def ignore_signals():
+    """As if nohup or a script without job control started the service."""
+    for number in (signal.SIGHUP, signal.SIGQUIT, signal.SIGTSTP, signal.SIGUSR1):
+        signal.signal(number, signal.SIG_IGN)
+    signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGHUP, signal.SIGUSR2])
+
+
 class DaemonTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -46,7 +53,10 @@ class DaemonTests(unittest.TestCase):
                 # As if someone started the service from another terminal.
                 "TMUX": "/nowhere,1,0",
                 "TERM_PROGRAM": "Other",
+                # A choice of the user, which our launcher of Claude Code respects.
+                "CLAUDE_CODE_FORCE_TERMINAL_IMAGES": "0",
             },
+            preexec_fn=ignore_signals,  # noqa: PLW1509 - no other threads yet
         )
         cls.addClassCleanup(cls.server.wait, timeout=15)
         cls.addClassCleanup(cls.server.terminate)
@@ -583,10 +593,11 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
     def test_programs_do_not_see_the_terminal_that_started_the_service(self):
         self.spawn(
             "import os; print([os.getenv(n) for n in"
-            " ('LANG', 'TERM', 'TMUX', 'TERM_PROGRAM')])"
+            " ('LANG', 'TERM', 'TMUX', 'TERM_PROGRAM',"
+            " 'CLAUDE_CODE_FORCE_TERMINAL_IMAGES')])"
         )
         shown = visible(self.wait_for("]", exited=True))
-        self.assertIn("['C.UTF-8', 'xterm-256color', None, None]", shown)
+        self.assertIn("['C.UTF-8', 'xterm-256color', None, None, '0']", shown)
 
     def run_inline(self, agent, before, after):
         """A shell that starts this script as an agent, and what it runs around it."""
@@ -1317,6 +1328,34 @@ signal.pause()
                 self.fail("closed application was not reaped")
             time.sleep(0.01)
 
+    def test_programs_do_not_inherit_ignored_or_blocked_signals(self):
+        self.spawn("""
+import signal
+# Python itself ignores the last two.
+own = {signal.SIGPIPE, signal.SIGXFSZ}
+ignored = {s for s in signal.valid_signals() if signal.getsignal(s) == signal.SIG_IGN}
+blocked = signal.pthread_sigmask(signal.SIG_BLOCK, [])
+print("signals", sorted(ignored - own), sorted(blocked), "end")
+""")
+        self.assertIn("signals [] [] end", visible(self.wait_for("end", exited=True)))
+
+    def test_close_ends_what_a_program_started(self):
+        self.spawn("""
+import subprocess
+child = subprocess.Popen(["sleep", "1000"])
+print("child", child.pid, "ready", flush=True)
+child.wait()
+""")
+        shown = visible(self.wait_for("ready"))
+        child = int(re.search(r"child (\d+) ready", shown)[1])
+        self.assertIn("ok", self.rpc("close", id=self.sid))
+        deadline = time.monotonic() + 10
+        while alive(child):
+            if time.monotonic() > deadline:
+                os.kill(child, signal.SIGKILL)
+                self.fail("a program outlived its terminal")
+            time.sleep(0.01)
+
     def test_costly_output_blocks_neither_requests_nor_closing(self):
         busy = """
 import os
@@ -1653,6 +1692,37 @@ with open("line.txt", "wb") as file:
         self.assertEqual(
             (Path(self.path).parent / "line.txt").read_bytes(), exact + b"\n"
         )
+
+    def read_line_after_backspace(self, before=""):
+        self.spawn(f"""
+import os, subprocess, termios
+{before}
+print("ready", flush=True)
+with open("erased.txt", "wb") as file:
+    subprocess.run(["cat"], stdout=file)
+mode = termios.tcgetattr(0)[0]
+print("flag", bool(mode & {0x4000}), flush=True)
+""")
+        self.wait_for("ready")
+        self.assertIn("ok", self.rpc("resize", id=self.sid, cols=60, rows=12))
+        for data in ("ab中".encode(), b"\x7f", b"\r", b"\x04"):
+            self.assertIn("ok", self.type_bytes(data))
+        shown = visible(self.wait_for("flag", exited=True))
+        return (Path(self.path).parent / "erased.txt").read_bytes(), "True" in shown
+
+    def test_backspace_erases_a_whole_character_of_a_line(self):
+        # IUTF8 has the same value on Linux and macOS. Python has no name for it.
+        self.assertEqual(self.read_line_after_backspace(), (b"ab\n", True))
+
+    def test_a_program_can_turn_off_whole_characters(self):
+        # Neither input nor a new size may turn it on again.
+        turn_off = f"""
+mode = termios.tcgetattr(0)
+mode[0] &= ~{0x4000}
+termios.tcsetattr(0, termios.TCSANOW, mode)
+"""
+        line, flag = self.read_line_after_backspace(turn_off)
+        self.assertEqual((line, flag), ("ab中".encode()[:-1] + b"\n", False))
 
     def test_raw_application_still_gets_long_multibyte_input(self):
         self.spawn(r"""

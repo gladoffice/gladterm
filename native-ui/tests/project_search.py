@@ -1,5 +1,6 @@
 """Find real project files and navigate to unsaved Editor text via the desktop."""
 
+import re
 import unittest
 from pathlib import Path
 
@@ -95,9 +96,10 @@ class ProjectSearch(ProjectDesktop):
             def preview():
                 keys("ctrl+Return", "ctrl+shift+c")
                 text = clipboard()
-                return "+ name_7 name_8" in text and "+ name_3" in text
+                new = "+ name_7 name_8", "+ name_3", "+ name_1"
+                return all(line in text for line in new)
 
-            wait("review of both edits", preview)
+            wait("review of all edits", preview)
             keys("Escape")
             self.assertEqual(self.source.read_text(), "tag7 tag8\n")
             self.assertEqual(second.read_text(), "tag3\n")
@@ -116,6 +118,12 @@ class ProjectSearch(ProjectDesktop):
             )
             self.assertEqual(conflict.read_text(), "external edit\n")
             self.assertEqual(name_only.read_text(), "unchanged\n")
+
+            def refused():
+                keys("ctrl+shift+c")
+                return re.search(r"edited\.txt \S", clipboard())
+
+            wait("reason for the conflict", refused)
 
             def undo():
                 keys("ctrl+z")

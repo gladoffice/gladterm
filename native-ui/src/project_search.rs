@@ -8,20 +8,16 @@ use crate::{
     platform::files,
 };
 use crop::Rope;
-use globset::{GlobBuilder, GlobMatcher};
-use grep_matcher::{LineTerminator, Matcher};
-use grep_regex::{RegexMatcher, RegexMatcherBuilder};
-use grep_searcher::{BinaryDetection, SearcherBuilder, sinks::UTF8};
-use ignore::{WalkBuilder, WalkState};
-use regex::{Regex, RegexBuilder};
+use gladterm_control::search::{self as engine, Glob, Query, Source};
+pub(crate) use gladterm_control::search::{Hit, pattern};
+use ignore::WalkBuilder;
+use regex::Regex;
 use std::{
-    borrow::Cow,
     collections::HashMap,
     io::{self, Read},
-    ops::Range,
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex,
+        Arc,
         atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed},
     },
 };
@@ -43,53 +39,10 @@ pub(crate) struct Options {
     pub glob: String,
 }
 
-#[derive(Clone, Debug)]
-pub(crate) struct Hit {
-    pub path: PathBuf,
-    pub directory: bool,
-    /// One-based line number, or None for a name match.
-    pub line: Option<usize>,
-    /// UTF-8 byte column in the original line, before clipping the preview.
-    pub column: usize,
-    /// The same column in characters.
-    pub character: usize,
-    pub text: String,
-    /// Byte range in the preview.
-    pub matched: Range<usize>,
-}
-
 #[derive(Default)]
 pub(crate) struct Summary {
     pub skipped: usize,
     pub indexed: bool,
-}
-
-// Keep the editor's replacement semantics and project match semantics aligned.
-// Half-boundaries handle searches for terms such as "C++" and "@user".
-fn expression(query: &str, whole_word: bool, regex: bool) -> Cow<'_, str> {
-    let source = if regex {
-        Cow::Borrowed(query)
-    } else {
-        Cow::Owned(regex::escape(query))
-    };
-    if whole_word {
-        Cow::Owned(format!(r"\b{{start-half}}(?:{source})\b{{end-half}}"))
-    } else {
-        source
-    }
-}
-
-pub(crate) fn pattern(
-    query: &str,
-    case_sensitive: bool,
-    whole_word: bool,
-    regex: bool,
-) -> Result<Regex, regex::Error> {
-    RegexBuilder::new(&expression(query, whole_word, regex))
-        .case_insensitive(!case_sensitive)
-        .multi_line(true)
-        .crlf(true)
-        .build()
 }
 
 /// Refuse a replacement that names a group the pattern does not have. The regex
@@ -142,143 +95,6 @@ pub(crate) fn check_groups(pattern: &Regex, value: &str) -> Result<(), String> {
     Ok(())
 }
 
-#[derive(Clone)]
-struct Glob {
-    path: bool,
-    matcher: GlobMatcher,
-}
-
-impl Glob {
-    fn new(pattern: &str, case_sensitive: bool) -> Result<Self, String> {
-        let matcher = GlobBuilder::new(pattern)
-            .literal_separator(true)
-            .case_insensitive(!case_sensitive)
-            .build()
-            .map_err(|error| error.to_string())?
-            .compile_matcher();
-        Ok(Self {
-            path: pattern.contains('/'),
-            matcher,
-        })
-    }
-
-    fn accepts(&self, relative: &Path) -> bool {
-        if self.path {
-            self.matcher.is_match(relative)
-        } else {
-            relative
-                .file_name()
-                .is_some_and(|s| self.matcher.is_match(s))
-        }
-    }
-}
-
-#[derive(Clone)]
-enum Query {
-    Name(Regex, bool, Option<String>),
-    Wildcard(Glob),
-    Contents(RegexMatcher),
-}
-
-impl Query {
-    fn compile(options: &Options) -> Result<Self, String> {
-        let Options {
-            query,
-            case_sensitive,
-            whole_word,
-            regex,
-            ..
-        } = options;
-        // People type either separator on Windows. Names are compared with slashes.
-        let typed;
-        let query = if cfg!(windows) && !options.contents && !regex {
-            typed = query.replace('\\', "/");
-            &typed
-        } else {
-            query
-        };
-        if options.contents {
-            let matcher = RegexMatcherBuilder::new()
-                .case_insensitive(!case_sensitive)
-                .multi_line(true)
-                .crlf(true)
-                .ban_byte(Some(0))
-                .build(&expression(query, *whole_word, *regex))
-                .map_err(|error| error.to_string())?;
-            Ok(Self::Contents(matcher))
-        } else if !regex && query.contains(['*', '?']) {
-            Glob::new(query, *case_sensitive).map(Self::Wildcard)
-        } else {
-            let matcher = pattern(query, *case_sensitive, *whole_word, *regex)
-                .map_err(|error| error.to_string())?;
-            // Avoid invoking the Unicode regex engine on every ASCII filename.
-            let ascii =
-                (!regex && !whole_word && !case_sensitive && query.is_ascii() && query.len() <= 32)
-                    .then(|| query.clone());
-            Ok(Self::Name(matcher, query.contains('/'), ascii))
-        }
-    }
-
-    fn name_hit(&self, relative: &Path, root: &Path, directory: bool) -> Option<Hit> {
-        let text = relative.to_string_lossy();
-        #[cfg(windows)]
-        let slashes = text.replace('\\', "/");
-        #[cfg(windows)]
-        let compared = slashes.as_str();
-        #[cfg(not(windows))]
-        let compared = &*text;
-        let name = compared.rsplit('/').next()?;
-        let matched = match self {
-            Self::Name(regex, full, ascii) => {
-                let target = if *full { compared } else { name };
-                let range = if let Some(needle) = ascii
-                    && target.is_ascii()
-                {
-                    let i = target
-                        .as_bytes()
-                        .windows(needle.len())
-                        .position(|w| w.eq_ignore_ascii_case(needle.as_bytes()))?;
-                    i..i + needle.len()
-                } else {
-                    regex.find(target)?.range()
-                };
-                let offset = text.len() - target.len();
-                offset + range.start..offset + range.end
-            }
-            Self::Wildcard(glob) if glob.accepts(relative) => {
-                let len = if glob.path { text.len() } else { name.len() };
-                text.len() - len..text.len()
-            }
-            _ => return None,
-        };
-        Some(Hit {
-            path: root.join(relative),
-            directory,
-            line: None,
-            column: 0,
-            character: 0,
-            text: text.into_owned(),
-            matched,
-        })
-    }
-}
-
-/// A change of query should stop even a long scan with no matches.
-struct Reader<'a, R> {
-    input: R,
-    stopped: &'a dyn Fn() -> bool,
-}
-
-impl<R: Read> Read for Reader<'_, R> {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if (self.stopped)() {
-            Ok(0)
-        } else {
-            self.input.read(buf)
-        }
-    }
-}
-
 struct RopeReader<'a> {
     chunks: crop::iter::Chunks<'a>,
     rest: &'a [u8],
@@ -299,24 +115,6 @@ impl Read for RopeReader<'_> {
         }
         Ok(available - buf.len())
     }
-}
-
-fn line_hit(path: &Path, number: u64, line: &str, matcher: &RegexMatcher) -> Option<Hit> {
-    let line = line.trim_end_matches(['\n', '\r']);
-    let m = matcher.find(line.as_bytes()).unwrap()?;
-    // A user-supplied byte regex can match inside a UTF-8 character.
-    let column = line.floor_char_boundary(m.start());
-    let start = line.floor_char_boundary(column.saturating_sub(96));
-    let end = line.ceil_char_boundary((column + 384).min(line.len()));
-    Some(Hit {
-        path: path.to_owned(),
-        directory: false,
-        line: Some(number as usize),
-        column,
-        character: line[..column].chars().count(),
-        text: line[start..end].to_owned(),
-        matched: column - start..line.ceil_char_boundary(m.end()).min(end) - start,
-    })
 }
 
 /// Call off the UI thread. Returning false from emit stops all workers.
@@ -364,7 +162,7 @@ pub(crate) fn search(
             }
             search_folders(pass, folders, &overlays, &excluded, cancelled, &mut publish)?
         } else {
-            let matcher = Query::compile(&pass)?;
+            let matcher = compile(&pass)?;
             search_folder(
                 &pass,
                 &matcher,
@@ -399,7 +197,7 @@ fn search_folders(
     cancelled: &AtomicBool,
     mut emit: impl FnMut(Hit) -> bool + Send,
 ) -> Result<Summary, String> {
-    let matcher = Query::compile(&options)?;
+    let matcher = compile(&options)?;
     if !options.glob.is_empty() {
         Glob::new(&options.glob, options.case_sensitive)?;
     }
@@ -482,40 +280,38 @@ fn walk(
 ) -> WalkBuilder {
     let excluded = excluded.to_owned();
     let target = target.map(Path::to_owned);
-    let rules = !options.ignored;
-    if rules && files::check_rules(root, true, true).is_err() {
-        skipped.fetch_add(1, Relaxed);
-        return WalkBuilder::empty();
-    }
-    let mut walk = WalkBuilder::new(root);
-    walk.standard_filters(rules)
-        .require_git(false)
-        .hidden(!options.hidden)
-        .same_file_system(true)
-        .filter_entry(move |e| {
-            let path = e.path();
-            if e.file_name() == ".git"
-                || target.as_ref().is_some_and(|t| !t.starts_with(path))
-                || excluded.iter().any(|p| path.starts_with(p))
-                || (mount.is_some() && file_index::sensitive(path))
-            {
-                return false;
-            }
-            if !e.file_type().is_some_and(|kind| kind.is_dir()) {
-                return true;
-            }
-            if let Some(id) = mount
-                && !files::directory_info(path).is_ok_and(|info| info.mount == id)
-            {
-                return false;
-            }
-            if rules && files::check_rules(path, false, true).is_err() {
-                skipped.fetch_add(1, Relaxed);
-                return false;
-            }
-            true
-        });
-    walk
+    let wanted = move |path: &Path, folder: bool| {
+        if target.as_ref().is_some_and(|t| !t.starts_with(path))
+            || excluded.iter().any(|p| path.starts_with(p))
+            || (mount.is_some() && file_index::sensitive(path))
+        {
+            return false;
+        }
+        !folder
+            || mount.is_none_or(|id| files::directory_info(path).is_ok_and(|info| info.mount == id))
+    };
+    engine::walk(
+        root,
+        options.hidden,
+        options.ignored,
+        skipped,
+        |path| files::open_source(path),
+        wanted,
+    )
+}
+
+fn compile(options: &Options) -> Result<Query, String> {
+    let new = if options.contents {
+        Query::contents
+    } else {
+        Query::names
+    };
+    new(
+        &options.query,
+        options.case_sensitive,
+        options.whole_word,
+        options.regex,
+    )
 }
 
 fn search_folder(
@@ -595,109 +391,30 @@ fn search_folder(
         None
     };
     let skipped = Arc::new(AtomicUsize::new(0));
-    let done = AtomicBool::new(false);
-    let stopped = || cancelled.load(Relaxed) || done.load(Relaxed);
-    let emit = Mutex::new(emit);
-    let publish = |hit| {
-        let mut send = emit.lock().unwrap();
-        if stopped() || !send(hit) {
-            done.store(true, Relaxed);
-            return false;
+    let open = |path: &Path, relative: &Path| {
+        if let Some(rope) = overlays.get(path) {
+            return Ok(Source::Text(Box::new(RopeReader {
+                chunks: rope.chunks(),
+                rest: &[],
+            })));
         }
-        true
+        if let Some(excluded) = &excluded
+            && files::link_info(path).is_ok_and(|meta| excluded.contains(&meta))
+        {
+            return Ok(Source::Skip);
+        }
+        directory.open(relative).map(Source::File)
     };
-    let walker = walk(options, root, exclusions, mount, None, skipped.clone())
-        .threads(std::thread::available_parallelism().map_or(1, |n| n.get().min(4)))
-        .build_parallel();
-
-    walker.run(|| {
-        // Each worker reuses one buffer across files. The heap bound applies
-        // to an individual line, not a file. Drop all buffers after this query.
-        let mut reader = SearcherBuilder::new()
-            .line_terminator(LineTerminator::crlf())
-            .binary_detection(BinaryDetection::quit(0))
-            .heap_limit(Some(32 * 1024 * 1024))
-            .build();
-        let directory = &directory;
-        // Keep the regex engine's scratch space local to this worker.
-        let query = matcher.clone();
-        let mut scratch = Vec::new();
-        let filter = filter.as_ref();
-        let excluded = excluded.as_ref();
-        let skipped = &skipped;
-        let publish = &publish;
-        let stopped = &stopped;
-        Box::new(move |result| {
-            if stopped() {
-                return WalkState::Quit;
-            }
-            let Ok(entry) = result else {
-                skipped.fetch_add(1, Relaxed);
-                return WalkState::Continue;
-            };
-            let Some(kind) = entry.file_type() else {
-                return WalkState::Continue;
-            };
-            if entry.depth() == 0 || !(kind.is_dir() || kind.is_file()) {
-                return WalkState::Continue;
-            }
-            let path = entry.path();
-            let relative = path.strip_prefix(root).unwrap();
-            if filter.is_some_and(|g| !g.accepts(relative)) {
-                return WalkState::Continue;
-            }
-            let Query::Contents(matcher) = &query else {
-                if let Some(hit) = query.name_hit(relative, root, kind.is_dir())
-                    && !publish(hit)
-                {
-                    return WalkState::Quit;
-                }
-                return WalkState::Continue;
-            };
-            if kind.is_dir() {
-                return WalkState::Continue;
-            }
-            let sink = UTF8(|number, line: &str| {
-                Ok(line_hit(path, number, line, matcher).is_none_or(publish))
-            });
-            let result = if let Some(rope) = overlays.get(path) {
-                let input = RopeReader {
-                    chunks: rope.chunks(),
-                    rest: &[],
-                };
-                reader.search_reader(matcher, Reader { input, stopped }, sink)
-            } else {
-                if let Some(excluded) = excluded
-                    && files::link_info(entry.path()).is_ok_and(|meta| excluded.contains(&meta))
-                {
-                    return WalkState::Continue;
-                }
-                directory.open(relative).and_then(|mut file| {
-                    let meta = file.metadata()?;
-                    if !meta.is_file() || meta.len() == 0 || stopped() {
-                        return Ok(());
-                    }
-                    // Search short files in one read. Reuse the allocation
-                    // across files, keeping long streams interruptible. The
-                    // slice searcher checks the first 64 KiB for binary data.
-                    if meta.len() <= 64 * 1024 {
-                        let len = meta.len() as usize;
-                        if scratch.len() < len {
-                            scratch.resize(len, 0);
-                        }
-                        file.read_exact(&mut scratch[..len])?;
-                        return reader.search_slice(matcher, &scratch[..len], sink);
-                    }
-                    let input = file.take(meta.len());
-                    reader.search_reader(matcher, Reader { input, stopped }, sink)
-                })
-            };
-            if result.is_err() {
-                skipped.fetch_add(1, Relaxed);
-            }
-            WalkState::Continue
-        })
-    });
+    engine::scan(
+        &mut walk(options, root, exclusions, mount, None, skipped.clone()),
+        root,
+        matcher,
+        filter.as_ref(),
+        &skipped,
+        &|| cancelled.load(Relaxed),
+        &open,
+        emit,
+    );
     Ok(Summary {
         skipped: skipped.load(Relaxed),
         indexed: excluded.is_some(),

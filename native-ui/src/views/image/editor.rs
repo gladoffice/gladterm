@@ -166,7 +166,6 @@ pub(in crate::views) struct ImageEditor {
     text: f32,
     pub(super) font: SharedString,
     pub(super) font_menu: Option<FontMenu>,
-    pub(super) over_font_button: bool,
     panel: Option<Panel>,
     picker: Option<Picker>,
     typing: Option<Typing>,
@@ -202,7 +201,6 @@ impl ImageEditor {
             viewport,
             font: typefaces.family.clone(),
             font_menu: None,
-            over_font_button: false,
             typefaces,
             base: image.clone(),
             shown: history.now().clone(),
@@ -1287,24 +1285,24 @@ impl ImageEditor {
             div()
                 .relative()
                 .flex_none()
-                .child(
-                    swatch("custom-ink", "Pick a color", color.0, custom)
-                        .child(
-                            crate::icon!("palette", 12.)
-                                .absolute()
-                                .top(px(2.))
-                                .left(px(2.))
-                                .text_color(rgb(color.ink(0xffffff))),
-                        )
-                        .on_click(cx.listener(move |editor, _, w, cx| {
-                            w.focus(&editor.focus, cx);
-                            editor.picker = Some(Picker {
-                                spectrum: Spectrum::new(color),
-                                since: editor.history.now().clone(),
-                            });
-                            cx.notify();
-                        })),
-                )
+                .child(crate::button::opener(
+                    swatch("custom-ink", "Pick a color", color.0, custom).child(
+                        crate::icon!("palette", 12.)
+                            .absolute()
+                            .top(px(2.))
+                            .left(px(2.))
+                            .text_color(rgb(color.ink(0xffffff))),
+                    ),
+                    self.picker.is_some(),
+                    cx.listener(move |editor, _, w, cx| {
+                        w.focus(&editor.focus, cx);
+                        editor.picker = Some(Picker {
+                            spectrum: Spectrum::new(color),
+                            since: editor.history.now().clone(),
+                        });
+                        cx.notify();
+                    }),
+                ))
                 .children(self.picker.as_ref().map(|picker| picker.render(ui, cx))),
         )
         .when(text, |row| row.child(self.font_button(ui, cx)))

@@ -66,6 +66,7 @@
 "input.invalid" = "请发送不含控制字符的单行文本，最多4095字节。";
 "input.placeholder" = "单行输入，发送不含回车";
 "input.unsent" = "未发送。长按即可复制。";
+"input.unconfirmed" = "无法确认是否送达。长按即可复制。";
 "input.send" = "发送";
 "input.escape" = "Esc";
 "input.interrupt" = "Ctrl+C";

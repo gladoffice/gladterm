@@ -65,6 +65,7 @@
   "Always allowed": "Immer erlaubt",
   "Always blink": "Immer blinken",
   "Always use scheme background": "Hintergrund des Farbschemas immer verwenden",
+  "An incomplete file stays under this name. {}": "Unter diesem Namen bleibt eine unvollständige Datei. {}",
   "An agent asks for permission": "Ein Agent bittet um Erlaubnis",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Ein anderes Claude Code meldet sich hier. Verwende das Terminal oder starte Claude Code in einem neuen Tab.",
   "Another screenshot is in progress. Finish or cancel it first.": "Ein anderes Bildschirmfoto läuft bereits. Schließe es zuerst ab oder brich es ab.",
@@ -1215,6 +1216,7 @@
   "Save as…": "Speichern unter…",
   "Save changes to {}?": "Änderungen an „{}“ speichern?",
   "Save everything in the current view as one tall picture, including scrollback.": "Alles in der aktuellen Ansicht, einschließlich Rücklaufpuffer, als ein hohes Bild speichern.",
+  "Save image as…": "Bild speichern unter…",
   "Save or clear drafts in other tabs before resetting the layout.": "Speichere oder lösche die Entwürfe in anderen Tabs, bevor du das Layout zurücksetzt.",
   "Save or clear your draft before leaving Chat.": "Speichere oder leere den Entwurf, bevor du den Chat verlässt.",
   "Save or discard your edits first.": "Speichere oder verwirf zuerst deine Änderungen.",
@@ -2075,5 +2077,7 @@
   "Move up": "Nach oben",
   "Move down": "Nach unten",
   "Add or remove bookmark": "Lesezeichen hinzufügen oder entfernen",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Setzt ein Lesezeichen für die Datei im Editor oder den Ordner in Dateien, je nachdem, was zuletzt benutzt wurde. Erneut ausführen, um es zu entfernen."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Setzt ein Lesezeichen für die Datei im Editor oder den Ordner in Dateien, je nachdem, was zuletzt benutzt wurde. Erneut ausführen, um es zu entfernen.",
+  "Search stopped early. Matches can be missing.": "Suche vorzeitig beendet. Es können Treffer fehlen.",
+  "Ctrl+click to open on the host": "Mit Ctrl+Klick auf dem Host öffnen"
 }

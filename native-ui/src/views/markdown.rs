@@ -1052,6 +1052,82 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_document_with_pictures_of_the_web_makes_no_request() {
+        use assets::{Key, draw};
+        use parse::Atom;
+
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        server.set_nonblocking(true).unwrap();
+        let site = format!("http://{}", server.local_addr().unwrap());
+        let dir = tempfile::tempdir().unwrap();
+        let svg = format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+            width="9" height="9"><style>@import url({site}/a.css); @font-face {{ font-family: W;
+            src: url({site}/a.ttf) }}</style><rect width="9" height="9" fill="red"/>
+            <image href="{site}/a.png" width="9" height="9"/><use xlink:href="{site}/a.svg#a"/>
+            <text y="8" font-family="W">a</text></svg>"##
+        );
+        std::fs::write(dir.path().join("local.svg"), svg).unwrap();
+        let text = format!(
+            r#"![a]({site}/1.png) ![local](local.svg) ![b][b] [![c]({site}/3.png)](local.svg)
+
+<img src="{site}/4.png" width="40">
+<picture><source media="(prefers-color-scheme: dark)" srcset="{site}/5.png">
+<img src="local.svg"></picture>
+
+| ![d]({site}/6.png) |
+|---|
+| <img src="{site}/7.png"> |
+
+```mermaid
+flowchart LR
+    A@{{ img: "{site}/8.png", label: "a" }} --> B["<img src='{site}/9.png'>"]
+```
+
+[b]: {site}/2.png "B"
+"#
+        );
+        let document = parse::parse(&text, &|| true).unwrap();
+        let (mut local, mut remote, mut diagrams) = (0, 0, 0);
+        let mut look = |inline: &parse::Inline| {
+            for atom in &inline.atoms {
+                let Atom::Picture(picture) = atom else {
+                    remote += usize::from(*atom == Atom::Remote);
+                    continue;
+                };
+                assert_eq!((&*picture.path, &picture.dark), ("local.svg", &None));
+                let key = Key::Picture {
+                    path: dir.path().join(&picture.path),
+                    width: None,
+                    limit: 100_000,
+                    scale: 1000,
+                };
+                assert!(draw(&key).is_ok());
+                local += 1;
+            }
+        };
+        for row in &document.rows {
+            match &row.kind {
+                Block::Paragraph(inline, _) => look(inline),
+                Block::Table(table, row) => table.rows[*row].iter().for_each(&mut look),
+                Block::Diagram(source) => {
+                    // An error is fine, a request is not.
+                    let _ = draw(&Key::Diagram {
+                        source: source.clone(),
+                        dark: false,
+                        scale: 1000,
+                    });
+                    diagrams += 1;
+                }
+                _ => {}
+            }
+        }
+        assert_eq!((local, remote, diagrams), (1, 7, 1));
+        let silent = server.accept().unwrap_err();
+        assert_eq!(silent.kind(), std::io::ErrorKind::WouldBlock);
+    }
+
+    #[test]
     fn a_link_opens_files_and_folders_inside_gladterm() {
         let dir = tempfile::tempdir().unwrap();
         let folder = |name: &str| {

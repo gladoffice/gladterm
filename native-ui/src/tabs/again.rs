@@ -442,10 +442,11 @@ impl Tabs {
 
     /// Call this before the user closes a view in a dock.
     pub(super) fn remember_docked(&mut self, side: Side, item: &Item, cx: &App) {
-        if !self.returns(item) {
+        let dock = &self.docks.slots[side as usize];
+        if dock.key(item).is_none() || !self.returns(item) {
             return;
         }
-        let dock = self.docks.slots[side as usize].clone();
+        let dock = dock.clone();
         let mut left = dock.clone();
         left.remove(item);
         let part = Part::View(item.clone(), self.docks.saved_view(item, cx));

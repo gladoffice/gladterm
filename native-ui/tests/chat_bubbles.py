@@ -8,7 +8,7 @@ import classic
 from automation import APP
 from crash import window
 from editor import clipboard, set_clipboard
-from flow import ROOT, click, screen, wait, x
+from flow import ROOT, click, count, screen, wait, x
 from hosts import local_service
 from workspace import send
 
@@ -41,6 +41,13 @@ for text in {[REPLY, "Done.", "Done."]!r}:
 read()
 """
 )
+WAITING = RPC + """
+send(id=read()["id"], result={"sessionId": "active"})
+read()
+read()
+"""
+# Chat has the color that a working agent has on a dark bar.
+LIGHT_CHAT = {"background": "#171420", "status": "#0b0f17", "chat": "#6dd3ff"}
 REPLIED = classic.mix(classic.UI["chat"], classic.TEXT, 7)
 
 
@@ -218,6 +225,22 @@ def markdown():
     wait("typed text again", lambda: spans(classic.MESSAGE)[0][2:] == plain[2:])
 
 
+def working():
+    """The bar of Chat in a scheme with a dark status bar and a light Chat."""
+    wait("Chat open", ready)
+    send("Wait")
+    chat = tuple(bytes.fromhex(LIGHT_CHAT["chat"][1:]))
+
+    def bar(color):
+        return count(color, (0, 48, 940, 150))
+
+    wait("the bar", lambda: bar(chat) > 5000)
+    # A dark dot, and a dark red label for Stop on a little of it.
+    wait("the dot of a working agent", lambda: bar((0x00, 0x5A, 0x78)) > 20)
+    red = (0xA6, 0x25, 0x3A)
+    wait("Stop", lambda: bar(red) > 5 and bar(classic.mix(chat, red, 15)) > 300)
+
+
 def replied():
     return spans(REPLIED)
 
@@ -240,4 +263,8 @@ if __name__ == "__main__":
     config.write_text("{}")
     with local_service(), window(cli=cli):
         markdown()
+    scheme = classic.custom(config, LIGHT_CHAT, LIGHT_CHAT["background"])
+    config.write_text(json.dumps(scheme))
+    with local_service(), window(cli=[*cli[:-1], WAITING]):
+        working()
     print("Messages stood in bubbles, with their buttons at the edges.")

@@ -803,6 +803,40 @@ pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result
     )
 }
 
+/// Write a new file under its own name. A failed one stays, because another
+/// program could put its own there just before a removal.
+fn create_directly(
+    target: &Path,
+    write: impl FnOnce(&mut fs::File) -> io::Result<()>,
+) -> io::Result<fs::File> {
+    let mut file = fs::File::create_new(target)?;
+    write(&mut file).map_err(|error| {
+        let text = msg("An incomplete file stays under this name. {}", &[&error]);
+        io::Error::new(error.kind(), text)
+    })?;
+    Ok(file)
+}
+
+#[cfg(test)]
+#[test]
+fn a_new_file_that_cannot_be_written_stays_and_is_named() -> io::Result<()> {
+    let folder = tempfile::tempdir()?;
+    let path = folder.path().join("new");
+    let full = |file: &mut fs::File| {
+        file.write_all(b"half")?;
+        Err(io::ErrorKind::StorageFull.into())
+    };
+    let error = create_directly(&path, full).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::StorageFull);
+    assert!(error.to_string().contains("incomplete file"));
+    assert_eq!(fs::read(&path)?, b"half");
+    // The name is taken now, and nothing replaces what is there.
+    let error = create_directly(&path, |_| Ok(())).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+    assert_eq!(fs::read(&path)?, b"half");
+    Ok(())
+}
+
 /// Save a new document. This never replaces or removes another file. The name
 /// appears with the whole text or not at all, if the file system can do that.
 fn create(root: &Path, path: &Path, relative: &Path, source: &Source) -> Result<Metadata, String> {
@@ -823,15 +857,21 @@ fn create(root: &Path, path: &Path, relative: &Path, source: &Source) -> Result<
             Ok(file) => file,
             Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => return Err(e.error),
             // This file system may lack such a rename, as FAT does on a Mac.
-            Err(_) => {
-                let mut file = fs::File::create_new(target)?;
-                write(&mut file)?;
-                file
+            Err(e) => {
+                // The disk may have no room for the text twice.
+                drop(e);
+                create_directly(target, write)?
             }
         };
         file.info()
     })
     .map_err(|error| msg("Cannot save {}. {}", &[&path.display(), &error]))
+}
+
+/// Whether a new file of `ours`, as user and group, can take the place of one
+/// with this mode and owner. Special permission bits would not survive.
+fn may_replace(mode: u32, owner: (u32, u32), ours: (u32, u32)) -> bool {
+    mode & 0o7200 == 0o200 && owner == ours
 }
 
 fn persist(
@@ -862,10 +902,9 @@ fn persist(
         }
         let mut temp = tempfile::NamedTempFile::new_in(target.parent().unwrap())?;
         let replacement = temp.as_file().info()?;
+        let owner = |file: &Metadata| (file.uid(), file.gid());
         if metadata.nlink() != 1
-            || metadata.mode() & 0o7200 != 0o200
-            || metadata.uid() != replacement.uid()
-            || metadata.gid() != replacement.gid()
+            || !may_replace(metadata.mode(), owner(&metadata), owner(&replacement))
         {
             return Err(io::Error::other(tr(
                 "Save a writable file you own without hard links or special permissions.",

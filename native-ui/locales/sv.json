@@ -65,6 +65,7 @@
   "Always allowed": "Alltid tillåtet",
   "Always blink": "Blinka alltid",
   "Always use scheme background": "Använd alltid färgschemats bakgrund",
+  "An incomplete file stays under this name. {}": "En ofullständig fil ligger kvar med det här namnet. {}",
   "An agent asks for permission": "En agent ber om tillåtelse",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "En annan Claude Code skickar händelser hit. Använd terminalen eller starta Claude Code i en ny flik.",
   "Another screenshot is in progress. Finish or cancel it first.": "En annan skärmbild pågår. Slutför eller avbryt den först.",
@@ -1215,6 +1216,7 @@
   "Save as…": "Spara som…",
   "Save changes to {}?": "Spara ändringarna i ”{}”?",
   "Save everything in the current view as one tall picture, including scrollback.": "Spara allt i den aktuella vyn, inklusive rullningshistoriken, som en hög bild.",
+  "Save image as…": "Spara bild som…",
   "Save or clear drafts in other tabs before resetting the layout.": "Spara eller rensa utkast på andra flikar innan du återställer layouten.",
   "Save or clear your draft before leaving Chat.": "Spara eller rensa utkastet innan du lämnar chatten.",
   "Save or discard your edits first.": "Spara eller förkasta ändringarna först.",
@@ -2075,5 +2077,7 @@
   "Move up": "Flytta upp",
   "Move down": "Flytta ned",
   "Add or remove bookmark": "Lägg till eller ta bort bokmärke",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Bokmärk filen i Redigerare eller mappen i Filer, beroende på vilken som användes senast. Kör igen för att ta bort bokmärket."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Bokmärk filen i Redigerare eller mappen i Filer, beroende på vilken som användes senast. Kör igen för att ta bort bokmärket.",
+  "Search stopped early. Matches can be missing.": "Sökningen avbröts i förtid. Träffar kan saknas.",
+  "Ctrl+click to open on the host": "Ctrl+klicka för att öppna på värden"
 }

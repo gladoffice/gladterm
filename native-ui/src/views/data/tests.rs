@@ -379,6 +379,7 @@ fn history_follows_merge_tracks_across_pages_and_picks_the_first_parent_diff() {
     drop(input);
     assert!(import.wait().unwrap().success());
     run_git(root, &["tag", "test-release"]);
+    run_git(root, &["config", "log.diffMerges", "combined"]);
     let first = load_view(root, None, View::History).unwrap();
     assert_eq!(first.rows.len(), 200);
     let history = first.history.unwrap();
@@ -483,6 +484,50 @@ fn a_type_change_does_not_shift_the_files_after_it() {
         assert_eq!(file.path, name);
         assert!(doc.rows[file.row].text.ends_with(&format!("b/{name}")));
     }
+}
+
+#[test]
+fn a_change_of_too_many_files_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    run_git(root, &["init", "-q"]);
+    // Their list alone is longer than the limit.
+    let folder = "a folder with a long name ".repeat(4);
+    fs::create_dir(root.join(folder.trim())).unwrap();
+    let write = |text: &str| {
+        for n in 0..BYTES / 128 {
+            fs::write(root.join(folder.trim()).join(n.to_string()), text).unwrap();
+        }
+    };
+    write("first\n");
+    run_git(root, &["add", "--all"]);
+    run_git(root, &["commit", "-qm", "Import"]);
+    write("second\n");
+    let history = load_view(root, None, View::History).unwrap();
+    let first = history.rows[0].commit.clone().unwrap();
+    let worktree = load_view(root, None, View::Diff(None)).unwrap();
+    run_git(root, &["commit", "-qam", "Format"]);
+    let history = load_view(root, None, View::History).unwrap();
+    let second = history.rows[0].commit.clone().unwrap();
+    let commit = load_view(root, None, View::Diff(Some(first.clone()))).unwrap();
+    let message = &commit.patch.as_ref().unwrap().message;
+    assert!(message.iter().any(|row| row.text == "Import"));
+    let compare = load_view(root, None, View::Compare(first, second)).unwrap();
+    for doc in [worktree, commit, compare] {
+        assert!(doc.truncated);
+        assert_eq!(doc.rows.len(), 1);
+        assert!(doc.rows[0].text.contains("too many changes"));
+        assert!(doc.patch.unwrap().unlisted.is_some());
+    }
+    // A message alone can be too long too.
+    let message = format!("Long\n\n{}", "word\n".repeat(BYTES / 4));
+    fs::write(root.join("message"), message).unwrap();
+    run_git(root, &["commit", "--allow-empty", "-qF", "message"]);
+    let history = load_view(root, None, View::History).unwrap();
+    let id = history.rows[0].commit.clone();
+    let doc = load_view(root, None, View::Diff(id)).unwrap();
+    assert!(doc.truncated && doc.rows.is_empty());
+    assert!(doc.patch.unwrap().unlisted.is_none());
 }
 
 #[test]
@@ -929,6 +974,19 @@ fn conflicting_save_keeps_external_edits_and_cleans_up() {
     assert_eq!(fs::read_dir(root).unwrap().count(), 1);
 }
 
+#[test]
+fn save_replaces_only_plain_writable_files_of_the_same_user_and_group() {
+    let ours = (1000, 100);
+    for mode in [0o100644, 0o100600, 0o100755, 0o100200] {
+        assert!(may_replace(mode, ours, ours), "{mode:o}");
+    }
+    for mode in [0o104755, 0o102755, 0o101644, 0o100444] {
+        assert!(!may_replace(mode, ours, ours), "{mode:o}");
+    }
+    assert!(!may_replace(0o100666, (0, 100), ours));
+    assert!(!may_replace(0o100666, (1000, 0), ours));
+}
+
 #[cfg(unix)]
 #[test]
 fn read_only_files_hard_links_and_redirected_parents_are_never_replaced() {
@@ -945,7 +1003,26 @@ fn read_only_files_hard_links_and_redirected_parents_are_never_replaced() {
     let edit = || save(&root, &path, &source, b"modified");
     fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
     assert!(edit().is_err());
+    for special in [0o4755, 0o2755, 0o1644] {
+        fs::set_permissions(&path, fs::Permissions::from_mode(special)).unwrap();
+        // Some systems drop a bit that they do not allow here.
+        if path.metadata().unwrap().mode() & 0o7000 != 0 {
+            assert!(edit().is_err(), "{special:o}");
+            assert_eq!(path.metadata().unwrap().mode() & 0o7777, special);
+        }
+    }
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    // Without root, a file can only go to another group of this user.
+    let own = path.metadata().unwrap().gid();
+    let groups = Command::new("id").arg("-G").output().unwrap().stdout;
+    let groups = String::from_utf8(groups).unwrap();
+    let mut groups = groups.split_whitespace().map(|id| id.parse().unwrap());
+    if let Some(other) = groups.find(|group| *group != own)
+        && std::os::unix::fs::chown(&path, None, Some(other)).is_ok()
+    {
+        assert!(edit().is_err());
+        std::os::unix::fs::chown(&path, None, Some(own)).unwrap();
+    }
     let link = sub.join("link");
     fs::hard_link(&path, &link).unwrap();
     assert!(edit().is_err());

@@ -193,6 +193,8 @@ pub struct Grid {
     /// before the reply to the one before.
     program_copies: [u64; 2],
     layouts: std::rc::Rc<std::cell::RefCell<layout::Layouts>>,
+    /// The pictures of the last paint, for a click.
+    painted: std::rc::Rc<std::cell::RefCell<pictures::Painted>>,
     search: Option<Search>,
 }
 
@@ -273,6 +275,7 @@ impl Grid {
 
     pub(super) fn drop_layouts(&self) {
         self.layouts.take();
+        self.painted.take();
     }
 
     pub fn reset(&mut self) {
@@ -359,6 +362,7 @@ impl Grid {
         let still = cx.reduce_motion();
         // Many tiny pictures would need too many rectangles.
         let mut budget = 4096;
+        self.painted.borrow_mut().clear();
         let below = self.paint_pictures(frame, bounds, true, still, &mut budget, window);
         let marks = self.search.as_ref().map(|search| search.marks(frame));
         let mut marks = marks.iter().flat_map(|m| m.iter()).peekable();
@@ -949,7 +953,8 @@ impl Client {
                 }
                 return;
             }
-            return self.grid_menu(self.grid.selected(frame), e, window, cx);
+            let picture = pictures::uppermost(&self.grid.painted.borrow(), e.position);
+            return self.grid_menu(self.grid.selected(frame), picture, e, window, cx);
         }
         let local = self.local_position(e.position);
         if e.button == MouseButton::Left

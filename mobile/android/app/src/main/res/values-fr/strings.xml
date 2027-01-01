@@ -83,6 +83,7 @@
     <string name="selection_hint">Appuyez longuement pour sélectionner et copier. Faites glisser pour voir le reste de l’écran.</string>
     <string name="single_line">Une seule ligne</string>
     <string name="unsent">Non envoyé. Appuyez longuement pour copier.</string>
+    <string name="unconfirmed">Envoi incertain. Appuyez longuement pour copier.</string>
     <string name="send">Envoyer</string>
     <string name="invalid_input">Saisissez une seule ligne sans caractères de contrôle, de 4095 octets maximum.</string>
     <string name="draft_hint">Envoyez ou effacez le brouillon avant d’appuyer sur Entrée.</string>

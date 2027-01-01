@@ -23,6 +23,8 @@ VIEW = (101, 103)
 # The title row of the detail view moves its entries down.
 TITLES = 180
 ROW = 203
+# Right ends of the text in two columns of the narrow pane.
+SIZE, LINKS = 184, 244
 SETTINGS = Path.home() / ".config/gladterm/settings.json"
 
 
@@ -100,6 +102,49 @@ class FileViews(ProjectDesktop):
             listed("same order", [*by_size, "file10.txt", "file0.txt", "file5.txt"])
             capture("files-columns")
             click(370, 340)
+
+    def test_a_narrow_size_column_shows_the_number_of_items(self):
+        # Files with as many hard links show the same numbers beside the column.
+        for folder, items in (("x", 12), ("y", 34)):
+            Path(folder).mkdir()
+            links = Path(f"{folder}-links")
+            links.touch()
+            for item in range(items):
+                Path(folder, str(item)).touch()
+            away = Path("..", folder)
+            away.mkdir()
+            for item in range(items - 1):
+                (away / str(item)).hardlink_to(links)
+
+        def number(right, row):
+            middle = ROW + row * 21
+            return screen().crop((right - 26, middle - 8, right, middle + 8))
+
+        def label(row):
+            """Something before the two digits."""
+            middle = ROW + row * 21
+            return text_at((130, middle - 8, SIZE - 26, middle + 8))
+
+        # The rows before them are src, its two files and three others.
+        folders, files = (3, 4), (8, 9)
+        SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+        for language in ("ru", "es"):
+            for width in (84, 150):
+                columns = [["size", width], ["hard_links", 60]]
+                look = {"name_width": 40, "columns": columns}
+                SETTINGS.write_text(json.dumps({"language": language, "files": look}))
+                with self.subTest(language, width=width), self.project_window():
+                    view(3)
+                    wait("links", lambda: text_at((LINKS - 26, 360, LINKS, 400)))
+                    wait("counts", lambda: text_at((130, 258, SIZE, 274)))
+                    at_rest((10, 165, 250, 420))
+                    capture(f"files-items-{language}-{width}")
+                    for folder, file in zip(folders, files, strict=True):
+                        self.assertEqual(label(folder), width == 150)
+                        if width == 84:
+                            same = number(SIZE, folder).tobytes()
+                            self.assertEqual(same, number(LINKS, file).tobytes())
+                    click(370, 340)
 
     def test_a_folder_with_only_hidden_files_is_not_called_empty(self):
         empty, hidden = (Path.cwd().parent / name for name in ("empty", "hidden"))
@@ -322,8 +367,13 @@ class FileViews(ProjectDesktop):
             x("mousemove", 120, 500, "mousedown", 1, "mousemove", 110, 480)
             x("mousemove", 200, 420, "mousemove", 60, 200, "mouseup", 1)
             keys("alt+c")
+            left = ["src", "file5.txt"]
+            wait("left column", lambda: clipboard().splitlines() == left)
+            x("mousemove", 120, 500, "mousedown", 1, "mousemove", 130, 480)
+            x("mousemove", 160, 420, "mousemove", 200, 200, "mouseup", 1)
+            keys("alt+c")
             everything = ["src", "file0.txt", "file5.txt", "file10.txt"]
-            wait("lines", lambda: clipboard().splitlines()[:1] == everything[:1])
+            wait("both columns", lambda: clipboard().splitlines() == everything)
             click(370, 340)
 
     def test_pictures_show_previews_and_sort_by_dimensions(self):

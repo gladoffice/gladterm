@@ -339,6 +339,40 @@ fn every_letter_of_real_fonts_has_its_place() {
     }
 }
 
+/// Vowel marks and a direction mark take no room from the letters beside them.
+#[test]
+fn marks_stay_at_their_letters() {
+    for (text, plain) in [
+        ("שָׁלַח בַּיִת", "שלח בית"),
+        ("כִּי א\u{200f} ב", "כי א ב"),
+        ("كَتَبَ بِنْتٌ", "كتب بنت"),
+    ] {
+        let (line, bare) = (lay_out(text, None), lay_out(plain, None));
+        let sides = |line: &WrappedLine, at: usize, len: usize| {
+            let spans = line.bidi_spans(&(at..at + len)).unwrap();
+            let span = spans[0].1.clone();
+            (f32::from(span.start), f32::from(span.end))
+        };
+        let letters = text
+            .grapheme_indices(true)
+            .filter(|(_, l)| *l != "\u{200f}");
+        for ((at, letter), (place, c)) in letters.zip(plain.char_indices()) {
+            assert!(letter.starts_with(c));
+            let found = sides(&line, at, letter.len());
+            let wanted = sides(&bare, place, c.len_utf8());
+            let far = (found.0 - wanted.0).abs().max((found.1 - wanted.1).abs());
+            assert!(far < 0.5, "{text}: {letter} {found:?} {wanted:?}");
+            // A mark can hang over the next letter, but not further.
+            for glyph in line.runs().iter().flat_map(|run| &run.glyphs) {
+                if (at..at + letter.len()).contains(&line.text_index(glyph.index)) {
+                    let x = f32::from(glyph.position.x);
+                    assert!(x > found.0 - 7. && x < found.1 + 7., "{text}: {letter} {x}");
+                }
+            }
+        }
+    }
+}
+
 /// Up and Down look for the closest caret at the same distance from the left.
 #[test]
 fn a_step_between_equal_lines_keeps_the_place() {

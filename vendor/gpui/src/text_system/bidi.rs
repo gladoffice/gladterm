@@ -13,8 +13,8 @@ use std::ops::Range;
 use unicode_bidi::{BidiClass::*, Level, ParagraphBidiInfo};
 use unicode_segmentation::UnicodeSegmentation;
 
-/// Whether a text has a letter from right to left. Marks for the direction and digits
-/// are none. All such letters are in these blocks.
+/// Whether a text has a character of the classes R or AL, which are nearly all letters.
+/// Marks for the direction and Arabic digits do not count. All are in these blocks.
 pub fn has_rtl_letter(text: &str) -> bool {
     !text.is_ascii()
         && text.chars().any(|c| {
@@ -122,6 +122,10 @@ fn levels(row: &[Cluster], bidi: &ParagraphBidiInfo) -> Vec<Level> {
 
 /// Put a line in the order on screen, or nothing if it has no letter from right to left.
 /// `wrap` chooses the rows of a line from left to right, up to a number of them.
+///
+/// Rare limits: a width below one character can part it from its marks, a first character
+/// without a glyph lends its style to the next one, and separators of paragraphs inside
+/// the line do not end the order of the first one.
 pub(super) fn arrange(
     layout: &LineLayout,
     text: &str,
@@ -145,7 +149,7 @@ pub(super) fn arrange(
     }
     let max_lines = max_lines.map(|max| max.max(1));
     // One more row tells where the last visible one ends.
-    let breaks = wrap(&line, max_lines.map(|max| max + 1));
+    let breaks = wrap(&line, max_lines.map(|max| max.saturating_add(1)));
     let mut ends: Vec<_> = (breaks.iter())
         .map(|at| line.runs[at.run_ix].glyphs[at.glyph_ix].index)
         .map(|start| clusters.partition_point(|cluster| cluster.start < start))
@@ -178,8 +182,8 @@ pub(super) fn arrange(
         let (row_x, mut left, mut at) = (line.width, px(0.), byte(first));
         let mut boxes = Vec::with_capacity(row.len());
         for index in ParagraphBidiInfo::reorder_visual(&levels) {
-            // Blanks in front of a wrap take no room.
-            let hidden = index >= row.len() - blanks && end < clusters.len();
+            // Blanks in front of a wrap would move a row that starts at the right.
+            let hidden = order.rtl && index >= row.len() - blanks && end < clusters.len();
             let advance = if hidden { px(0.) } else { row[index].advance };
             let place = push(&mut line, &row[index], at, row_x + left);
             if boundaries.len() < number {
@@ -301,7 +305,8 @@ impl Order {
         (row, found.map_or(px(0.), |l| l.side(index < self.end)))
     }
 
-    /// The letter at a place, or beside the row its start or end.
+    /// The letter at a place, or beside the row its start or end. The end of a row is the
+    /// start of the next one.
     pub(super) fn letter_at(&self, row: usize, x: Pixels) -> Result<usize, usize> {
         let letters = self.row(row).ok_or(0usize)?;
         if let Some(letter) = letters.iter().find(|l| l.left <= x && x < l.right) {
@@ -309,10 +314,8 @@ impl Order {
         }
         Err(if (x < px(0.)) != self.rtl {
             letters.first().map_or(0, |letter| letter.range.start)
-        } else if row + 1 == self.rows.len() {
-            self.end
         } else {
-            letters.last().map_or(0, |letter| letter.range.start)
+            letters.last().map_or(0, |letter| letter.range.end)
         })
     }
 

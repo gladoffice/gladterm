@@ -1651,12 +1651,7 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
             });
             let glyphs = if is_rtl {
                 let mut glyphs: Vec<_> = glyphs.collect();
-                glyphs.sort_by(|a, b| {
-                    a.position
-                        .x
-                        .partial_cmp(&b.position.x)
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                });
+                glyphs.reverse();
                 ShapedGlyphs::from_vec(glyphs)
             } else {
                 glyphs.collect()

@@ -781,7 +781,7 @@ impl CosmicTextSystemState {
 
         // GPUI wraps from the left end, and these lines start with their rightmost glyph.
         if line.rtl {
-            layout.glyphs.sort_by(|a, b| a.x.total_cmp(&b.x));
+            layout.glyphs.reverse();
         }
 
         let missing_glyphs = self.missing_glyph_sink.as_ref().map(|_| {

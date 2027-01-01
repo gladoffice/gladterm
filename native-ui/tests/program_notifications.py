@@ -157,7 +157,7 @@ def exercise(cli):
     sessions_on_the_desktop(cli, entries)
     sounds(cli, send, first, pane)
     settings_page(cli)
-    another_window(cli, send, replies, pane)
+    another_window(cli, send, replies, tab)
 
 
 class Agent:
@@ -364,27 +364,41 @@ def settings_page(cli):
     assert json.loads(SETTINGS.read_text())["notification_sound"] == "chime"
 
 
-def another_window(cli, send, replies, pane):
+def another_window(cli, send, replies, tab):
     """Messages go along when their tab moves, and still lead to it."""
+    pane, session = tab["pane"], tab["session"]
 
     def titles(window):
         entries = cli.json("notification", "list", "--window", window)["notifications"]
-        return {entry["title"]: entry["pane"] for entry in entries}
+        return [(entry["title"], entry["pane"]) for entry in entries]
+
+    def active():
+        shown = cli.json("pane", "list", "--window", other)["panes"]
+        return next(entry["pane"] for entry in shown if entry["active"])
 
     cli.text("notification", "clear")
     cli.text("notification", "show", "Stays")
     cli.text("notification", "show", "Of a script", "--pane", pane)
     # A critical one stays in the list until the user opens it.
     send("i=20:a=report:c=1:u=2;Of a program")
-    wait("the message", lambda: "Of a program" in titles(cli.window))
-    moved = cli.json("pane", "move", "--pane", pane, "--new-window")
-    assert list(titles(cli.window)) == ["Stays"]
-    there = {"Of a script": moved["pane"], "Of a program": moved["pane"]}
-    assert titles(moved["window"]) == there
+    wait("the message", lambda: ("Of a program", pane) in titles(cli.window))
+
+    # The other window already watches the same terminal.
+    other = cli.json("window", "new", "--window", cli.window)["window"]
+    attach = ("tab", "new", "--window", other, "--attach", session)
+    watcher = cli.json(*attach, "--watch")["pane"]
+    move = ("pane", "move", "--window", cli.window, "--pane", pane)
+    moved = cli.json(*move, "--to-window", other)["pane"]
+    assert moved != watcher
+    assert [title for title, _ in titles(cli.window)] == ["Stays"]
+    assert titles(other) == [("Of a program", moved), ("Of a script", moved)]
+    cli.text("pane", "focus", "--window", other, "--pane", watcher)
+    wait("the watcher", lambda: active() == watcher)
     child = next(w for w in visible_windows(cli.wid) if w != cli.wid)
     x("windowfocus", "--sync", child, "sleep", 0.5)
     x("key", "ctrl+shift+m", "sleep", 0.5, "key", "Return")
-    wait("only the other one", lambda: list(titles(moved["window"])) == ["Of a script"])
+    wait("only the other one", lambda: titles(other) == [("Of a script", moved)])
+    wait("the terminal of the message", lambda: active() == moved)
     replies("i=20;", "i=20:p=close;")
 
 

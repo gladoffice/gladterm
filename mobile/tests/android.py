@@ -420,15 +420,16 @@ def exercise():
         wait(controlled)
         find("In control")
         fill(0, "unsent")
-        # The bridge gives up on a silent service and closes cleanly. The key waits
-        # behind a poll then, so the app must warn about it.
-        key = settled("Left arrow")
+        # The bridge gives up on a silent service. The line waits behind a poll then,
+        # so it never leaves the phone and is a draft again.
+        send = settled("Send", exact=True)
         with stopped(path):
             time.sleep(1)
-            tap(key)
-            find("Sent input may have taken effect")
+            tap(send)
+            find("Disconnected")
         wait(lambda: not controlled())
-        find("Disconnected")
+        find("Not sent")
+        assert not any("Delivery unknown" in n["text"] for n in screen())
         assert secure() is protects_terminal()
         find("unsent")
         # The message above the button also contains this word.

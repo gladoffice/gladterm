@@ -142,14 +142,18 @@ final class PairingTests: XCTestCase {
             XCTAssertTrue(text(part).waitForExistence(timeout: 20), part, line: line)
         }
 
-        app.buttons["joinShare"].tap()
-        let code = app.secureTextFields["invitation"]
-        code.tap()
-        // The computer creates the invitation now. It lasts only two minutes.
-        let invitation = try XCTUnwrap(FileHandle(forReadingAtPath: pipe)).readDataToEndOfFile()
-        code.typeText(String(decoding: invitation, as: UTF8.self))
-        app.buttons["pairConnect"].tap()
-        expect("Control allowed")
+        func join(_ pipe: String) throws {
+            app.buttons["joinShare"].tap()
+            let code = app.secureTextFields["invitation"]
+            code.tap()
+            // The computer creates the invitation now. It lasts only two minutes.
+            let invitation = try XCTUnwrap(FileHandle(forReadingAtPath: pipe)).readDataToEndOfFile()
+            code.typeText(String(decoding: invitation, as: UTF8.self))
+            app.buttons["pairConnect"].tap()
+            expect("Control allowed")
+        }
+
+        try join(pipe)
         // The host closes a connection that is silent for 30 seconds.
         sleep(35)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'PTY 1'")).firstMatch.tap()
@@ -184,6 +188,19 @@ final class PairingTests: XCTestCase {
         expect("Open sharing on your computer")
         expect("Not sent")
         expect("kept")
+
+        // The answer to this line never comes.
+        app.buttons.matching(NSPredicate(format: "label == 'Back to hosts'")).firstMatch.tap()
+        try join(pipe + ".2")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'PTY 1'")).firstMatch.tap()
+        app.buttons["Take control"].tap()
+        expect("In control")
+        draft.tap()
+        draft.typeText("unconfirmed " + String(repeating: "x", count: 300))
+        app.buttons["Send"].tap()
+        expect("Delivery unknown")
+        expect("unconfirmed x")
+        XCTAssertFalse(text("Not sent").exists)
     }
 
     func testHostFormShowsValidationInFrench() {

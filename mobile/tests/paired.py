@@ -32,7 +32,7 @@ from android import (
     turn,
     wait,
 )
-from host import ROOT, daemon, fill_screen, invitation, text
+from host import ROOT, daemon, fill_screen, invitation, text, unconfirmed
 from PIL import Image
 
 IME = "dev.gladterm.ime"
@@ -360,12 +360,37 @@ class Paired(unittest.TestCase):
             self.edit()
             ime(commit="unsent")
             with paused(process):
-                click("Left arrow")
+                time.sleep(1)
+                # The line waits behind a poll without an answer, so it never leaves.
+                click("Send")
+                ime(commit=" later")
                 click("Back")
                 find("Not sent")
-                find("Sent input may have taken effect")
-                find("unsent")
+                find("unsent later")
+                assert not shown("Delivery unknown")
             click("Back to pairing")
+            time.sleep(1)
+            assert "unsent" not in self.text()
+
+    def test_a_line_without_an_answer_stays_as_unknown(self):
+        with share(self.path) as (_, code):
+            with unconfirmed(code) as code:
+                self.control(code)
+                self.edit()
+                ime(commit="kept line " + "x" * 300)
+                click("Send")
+                wait(lambda: "kept line" in self.text())
+                ime(commit="later")
+                wait(lambda: draft() == "later")
+            for part in ("Disconnected", "Delivery unknown", "kept line"):
+                find(part)
+            find("Not sent")
+            find("later", exact=True)
+            click("Back to pairing")
+        with share(self.path) as (_, code):
+            self.control(code)
+            assert not shown("later") and not shown("Delivery unknown")
+            self.assertEqual(self.text().count("kept line"), 1)
 
     def test_airplane_mode(self):
         with share(self.path) as (process, code):

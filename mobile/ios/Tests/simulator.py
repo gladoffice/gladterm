@@ -1,7 +1,7 @@
 """Pair the app in the simulator with a real service on this Mac.
 
-Run COMMAND, which starts testPairedTerminal. The test reads the invitation from the
-pipe in INVITATION. xcodebuild takes that from TEST_RUNNER_INVITATION.
+Run COMMAND, which starts testPairedTerminal. The test reads two invitations from the
+pipes INVITATION and INVITATION.2. xcodebuild takes the name from TEST_RUNNER_INVITATION.
 """
 
 import errno
@@ -10,7 +10,7 @@ import subprocess as sp
 import sys
 import time
 
-from host import daemon, invitation, text
+from host import daemon, invitation, text, unconfirmed
 
 PROGRAM = r"""
 import os, time, tty
@@ -29,7 +29,7 @@ time.sleep(600)
 
 
 def requested(pipe, test):
-    """Wait until the test reads the pipe. xcodebuild can need minutes to start it."""
+    """Wait until the test reads PIPE. xcodebuild can need minutes to start it."""
     while test.poll() is None:
         try:
             return os.open(pipe, os.O_WRONLY | os.O_NONBLOCK)
@@ -43,11 +43,13 @@ def requested(pipe, test):
 def exercise(command):
     with daemon([sys.executable, "-I", "-c", PROGRAM]) as (path, client):
         pipe = path.parent / "invitation"
+        second = path.parent / "invitation.2"
         os.mkfifo(pipe)
+        os.mkfifo(second)
         env = {**os.environ, "TEST_RUNNER_INVITATION": str(pipe)}
         with sp.Popen(command, env=env) as test:
             reader = requested(pipe, test)
-            with invitation(path, control=True) as (process, code):
+            with invitation(path, control=True) as (_, code):
                 os.write(reader, code.encode())
                 os.close(reader)
                 while test.poll() is None and (
@@ -56,11 +58,15 @@ def exercise(command):
                 ):
                     time.sleep(1)
                 revoked = test.poll() is None
-                process.stdin.close()
+            reader = requested(second, test)
+            with invitation(path, control=True) as (_, code), unconfirmed(code) as code:
+                os.write(reader, code.encode())
+                os.close(reader)
                 test.wait()
     assert test.returncode == 0 and revoked
     print(
-        "Simulator pairing, held Enter, Chinese text, rotation, kept draft and revocation OK"
+        "Simulator pairing, held Enter, Chinese text, rotation, kept draft, revocation "
+        "and a line without an answer OK"
     )
 
 

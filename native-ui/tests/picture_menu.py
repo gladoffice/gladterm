@@ -47,9 +47,9 @@ def iterm(image, size):
     return f"\x1b]1337;File=inline=1;{size};preserveAspectRatio=0:{data}\x07"
 
 
-def menu(col, row, rows, *keys):
+def menu(col, row, rows, *keys, inside=3):
     """Open the menu in this cell and return where it is."""
-    left, top = LEFT + col * CELL + 3, TOP + row * LINE + 5
+    left, top = LEFT + col * CELL + inside, TOP + row * LINE + 5
     down = [part for key in keys for part in ("keydown", key)]
     up = [part for key in keys for part in ("keyup", key)]
     x("mousemove", left, top, *down, "click", 3, *up)
@@ -88,7 +88,7 @@ class PictureMenu(Desktop):
         wait("path in the clipboard", lambda: clipboard() not in (b"", old))
         path = Path(clipboard().decode())
         self.assertEqual(path.parent, FILES)
-        self.assertRegex(path.name, r"^terminal-picture-[-\d]+\.png$")
+        self.assertRegex(path.name, r"^terminal-picture-[-\d]+-[\da-f]{16}\.png$")
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(path.parent.stat().st_mode & 0o777, 0o700)
         return path
@@ -173,6 +173,18 @@ class PictureMenu(Desktop):
                 choose(menu(col, 20, 7, "shift"), PATH)
                 with Image.open(self.copied_path(before)) as image:
                     self.assertEqual(image.size, size)
+
+            # A picture can cover a part of its cell, and only that part counts.
+            send("\x1b[7;31H" + kitty("a=T,i=2,C=1", [[RED] * 2] * 19))
+            wait("narrow picture", lambda: cells(30, 6).getpixel((0, 9)) == RED)
+            before = clipboard()
+            choose(menu(30, 6, 7, "shift", inside=0), PATH)
+            with Image.open(self.copied_path(before)) as image:
+                self.assertEqual(image.size, (2, 19))
+            x("mousemove", 1200, 980)
+            menu(30, 6, 2, "shift", inside=5)
+            x("key", "Escape")
+            at_rest()
 
             # A cell without a picture has the usual menu.
             x("mousemove", 1200, 980)

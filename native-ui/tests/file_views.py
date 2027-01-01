@@ -19,7 +19,7 @@ from file_browser import address
 from flow import at_rest, capture, click, count, screen, wait, x
 from PIL import Image, ImageChops
 
-VIEW = (101, 103)
+VIEW = (127, 103)
 # The title row of the detail view moves its entries down.
 TITLES = 180
 ROW = 203
@@ -30,7 +30,7 @@ SETTINGS = Path.home() / ".config/gladterm/settings.json"
 
 def view(row):
     click(*VIEW)
-    wait("view menu", lambda: text_at((115, 120, 215, 145)))
+    wait("view menu", lambda: text_at((141, 120, 241, 145)))
     keys(*["Down"] * row, "Return")
 
 

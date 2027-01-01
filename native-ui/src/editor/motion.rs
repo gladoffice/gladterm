@@ -188,6 +188,19 @@ mod tests {
         assert_eq!(buf.target(emoji.len(), Motion::Left), 3);
     }
 
+    /// Chrome goes by the direction of the paragraph, also inside Latin words.
+    #[test]
+    #[ignore = "the keys take left for the start of the text"]
+    fn left_goes_on_in_a_hebrew_paragraph() {
+        let buf = Buffer {
+            text: Text::File(crop::Rope::from("שלום abc\nabc שלום")),
+            ..Default::default()
+        };
+        let moved = |at| (buf.target(at, Motion::Left), buf.target(at, Motion::Right));
+        assert_eq!((moved(2), moved(10)), ((4, 0), (11, 9)));
+        assert_eq!((moved(14), moved(18)), ((13, 15), (16, 20)));
+    }
+
     #[test]
     fn chinese_moves_by_words_and_no_character_is_split() {
         // 我们|使用|Rust|编写|终端|。

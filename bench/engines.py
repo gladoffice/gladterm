@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing, contextmanager
+from functools import cache
 from pathlib import Path
 from time import monotonic as now
 from time import sleep
@@ -238,8 +239,21 @@ def exports(c, pid, home, reverse):
     bench.reap(c, pid, sessions)
 
 
-@contextmanager
+@cache
+def has_ghostty(binary):
+    with service(binary, "libghostty") as (c, _, _):
+        sid = c.call(op="spawn", argv=["/bin/cat"], cols=100, rows=40)["id"]
+        return c.engine(sid) == "libghostty"
+
+
 def server(binary, engine, *, startup=None):
+    if engine == "libghostty" and not has_ghostty(binary):
+        raise SystemExit(f"{binary} was built without Ghostty")
+    return service(binary, engine, startup=startup)
+
+
+@contextmanager
+def service(binary, engine, *, startup=None):
     with tempfile.TemporaryDirectory() as tmp:
         home = Path(tmp)
         path = home / "sock"
@@ -378,7 +392,10 @@ def foreground(binary, engine, reverse):
 
 
 def reclaim(binary, engine):
-    """Reopen immediately after a large batch, then leave the server empty."""
+    """Reopen immediately after a large batch, then leave the server empty.
+
+    The daemon trims its heap 3 s after every close, so both samples follow a trim.
+    """
     with server(binary, engine) as (c, pid, _):
         bench.report("empty", engine=engine, **bench.resources(pid, {}))
         sessions = bench.spawn(c, pid, 100, idle=False)

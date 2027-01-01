@@ -119,22 +119,38 @@ impl Tabs {
                     cx,
                 );
             }
-            if !self.groups.iter().any(|g| g.tree.contains(key)) {
-                return;
-            }
         }
         if let Some(key) = self.relocate(source, dest, target) {
             self.select_view(key, w, cx);
         }
     }
 
+    /// Move what was dragged, unless it has left its dock or tab meanwhile.
+    pub(super) fn drop_view(
+        &mut self,
+        source: &Source,
+        dest: Option<u64>,
+        target: Option<(Axis, bool)>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if matches!(source, Source::Pinned(item) if self.docks.edge(item).is_none()) {
+            return;
+        }
+        self.place_view(source.clone(), dest, target, w, cx);
+    }
+
     /// Change the tabs only. The caller selects a pane or refreshes the layout.
+    /// Nothing changes if the source or the destination is gone.
     pub(super) fn relocate(
         &mut self,
         source: Source,
         dest: Option<u64>,
         target: Option<(Axis, bool)>,
     ) -> Option<u64> {
+        if let Some(to) = dest {
+            self.tab_with(to)?;
+        }
         let key = match source {
             Source::Pinned(item) => {
                 if let Some(side) = self.docks.edge(&item) {

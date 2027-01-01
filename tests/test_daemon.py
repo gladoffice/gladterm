@@ -56,7 +56,7 @@ class DaemonTests(unittest.TestCase):
                 # A choice of the user, which our launcher of Claude Code respects.
                 "CLAUDE_CODE_FORCE_TERMINAL_IMAGES": "0",
             },
-            preexec_fn=ignore_signals,
+            preexec_fn=ignore_signals,  # noqa: PLW1509 - no other threads yet
         )
         cls.addClassCleanup(cls.server.wait, timeout=15)
         cls.addClassCleanup(cls.server.terminate)

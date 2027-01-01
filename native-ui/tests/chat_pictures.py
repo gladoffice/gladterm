@@ -113,6 +113,8 @@ def conversation(work):
                         "gone.png",
                         "notes.txt",
                     ],
+                    "status": "normal",
+                    "display": "render",
                 },
             }
         ),
@@ -134,6 +136,19 @@ def conversation(work):
                 }
             ]
         ),
+        claude(
+            {
+                "type": "tool_use",
+                "id": "edit",
+                "name": "Edit",
+                "input": {
+                    "file_path": str(work / "notes.txt"),
+                    "old_string": "old",
+                    "new_string": "new",
+                },
+            }
+        ),
+        user([{"type": "tool_result", "tool_use_id": "edit", "content": "ok"}]),
         claude(text("**做好了。**\n现在能连接。")),
     ]
 
@@ -146,7 +161,8 @@ def exercise(api):
     (work / "agent.py").write_text(PTY)
     (work / "list.png").write_bytes(picture(BLUE))
     (work / "article.png").write_bytes(picture(ORANGE))
-    (work / "seen.png").write_bytes(picture(PURPLE))
+    # The program saw another picture in this file than it holds now.
+    (work / "seen.png").write_bytes(picture(GREEN))
     (work / "notes.txt").write_text("note\n" * 500)
     for name in ("list.png", "article.png", "seen.png"):
         # A file that just changed waits for the program that writes it.
@@ -223,6 +239,46 @@ def exercise(api):
             wait(f"{color} in the Editor", lambda c=color: shown(c, EDITOR) > 60000)
             at_rest()
         capture("chat-pictures-opened")
+
+        # Pictures stay below a group of calls and its changes. Each opens with
+        # a click or a key.
+        folded = middle(PURPLE, BESIDE)
+        before = screen().crop(BESIDE).tobytes()
+        click(folded[0], folded[1] - 78)
+        wait("open group", lambda: screen().crop(BESIDE).tobytes() != before)
+        at_rest()
+        capture("chat-pictures-group")
+        click(*middle(PURPLE, BESIDE))
+        wait("seen picture", lambda: shown(PURPLE, EDITOR) > 60000)
+        at_rest()
+
+        # A pasted picture has no file that stays, so Save asks for one.
+        x("mousemove", 700, 400, "click", "--repeat", 20, 5)
+        wait("last message", lambda: shown(GREEN, BESIDE) > 1500)
+        at_rest()
+        click(*middle(GREEN, BESIDE))
+        wait("pasted picture", lambda: shown(GREEN, EDITOR) > 60000)
+        at_rest()
+        click(296, 842)  # Pencil
+        at_rest()
+        capture("chat-pictures-edit")
+        x("mousemove", 150, 450, "mousedown", 1, "sleep", 0.2)
+        x("mousemove", 300, 520, "sleep", 0.2, "mouseup", 1)
+        x("sleep", 0.5, "key", "ctrl+s", "sleep", 1)
+        capture("chat-pictures-save")
+        x("key", "Return")
+        wait("saved copy", lambda: list(home.rglob("Image 4-edited.png")))
+        [copy] = home.rglob("Image 4-edited.png")
+        assert "gladterm-pictures-" not in str(copy), copy
+        at_rest()
+
+        # From the last message to the group: heading, Copy, changes, picture.
+        click(700, 755)
+        x("key", "ctrl+shift+e", "sleep", 0.5, "key", "Up", "Up", "sleep", 0.3)
+        x("key", "Tab", "Tab", "Tab", "Tab", "sleep", 0.5)
+        capture("chat-pictures-keys")
+        x("key", "Return")
+        wait("picture by keyboard", lambda: shown(PURPLE, EDITOR) > 60000)
     print("Chat showed the files of Claude and the pictures of the user.")
 
 

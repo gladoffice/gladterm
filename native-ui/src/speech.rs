@@ -676,13 +676,14 @@ impl Speech {
     }
 
     /// Read a new notice once the user is there to hear it. Without one before,
-    /// this pane has just begun to speak.
-    fn notify(&mut self, notice: &str, heard: bool) {
+    /// this pane has just begun to speak. Nothing interrupts a password, except
+    /// the end of the connection.
+    fn notify(&mut self, notice: &str, heard: bool, offline: bool) {
         if self.notice.as_deref() == Some(notice) || !heard && self.notice.is_some() {
             return;
         }
         let first = self.notice.replace(notice.to_owned()).is_none();
-        if !first && !self.secret && !notice.is_empty() {
+        if !first && (offline || !self.secret) && !notice.is_empty() {
             self.say(crate::i18n::tr(notice).to_owned());
         }
     }
@@ -811,7 +812,8 @@ impl Client {
         } else {
             speech.section = None;
         }
-        speech.notify(&self.notice, heard);
+        let offline = matches!(self.mode, crate::Mode::Disconnected);
+        speech.notify(&self.notice, heard, offline);
         // The answers are in the title bar, outside of the terminal with the focus.
         let answer = match self.mode {
             crate::Mode::Review { paste: true, .. } => Some("Paste once"),
@@ -899,21 +901,27 @@ mod tests {
     #[test]
     fn a_notice_waits_for_the_user() {
         let mut speech = Speech::default();
-        speech.notify("Old", false);
-        speech.notify("Old", true);
-        speech.notify("Offline", false);
+        speech.notify("Old", false, false);
+        speech.notify("Old", true, false);
+        speech.notify("Offline", false, false);
         assert!(speech.said.is_none());
-        speech.notify("Offline", true);
+        speech.notify("Offline", true, false);
         assert_eq!(speech.said, Some((1, "Offline".into())));
-        speech.notify("Offline", true);
+        speech.notify("Offline", true, false);
         assert_eq!(speech.count, 1);
         // The same after the tab was hidden.
         speech.rest();
-        speech.notify("Offline", true);
+        speech.notify("Offline", true, false);
         assert!(speech.said.is_none());
         speech.rest();
-        speech.notify("Connected", true);
+        speech.notify("Connected", true, false);
         assert_eq!(speech.said, Some((1, "Connected".into())));
+        // At a hidden password prompt.
+        speech.secret = true;
+        speech.notify("Old", true, false);
+        assert_eq!(speech.count, 1);
+        speech.notify("Offline", true, true);
+        assert_eq!(speech.said, Some((2, "Offline".into())));
     }
 
     #[test]

@@ -932,10 +932,19 @@ mod tests {
 
         // Another entry and another link to the same file keep their names.
         fs::hard_link(path("A.txt"), path("link"))?;
-        for (from, to) in [("Folder", "a.txt"), ("link", "a.txt"), ("link", "link")] {
+        let changed = || folder.metadata().unwrap().modified().unwrap();
+        let before = changed();
+        for (from, to) in [
+            ("Folder", "a.txt"),
+            ("link", "a.txt"),
+            ("link", "LINK"),
+            ("Folder", "Folder"),
+        ] {
             let error = rename_new(&path(from), &path(to)).unwrap_err();
             assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
         }
+        // Nothing moved for a moment either.
+        assert_eq!(changed(), before);
         assert_eq!(names()?, ["A.txt", "Folder", "link"]);
         Ok(())
     }

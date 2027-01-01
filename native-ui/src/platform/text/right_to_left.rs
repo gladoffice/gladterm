@@ -158,6 +158,10 @@ fn a_click_on_one_row_finds_the_character_below_it() {
         if cfg!(windows) && [NUMBERS, BLANKS].contains(&text) {
             continue;
         }
+        // Core Text puts the blanks at the end on the other side.
+        if cfg!(target_os = "macos") && text == BLANKS {
+            continue;
+        }
         let clicks = faults(text, None).1;
         assert!(clicks.is_empty(), "{text}: {clicks:?}");
     }

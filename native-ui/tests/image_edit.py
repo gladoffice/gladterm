@@ -114,6 +114,7 @@ class ImageEdit(ProjectDesktop):
             wait("preview of the saved picture", lambda: self.closed() and bounds())
             r, g, b = Image.open(self.file).convert("RGB").getpixel((70, 20))
             self.assertTrue(r < 80 and 180 < g < 230 and b < 100, (r, g, b))
+            click(380, 380)
 
     def test_draw_a_rectangle_and_chinese_text_undo_redo_and_save(self):
         with self.project_window():

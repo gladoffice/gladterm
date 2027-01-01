@@ -116,6 +116,9 @@ def exercise(conn, sid, gui, daemon):
     assert terminal_active()
     sp.run(["xclip", "-selection", "clipboard"], input=b"X\x1b[201~", check=True)
     x("key", "ctrl+shift+v")
+    # A Return right after the refused paste was meant for its text.
+    x("key", "Return")
+    time.sleep(1.1)
     x("key", "a", "Up", "ctrl+Right", "Return", "ctrl+c", "BackSpace", "alt+x")
     x("mousemove", "33", "91", "click", "1", "click", "3", "click", "5")
     x("windowsize", wid, "850", "790")

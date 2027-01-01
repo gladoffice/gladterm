@@ -2,7 +2,9 @@
 //! their own without a way to a `Path`, so that nothing opens them here.
 use super::{Connection, decode_reply, within};
 use futures_lite::io::AsyncReadExt;
-use gladterm_control::files::{Entry, File, Opened, PAGE, PART, Page, Part, Request, SHOWN};
+use gladterm_control::files::{
+    Entry, File, GIT, Opened, PAGE, PART, Page, Part, Request, SHOWN, Said,
+};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     io,
@@ -65,6 +67,11 @@ impl HostPath {
         self.0.rsplit('/').next().unwrap_or_default()
     }
 
+    /// Only to show it. [`HostFolder::text`] has the whole path.
+    pub fn text(&self) -> &str {
+        &self.0
+    }
+
     pub fn within(&self, folder: &Self) -> bool {
         let rest = self.0.strip_prefix(&folder.0);
         rest.is_some_and(|rest| folder.0.is_empty() || rest.is_empty() || rest.starts_with('/'))
@@ -100,6 +107,15 @@ pub struct Start {
     pub size: u64,
     pub bytes: Vec<u8>,
     pub partial: bool,
+}
+
+/// What Git on the host said.
+pub struct Output {
+    pub text: String,
+    /// There was more.
+    pub truncated: bool,
+    /// Paths in the status start with it.
+    pub prefix: String,
 }
 
 /// One connection and one helper on the host. Both end when this drops. Errors
@@ -175,6 +191,16 @@ impl Files {
     ) -> io::Result<Start> {
         let path = path.0.clone();
         let File { size } = self.ask(&Request::Read { path, most }).await?;
+        self.parts(size, most, wanted, progress).await
+    }
+
+    async fn parts(
+        &mut self,
+        size: u64,
+        most: usize,
+        wanted: impl Fn(&[u8]) -> bool,
+        progress: impl Fn(usize),
+    ) -> io::Result<Start> {
         let mut next = serde_json::to_vec(&Request::Next)?;
         next.push(b'\n');
         let expected = size.min(most as u64);
@@ -212,6 +238,36 @@ impl Files {
                 bytes,
             });
         }
+    }
+
+    async fn git(&mut self, question: Request) -> io::Result<Output> {
+        let said: Said = self.ask(&question).await?;
+        let all = self.parts(said.size, GIT, |_| true, |_| ()).await?;
+        if all.bytes.len() as u64 != said.size || said.prefix.len() > LONGEST {
+            return Err(invalid());
+        }
+        Ok(Output {
+            text: String::from_utf8_lossy(&all.bytes).into_owned(),
+            truncated: said.truncated,
+            prefix: said.prefix,
+        })
+    }
+
+    pub async fn git_status(&mut self) -> io::Result<Output> {
+        self.git(Request::GitStatus).await
+    }
+
+    pub async fn git_history(&mut self, skip: usize) -> io::Result<Output> {
+        self.git(Request::GitHistory { skip }).await
+    }
+
+    pub async fn git_change(&mut self, path: &HostPath) -> io::Result<Output> {
+        let path = path.0.clone();
+        self.git(Request::GitChange { path }).await
+    }
+
+    pub async fn git_commit(&mut self, id: &str) -> io::Result<Output> {
+        self.git(Request::GitCommit { id: id.into() }).await
     }
 }
 
@@ -278,6 +334,20 @@ mod tests {
         assert!(whole.bytes == b"b" && !whole.partial);
         let more = read(&format!("{{\"size\":99999}}\n{last}\nb")).unwrap();
         assert!(more.partial);
+    }
+
+    #[test]
+    fn an_answer_of_git_arrives_in_full_or_not_at_all() {
+        let status = |answers: &str| {
+            async_io::block_on(async {
+                let (mut files, _peer) = host(answers);
+                files.git_status().await
+            })
+        };
+        let said = r#"{"size":2,"truncated":true,"prefix":"sub/"}"#;
+        let all = status(&format!("{said}\n{{\"bytes\":2,\"end\":true}}\nab")).unwrap();
+        assert!(all.text == "ab" && all.truncated && all.prefix == "sub/");
+        assert!(status(&format!("{said}\n{{\"bytes\":1,\"end\":true}}\na")).is_err());
     }
 
     #[test]

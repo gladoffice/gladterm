@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "Encara no hi ha previsualització per a fitxers d’un amfitrió.",
   "Links are not followed here.": "Aquí no se segueixen els enllaços.",
   "Too many folders are open on this host. Close one and try again.": "Hi ha massa carpetes obertes en aquest amfitrió. Tanca’n una i torna-ho a provar.",
+  "Git is missing on this host.": "El Git no hi és, en aquest amfitrió.",
   "The gladterm command is missing on this host.": "L’ordre gladterm no hi és, en aquest amfitrió.",
   "Files on {}": "Fitxers a {}",
   "Some names are not shown.": "Alguns noms no es mostren.",

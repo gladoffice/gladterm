@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "Nog geen voorbeeld voor bestanden op een host.",
   "Links are not followed here.": "Koppelingen worden hier niet gevolgd.",
   "Too many folders are open on this host. Close one and try again.": "Er zijn te veel mappen geopend op deze host. Sluit er een en probeer het opnieuw.",
+  "Git is missing on this host.": "Git ontbreekt op deze host.",
   "The gladterm command is missing on this host.": "De opdracht gladterm ontbreekt op deze host.",
   "Files on {}": "Bestanden op {}",
   "Some names are not shown.": "Sommige namen worden niet getoond.",

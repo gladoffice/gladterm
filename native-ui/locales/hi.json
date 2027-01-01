@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "होस्ट की फ़ाइलों का पूर्वावलोकन अभी उपलब्ध नहीं है।",
   "Links are not followed here.": "यहाँ लिंक का अनुसरण नहीं किया जाता।",
   "Too many folders are open on this host. Close one and try again.": "इस होस्ट पर बहुत ज़्यादा फ़ोल्डर खुले हैं। एक बंद करके फिर कोशिश करें।",
+  "Git is missing on this host.": "इस होस्ट पर Git मौजूद नहीं है।",
   "The gladterm command is missing on this host.": "इस होस्ट पर gladterm कमांड मौजूद नहीं है।",
   "Files on {}": "{} की फ़ाइलें",
   "Some names are not shown.": "कुछ नाम नहीं दिखाए गए हैं।",

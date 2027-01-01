@@ -1,6 +1,6 @@
 """Look at the project of an SSH terminal over a real SSH server that only forwards.
 
-The same path exists on both computers with other contents. The host sees its own
+The same path exists on both computers with other contents and another repository. The host sees its own
 in a mount namespace. AT-SPI reads what the pane shows.
 """
 
@@ -46,6 +46,7 @@ SHOP = HOME / "shop/app"
 HOST = HOME / "host-shop/app"
 ENTRY = Atspi.Role.ENTRY
 ROW, BUTTON = Atspi.Role.TREE_ITEM, Atspi.Role.BUTTON
+ITEM, TOGGLE = Atspi.Role.LIST_ITEM, Atspi.Role.TOGGLE_BUTTON
 # About 1.3 MiB.
 LINES = 120_000
 PINK, GREEN = (255, 0, 200), (0, 200, 90)
@@ -131,6 +132,24 @@ def app(name, text):
     (folder / "empty").mkdir()
     (folder / "src/main.rs").write_text(f"{text}\n")
     return folder
+
+
+def git(folder, *args):
+    settings = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"}
+    who = ["-c", "user.name=A", "-c", "user.email=a@example.org"]
+    env = {**os.environ, **settings}
+    sp.run(["git", *who, *args], cwd=folder, env=env, check=True, timeout=30)
+
+
+def repository(folder, text):
+    """A commit and a change after it."""
+    (folder / "story.txt").write_text("the old story\n")
+    (folder / "gone.txt").write_text("a lost page\n")
+    git(folder, "init", "-qb", "main")
+    git(folder, "add", "story.txt", "gone.txt", "src")
+    git(folder, "commit", "-qm", f"first of {text}")
+    (folder / "story.txt").write_text(f"the story of {text}\n")
+    (folder / "gone.txt").unlink()
 
 
 def cli(*args):
@@ -240,6 +259,52 @@ def try_to_edit(name):
     assert (HOST / name).read_text() == whole
 
 
+def item(name):
+    return wait(name, lambda: find(ITEM, name))
+
+
+def changes(wid):
+    """Git on the host, whose repository has traps in its settings."""
+    state = HOST / ".git"
+    index = (state / "index").read_bytes()
+    press("Changes", TOGGLE)
+    item("M story.txt").do_action(0)
+    wait("the patch", lambda: "+the story of the host\n" in shown())
+    assert "-the old story\n" in shown()
+    assert "this computer" not in everything()
+    look("host-files-changes", wid)
+    item("D gone.txt").do_action(0)
+    wait("a deleted file", lambda: "-a lost page\n" in shown())
+    # There is nothing to compare a new file with.
+    item("? small.py").do_action(0)
+    wait("a new file", lambda: shown().startswith("def one"))
+    (HOST / "story.txt").write_text("another end\n")
+    item("M story.txt").do_action(0)
+    wait("the patch", lambda: "+another end\n" in shown())
+    (HOST / "story.txt").write_text("the last end\n")
+    (HOST / "came-now").touch()
+    x("key", F5)
+    wait("a new patch", lambda: "+the last end\n" in shown())
+    item("? came-now")
+    (HOST / "came-now").unlink()
+    press("History", TOGGLE)
+    item("first of the host").do_action(0)
+    wait("the commit", lambda: "+the old story\n" in shown())
+    assert shown().startswith("Commit: ") and "first of the host" in shown()
+    assert find(ITEM, "first of this computer") is None
+    look("host-files-history", wid)
+    x("key", "ctrl+c")
+    wait("its ID", lambda: f"Commit: {clipboard()}\n" in shown())
+    x("key", "Escape")
+    wait("closed", lambda: document() is None)
+    item("first of the host")
+    press("Files", TOGGLE)
+    row("only-here")
+    assert (state / "index").read_bytes() == index
+    assert not (HOME / "ran").exists(), "a program of the repository"
+    wait("no helper", lambda: helpers() == 0)
+
+
 def count(color):
     colors = screen().convert("RGB").getcolors(1 << 24)
     return sum(n for n, found in colors if found == color)
@@ -283,13 +348,15 @@ def look(name, wid):
     x("windowsize", wid, 560, 700)
     sleep(0.5)
     capture(f"{name}-narrow")
-    x("windowsize", wid, 940, 866)
+    x("windowsize", wid, 940, 1060)
     sleep(0.5)
 
 
 def exercise(front, accept, ssh_pid):
     with window(1, cli=[CLI[0]]) as wid:
         title(wid, "Session 1")
+        # Room for all rows. Those out of view have no place in AT-SPI.
+        x("windowsize", wid, 940, 1060)
         # There is no host to look at.
         files(wid)
         sleep(0.3)
@@ -334,6 +401,7 @@ def exercise(front, accept, ssh_pid):
             assert "No preview for files on a host yet." in everything()
             try_to_edit("small.py")
             x("key", "Escape")
+            changes(wid)
 
             # The start comes first, and Escape stops the rest.
             front.mode = "start"
@@ -507,6 +575,9 @@ def exercise(front, accept, ssh_pid):
             row("src").do_action(0)
             row("main.rs").do_action(0)
             shows("the text of another project")
+            press("Changes", TOGGLE)
+            shows("This folder is not in a Git repository.")
+            press("Files", TOGGLE)
             front.text("the text of the host")
             row("main.rs").do_action(0)
             shows("the text of the host")
@@ -589,6 +660,13 @@ def main():
     (SHOP / "secret.png").write_bytes(whole)
     os.mkfifo(host / "pipe")
     (host / "way-out").symlink_to("/etc/passwd")
+    repository(host, "the host")
+    repository(SHOP, "this computer")
+    trap = HOME / "trap"
+    trap.write_text(f"#!/bin/sh\ntouch {HOME}/ran\n")
+    trap.chmod(0o700)
+    for name in ("core.fsmonitor", "diff.external", "core.pager"):
+        git(host, "config", name, trap)
     path = HOME / "front/control"
     front = Front(path)
     front.text = lambda text: (host / "src/main.rs").write_text(f"{text}\n")
@@ -627,7 +705,7 @@ def main():
             # bwrap ends with the daemon, but not the other way around.
             sp.run(["pkill", "-P", str(service.pid)], check=False)
             service.wait(10)
-    print("Files of an SSH host: tree, text, links, old and slow hosts, reconnect OK")
+    print("Files of an SSH host: tree, text, links, Git, old and slow hosts, reconnect OK")
 
 
 if __name__ == "__main__":

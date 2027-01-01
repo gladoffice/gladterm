@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "Belum ada pratinjau untuk berkas di host.",
   "Links are not followed here.": "Tautan tidak diikuti di sini.",
   "Too many folders are open on this host. Close one and try again.": "Terlalu banyak folder terbuka di host ini. Tutup satu dan coba lagi.",
+  "Git is missing on this host.": "Git tidak ada di host ini.",
   "The gladterm command is missing on this host.": "Perintah gladterm tidak ada di host ini.",
   "Files on {}": "Berkas di {}",
   "Some names are not shown.": "Beberapa nama tidak ditampilkan.",

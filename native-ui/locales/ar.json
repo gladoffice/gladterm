@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "لا تتوفر بعدُ معاينة لملفات المضيف.",
   "Links are not followed here.": "لا تُتَّبع الروابط هنا.",
   "Too many folders are open on this host. Close one and try again.": "المجلدات المفتوحة على هذا المضيف أكثر من اللازم. أغلق أحدها وأعد المحاولة.",
+  "Git is missing on this host.": "برنامج Git غير موجود على هذا المضيف.",
   "The gladterm command is missing on this host.": "الأمر gladterm غير موجود على هذا المضيف.",
   "Files on {}": "الملفات على {}",
   "Some names are not shown.": "بعض الأسماء غير معروضة.",

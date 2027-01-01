@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "Nu există încă previzualizare pentru fișierele de pe o gazdă.",
   "Links are not followed here.": "Legăturile nu sunt urmate aici.",
   "Too many folders are open on this host. Close one and try again.": "Prea multe dosare sunt deschise pe această gazdă. Închide unul și încearcă din nou.",
+  "Git is missing on this host.": "Git lipsește pe această gazdă.",
   "The gladterm command is missing on this host.": "Comanda gladterm lipsește pe această gazdă.",
   "Files on {}": "Fișiere pe {}",
   "Some names are not shown.": "Unele nume nu sunt afișate.",

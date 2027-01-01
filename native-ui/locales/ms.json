@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "Belum ada pratonton untuk fail pada hos.",
   "Links are not followed here.": "Pautan tidak diikuti di sini.",
   "Too many folders are open on this host. Close one and try again.": "Terlalu banyak folder dibuka pada hos ini. Tutup satu dan cuba lagi.",
+  "Git is missing on this host.": "Git tiada pada hos ini.",
   "The gladterm command is missing on this host.": "Perintah gladterm tiada pada hos ini.",
   "Files on {}": "Fail pada {}",
   "Some names are not shown.": "Sesetengah nama tidak dipaparkan.",

@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "Ancora nessuna anteprima per i file di un host.",
   "Links are not followed here.": "Qui i collegamenti non vengono seguiti.",
   "Too many folders are open on this host. Close one and try again.": "Su questo host sono aperte troppe cartelle. Chiudine una e riprova.",
+  "Git is missing on this host.": "Su questo host manca Git.",
   "The gladterm command is missing on this host.": "Su questo host manca il comando gladterm.",
   "Files on {}": "File su {}",
   "Some names are not shown.": "Alcuni nomi non sono mostrati.",

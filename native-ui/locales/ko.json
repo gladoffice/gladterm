@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "호스트 파일의 미리 보기는 아직 없습니다.",
   "Links are not followed here.": "여기에서는 링크를 따라가지 않습니다.",
   "Too many folders are open on this host. Close one and try again.": "이 호스트에서 열린 폴더가 너무 많습니다. 하나를 닫고 다시 시도하세요.",
+  "Git is missing on this host.": "이 호스트에 Git이 없습니다.",
   "The gladterm command is missing on this host.": "이 호스트에 gladterm 명령이 없습니다.",
   "Files on {}": "{}의 파일",
   "Some names are not shown.": "일부 이름은 표시되지 않습니다.",

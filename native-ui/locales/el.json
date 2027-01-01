@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "Δεν υπάρχει ακόμη προεπισκόπηση για αρχεία σε απομακρυσμένο υπολογιστή.",
   "Links are not followed here.": "Οι σύνδεσμοι δεν ακολουθούνται εδώ.",
   "Too many folders are open on this host. Close one and try again.": "Είναι ανοιχτοί πάρα πολλοί φάκελοι σε αυτόν τον υπολογιστή. Κλείστε έναν και δοκιμάστε ξανά.",
+  "Git is missing on this host.": "Το Git λείπει από αυτόν τον υπολογιστή.",
   "The gladterm command is missing on this host.": "Η εντολή gladterm λείπει από αυτόν τον υπολογιστή.",
   "Files on {}": "Αρχεία στο {}",
   "Some names are not shown.": "Μερικά ονόματα δεν εμφανίζονται.",

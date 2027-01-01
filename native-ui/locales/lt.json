@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "Serverio failų peržiūros dar nėra.",
   "Links are not followed here.": "Nuorodomis čia nesekama.",
   "Too many folders are open on this host. Close one and try again.": "Šiame serveryje atverta per daug aplankų. Užverkite vieną ir bandykite dar kartą.",
+  "Git is missing on this host.": "Šiame serveryje nėra „Git“.",
   "The gladterm command is missing on this host.": "Šiame serveryje nėra komandos gladterm.",
   "Files on {}": "Failai serveryje {}",
   "Some names are not shown.": "Kai kurie pavadinimai nerodomi.",

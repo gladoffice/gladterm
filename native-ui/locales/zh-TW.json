@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "暫不支援預覽主機上的檔案。",
   "Links are not followed here.": "這裡不會跟隨連結。",
   "Too many folders are open on this host. Close one and try again.": "此主機上開啟的資料夾過多。請關閉一個後重試。",
+  "Git is missing on this host.": "此主機上缺少Git。",
   "The gladterm command is missing on this host.": "此主機上缺少gladterm命令。",
   "Files on {}": "{}上的檔案",
   "Some names are not shown.": "部分名稱未顯示。",

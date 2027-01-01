@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "هنوز پیش‌نمایشی برای پرونده‌های میزبان وجود ندارد.",
   "Links are not followed here.": "پیوندها در اینجا دنبال نمی‌شوند.",
   "Too many folders are open on this host. Close one and try again.": "پوشه‌های زیادی روی این میزبان باز است. یکی را ببندید و دوباره تلاش کنید.",
+  "Git is missing on this host.": "Git روی این میزبان وجود ندارد.",
   "The gladterm command is missing on this host.": "فرمان gladterm روی این میزبان وجود ندارد.",
   "Files on {}": "پرونده‌های {}",
   "Some names are not shown.": "برخی نام‌ها نشان داده نمی‌شوند.",

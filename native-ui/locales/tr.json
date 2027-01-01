@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "Ana makinedeki dosyalar için henüz önizleme yok.",
   "Links are not followed here.": "Bağlantılar burada izlenmez.",
   "Too many folders are open on this host. Close one and try again.": "Bu ana makinede çok fazla klasör açık. Birini kapatıp yeniden deneyin.",
+  "Git is missing on this host.": "Bu ana makinede Git yok.",
   "The gladterm command is missing on this host.": "Bu ana makinede gladterm komutu yok.",
   "Files on {}": "{} üzerindeki dosyalar",
   "Some names are not shown.": "Bazı adlar gösterilmiyor.",

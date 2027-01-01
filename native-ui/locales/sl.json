@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "Predogleda datotek na gostitelju še ni.",
   "Links are not followed here.": "Povezavam tukaj ne sledimo.",
   "Too many folders are open on this host. Close one and try again.": "Na tem gostitelju je odprtih preveč map. Zaprite eno in poskusite znova.",
+  "Git is missing on this host.": "Na tem gostitelju manjka Git.",
   "The gladterm command is missing on this host.": "Na tem gostitelju manjka ukaz gladterm.",
   "Files on {}": "Datoteke na {}",
   "Some names are not shown.": "Nekatera imena niso prikazana.",

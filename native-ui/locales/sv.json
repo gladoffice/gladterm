@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "Det finns ännu ingen förhandsvisning av filer på en värd.",
   "Links are not followed here.": "Länkar följs inte här.",
   "Too many folders are open on this host. Close one and try again.": "För många mappar är öppna på den här värden. Stäng en och försök igen.",
+  "Git is missing on this host.": "Git saknas på den här värden.",
   "The gladterm command is missing on this host.": "Kommandot gladterm saknas på den här värden.",
   "Files on {}": "Filer på {}",
   "Some names are not shown.": "Vissa namn visas inte.",

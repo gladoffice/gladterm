@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "Chưa có bản xem trước cho tệp trên máy chủ.",
   "Links are not followed here.": "Ở đây không đi theo liên kết.",
   "Too many folders are open on this host. Close one and try again.": "Đang mở quá nhiều thư mục trên máy chủ này. Hãy đóng một thư mục rồi thử lại.",
+  "Git is missing on this host.": "Máy chủ này thiếu Git.",
   "The gladterm command is missing on this host.": "Máy chủ này thiếu lệnh gladterm.",
   "Files on {}": "Tệp trên {}",
   "Some names are not shown.": "Một số tên không được hiển thị.",

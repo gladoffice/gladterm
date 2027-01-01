@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "Hosti failidel pole veel eelvaadet.",
   "Links are not followed here.": "Linke siin ei järgita.",
   "Too many folders are open on this host. Close one and try again.": "Selles hostis on avatud liiga palju kaustu. Sulge üks ja proovi uuesti.",
+  "Git is missing on this host.": "Selles hostis puudub Git.",
   "The gladterm command is missing on this host.": "Selles hostis puudub käsk gladterm.",
   "Files on {}": "Failid hostis {}",
   "Some names are not shown.": "Mõnda nime ei näidata.",

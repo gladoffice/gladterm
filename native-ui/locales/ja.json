@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "ホストのファイルのプレビューはまだありません。",
   "Links are not followed here.": "ここではリンクをたどりません。",
   "Too many folders are open on this host. Close one and try again.": "このホストで開いているフォルダーが多すぎます。1つ閉じてから、もう一度お試しください。",
+  "Git is missing on this host.": "このホストにはGitがありません。",
   "The gladterm command is missing on this host.": "このホストにはgladtermコマンドがありません。",
   "Files on {}": "{}のファイル",
   "Some names are not shown.": "表示されていない名前があります。",

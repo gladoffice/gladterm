@@ -1,7 +1,8 @@
-//! Files on the host of an SSH session: a tree and the start of text files.
+//! Files on the host of an SSH session: a tree, text files and the changes in Git.
 //! This is not one of the [`Views`](super::Views). They work on local paths, and
 //! one forgotten check would change a local file under the name of a remote one.
 //! Each action has its own connection, so nothing runs on the host in between.
+mod git;
 mod preview;
 
 use super::{chevron, explorer, icons, image::Viewport, note, notice, status_bar, tip};
@@ -17,6 +18,7 @@ use crate::{
 };
 use futures_channel::mpsc;
 use futures_util::StreamExt;
+use git::{Git, Mode};
 use gladterm_control::files::{Entry, Kind};
 use gpui::{
     ClipboardItem, Context, Div, FocusHandle, KeyDownEvent, Modifiers, MouseButton, Role,
@@ -182,6 +184,7 @@ pub(crate) struct HostView {
     old_field: Option<FocusHandle>,
     /// Whether the list of encodings is open.
     encodings: bool,
+    git: Git,
     tree_error: Option<String>,
     file_error: Option<String>,
     /// The host could not be reached the last time.
@@ -318,6 +321,7 @@ impl HostView {
             find: None,
             old_field: None,
             encodings: false,
+            git: Git::default(),
             tree_error: None,
             file_error: None,
             lost: false,
@@ -363,6 +367,7 @@ impl HostView {
         } else {
             self.anew = false;
             self.reading = None;
+            self.git.loading = None;
         }
         self.sync(cx);
     }
@@ -457,6 +462,7 @@ impl HostView {
                 self.selected = None;
                 self.scroll = Default::default();
                 self.close_file(cx);
+                self.git.forget();
                 Tree::new(root)
             }
         };
@@ -469,8 +475,13 @@ impl HostView {
             self.selected = Some(select);
             self.reveal();
         }
-        if again && let Some(path) = self.asked.clone() {
-            self.read(path, cx);
+        if again {
+            self.list_git(cx);
+            if let Some(path) = self.asked.clone() {
+                self.read(path, cx);
+            } else if let Some(subject) = self.git.asked.clone() {
+                self.read_patch(subject, cx);
+            }
         }
         // Folders that were opened meanwhile.
         if self.tree.as_ref().is_some_and(|t| !t.missing().is_empty()) {
@@ -485,6 +496,7 @@ impl HostView {
         if self.lost && !lost {
             self.tree_error = None;
             self.file_error = None;
+            self.git.error = None;
         }
         self.lost = lost;
     }
@@ -500,7 +512,8 @@ impl HostView {
         if !refused(error) {
             return tr("Disconnected. Restore the connection and press F5 to reconnect.").into();
         }
-        if text.starts_with("unknown variant `files`") {
+        // A new service can also find an old helper.
+        if text.starts_with("unknown variant `") {
             return msg(
                 "GladTerm on {} is too old to show files. Update it there and restart its service when your terminals allow it.",
                 &[&self.host],
@@ -583,6 +596,7 @@ impl HostView {
         let work = preview::fetch(route, root, path.clone(), self.chosen(&path), send);
         let work = cx.background_spawn(work);
         self.asked = Some(path.clone());
+        self.git.asked = None;
         self.file_error = None;
         self.percent = None;
         self.reading = Some(cx.spawn(async move |this, cx| {
@@ -628,12 +642,18 @@ impl HostView {
         if let Some(file) = self.file.take() {
             file.release(cx);
         }
+        self.git.asked = None;
+        self.git.patch = None;
         self.file_error = None;
         self.drop_find(cx);
         self.encodings = false;
     }
 
     fn copy_path(&self, cx: &mut Context<Self>) {
+        if let Some(text) = self.chosen_git() {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+            return;
+        }
         let path = self.selected.clone().unwrap_or_default();
         if let Some(tree) = &self.tree {
             let text = tree.root.folder.text(&path);
@@ -650,25 +670,31 @@ impl HostView {
 
     /// Stop what loads, or else leave the text, or else close it.
     fn escape(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.loading.is_some() || self.reading.is_some() {
+        if self.busy() {
             self.loading = None;
+            self.git.loading = None;
             self.reading = None;
             self.goal = None;
             self.stale = false;
             self.anew = false;
             self.asked = self.file.as_ref().map(|file| file.path.clone());
+            self.git.asked = self.git.patch.as_ref().map(|patch| patch.subject.clone());
             if let Some(tree) = &mut self.tree {
                 tree.settle();
             }
         } else if self.text_focus.is_focused(w) {
             w.focus(&self.focus, cx);
-        } else if self.file.is_some() || self.file_error.is_some() {
+        } else if self.file.is_some() || self.git.patch.is_some() || self.file_error.is_some() {
             self.close_file(cx);
         } else {
             return false;
         }
         cx.notify();
         true
+    }
+
+    fn busy(&self) -> bool {
+        self.loading.is_some() || self.reading.is_some() || self.git.loading.is_some()
     }
 
     /// The text takes Tab for itself.
@@ -706,7 +732,9 @@ impl HostView {
                         self.refresh(cx);
                         true
                     }
-                    _ => !in_text && self.tree_key(key, e.is_held, cx),
+                    _ if in_text => false,
+                    _ if self.git.mode != Mode::Files => self.git_key(key, e.is_held, cx),
+                    _ => self.tree_key(key, e.is_held, cx),
                 }
             };
         if used {
@@ -843,6 +871,8 @@ impl HostView {
         div()
             .flex_none()
             .flex()
+            // In a narrow dock the modes get a row of their own.
+            .flex_wrap()
             .items_center()
             .gap_1()
             .px_2()
@@ -853,7 +883,7 @@ impl HostView {
                 div()
                     .id("host-folder")
                     .flex_1()
-                    .min_w_0()
+                    .min_w(px(100.))
                     .tooltip(tip(label.clone()))
                     .child(path_end(label)),
             )
@@ -877,6 +907,7 @@ impl HostView {
                 cx,
                 |view, cx| view.copy_path(cx),
             ))
+            .child(self.modes(cx))
     }
 
     fn tree(&self, ui: UiColors, cx: &Context<Self>) -> Div {
@@ -923,19 +954,18 @@ impl Render for HostView {
         let ui = prefs.colors().ui();
         let lists = self.tree.iter().flat_map(|tree| tree.lists.values());
         let left_out = lists.fold(false, |some, list| some | list.left_out);
-        let mut errors = vec![&self.tree_error, &self.file_error];
-        // Without a connection both say the same.
+        let errors = [&self.tree_error, &self.git.error, &self.file_error];
+        let mut errors: Vec<_> = errors.into_iter().flatten().collect();
+        // Without a connection all say the same.
         errors.dedup();
-        let errors = errors.into_iter().flatten().map(|text| notice(ui, text));
-        let partial = self.file.as_ref().is_some_and(Shown::is_partial);
-        let partial = if partial {
+        let errors = errors.into_iter().map(|text| notice(ui, text));
+        let partial = if self.is_partial() {
             tr("Partial preview  ·  ")
         } else {
             ""
         };
         let state = format!("{partial}{}", tr("Read only"));
         let percent = self.percent.filter(|_| self.reading.is_some());
-        let busy = self.loading.is_some() || self.reading.is_some();
         div()
             .id("host-files")
             .track_focus(&self.focus)
@@ -960,14 +990,19 @@ impl Render for HostView {
             .text_color(rgb(ui.text))
             .child(self.bar(ui, cx))
             .children(errors)
-            .child(self.tree(ui, cx))
-            .children(left_out.then(|| notice(ui, tr("Some names are not shown."))))
+            .map(|pane| match self.git.mode {
+                Mode::Files => pane
+                    .child(self.tree(ui, cx))
+                    .children(left_out.then(|| notice(ui, tr("Some names are not shown.")))),
+                Mode::Changes | Mode::History => pane.child(self.git_list(ui, cx)),
+            })
+            .children(self.git.patch.as_ref().map(|p| self.patch(p, ui, cx)))
             .children(self.file.as_ref().map(|file| self.preview(file, ui, cx)))
             .child(
                 status_bar(ui, cx)
                     .justify_between()
                     .child(crate::speech::text(state))
-                    .children(busy.then(|| tr("Loading…")))
+                    .children(self.busy().then(|| tr("Loading…")))
                     .children(percent.map(|percent| format!("{percent}%"))),
             )
     }

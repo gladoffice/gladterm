@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "Palvelimen tiedostoille ei vielä ole esikatselua.",
   "Links are not followed here.": "Linkkejä ei seurata täällä.",
   "Too many folders are open on this host. Close one and try again.": "Tällä palvelimella on auki liian monta kansiota. Sulje yksi ja yritä uudelleen.",
+  "Git is missing on this host.": "Git puuttuu tältä palvelimelta.",
   "The gladterm command is missing on this host.": "Komento gladterm puuttuu tältä palvelimelta.",
   "Files on {}": "Tiedostot: {}",
   "Some names are not shown.": "Joitakin nimiä ei näytetä.",

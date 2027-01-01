@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "暂不支持预览主机上的文件。",
   "Links are not followed here.": "这里不会跟随链接。",
   "Too many folders are open on this host. Close one and try again.": "此主机上打开的文件夹过多。请关闭一个后重试。",
+  "Git is missing on this host.": "此主机上缺少Git。",
   "The gladterm command is missing on this host.": "此主机上缺少gladterm命令。",
   "Files on {}": "{}上的文件",
   "Some names are not shown.": "部分名称未显示。",

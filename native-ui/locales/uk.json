@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "Попереднього перегляду файлів на вузлі поки немає.",
   "Links are not followed here.": "Переходу за посиланнями тут немає.",
   "Too many folders are open on this host. Close one and try again.": "На цьому вузлі відкрито забагато тек. Закрийте одну й спробуйте ще раз.",
+  "Git is missing on this host.": "На цьому вузлі немає Git.",
   "The gladterm command is missing on this host.": "На цьому вузлі немає команди gladterm.",
   "Files on {}": "Файли на {}",
   "Some names are not shown.": "Деякі імена не показано.",

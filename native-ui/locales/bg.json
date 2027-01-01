@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "Още няма преглед за файлове на хост.",
   "Links are not followed here.": "Връзките не се следват тук.",
   "Too many folders are open on this host. Close one and try again.": "Отворени са твърде много папки на този хост. Затворете една и опитайте отново.",
+  "Git is missing on this host.": "Git липсва на този хост.",
   "The gladterm command is missing on this host.": "Командата gladterm липсва на този хост.",
   "Files on {}": "Файлове на {}",
   "Some names are not shown.": "Някои имена не са показани.",

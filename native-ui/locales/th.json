@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "ยังไม่มีตัวอย่างสำหรับไฟล์บนโฮสต์",
   "Links are not followed here.": "ที่นี่จะไม่ตามลิงก์",
   "Too many folders are open on this host. Close one and try again.": "เปิดโฟลเดอร์บนโฮสต์นี้มากเกินไป ปิดหนึ่งรายการแล้วลองอีกครั้ง",
+  "Git is missing on this host.": "ไม่มี Git บนโฮสต์นี้",
   "The gladterm command is missing on this host.": "ไม่มีคำสั่ง gladterm บนโฮสต์นี้",
   "Files on {}": "ไฟล์บน {}",
   "Some names are not shown.": "ชื่อบางรายการไม่ได้แสดง",

@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "עדיין אין תצוגה מקדימה לקבצים במארח.",
   "Links are not followed here.": "כאן לא עוקבים אחרי קישורים.",
   "Too many folders are open on this host. Close one and try again.": "יותר מדי תיקיות פתוחות במארח הזה. סגרו אחת ונסו שוב.",
+  "Git is missing on this host.": "Git חסר במארח הזה.",
   "The gladterm command is missing on this host.": "הפקודה gladterm חסרה במארח הזה.",
   "Files on {}": "קבצים ב־{}",
   "Some names are not shown.": "חלק מהשמות אינם מוצגים.",

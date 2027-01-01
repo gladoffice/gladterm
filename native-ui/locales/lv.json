@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "Resursdatora datnēm vēl nav priekšskatījuma.",
   "Links are not followed here.": "Saitēm šeit neseko.",
   "Too many folders are open on this host. Close one and try again.": "Šajā resursdatorā ir atvērts pārāk daudz mapju. Aizveriet vienu un mēģiniet vēlreiz.",
+  "Git is missing on this host.": "Šajā resursdatorā trūkst Git.",
   "The gladterm command is missing on this host.": "Šajā resursdatorā trūkst komandas gladterm.",
   "Files on {}": "Datnes resursdatorā {}",
   "Some names are not shown.": "Daži nosaukumi netiek rādīti.",

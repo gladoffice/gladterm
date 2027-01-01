@@ -2063,6 +2063,7 @@
   "No preview for files on a host yet.": "Náhled souborů na hostiteli zatím není.",
   "Links are not followed here.": "Odkazy se tu nenásledují.",
   "Too many folders are open on this host. Close one and try again.": "Na tomto hostiteli je otevřeno příliš mnoho složek. Jednu zavřete a zkuste to znovu.",
+  "Git is missing on this host.": "Na tomto hostiteli chybí Git.",
   "The gladterm command is missing on this host.": "Na tomto hostiteli chybí příkaz gladterm.",
   "Files on {}": "Soubory na {}",
   "Some names are not shown.": "Některé názvy nejsou zobrazeny.",

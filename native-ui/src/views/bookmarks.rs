@@ -338,7 +338,7 @@ pub(super) fn rows<C: Clone + 'static>(
         let row = rows.push(label, "", Some(open(path.clone())));
         row.full = Some(full.into());
         row.path = place.map(Into::into);
-        row.bookmark = Some(path.clone());
+        row.target = Some(path.clone());
         row.gone = gone;
         row.submenu = Some(Box::new(more));
     }
@@ -714,7 +714,7 @@ mod tests {
                 more.push("Rename", "", Some("rename"));
                 more.push("Remove", "", Some("remove"));
                 let row = rows.push("shop", "", Some(*name));
-                row.bookmark = Some(name.into());
+                row.target = Some(name.into());
                 row.submenu = Some(Box::new(more));
             }
             rows
@@ -738,9 +738,38 @@ mod tests {
         menu.replace(0..3, rows(&["b", "a"]));
         assert_eq!(press(&mut menu, "enter").1, Some("a"));
         menu.replace(0..3, rows(&["b"]));
-        assert_eq!(press(&mut menu, "enter").1, Some("other"));
+        assert_eq!(press(&mut menu, "enter").1, None);
+        press(&mut menu, "up");
         menu.replace(0..2, Actions::wide(Default::default()));
         assert_eq!(press(&mut menu, "enter").1, Some("other"));
         assert_eq!(press(&mut menu, "right"), (false, None));
+    }
+
+    #[test]
+    fn a_second_return_after_a_move_to_the_end_removes_nothing() {
+        // A filter shows only this one, so its row stays where it is.
+        let rows = |last: bool| {
+            let mut more = Actions::wide(Default::default());
+            more.push("Move down", "", (!last).then_some("down"));
+            more.push("Remove", "", Some("remove"));
+            let mut rows = Actions::wide(Default::default());
+            let row = rows.push("a", "", Some("a"));
+            row.target = Some("a".into());
+            row.submenu = Some(Box::new(more));
+            rows
+        };
+        let mut menu = rows(false);
+        let press = |menu: &mut Actions<_>, key| {
+            menu.key(&gpui::KeyDownEvent {
+                keystroke: gpui::Keystroke::parse(key).unwrap(),
+                is_held: false,
+                prefer_character_input: false,
+            })
+        };
+        press(&mut menu, "down");
+        press(&mut menu, "right");
+        assert_eq!(press(&mut menu, "enter"), Some(Some("down")));
+        menu.replace(0..1, rows(true));
+        assert_eq!(press(&mut menu, "enter"), Some(Some("a")));
     }
 }

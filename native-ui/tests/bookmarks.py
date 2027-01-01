@@ -218,6 +218,20 @@ def edited(cli):
     keys("Up", "Return")
     address(cli, WORK / "store")
 
+    # A press belongs to its row, also if another one is there at the release.
+    for name in ("one", "three"):
+        (WORK / name).mkdir()
+    folder(cli, HOME.resolve())
+    save(folders=[{"path": str(WORK / name)} for name in ("one", "two", "three")])
+    open_menu()
+    x("mousemove", 120, 249, "mousedown", 1)
+    cli.text("file", "rename", WORK / "one", "two")
+    listed("folders", ("two", None), ("three", None))
+    x("sleep", 0.5, "mouseup", 1, "sleep", 0.5)
+    address(cli, HOME.resolve())
+    keys("Escape", "Escape")
+    (WORK / "two").rmdir()
+
     # A file takes only its own bookmark along.
     gone = [{"path": str(WORK / name)} for name in ("one", "two")]
     save(folders=gone, files=gone[:1])

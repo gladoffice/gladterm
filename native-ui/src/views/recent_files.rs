@@ -145,6 +145,7 @@ fn choices<'a>(paths: impl IntoIterator<Item = &'a PathBuf>, query: &str) -> Act
         let item = actions.push(name.clone(), "", Some(Choice::File(path.clone())));
         item.full = Some(format!("{name} · {folder}").into());
         item.path = Some(folder.into());
+        item.target = Some(path.clone());
     }
     // Without a match, a path that is being typed needs no menu.
     let files = !actions.is_empty();
@@ -402,6 +403,34 @@ mod tests {
             other.clone(),
         ];
         assert_eq!(available(paths, Some(&current)), [other]);
+    }
+
+    #[test]
+    fn nothing_is_selected_when_the_row_of_the_cursor_goes() {
+        let path = std::env::temp_dir().join("a");
+        let press = |menu: &mut Actions<Choice>, key| {
+            menu.key(&KeyDownEvent {
+                keystroke: gpui::Keystroke::parse(key).unwrap(),
+                is_held: false,
+                prefer_character_input: false,
+            })
+        };
+        // The last bookmark becomes the only recent file, or is nowhere.
+        for (after, kept) in [(vec![&path], true), (vec![], false)] {
+            let mut menu = Actions::wide(Default::default());
+            menu.push("Bookmarks", "", None);
+            let row = menu.push("a", "", Some(Choice::Bookmark(path.clone(), Edit::Remove)));
+            row.target = Some(path.clone());
+            let end = menu.len();
+            menu.replace(end..end, choices([], ""));
+            press(&mut menu, "down");
+            let all = menu.len();
+            menu.replace(0..all, choices(after, ""));
+            assert_eq!(menu.entered(), kept);
+            let chosen = press(&mut menu, "enter").flatten();
+            assert!(!matches!(chosen, Some(Choice::Clear)));
+            assert_eq!(matches!(chosen, Some(Choice::File(_))), kept);
+        }
     }
 
     #[test]

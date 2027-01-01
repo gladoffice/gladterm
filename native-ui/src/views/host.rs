@@ -762,7 +762,7 @@ impl HostView {
         let name = plain(&line.entry.name);
         let path = line.path.clone();
         div()
-            .id(("host-entry", at))
+            .id(format!("host-entry {path:?}"))
             .role(Role::TreeItem)
             .aria_label(name.clone())
             .aria_level(line.depth)

@@ -218,7 +218,7 @@ impl FormView {
             {
                 // The answer on its way already has its text. Composed text and
                 // the menu of the field do not come through `drops_key`.
-                if view.confirming || unread {
+                if view.busy() || unread {
                     return view.fill(cx);
                 }
                 view.picks.text = text;
@@ -286,6 +286,11 @@ impl FormView {
         self.opened = self.page;
         self.tabs.scroll_to_item(self.form.tab);
         self.fill(cx);
+    }
+
+    /// An answer is on its way. Until it arrives or fails nothing here changes.
+    fn busy(&self) -> bool {
+        self.confirming || self.sending.is_some()
     }
 
     pub(super) fn opened(&self) -> usize {
@@ -721,7 +726,8 @@ impl Client {
     /// while nobody can see the form. Returns whether the last one can be written.
     pub(crate) fn stop_form(&mut self, cx: &mut Context<Self>) -> bool {
         let sending = self.form().and_then(|view| {
-            view.confirming = false;
+            // The service of OpenCode still has its answer.
+            view.confirming &= view.asked.is_some();
             view.sending.take()
         });
         let lost = sending.is_some_and(|mut sending| sending.withdraw());
@@ -824,9 +830,14 @@ impl Client {
         }
     }
 
+    /// The form for every choice, other page and answer.
+    fn free_form(&mut self) -> Option<&mut FormView> {
+        self.form().filter(|view| !view.busy())
+    }
+
     fn pick_answer(&mut self, row: usize, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(view) = self.form() else { return };
-        if view.sending.is_some() || view.form.kind == Kind::Submit {
+        let Some(view) = self.free_form() else { return };
+        if view.form.kind == Kind::Submit {
             return;
         }
         let own = view.form.text_row() == Some(row);
@@ -871,7 +882,7 @@ impl Client {
 
     /// Every write starts here, after a click or key of the user.
     fn answer_form(&mut self, goal: Goal, w: &mut Window, cx: &mut Context<Self>) {
-        if !self.form_visible() {
+        if !self.form_visible() || self.free_form().is_none() {
             return;
         }
         if self.composing(cx) {
@@ -894,9 +905,6 @@ impl Client {
         let source = self.request_source(cx);
         let session = self.chat.as_ref().unwrap().asked_in;
         let view = self.form().unwrap();
-        if view.sending.is_some() {
-            return;
-        }
         let shown = (view.form.clone(), session);
         let plan = view
             .plan
@@ -1035,7 +1043,7 @@ impl Client {
             Kind::Permission => permission_colors(theme.ui()),
             _ => theme.ui(),
         };
-        let sending = view.sending.is_some();
+        let sending = view.busy();
         let room = self.area.unwrap().h;
         let agy = matches!(
             self.chat.as_ref().unwrap().harness.detector,

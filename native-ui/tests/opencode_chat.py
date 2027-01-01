@@ -3,10 +3,11 @@
 import json
 import os
 import shutil
+import signal
 import subprocess as sp
 import sys
 import threading
-from contextlib import closing
+from contextlib import closing, contextmanager, suppress
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -23,6 +24,27 @@ from ui.wire import Connection
 
 ALLOW = (250, 193, 138)
 SETTINGS = '{\n  // Mine\n  "plugins": ["-opencode.notifications",],\n}\n'
+
+
+@contextmanager
+def frozen():
+    """Let OpenCode take nothing for a while. Others on this computer go on."""
+    home = f"HOME={Path.home()}".encode()
+    pids = []
+    for process in Path("/proc").glob("[0-9]*"):
+        with suppress(OSError):
+            program = os.readlink(process / "exe").rpartition("/")[2]
+            variables = (process / "environ").read_bytes().split(b"\0")
+            if "opencode" in program and home in variables:
+                pids.append(int(process.name))
+    assert pids, "OpenCode is not running"
+    try:
+        for pid in pids:
+            os.kill(pid, signal.SIGSTOP)
+        yield
+    finally:
+        for pid in pids:
+            os.kill(pid, signal.SIGCONT)
 
 
 class Provider(opencode_acp.Provider):
@@ -71,6 +93,8 @@ class Provider(opencode_acp.Provider):
                     },
                 ),
             }
+            color = calls["ask"][1]["questions"][0]
+            calls["ask two"] = ("question", {"questions": [color, size]})
             calls["ask both"] = (*calls["ask"], "question", {"questions": [size]})
             if text in calls:
                 both = calls[text]
@@ -178,6 +202,25 @@ def exercise(api, sid, project, provider, log):
     ask("ask", choose)
     assert "Blue" in provider.results[-1] and "Red" not in provider.results[-1]
 
+    def choose_pages():
+        # While the answers are on their way no choice and no page changes.
+        wait("question", lambda: action(ACCENT, 490, 690))
+        x("key", "Tab", "sleep", 0.8, "key", "2", "Return")
+        x("sleep", 0.5, "key", "2", "Return", "sleep", 0.5)
+        with frozen():
+            x("key", "Return", "sleep", 0.5)
+            at_rest()
+            sent = screen().tobytes()
+            x("key", "Left", "1", "Return", "sleep", 0.5)
+            at_rest()
+            assert screen().tobytes() == sent, "changed during the delivery"
+            screen().save(ROOT / "native-ui/target/chat-opencode-sending.png")
+
+    ask("ask two", choose_pages)
+    names = ("Red", "Blue", "Small", "Large")
+    found = [name for name in names if name in provider.results[-1]]
+    assert found == ["Blue", "Large"], provider.results[-1]
+
     def choose_both():
         # Another question waits behind the first and keeps the keyboard. Keys
         # on their way do not answer it.
@@ -193,11 +236,7 @@ def exercise(api, sid, project, provider, log):
 
     x("key", "ctrl+shift+e")
     ask("ask both", choose_both)
-    found = [
-        name
-        for name in ("Red", "Blue", "Small", "Large")
-        if name in provider.results[-1]
-    ]
+    found = [name for name in names if name in provider.results[-1]]
     assert found == ["Blue", "Large"], provider.results[-1]
 
     # Chat follows /new. The next message belongs to the new conversation.

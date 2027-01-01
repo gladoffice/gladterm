@@ -22,31 +22,29 @@ impl Source {
     }
 }
 
-impl Page {
-    pub(in crate::tabs) fn source_name(self, kind: Kind) -> &'static str {
-        match self {
-            Self::Keys => "keys.json",
-            Self::Hosts => "hosts.json",
-            Self::Acp => kind.file(),
-            Self::Plugins => "plugins/",
-            _ => "settings.json",
-        }
+pub(in crate::tabs) fn source_name(page: Page, kind: Kind) -> &'static str {
+    match page {
+        Page::Keys => "keys.json",
+        Page::Hosts => "hosts.json",
+        Page::Acp => kind.file(),
+        Page::Plugins => "plugins/",
+        _ => "settings.json",
     }
+}
 
-    // A file that does not exist yet reads as an empty one.
-    fn read_file(self, kind: Kind) -> anyhow::Result<String> {
-        let name = self.source_name(kind);
-        let file = crate::plugin_paths::config_dir()
-            .and_then(|dir| std::fs::read_to_string(dir.join(name)));
-        match file {
-            Err(e) if e.kind() == ErrorKind::NotFound => Ok(match self {
-                Self::Hosts | Self::Acp => "[]",
-                _ => "{}",
-            }
-            .into()),
-            file => file.map_err(|e| {
-                anyhow::anyhow!("{} · {e}", msg("Check permissions for {}", &[&name]))
-            }),
+// A file that does not exist yet reads as an empty one.
+fn read_file(page: Page, kind: Kind) -> anyhow::Result<String> {
+    let name = source_name(page, kind);
+    let file =
+        crate::plugin_paths::config_dir().and_then(|dir| std::fs::read_to_string(dir.join(name)));
+    match file {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(match page {
+            Page::Hosts | Page::Acp => "[]",
+            _ => "{}",
+        }
+        .into()),
+        file => {
+            file.map_err(|e| anyhow::anyhow!("{} · {e}", msg("Check permissions for {}", &[&name])))
         }
     }
 }
@@ -70,7 +68,7 @@ pub(super) fn select_themes(
 }
 
 pub(super) fn on_disk() -> anyhow::Result<Preferences> {
-    let text = Page::Appearance.read_file(Kind::default())?;
+    let text = read_file(Page::Appearance, Kind::default())?;
     Ok(Preferences::parse(text.as_bytes(), "settings.json")?.0)
 }
 
@@ -154,7 +152,7 @@ impl Editor {
         card.child(
             row()
                 .child(crate::icon!("code-xml", 18.))
-                .child(crate::speech::text(page.source_name(self.kind))),
+                .child(crate::speech::text(source_name(page, self.kind))),
         )
         .child(
             div()
@@ -203,7 +201,7 @@ impl SettingsWindow {
         let editor = &mut self.editor;
         let independent = matches!(page, Page::Keys | Page::Hosts | Page::Acp);
         let text = if independent {
-            match page.read_file(editor.kind) {
+            match read_file(page, editor.kind) {
                 Ok(text) => text,
                 // An empty field would look like an empty file.
                 Err(e) => return self.unreadable_source(e, cx),
@@ -220,7 +218,7 @@ impl SettingsWindow {
             self.hosts.stop_pairing(cx);
         }
         let focus = cx.focus_handle();
-        let name = page.source_name(editor.kind);
+        let name = source_name(page, editor.kind);
         let original = independent.then(|| text.clone());
         let field = cx.new(|cx| Draft::code(text.into(), name.into(), focus.clone(), cx));
         editor.source = Some(Source {
@@ -250,9 +248,9 @@ impl SettingsWindow {
         let source = self.editor.source.as_ref().unwrap();
         let text = source.field.read(cx).file().to_string();
         let kind = self.editor.kind;
-        let name = self.page.source_name(kind);
+        let name = source_name(self.page, kind);
         if let Some(original) = &source.original {
-            let error = match self.page.read_file(kind) {
+            let error = match read_file(self.page, kind) {
                 Ok(disk) if disk == *original => None,
                 Ok(_) => Some(changed(name)),
                 Err(e) => Some(e.to_string()),

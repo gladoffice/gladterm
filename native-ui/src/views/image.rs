@@ -62,6 +62,8 @@ pub(crate) struct Picture(Result<Decoded, Failure>);
 #[derive(Debug)]
 struct Decoded {
     image: Arc<RenderImage>,
+    /// See `edged`.
+    edged: Option<Arc<RenderImage>>,
     /// If text follows the theme. Black pixels of `image` are text.
     tint: Option<Arc<Mutex<Tint>>>,
     /// How often an animation plays, unless it never ends.
@@ -538,6 +540,7 @@ impl Picture {
                 next: None,
             }))),
             image,
+            edged: None,
             rounds: None,
             format: String::new(),
             original: None,
@@ -564,6 +567,7 @@ impl Picture {
         let mut frames = vec![Frame::new(image)];
         swap_channels(&mut frames);
         Self(Ok(Decoded {
+            edged: edged(&frames),
             image: Arc::new(RenderImage::new(frames)),
             tint: None,
             rounds: None,
@@ -665,7 +669,12 @@ impl Picture {
             div()
                 .absolute()
                 .size_full()
-                .child(shown(image.clone(), picture.rounds, cx))
+                .child(shown(
+                    image.clone(),
+                    picture.edged.clone(),
+                    picture.rounds,
+                    cx,
+                ))
                 .children(live.map(|video| viewport.player.place(video)))
                 .child(hand(&viewport.scroll)),
             cx,
@@ -674,10 +683,28 @@ impl Picture {
     }
 }
 
+/// Small pictures share a texture, and an enlarged one would blend its border with
+/// what lies beside it. This copy has its outermost pixels twice.
+fn edged(frames: &[Frame]) -> Option<Arc<RenderImage>> {
+    let [frame] = frames else { return None };
+    let (width, height) = frame.buffer().dimensions();
+    if width.max(height) > 512 {
+        return None;
+    }
+    let inside = |at: u32, side: u32| at.saturating_sub(1).min(side - 1);
+    let pixels = RgbaImage::from_fn(width + 2, height + 2, |x, y| {
+        *frame
+            .buffer()
+            .get_pixel(inside(x, width), inside(y, height))
+    });
+    Some(Arc::new(RenderImage::new([Frame::new(pixels)])))
+}
+
 /// GPUI's own element draws the window at every refresh of the screen while an
 /// animation plays, and it only logs that a picture cannot be drawn.
 fn shown(
     image: Arc<RenderImage>,
+    edged: Option<Arc<RenderImage>>,
     rounds: Option<NonZeroU32>,
     cx: &Context<Views>,
 ) -> impl IntoElement + use<> {
@@ -688,7 +715,15 @@ fn shown(
         move |bounds, index, w, cx| {
             let area = ObjectFit::Contain.get_bounds(bounds, image.size(index));
             let id = image.id.0;
-            let drawn = w.paint_image(bounds, area, Default::default(), image, index, false);
+            let (whole, image) = match edged {
+                Some(edged) => {
+                    let pixel = area.size.width / image.size(0).width.0 as f32;
+                    (area.dilate(pixel), edged)
+                }
+                None => (area, image),
+            };
+            let clip = bounds.intersect(&area);
+            let drawn = w.paint_image(clip, whole, Default::default(), image, index, false);
             if drawn.is_err() {
                 // Some graphics chips take shorter sides than MAX_SIDE. A view
                 // cannot ask for another drawing during this one.
@@ -832,6 +867,7 @@ fn decode(bytes: &[u8]) -> Result<Decoded, Failure> {
         editable: format
             .is_some_and(|format| render::writable(format) && !several_pictures(bytes, format))
             && frames.len() == 1,
+        edged: edged(&frames),
         image: Arc::new(RenderImage::new(frames)),
         tint: None,
         rounds,

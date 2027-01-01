@@ -1,5 +1,5 @@
 //! Search control labels in both languages without examining terminal contents.
-use super::{CATALOG, Page, SettingsWindow, Widget};
+use super::{CATALOG, Page, Section, SettingsWindow, Widget};
 use crate::{
     agents::Kind,
     chat_view::{Draft, TextEdit},
@@ -276,7 +276,7 @@ impl SettingsWindow {
             let control = hit.control;
             let preference = matches!(hit.target, Target::Preference(..));
             let spec = control.spec();
-            let title = format!("{}  /  {}", tr(hit.page.label()), hit.detail);
+            let title = format!("{}  /  {}", tr(&Section::of(hit.page).title), hit.detail);
             let jump = crate::button::button(("match", i), title.clone())
                 .flex()
                 .items_center()

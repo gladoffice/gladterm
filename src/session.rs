@@ -271,6 +271,25 @@ impl Client {
     }
 }
 
+const EVENTS: &str = "events-";
+const EVENTS_RANDOM: usize = 16;
+
+/// Remove what a service left behind that could not clean up. Call this only
+/// before the first session of the only service with this folder.
+pub fn remove_old_events(directory: &Path) {
+    for entry in directory.read_dir().into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let tag = name.to_str().and_then(|name| name.strip_prefix(EVENTS));
+        if tag.is_some_and(|tag| {
+            tag.len() == EVENTS_RANDOM && tag.bytes().all(|b| b.is_ascii_alphanumeric())
+        }) && entry.file_type().is_ok_and(|kind| kind.is_dir())
+        {
+            // The next start tries again.
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 pub struct Events {
     pub inline_cwd: Option<String>,
     pub dir: tempfile::TempDir,
@@ -294,7 +313,7 @@ impl Events {
 
     fn new(directory: &Path, reader: String, inline_cwd: Option<String>) -> io::Result<Self> {
         let mut dir = tempfile::Builder::new();
-        dir.prefix("events-").rand_bytes(16);
+        dir.prefix(EVENTS).rand_bytes(EVENTS_RANDOM);
         // On Windows it inherits the rules of the private directory.
         #[cfg(unix)]
         dir.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
@@ -1655,6 +1674,26 @@ termios.tcsetattr(0, termios.TCSANOW, old)
         };
         let test = timeout(Duration::from_secs(20), test);
         task::LocalSet::new().run_until(test).await.unwrap();
+    }
+
+    #[test]
+    fn only_old_event_folders_are_removed() {
+        let root = tempfile::tempdir().unwrap();
+        let mut events = Events::new(root.path(), "test".into(), None).unwrap();
+        // As if the service had been killed.
+        events.dir.disable_cleanup(true);
+        let old = events.dir.path().to_owned();
+        drop(events);
+        assert!(old.join("events.jsonl").exists());
+        let others = ["windows", "events-notes", "events-0123456789-bcdef"];
+        for name in others {
+            std::fs::create_dir(root.path().join(name)).unwrap();
+        }
+        let file = root.path().join("events-0123456789abcdef");
+        std::fs::write(&file, "").unwrap();
+        remove_old_events(root.path());
+        assert!(!old.exists() && file.exists());
+        assert!(others.iter().all(|name| root.path().join(name).is_dir()));
     }
 
     #[test]

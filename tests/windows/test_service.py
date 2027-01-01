@@ -502,8 +502,13 @@ class Service(unittest.TestCase):
                 return False
 
         until(replaced, "programs that nobody uses", 10)
+        # What a service leaves behind when Windows ends it at a sign-out.
+        old = home / "run/gladterm/run/events-0123456789abcdef"
+        old.mkdir()
+        (old / "events.jsonl").write_text("{}\n")
         again = second()
         self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertFalse(old.exists())
         self.assertEqual(second("list").stdout.strip(), "")
         self.assertEqual(second("stop").returncode, 0)
 

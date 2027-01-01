@@ -52,11 +52,14 @@ impl Location {
         self.assigned.as_deref() == Some(text)
     }
 
-    /// The folder in the field, read like the address of Files. Nothing there is
-    /// relative to another folder.
+    /// What the field says, read like the address of Files.
+    pub(super) fn typed<'a>(&self, text: &'a str) -> &'a Path {
+        views::typed(text, self.assigned.as_deref().unwrap_or_default())
+    }
+
+    /// The folder in the field. Nothing there is relative to another folder.
     pub(super) fn folder(&self, text: &str) -> PathBuf {
-        let shown = self.assigned.as_deref().unwrap_or_default();
-        views::resolve(Path::new(""), views::typed(text, shown)).unwrap_or_default()
+        views::resolve(Path::new(""), self.typed(text)).unwrap_or_default()
     }
 
     /// Whether the user chose this folder instead of a terminal.
@@ -441,6 +444,12 @@ fn a_folder_reads_like_the_address_of_files() {
     for text in ["", " ", "src", "./src", "~backup"] {
         assert!(!place.folder(text).is_absolute(), "{text}");
     }
+    // The next search starts with what this one has understood.
+    let typed = place.typed(" /work \n").to_str().unwrap().to_owned();
+    assert_eq!(typed, "/work");
+    place.assigned = Some(typed.clone());
+    assert_eq!(place.folder(&typed), Path::new("/work"));
     place.assigned = Some("/work ".into());
+    assert_eq!(place.typed("/work "), Path::new("/work "));
     assert_eq!(place.folder("/work "), Path::new("/work "));
 }

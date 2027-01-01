@@ -931,6 +931,9 @@ fn persist(
         // The lock keeps two GladTerm windows from saving at the same time.
         let _lock = files::lock_to_save(&current).map_err(|error| match error {
             fs::TryLockError::WouldBlock => changed(),
+            fs::TryLockError::Error(error) if error.kind() == io::ErrorKind::TimedOut => {
+                io::Error::other(tr("Wait for Files to finish updating, then save again."))
+            }
             fs::TryLockError::Error(error) => error,
         })?;
         let unchanged = original.unchanged(&mut current)?;

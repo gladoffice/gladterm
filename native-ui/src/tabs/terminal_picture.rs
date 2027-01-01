@@ -191,6 +191,8 @@ impl Tabs {
                 let Some(path) = picker.await.ok().transpose()?.flatten() else {
                     return Ok(None);
                 };
+                let picture = png(&image)?;
+                // Right before the save, as another program can take the name.
                 if !files::dialog_confirmed(&path) && path.symlink_metadata().is_ok() {
                     bail!(crate::i18n::tr(
                         "That name is taken. Choose a different name."
@@ -202,7 +204,7 @@ impl Tabs {
                     replace: true,
                 };
                 let mut new = NewPicture::create(&place)?;
-                new.file.write_all(&png(&image)?)?;
+                new.file.write_all(&picture)?;
                 new.save().map(Some)
             });
             let saved = saved.await;

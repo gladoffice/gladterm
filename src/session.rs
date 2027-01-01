@@ -88,7 +88,7 @@ pub fn touch(program: &OsStr, cwd: Option<&Path>) -> io::Result<()> {
 /// Variables of other terminals. The first command can come from one, and its
 /// service would hand them on. Programs then expect that terminal, and tmux
 /// refuses to start.
-const FOREIGN: [&str; 31] = [
+const FOREIGN: [&str; 32] = [
     "TERM_PROGRAM",
     "TERM_PROGRAM_VERSION",
     "TERM_SESSION_ID",
@@ -120,6 +120,9 @@ const FOREIGN: [&str; 31] = [
     "LC_TERMINAL_VERSION",
     "WT_PROFILE_ID",
     "WT_SESSION",
+    // Our launcher sets it for Claude Code, which can start this service. It
+    // must not reach a tmux in a session.
+    "CLAUDE_CODE_FORCE_TERMINAL_IMAGES",
 ];
 
 fn open(

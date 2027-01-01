@@ -35,6 +35,11 @@ _gladterm_chat() {
             shift
             command "$cli" inline "$program" -- "$@"
         fi
+    elif [[ $1 == claude && -n ${GLADTERM_SESSION-} && -z ${TMUX-}${STY-} ]]; then
+        # Let it show pictures, as gladterm-claude does.
+        CLAUDE_CODE_IMAGE_THUMBNAILS=${CLAUDE_CODE_IMAGE_THUMBNAILS-1} \
+            CLAUDE_CODE_FORCE_TERMINAL_IMAGES=${CLAUDE_CODE_FORCE_TERMINAL_IMAGES-1} \
+            command "$@"
     else
         command "$@"
     fi

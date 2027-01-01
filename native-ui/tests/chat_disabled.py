@@ -58,11 +58,33 @@ def exercise(cli):
         sleep(0.7)
 
     with recording("object:announcement") as events:
-        # The report of this message comes after six seconds.
+        # Who leaves an enabled Chat right after sending finds no draft later.
         chat()
         x("type", "late")
         x("sleep", 0.5, "key", "Return")
-        wait("the message", lambda: agent.received() == paste("late"))
+        wait("the first message", lambda: agent.received() == paste("late"))
+        x("key", "F6")
+        wait("the terminal at once", lambda: view() == "terminal")
+        # Its report comes after six seconds.
+        sleep(8)
+        x("key", "F6")
+        wait("Chat again", lambda: view() == "chat")
+        sleep(0.7)
+        x("type", "next")
+        check_kept_draft("next")
+        # A draft that was never sent stays.
+        x("key", "F6")
+        wait("the terminal once more", lambda: view() == "terminal")
+        x("key", "F6")
+        wait("Chat once more", lambda: view() == "chat")
+        sleep(0.7)
+        check_kept_draft("next")
+        x("key", "ctrl+a", "BackSpace")
+
+        # The report of this message comes after six seconds.
+        x("type", "late")
+        x("sleep", 0.5, "key", "Return")
+        wait("the message", lambda: agent.received() == 2 * paste("late"))
         sent = monotonic()
         disable(cli)
         sleep(1)
@@ -70,7 +92,7 @@ def exercise(cli):
         x("key", "Return")
         wait("the terminal after the report", lambda: view() == "terminal")
         assert monotonic() - sent > 4
-        assert agent.received() == paste("late")
+        assert agent.received() == 2 * paste("late")
         cli.text(*agent.on("wait", "--timeout", 20))
         disable(cli, "false")
         chat()
@@ -82,7 +104,7 @@ def exercise(cli):
         # Nothing ever reports this one. Its draft stays, and nobody sends it again.
         x("type", "silent")
         x("sleep", 0.5, "key", "Return")
-        wait("two", lambda: agent.received() == paste("late") + paste("silent"))
+        wait("two", lambda: agent.received() == 2 * paste("late") + paste("silent"))
         disable(cli)
         sleep(5)
         assert view() == "chat"
@@ -100,7 +122,7 @@ def exercise(cli):
         # The user need not wait for the report. The draft stays in this case too.
         x("type", "silent")
         x("sleep", 0.5, "key", "Return")
-        written = paste("late") + 2 * paste("silent")
+        written = 2 * paste("late") + 2 * paste("silent")
         wait("three", lambda: agent.received() == written)
         disable(cli)
         sleep(1)

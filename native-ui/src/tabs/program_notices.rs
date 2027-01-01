@@ -6,7 +6,7 @@ use crate::wire;
 use gladterm_control::{commands::notification::Urgency, permission::Caller};
 use gpui::{Context, Entity, Task, Window};
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Deserialize)]
 #[serde(tag = "name", rename_all = "lowercase")]
@@ -233,6 +233,21 @@ impl Tabs {
             self.clear_notifications(&[old.message], cx);
             cx.notify();
         }
+    }
+
+    /// These terminals go to another window, which does not know their messages.
+    pub(super) fn dismiss_program_notices(&mut self, panes: &HashSet<u64>, cx: &mut Context<Self>) {
+        let pages = self.pages.iter().filter(|(key, _)| panes.contains(key));
+        let terminals: Vec<_> = pages
+            .map(|(_, page)| (Service::of(page.read(cx)), page.read(cx).view.id))
+            .collect();
+        let messages = self.program_notices.messages_of(&terminals);
+        for message in &messages {
+            self.take_back_notification(*message, cx);
+        }
+        self.clear_notifications(&messages, cx);
+        // Now, while this window can still tell the service.
+        self.close_program_notices(cx);
     }
 
     /// The user opened a message. It can belong to a program.

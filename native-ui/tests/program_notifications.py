@@ -152,15 +152,18 @@ def exercise(cli):
         assert events.next("notification.added")["text"] == "In front"
     assert texts() == []
 
-    # The service forgets those that left, even if the program wants no report.
+    # The service forgets it with the card, even if the program wants no report.
     def alive():
-        received.write_bytes(b"")
         send("i=q:p=alive;")
-        x("sleep", 0.3)
-        return received.read_bytes()
+        wait("an answer", lambda: received.read_bytes().endswith(b"\x1b\\"))
+        answer = received.read_bytes()
+        received.write_bytes(b"")
+        head = b"\x1b]99;i=q:p=alive;"
+        assert answer.startswith(head) and answer.count(b"\x1b]") == 1, answer
+        return answer[len(head) : -2]
 
-    wait("none is alive", lambda: alive() == b"\x1b]99;i=q:p=alive;\x1b\\")
-    received.write_bytes(b"")
+    assert alive() == b"8"
+    wait("none is alive", lambda: alive() == b"")
     cli.text("cli", "activate-pane", "--pane-id", first)
 
     cli.text("notification", "clear")

@@ -1,13 +1,17 @@
 //! What the menu of a picture in the terminal does. The program sent only the
 //! pixels, so another program gets a file that GladTerm writes.
-use super::{Tabs, notice::Notice};
+use super::{
+    Tabs,
+    notice::{Notice, png_item},
+};
 use crate::platform::{
     files::{self, NewPicture, Place},
     text::copied,
 };
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, bail};
 use gpui::{ClipboardItem, Context, RenderImage, Window, prelude::*};
 use image::{ImageFormat, RgbaImage};
+use sha2::Digest as _;
 use std::{
     fs,
     io::{self, Cursor, Write as _},
@@ -28,6 +32,8 @@ pub(crate) enum PictureUse {
 const PREFIX: &str = "terminal-picture-";
 /// A file stays this long after its last use, unless newer ones need the room.
 const AGE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+/// What was used in this time stays even without room, as it can be open.
+const RECENT: Duration = Duration::from_secs(24 * 60 * 60);
 const ROOM: u64 = 256 << 20;
 
 /// The whole picture in its own size. The graphics card has blue first.
@@ -49,27 +55,47 @@ fn name() -> String {
     format!("{PREFIX}{}", now.strftime("%Y-%m-%d-%H%M%S"))
 }
 
-/// The file with this picture, which can be there from an earlier use.
+fn hash(png: &[u8]) -> String {
+    let hash = sha2::Sha256::digest(png);
+    hash[..8].iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// The hash in a name that `store` gave. A copy by the user has another name.
+fn stored(name: &str) -> Option<&str> {
+    let (time, hash) = name
+        .strip_prefix(PREFIX)?
+        .strip_suffix(".png")?
+        .rsplit_once('-')?;
+    let digits = |c: u8| if c.is_ascii_digit() { b'0' } else { c };
+    let time: Vec<_> = time.bytes().map(digits).collect();
+    let hex = |c: u8| matches!(c, b'0'..=b'9' | b'a'..=b'f');
+    (time == b"0000-00-00-000000" && hash.len() == 16 && hash.bytes().all(hex)).then_some(hash)
+}
+
+/// The file with this picture, which can be there from an earlier use. Files
+/// that somebody changed or named are never used or removed.
 fn store(png: &[u8], dir: &Path, room: u64) -> io::Result<PathBuf> {
     files::create_private_dir(dir)?;
     if !files::private_dir(dir) {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     let now = SystemTime::now();
-    let mut old = Vec::new();
+    let wanted = hash(png);
+    let (mut same, mut old) = (None, Vec::new());
     for entry in fs::read_dir(dir)?.flatten() {
-        if entry.file_name().to_string_lossy().starts_with(PREFIX)
+        if let Some(hash) = entry.file_name().to_str().and_then(stored)
             && let Ok(info) = entry.metadata()
             && info.is_file()
         {
-            old.push((info.modified()?, info.len(), entry.path()));
+            let path = entry.path();
+            if hash == wanted && fs::read(&path).is_ok_and(|bytes| bytes == png) {
+                same = Some(path);
+            } else {
+                old.push((info.modified()?, info.len(), hash.to_owned(), path));
+            }
         }
     }
-    let same = old.iter().position(|(_, size, path)| {
-        *size == png.len() as u64 && fs::read(path).is_ok_and(|bytes| bytes == png)
-    });
-    let path = if let Some(i) = same {
-        let path = old.swap_remove(i).2;
+    let path = if let Some(path) = same {
         fs::File::options()
             .write(true)
             .open(&path)?
@@ -79,25 +105,25 @@ fn store(png: &[u8], dir: &Path, room: u64) -> io::Result<PathBuf> {
         // Only the user can read a temporary file, and it keeps its permissions.
         let mut file = tempfile::NamedTempFile::new_in(dir)?;
         file.write_all(png)?;
-        let name = name();
-        let mut path = dir.join(format!("{name}.png"));
-        let mut number = 1;
-        while let Err(e) = file.persist_noclobber(&path) {
-            if e.error.kind() != io::ErrorKind::AlreadyExists {
-                return Err(e.error);
-            }
-            file = e.file;
-            number += 1;
-            path = dir.join(format!("{name}-{number}.png"));
+        let path = dir.join(format!("{}-{wanted}.png", name()));
+        if let Err(e) = file.persist_noclobber(&path)
+            // Another click in the same second can have written it.
+            && !fs::read(&path).is_ok_and(|bytes| bytes == png)
+        {
+            return Err(e.error);
         }
         path
     };
     old.sort_by_key(|(time, ..)| std::cmp::Reverse(*time));
     let mut sum = png.len() as u64;
-    for (time, size, path) in old {
+    for (time, size, name, path) in old {
         sum += size;
-        if sum > room || now.duration_since(time).is_ok_and(|age| age > AGE) {
-            let _ = fs::remove_file(path);
+        let age = now.duration_since(time).unwrap_or_default();
+        if age > AGE || sum > room && age > RECENT {
+            sum -= size;
+            if fs::read(&path).is_ok_and(|bytes| hash(&bytes) == name) {
+                let _ = fs::remove_file(path);
+            }
         }
     }
     Ok(path)
@@ -113,8 +139,8 @@ impl Tabs {
     ) {
         match how {
             PictureUse::CopyImage => {
-                let bytes = cx.background_spawn(async move { png(&image) });
-                return self.copy_png(bytes, cx);
+                let item = cx.background_spawn(async move { Ok(png_item(png(&image)?)) });
+                return self.copy_item(item, cx);
             }
             PictureUse::Save => return self.save_terminal_picture(image, cx),
             _ => {}
@@ -165,8 +191,12 @@ impl Tabs {
                 let Some(path) = picker.await.ok().transpose()?.flatten() else {
                     return Ok(None);
                 };
-                // The dialog asks before it gives the name of an existing file.
-                let replace = true;
+                let replace = files::dialog_confirmed(&path);
+                if !replace && path.symlink_metadata().is_ok() {
+                    bail!(crate::i18n::tr(
+                        "That name is taken. Choose a different name."
+                    ));
+                }
                 let mut new = NewPicture::create(&Place::File { path, replace })?;
                 new.file.write_all(&png(&image)?)?;
                 new.save().map(Some)
@@ -227,21 +257,44 @@ mod tests {
         age(&second, 29);
         assert_eq!(store(b"first", &dir, 100).unwrap(), first);
         assert!(second.exists());
-        // The file of another program is never removed.
-        let foreign = dir.join("mine.png");
-        fs::write(&foreign, "mine").unwrap();
-        age(&foreign, 99);
-        age(&second, 31);
-        store(b"first", &dir, 100).unwrap();
-        assert!(!second.exists() && foreign.exists());
+        // Changed files and those with another name belong to the user.
+        let edited = store(b"before", &dir, 100).unwrap();
+        fs::write(&edited, "after").unwrap();
+        let copy = second.with_file_name(format!(
+            "{}-edited.png",
+            second.file_stem().unwrap().display()
+        ));
+        fs::copy(&second, &copy).unwrap();
+        for path in [&edited, &copy, &second] {
+            age(path, 99);
+        }
+        store(b"first", &dir, 1).unwrap();
+        assert!(!second.exists() && edited.exists() && copy.exists());
+        assert!(fs::read(&edited).unwrap() == b"after");
 
-        // The oldest go first, and the picture in use always stays.
+        // The oldest go first, but none of the last day.
         let second = store(b"other", &dir, 100).unwrap();
-        age(&first, 2);
-        age(&second, 1);
+        age(&first, 3);
+        age(&second, 2);
         let third = store(b"third", &dir, 10).unwrap();
-        assert!(!first.exists() && second.exists() && third.exists());
-        store(b"larger than the room", &dir, 10).unwrap();
-        assert!(!second.exists() && !third.exists());
+        assert!(!first.exists() && second.exists());
+        let fourth = store(b"larger than the room", &dir, 10).unwrap();
+        assert!(!second.exists() && third.exists() && fourth.exists());
+    }
+
+    #[test]
+    fn only_the_exact_names_of_stored_files_are_known() {
+        let good = "terminal-picture-2027-01-01-124705-0123456789abcdef.png";
+        assert_eq!(stored(good), Some("0123456789abcdef"));
+        for other in [
+            "terminal-picture-2027-01-01-124705.png",
+            "terminal-picture-2027-01-01-124705-0123456789abcdef-edited.png",
+            "terminal-picture-2027-01-01-124705-0123456789abcdef.jpg",
+            "terminal-picture-2027-01-01-124705-0123456789abcdeF.png",
+            "terminal-picture-2027-01-01-12470-0123456789abcdef.png",
+            "terminal-picture-holiday-0123456789abcdef.png",
+        ] {
+            assert_eq!(stored(other), None, "{other}");
+        }
     }
 }

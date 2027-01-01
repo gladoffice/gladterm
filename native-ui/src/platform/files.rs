@@ -148,6 +148,21 @@ pub enum Place {
     File { path: PathBuf, replace: bool },
 }
 
+/// Whether the save dialog asked before it gave the path of an existing file.
+#[cfg(not(target_os = "macos"))]
+pub fn dialog_confirmed(_: &Path) -> bool {
+    true
+}
+
+/// From macOS 15 on, GPUI can take an ending off the chosen name: `a.png.png`
+/// gives `a.png`. The dialog asked about the longer name then. Only names with
+/// one dot can come from that.
+#[cfg(target_os = "macos")]
+pub fn dialog_confirmed(path: &Path) -> bool {
+    let name = path.file_name().unwrap_or_default().as_encoded_bytes();
+    name.iter().filter(|&&c| c == b'.').count() != 1 || !objc2::available!(macos = 15.0)
+}
+
 /// A picture that appears under its name only once it is complete.
 pub struct NewPicture {
     pub file: tempfile::NamedTempFile,

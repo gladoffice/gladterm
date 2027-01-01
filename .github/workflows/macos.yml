@@ -47,7 +47,7 @@ on:
         type: choice
         options: ['', service, package, desktop, window]
       run:
-        description: Number of an earlier run whose package the part "window" signs again and tests
+        description: Only for the part "window", which needs it. Number of an earlier run whose package it signs again and tests
         type: string
 
 permissions:
@@ -112,7 +112,7 @@ jobs:
 
   window:
     needs: package
-    if: ${{ !cancelled() && (needs.package.result == 'success' || (inputs.only == 'window' && inputs.run)) }}
+    if: ${{ !cancelled() && (needs.package.result == 'success' || inputs.only == 'window') }}
     strategy:
       fail-fast: false
       matrix:
@@ -124,6 +124,11 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:
+      - name: Require the number of an earlier run
+        if: inputs.only == 'window' && !inputs.run
+        run: |
+          echo '::error::The part "window" makes no package. Enter the number of an earlier run.'
+          exit 1
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
@@ -132,10 +137,10 @@ jobs:
           pattern: gladterm-macos-{x86_64,aarch64}
           merge-multiple: true
           path: target/dist
-          run-id: ${{ inputs.run || github.run_id }}
+          run-id: ${{ inputs.only == 'window' && inputs.run || github.run_id }}
           github-token: ${{ github.token }}
       - name: Sign an earlier package with the current scripts
-        if: inputs.run
+        if: inputs.only == 'window'
         run: |
           mkdir "$RUNNER_TEMP/old"
           hdiutil attach -quiet -readonly -nobrowse -mountpoint "$RUNNER_TEMP/old" target/dist/*-${{ matrix.arch }}.dmg

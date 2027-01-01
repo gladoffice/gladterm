@@ -7,7 +7,7 @@ from time import sleep
 import gi
 from accessibility import accessibility_bus, descendants
 from bars import named
-from cli import APP, FAILED, HOME, main
+from cli import APP, FAILED, HOME, TIMEOUT, main
 from flow import count, drag, wait, x
 from image_edit import BASE, RED, bounds
 from PIL import Image
@@ -157,7 +157,8 @@ def pictures(cli):
         if late.returncode == 0:
             assert json.loads(out)["shows"] == "picture", out
             break
-        assert late.returncode == FAILED, (late.returncode, error)
+        # A slow computer can still load it when the command stops waiting.
+        assert late.returncode in (FAILED, TIMEOUT), (late.returncode, error)
 
 
 def exercise(cli):

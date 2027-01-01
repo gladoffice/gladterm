@@ -703,6 +703,11 @@ impl Profile {
         if trimmed.starts_with(['!', '/']) && (!commands || !text.starts_with(['!', '/'])) {
             return Err("Use F6 to run commands in the original terminal.");
         }
+        // The space would make it a paste that Codex folds, and no command.
+        let codex = matches!(self.detector, Detector::Native(Harness::Codex));
+        if codex && text.starts_with('/') && ends_listed(text) && text.chars().count() == 1000 {
+            return Err("Use F6 to run commands in the original terminal.");
+        }
         if !multiline && text.contains('\n') {
             return Err("This adapter sends one line at a time. Use F6 for multiline input.");
         }
@@ -2201,10 +2206,10 @@ impl Client {
         };
         // One guarded write. Never enqueue a delayed Return which could land
         // in a later dialog, and never retry on a lost acknowledgement.
-        let mut data = format!("\x1b[200~{}\x1b[201~", message.text).into_bytes();
-        if message.intent != Intent::Complete {
-            data.push(b'\r');
-        }
+        let data = match message.intent {
+            Intent::Complete => format!("\x1b[200~{}\x1b[201~", message.text).into_bytes(),
+            _ => submission(&message.text, native),
+        };
         let viewport = matches!(revision, Review::Viewport(_));
         let write = if let Some(harness) = native {
             let target = target.clone();
@@ -2312,6 +2317,21 @@ impl Client {
     }
 }
 
+/// Whether Codex opens a list for the last word, like `$skill` or `@name`. It
+/// has none for a shell command.
+fn ends_listed(text: &str) -> bool {
+    let last = text.rsplit(char::is_whitespace).next().unwrap_or_default();
+    last.starts_with(['$', '@']) && !text.starts_with('!')
+}
+
+/// What writes a message into the prompt of a program and sends it. A list of
+/// Codex would take the Enter. A space keeps it closed, and Codex drops it.
+fn submission(text: &str, program: Option<Harness>) -> Vec<u8> {
+    let listed = program == Some(Harness::Codex) && ends_listed(text);
+    let space = if listed { " " } else { "" };
+    format!("\x1b[200~{text}{space}\x1b[201~\r").into_bytes()
+}
+
 // Presentation only. Sending always requires the separate live input checks.
 impl Conversation {
     pub(crate) fn activity(self) -> crate::overview::State {
@@ -2348,6 +2368,44 @@ pub(crate) const CAPTURES: [(Harness, &str); 2] = [
 pub(crate) mod tests {
     use super::*;
     use crate::wire::Run;
+
+    #[test]
+    fn the_lists_of_codex_take_no_enter_from_a_message() {
+        let write = |text: &str, program| String::from_utf8(submission(text, program)).unwrap();
+        for text in [
+            "$review",
+            "use $rev",
+            "ask @review",
+            "first line\nthen $review",
+            "请用 $review。",
+            "/plan use $review",
+        ] {
+            let codex = write(text, Some(Harness::Codex));
+            assert_eq!(codex, format!("\x1b[200~{text} \x1b[201~\r"));
+            for other in [Some(Harness::Claude), None] {
+                assert_eq!(write(text, other), format!("\x1b[200~{text}\x1b[201~\r"));
+            }
+        }
+        for text in [
+            "$review now",
+            "use $review ",
+            "say \"$review\"",
+            "请用$review",
+            "mail me@example",
+            "!echo $review",
+        ] {
+            let codex = write(text, Some(Harness::Codex));
+            assert_eq!(codex, format!("\x1b[200~{text}\x1b[201~\r"));
+        }
+        // Codex folds a paste of more than 1000 characters.
+        let codex = Chat::new("codex", None).unwrap().harness;
+        let claude = Chat::new("claude", None).unwrap().harness;
+        let long = |n: usize| format!("/plan {} $review", "é".repeat(n - 14));
+        assert_eq!(long(1000).chars().count(), 1000);
+        assert!(codex.message(&long(1000)).is_err() && claude.message(&long(1000)).is_ok());
+        assert!(codex.message(&long(999)).is_ok());
+        assert!(codex.message(&long(1000)[1..]).is_ok());
+    }
 
     #[test]
     fn our_helper_checks_a_message_itself() {

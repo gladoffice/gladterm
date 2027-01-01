@@ -672,6 +672,20 @@ def exercise(api):
         x("key", "Return")
         done(["Rice", "编辑器, 终端"])
 
+        # The next page does not start in the text field of the one before, also
+        # when it has none.
+        ask("tabs")
+        x("key", "3")
+        x("type", "Soup")
+        step("\r", "Return")
+        step("\r", "2", "Return")
+        step("\x1b[D", "Left")
+        x("key", "4")
+        x("type", "ink")
+        step("\r", "Return")
+        x("key", "Return")
+        done(["Soup", "编辑器, ink"])
+
         # The keyboard starts below the choice that drops all prompts.
         ask("plan", "permission prompt")
         before = len(notes("key"))
@@ -860,6 +874,22 @@ def exercise(api):
         x("key", "3", "Return")
         done(["No"])
         assert notes("key")[before:] == ["\r", "\x1b[B", "\x1b[B", "\r"]
+        # After typed text the next request gets none of the keys on their way.
+        (work / "count").write_text("1 of 2")
+        (work / "next").write_text("2 of 2")
+        ask("run", "permission prompt")
+        x("key", "3")
+        x("type", "Use blue")
+        x("key", "Return")
+        wait("typed answer", lambda: len(notes("done")) > len(answers))
+        answers.append(["Use blue"])
+        stays("form after the typed answer", form)
+        before = len(notes("key"))
+        x("key", "1", "Return", "1", "Return")
+        stays("no answer to the next", lambda: notes("key")[before:] == [])
+        assert notes("done") == answers
+        close()
+        x("key", "ctrl+shift+e")
         (work / "count").unlink()
         # Without a place nothing tells the two equal requests apart.
         no_form("run", "permission prompt")

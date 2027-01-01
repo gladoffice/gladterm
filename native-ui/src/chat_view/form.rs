@@ -604,7 +604,8 @@ impl Client {
                     view.kept.clear();
                     view.picks.touched = false;
                 }
-                view.show(form, cx);
+                self.leave_field(&form, w, cx);
+                self.form().unwrap().show(form, cx);
                 self.read_plan(cx);
                 cx.notify();
             }
@@ -669,6 +670,21 @@ impl Client {
             chat.lookup = Lookup::default();
         }
         cx.notify();
+    }
+
+    /// Another page takes the place of one with the keyboard in its text field.
+    /// On a page of the same dialog the choices get it. Another dialog gets none
+    /// of the keys that are still on their way.
+    fn leave_field(&mut self, next: &Form, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = self.form() else { return };
+        if !view.text.read(cx).focus.is_focused(w) {
+            return;
+        }
+        if view.form.same_dialog(next) {
+            w.focus(&view.focus.clone(), cx);
+        } else {
+            self.conversation.catch_keys(w, cx);
+        }
     }
 
     /// Keys still on their way were meant for the form, not for a draft.

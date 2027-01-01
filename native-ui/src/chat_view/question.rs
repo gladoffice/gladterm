@@ -158,20 +158,20 @@ fn settled(key: u64, live: Option<&crate::worker::Live>) -> bool {
     live.and_then(|live| live.review) != Some(key)
 }
 
-impl FormView {
-    fn turn_to(&mut self, i: usize, cx: &mut Context<Client>) {
-        // All pages keep their choices here, sent or not.
-        self.picks.touched = false;
-        let asked = self.asked.as_ref().unwrap();
-        let (form, picks) = (asked.page(i), asked.picks[i].clone());
-        self.show(form, cx);
-        self.row = self.form.start(picks.chosen());
-        self.picks = picks;
-        self.fill(cx);
-    }
-}
-
 impl Client {
+    fn turn_to(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
+        let asked = self.form().unwrap().asked.as_ref().unwrap();
+        let (form, picks) = (asked.page(i), asked.picks[i].clone());
+        self.leave_field(&form, w, cx);
+        let view = self.form().unwrap();
+        // All pages keep their choices here, sent or not.
+        view.picks.touched = false;
+        view.show(form, cx);
+        view.row = view.form.start(picks.chosen());
+        view.picks = picks;
+        view.fill(cx);
+    }
+
     /// Show the question that OpenCode waits for, if every part is known.
     pub(super) fn sync_question(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let in_chat = self.in_chat();
@@ -184,9 +184,11 @@ impl Client {
             Some(question) if shown == Some(question.key) => {}
             Some(question) if !question.fields.is_empty() => {
                 let asked = Asked::new(question.clone());
+                // Keys still on their way were meant for the question before.
+                self.close_form(answer::CHANGED, w, cx);
                 let mut view = FormView::new(asked.page(0), TextRows::default(), cx);
                 view.asked = Some(asked);
-                chat.form = Some(Box::new(view));
+                self.chat.as_mut().unwrap().form = Some(Box::new(view));
                 cx.notify();
             }
             // While Terminal is open the choices wait here.
@@ -213,14 +215,14 @@ impl Client {
                     (Goal::Cancel, _) => None,
                     (_, Ok(answers)) => Some(answers),
                     (_, Err((missing, message))) => {
-                        view.turn_to(missing, cx);
+                        self.turn_to(missing, w, cx);
                         return self.status(message, cx);
                     }
                 };
                 return self.acp_command(acp::Command::Answer { key, answers }, w, cx);
             }
         };
-        view.turn_to(next, cx);
+        self.turn_to(next, w, cx);
         cx.notify();
     }
 }

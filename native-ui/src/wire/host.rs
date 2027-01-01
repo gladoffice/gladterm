@@ -221,11 +221,17 @@ mod tests {
     use crate::wire::local;
     use futures_lite::io::{AsyncWriteExt, BufReader};
 
-    /// A host that has sent its answers already. The other end stays open.
-    async fn host(answers: &str) -> (Files, impl Sized) {
+    /// A host that sends its answers without waiting for questions. It writes on
+    /// its own, as a socket of macOS takes only 8 KB before someone reads. The
+    /// thread's result keeps the other end open.
+    fn host(answers: &str) -> (Files, impl Sized + use<>) {
         let (client, mut peer) = local::pair().unwrap();
-        peer.write_all(answers.as_bytes()).await.unwrap();
-        (Files(Connection(BufReader::new(client))), peer)
+        let answers = answers.to_owned();
+        let sender = std::thread::spawn(move || {
+            let _ = async_io::block_on(peer.write_all(answers.as_bytes()));
+            peer
+        });
+        (Files(Connection(BufReader::new(client))), sender)
     }
 
     #[test]
@@ -242,7 +248,7 @@ mod tests {
             };
             let answer = serde_json::to_string(&page).unwrap() + "\n";
             async_io::block_on(async {
-                let (mut files, _peer) = host(&answer).await;
+                let (mut files, _peer) = host(&answer);
                 files
                     .list(&HostPath::default())
                     .await
@@ -259,7 +265,7 @@ mod tests {
     fn only_the_last_part_of_a_file_is_short() {
         let read = |answers: &str| {
             async_io::block_on(async {
-                let (mut files, _peer) = host(answers).await;
+                let (mut files, _peer) = host(answers);
                 let path = HostPath::default().join("a");
                 files.read(&path, 2 * PART, |_| true, |_| ()).await
             })

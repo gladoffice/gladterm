@@ -37,7 +37,7 @@ use std::io;
 pub(super) struct Got {
     pub start: Start,
     /// The choice of the user that `text` follows, if it can.
-    chosen: Option<Encoding>,
+    pub chosen: Option<Encoding>,
     /// Missing if this is no text.
     pub text: Option<(Encoding, Rope)>,
     picture: Option<Picture>,
@@ -93,7 +93,7 @@ impl Got {
     }
 
     /// The user can choose another encoding while the bytes are on their way.
-    pub fn follow(mut self, chosen: Option<Encoding>) -> Self {
+    fn follow(mut self, chosen: Option<Encoding>) -> Self {
         // A picture comes without its bytes.
         if self.chosen != chosen && !self.start.bytes.is_empty() {
             self.text = text_of(&self.start, chosen);

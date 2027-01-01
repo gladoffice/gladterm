@@ -380,6 +380,7 @@ impl HostView {
         // Without edits, another file with the same text is as good.
         let hash = |version: &Option<Version>| version.as_ref().map(|v| v.sha256.clone());
         let same = got.version.is_some()
+            && got.chosen == file.chosen
             && hash(&file.version) == hash(&got.version)
             && got
                 .text

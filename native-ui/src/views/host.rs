@@ -664,7 +664,6 @@ impl HostView {
                 }
             }
             Ok(got) => {
-                let got = got.follow(self.chosen(path));
                 if self.protected(cx) || !self.has(path, &got) {
                     self.show(path.clone(), got, cx);
                 }

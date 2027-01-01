@@ -1473,6 +1473,7 @@ impl Client {
             },
             handoff: None,
             swallow_held: false,
+            question_seen: Default::default(),
             ime_check: None,
             unconfirmed: false,
             grid: Grid::new(settings.metrics),

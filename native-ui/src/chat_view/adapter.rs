@@ -1,4 +1,5 @@
 //! Native controls are separate from Markdown and all plugin-rendered content.
+use super::unread::too_soon;
 use super::{
     Client,
     chat::{action, button_frame, close_button},
@@ -448,7 +449,7 @@ impl Client {
         cx.notify();
     }
 
-    fn permission_focused(&self, w: &Window) -> bool {
+    pub(super) fn permission_focused(&self, w: &Window) -> bool {
         let keys = self.chat.as_ref().and_then(|chat| chat.keys.as_ref());
         keys.is_some_and(|keys| keys.buttons.iter().any(|b| b.is_focused(w)))
     }
@@ -537,6 +538,7 @@ impl Client {
                 })
                 .on_click(cx.listener(move |client, event: &gpui::ClickEvent, w, cx| {
                     if event.click_count() == 1
+                        && !too_soon(event, client.unread())
                         && client
                             .chat
                             .as_ref()

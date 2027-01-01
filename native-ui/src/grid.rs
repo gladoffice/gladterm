@@ -752,6 +752,14 @@ impl Client {
                 ))
     }
 
+    /// Whether pasted and composed text goes to the program.
+    fn takes_text(&self, window: &Window) -> bool {
+        self.accepts_grid_input()
+            && self.focus.is_focused(window)
+            && window.is_window_active()
+            && !self.unread()
+    }
+
     fn can_type(&self) -> bool {
         self.active
             && self.menu.is_none()
@@ -1152,9 +1160,7 @@ pub(super) fn paste(text: &str, bracketed: bool) -> Result<Vec<u8>, &'static str
 // An append-only sink. Already committed PTY input cannot be edited or queried by an IME.
 impl EntityInputHandler for Client {
     fn paste(&mut self, item: ClipboardItem, window: &mut Window, cx: &mut Context<Self>) {
-        if self.accepts_grid_input()
-            && self.focus.is_focused(window)
-            && window.is_window_active()
+        if self.takes_text(window)
             && let Some(text) = item.text()
         {
             let frame = &self.frame;
@@ -1218,7 +1224,7 @@ impl EntityInputHandler for Client {
         if !self.grid.mark.is_empty() {
             self.unmark_text(window, cx);
         }
-        if self.accepts_grid_input() && self.focus.is_focused(window) && window.is_window_active() {
+        if self.takes_text(window) {
             if text.chars().any(char::is_control) {
                 return self.status(
                     "Input contains control characters. Use Ctrl+Shift+V to paste.",
@@ -1237,7 +1243,7 @@ impl EntityInputHandler for Client {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.accepts_grid_input() && self.focus.is_focused(window) && window.is_window_active() {
+        if self.takes_text(window) {
             crate::observe_preedit(text, cx);
             self.grid.mark = text.to_owned();
             cx.notify();

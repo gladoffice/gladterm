@@ -161,6 +161,7 @@ struct Client {
     // A key answered a paste review, chose from a menu or pressed a button. Its
     // repeats must not reach the draft or the program that got the keyboard.
     swallow_held: bool,
+    question_seen: chat_view::unread::Seen,
     // The connection dropped before a prompt or paste was confirmed.
     unconfirmed: bool,
     route: tabs::Route,
@@ -272,15 +273,10 @@ impl Client {
         if (matches!(mode, Mode::Terminal | Mode::Disconnected) || self.view.watching())
             && let Some(chat) = &mut self.chat
         {
+            // Nobody confirmed the text, so it stays until the user looks.
             let sent = chat.leave_pty_chat();
-            // The user did not ask to leave, so the text stays until they look.
-            if off {
-                if sent.is_some() || chat.abandon() {
-                    self.notice = chat::UNCONFIRMED.into();
-                }
-            // Without the service nobody knows what became of it.
-            } else if let Some(text) = sent.filter(|_| !matches!(mode, Mode::Disconnected)) {
-                self.conversation.clear_sent_draft(&text, cx);
+            if sent && (off || !matches!(mode, Mode::Disconnected)) || off && chat.abandon() {
+                self.notice = chat::UNCONFIRMED.into();
             }
         }
         if matches!(mode, Mode::Terminal) {
@@ -316,8 +312,8 @@ impl Client {
         }
         let lost = self.stop_form(cx);
         self.switch(Mode::Terminal, window, cx);
-        // The settings can close Chat just when a report did not arrive.
-        if !(lost || self.chat_off(cx) && self.notice == chat::UNCONFIRMED) {
+        // A message can be unconfirmed, also since before.
+        if !(lost || self.notice == chat::UNCONFIRMED) {
             self.status(self.terminal_help(), cx);
         }
         self.resize(window, cx);
@@ -779,6 +775,9 @@ impl Client {
         if self.menu.is_some() {
             return self.menu_key(e, window, cx);
         }
+        if self.drops_key(window, cx) {
+            return cx.stop_propagation();
+        }
         // A button of this pane has the keyboard, not its terminal or draft.
         if button::walking(window, cx) {
             return;
@@ -1036,6 +1035,7 @@ impl Render for Client {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.update_blink(window, cx);
         self.update_speech(window, cx);
+        self.watch_question(window, cx);
         if self.in_chat()
             && let Some(chat) = &self.chat
         {

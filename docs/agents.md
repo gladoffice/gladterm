@@ -188,6 +188,8 @@ When Claude Code or Codex asks a question, wants a plan approved or requests a p
 | Esc | Leave the text field, or cancel the dialog |
 | Tab | Return to your draft |
 
+A question, permission request or page that the program opens takes no keys for its first half second, also in the original prompt. A key meant for something else cannot answer it, and a held key counts only after you release it. Clicks count at once. In the original prompt, the half second starts when the program reports its dialog, which can be a moment after you see it.
+
 Choices stay in the form until you confirm them. GladTerm then moves the original dialog key by key and checks after each key that the screen shows the expected change. If it does not, GladTerm stops, explains why and shows the original prompt. It never repeats a key. Your choices also stay while you look at Terminal, another tab or the original prompt, until the dialog ends. With several questions, a click on a tab moves the original dialog to that question, and the last page lists your answers before you submit them. If you changed an answer and did not confirm it, GladTerm names the question instead of submitting. After Claude continues, a card in the conversation shows each question with your answer. Codex has no page with all answers. **Submit** on its last question sends them.
 
 A permission request shows the whole command, change, address or tool call with the reason and remarks of the program. If GladTerm cannot match it exactly to the screen, you see the original prompt instead. Nothing is chosen in advance, and a warning marks each choice that allows more than this one time. The choices keep the words of the program, including shortcuts that only work in its own dialog.
@@ -387,7 +389,7 @@ Claude Code and Codex share the same GPUI message list, editor, and status area.
 
 When Claude Code offers a dim suggestion in its empty prompt, Chat shows the text in the empty composer. Press **Tab** or **Right**, or click **Terminal suggestions**, to copy it into a local draft. Review or edit it before pressing **Enter**. Typing your own message ignores the suggestion. Chat never submits the suggestion on its own. If the original input is ambiguous, check **Adapter → Sending** or press **F6** to inspect the prompt.
 
-To send a follow-up while Claude works, press **Enter**. Claude decides when it reads the message. The draft stays until Claude reports the message. If no report comes within 15 seconds, for example because one of its hooks refused the message, the wait ends. Press **F6** and look before you send again, or you risk a duplicate.
+To send a follow-up while Claude works, press **Enter**. Claude decides when it reads the message. The draft stays until Claude reports the message. If no report comes within 15 seconds, for example because one of its hooks refused the message, the wait ends. The draft also stays if you press **F6** before the report. Look at the original prompt before you send again, or you risk a duplicate.
 
 - **During a permission request.** Claude replaces its prompt with the dialog, so Chat accepts messages again soon after you answer, even if the approved tool is still running.
 - **Text in the original prompt.** Chat sends only while that prompt is empty. Press **F6** to check any text there. A status label in the upper border of the prompt is fine.

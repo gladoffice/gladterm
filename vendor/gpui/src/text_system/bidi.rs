@@ -1,4 +1,4 @@
-//! Added by GladTerm: rows and carets of text with letters from
+//! Added by GladTerm: rows, carets and selections of text with letters from
 //! right to left, after the Unicode Bidirectional Algorithm (UAX #9).
 //!
 //! The platform shapes a whole line. Its glyphs are put in the order of the text
@@ -267,5 +267,28 @@ impl Places {
         } else {
             cluster.range.start
         })
+    }
+
+    /// The parts of the rows that a range of the text covers, from left to right.
+    pub(super) fn spans(&self, range: &Range<usize>) -> Vec<(usize, Range<Pixels>)> {
+        let mut spans: Vec<(usize, Range<Pixels>)> = Vec::new();
+        for (number, row) in self.rows.iter().enumerate() {
+            for cluster in &row.clusters {
+                if cluster.range.start >= range.end || cluster.range.end <= range.start {
+                    continue;
+                }
+                let (a, b) = (cluster.part(range.start), cluster.part(range.end));
+                let (left, right) = (a.min(b), a.max(b));
+                match spans.last_mut() {
+                    Some((last, span)) if *last == number && span.end == left => span.end = right,
+                    _ => spans.push((number, left..right)),
+                }
+            }
+        }
+        spans
+    }
+
+    pub(super) fn width(&self, row: usize) -> Pixels {
+        self.rows.get(row).map_or(px(0.), Row::width)
     }
 }

@@ -533,6 +533,11 @@ impl WrappedLineLayout {
         &self.wrap_boundaries
     }
 
+    /// Whether the line has text from right to left.
+    pub fn has_rtl(&self) -> bool {
+        self.places.is_some()
+    }
+
     /// The index at which each row after the first one starts. The first glyph of a
     /// row can be its last character.
     pub fn row_starts(&self) -> impl Iterator<Item = usize> {
@@ -545,6 +550,12 @@ impl WrappedLineLayout {
         (places.into_iter().flat_map(|places| places.starts().skip(1))).chain(
             (boundaries.iter()).map(|at| self.runs()[at.run_ix].glyphs[at.glyph_ix].index),
         )
+    }
+
+    /// The parts of the rows that a range of the text covers, for a line that has text
+    /// from right to left. Each part has its row and its distance from the left end.
+    pub fn bidi_spans(&self, range: &Range<usize>) -> Option<Vec<(usize, Range<Pixels>)>> {
+        self.places.as_ref().map(|places| places.spans(range))
     }
 
     /// The font size of this layout

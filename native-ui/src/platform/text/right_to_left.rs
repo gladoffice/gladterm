@@ -222,6 +222,27 @@ fn arabic_carets_go_from_right_to_left() {
     }
 }
 
+/// A range of the text is one piece on screen, or one for each direction.
+#[test]
+fn a_selection_covers_its_letters() {
+    let line = lay_out(MIXED, None);
+    let x = |at| line.position_for_index(at, HEIGHT).unwrap().x;
+    // "en שלום": the space before the Hebrew words ends at their left.
+    let spans = line.bidi_spans(&(2..13)).unwrap();
+    assert_eq!(spans.len(), 2, "{spans:?}");
+    assert_eq!(spans[0].1.start, x(2));
+    assert_eq!(spans[1].1, x(13)..x(5));
+
+    let line = lay_out(HEBREW, Some(px(70.)));
+    let rows: Vec<_> = starts(&line).unwrap();
+    let all = line.bidi_spans(&(0..HEBREW.len())).unwrap();
+    assert_eq!(all.len(), rows.len(), "{all:?}");
+    let first = line.bidi_spans(&(0..8)).unwrap();
+    let x = |at| line.position_for_index(at, HEIGHT).unwrap().x;
+    assert_eq!(first, [(0, x(8)..x(0))]);
+    assert!(lay_out(LATIN, None).bidi_spans(&(0..4)).is_none());
+}
+
 /// Other text must not pay for the order of rows.
 #[test]
 #[ignore = "measurement: run with --ignored --nocapture"]

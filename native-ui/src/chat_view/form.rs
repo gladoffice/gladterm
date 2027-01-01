@@ -800,9 +800,6 @@ impl Client {
         if !self.form_visible() {
             return;
         }
-        if self.chat_off(cx) {
-            return self.refuse(crate::CHAT_OFF, cx);
-        }
         if self.composing(cx) {
             return self.status(crate::COMPOSING, cx);
         }
@@ -1555,7 +1552,7 @@ async fn deliver(
             let (now, seen) = read.await;
             (records, claude) = (Some(now), seen);
         }
-        let sent = this.update(cx, |this, _| {
+        let sent = this.update(cx, |this, cx| {
             if let Some(chat) = &mut this.chat
                 && records.is_some()
             {
@@ -1573,9 +1570,9 @@ async fn deliver(
             let Some(step) = answer::next(&now, &goal)? else {
                 return Ok(None);
             };
-            let reply = this
-                .view
-                .guarded(step.keys, this.frame.seq, Some(target.clone()))?;
+            let reply =
+                this.writer(cx)?
+                    .guarded(step.keys, this.frame.seq, Some(target.clone()))?;
             Ok(Some((now, step.then, reply)))
         });
         let Some((before, then, reply)) = sent.map_err(|_| GONE.to_owned())?? else {

@@ -613,6 +613,8 @@ pub struct ChatView {
     spot: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// The message under the pointer. Its buttons show.
     hovered: Option<usize>,
+    /// The message whose hidden buttons were tapped, until a tap elsewhere.
+    tapped: Option<String>,
     /// When a key put a quote into the draft. Enter does not send it at once.
     pub(crate) quoted: Option<Instant>,
     /// A command filled the draft after the last press on Send.
@@ -669,6 +671,7 @@ impl ChatView {
             revealing: false,
             spot: Rc::default(),
             hovered: None,
+            tapped: None,
             quoted: None,
             refilled: false,
             editor: cx.new(|cx| Draft::new(cx)),

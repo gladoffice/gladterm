@@ -413,7 +413,7 @@ mod tests {
         chat.remember(0, "logged".into());
         chat.remember(1, "given back".into());
         chat.state.status = "Interrupted";
-        assert_eq!(chat.leave_pty_chat(), None);
+        assert!(!chat.leave_pty_chat());
         assert_eq!(chat.sent.len(), 1);
         assert_eq!(chat.sent[0].text, "logged");
     }

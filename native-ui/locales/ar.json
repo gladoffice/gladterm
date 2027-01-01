@@ -866,7 +866,7 @@
   "Lighten or darken text that is hard to read on its background. The numbers are contrast ratios. Copied text and the screen that programs see stay unchanged.": "تفتيح أو تغميق النص الذي تصعب قراءته على خلفيته. الأرقام هي نسب التباين. لا يتغير النص المنسوخ ولا الشاشة التي تراها البرامج.",
   "Limit the width of long replies.": "حدّد عرض الردود الطويلة.",
   "Disable Chat mode": "تعطيل وضع الدردشة",
-  "Agents run only in their terminal, and Chat reads no conversations. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "يعمل الوكلاء في طرفياتهم فقط، ولا تقرأ الدردشة أي محادثات. تُحفظ المسودات. أما محادثات ACP فليس لها طرفية وتبقى في الدردشة.",
+  "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.": "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.",
   "Hide status lines": "إخفاء أسطر الحالة",
   "Hide what an agent shows below the message field, such as the model and the usage.": "إخفاء ما يعرضه الوكيل أسفل حقل الرسالة، مثل النموذج ومقدار الاستخدام.",
   "Always show message buttons": "إظهار أزرار الرسائل دائمًا",

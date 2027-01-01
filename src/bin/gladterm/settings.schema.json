@@ -496,7 +496,7 @@
     "chat_disabled": {
       "type": "boolean",
       "title": "Disable Chat mode",
-      "description": "Agents run only in their terminal, and Chat reads no conversations. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.",
+      "description": "Agents run only in their terminal. Chat reads no conversations, except for the status of OpenCode. Drafts are kept. Conversations over ACP have no terminal and stay in Chat.",
       "default": false
     },
     "chat_hide_status": {

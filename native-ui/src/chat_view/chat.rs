@@ -516,9 +516,11 @@ impl ChatView {
         }
         // A finger cannot hover. Its first tap only shows the buttons.
         let buttons = buttons.when(hidden, |s| {
+            let id = section.id.clone();
             s.child(div().absolute().inset_0().on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|_, _, _, cx| {
+                cx.listener(move |client, _, _, cx| {
+                    client.conversation.tapped = Some(id.clone());
                     cx.stop_propagation();
                     cx.notify();
                 }),

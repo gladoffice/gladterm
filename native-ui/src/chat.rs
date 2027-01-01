@@ -1085,9 +1085,8 @@ impl Chat {
         self.pending.is_some()
     }
 
-    /// Returns a message that the terminal has by now. It is no draft any more,
-    /// although the program did not report it yet.
-    pub fn leave_pty_chat(&mut self) -> Option<String> {
+    /// Returns whether the terminal has a message that the program did not report.
+    pub fn leave_pty_chat(&mut self) -> bool {
         // A key that was not written yet is given up.
         self.pressing = None;
         // The user can edit there what Codex gave back.
@@ -1100,16 +1099,16 @@ impl Chat {
         // The first message to OpenCode was typed, also if it has a session by now.
         let direct = self.pending.is_some() && self.harness.sends_directly(&self.state);
         if !self.sending || self.harness.is_acp() || direct {
-            return None;
+            return false;
         }
         if self.pending.is_some() {
             self.withdraw();
-            return None;
+            return false;
         }
         self.sending = false;
         // Terminal or a new controller may submit a different prompt at the
         // same ordinal.
-        self.sent.pop_back().map(|sent| sent.text)
+        self.sent.pop_back().is_some()
     }
 
     /// Give up the message on its way. If the writer has it already, the task
@@ -1537,10 +1536,6 @@ impl Client {
         if !self.active || self.handoff.is_some() || !window.is_window_active() {
             return;
         }
-        // Chat closes in a moment.
-        if self.chat_off(cx) {
-            return self.refuse(crate::CHAT_OFF, cx);
-        }
         let draft = match self.conversation.editable_text(cx) {
             Ok(s) if s.trim().is_empty() => return self.status("Write a message first.", cx),
             Ok(s) => s.to_owned(),
@@ -1752,16 +1747,11 @@ impl Client {
             return self.status("Waiting for the app. Check its status with F6.", cx);
         };
         let target = target.clone();
-        let write = self.view.prompt(
-            data,
-            target,
-            harness,
-            &self.frame,
-            review,
-            true,
-            self.local(),
-            self.chat.as_ref().and_then(|chat| chat.state.named()),
-        );
+        let named = self.chat.as_ref().and_then(|chat| chat.state.named());
+        let (frame, local) = (&self.frame, self.local());
+        let write = self
+            .writer(cx)
+            .and_then(|view| view.prompt(data, target, harness, frame, review, true, local, named));
         let rx = match write {
             Ok(rx) => rx,
             Err(e) => return self.status(e, cx),
@@ -1852,6 +1842,9 @@ impl Client {
         else {
             return;
         };
+        if let Err(reason) = self.writer(cx) {
+            return self.status(reason, cx);
+        }
         let Some(chat) = self.chat.as_mut() else {
             return;
         };
@@ -1958,11 +1951,11 @@ impl Client {
         if let Mode::Chat(Projection::Events { checking, .. }) = &mut self.mode {
             *checking = Some(cx.spawn(async move |this, cx| {
                 let stale = stale.await;
-                let written = this.update(cx, |this, _| {
+                let written = this.update(cx, |this, cx| {
                     if stale || !this.active || !this.shows_draft(&target, &revision, &original) {
                         return Err(KEPT.to_owned());
                     }
-                    this.write_prompt(vec![0x15], &target, &revision)
+                    this.write_prompt(vec![0x15], &target, &revision, cx)
                 });
                 let received = match written {
                     Ok(Ok(rx)) => rx.recv().await,
@@ -2048,18 +2041,18 @@ impl Client {
         data: Vec<u8>,
         target: &crate::Foreground,
         revision: &Review,
+        cx: &App,
     ) -> Result<crate::wire::Waiting, String> {
+        let view = self.writer(cx)?;
         if let Review::Log(r) = revision
             && self
                 .chat
                 .as_ref()
                 .is_some_and(|c| matches!(c.harness.detector, Detector::Native(_)))
         {
-            self.view
-                .chat_input(data, self.frame.seq, target.clone(), *r)
+            view.chat_input(data, self.frame.seq, target.clone(), *r)
         } else {
-            self.view
-                .guarded(data, self.frame.seq, Some(target.clone()))
+            view.guarded(data, self.frame.seq, Some(target.clone()))
         }
     }
 
@@ -2191,21 +2184,15 @@ impl Client {
         }
         let viewport = matches!(revision, Review::Viewport(_));
         let write = if let Some(harness) = native {
-            self.view.prompt(
-                data,
-                target.clone(),
-                harness,
-                &self.frame,
-                message
-                    .place
-                    .thread
-                    .map_or(revision.clone(), Review::Thread),
-                false,
-                self.local(),
-                chat.state.named(),
-            )
+            let target = target.clone();
+            let review = message.place.thread;
+            let review = review.map_or(revision.clone(), Review::Thread);
+            let (frame, local, named) = (&self.frame, self.local(), chat.state.named());
+            self.writer(cx).and_then(|view| {
+                view.prompt(data, target, harness, frame, review, false, local, named)
+            })
         } else {
-            self.write_prompt(data, target, revision)
+            self.write_prompt(data, target, revision, cx)
         };
         let rx = match write {
             Ok(rx) => rx,
@@ -2380,7 +2367,7 @@ pub(crate) mod tests {
         chat.pending = Some(Task::ready(()));
         let write = crate::wire::Claim::default();
         chat.write = Some(write.clone());
-        assert_eq!(chat.leave_pty_chat(), None);
+        assert!(!chat.leave_pty_chat());
         assert!(!chat.sending && chat.pending.is_none());
         assert!(!write.take(), "the write can still happen");
         assert_eq!(chat.sent.len(), 1);
@@ -2389,14 +2376,14 @@ pub(crate) mod tests {
         assert!(write.take());
         (chat.sending, chat.write) = (true, Some(write));
         chat.pending = Some(Task::ready(()));
-        assert_eq!(chat.leave_pty_chat(), None);
+        assert!(!chat.leave_pty_chat());
         assert!(chat.sending && chat.left && chat.pending.is_some());
         (chat.left, chat.write) = (false, None);
         chat.sending = true;
         chat.record_pty_write(Ok(Ok(Default::default())), 1, "Still editing".into())
             .unwrap();
         // The terminal has it, so a second Send must not find it again.
-        assert_eq!(chat.leave_pty_chat().as_deref(), Some("Still editing"));
+        assert!(chat.leave_pty_chat());
         assert!(!chat.sending && chat.pending.is_none());
         assert_eq!(chat.sent.len(), 1);
         assert_eq!(chat.sent[0].text, "Previous turn");
@@ -2405,7 +2392,7 @@ pub(crate) mod tests {
         chat.remember(0, "First".into());
         chat.sending = true;
         chat.state.session = Some(SessionKey::new("ses_a"));
-        assert_eq!(chat.leave_pty_chat().as_deref(), Some("First"));
+        assert!(chat.leave_pty_chat());
         assert!(!chat.sending);
     }
 

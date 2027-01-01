@@ -9,7 +9,8 @@ use crate::{Mode, Projection};
 use gladterm_plugin::SectionKind;
 use gpui::{
     AnyElement, App, Bounds, ClipboardItem, Context, Div, HitboxBehavior, KeyDownEvent, Modifiers,
-    MouseMoveEvent, Pixels, Role, Stateful, Window, canvas, div, point, prelude::*, px, rgb,
+    MouseDownEvent, MouseMoveEvent, Pixels, Role, Stateful, Window, canvas, div, point, prelude::*,
+    px, rgb,
 };
 use std::ops::Range;
 
@@ -108,6 +109,7 @@ impl ChatView {
         let cursor = self.cursor.filter(|_| self.reading);
         prefs.chat_buttons
             || self.hovered == Some(index)
+            || self.tapped.as_ref() == Some(&self.layout.sections[index].id)
             || self.layout.alternate(index)
             || cursor.and_then(|c| self.layout.section(c.row)) == Some(index)
     }
@@ -116,6 +118,7 @@ impl ChatView {
     /// rests, so each frame looks again.
     pub(super) fn pointer_watch(&self, cx: &Context<Client>) -> impl IntoElement + use<> {
         let client = cx.weak_entity();
+        let tapped = client.clone();
         canvas(
             |bounds, w, _| w.insert_hitbox(bounds, HitboxBehavior::Normal),
             move |_, hitbox, w, cx| {
@@ -132,6 +135,19 @@ impl ChatView {
                     });
                 };
                 w.defer(cx, look.clone());
+                w.on_mouse_event(move |e: &MouseDownEvent, phase, _, cx| {
+                    if phase.capture() {
+                        let _ = tapped.update(cx, |client, cx| {
+                            let reader = &mut client.conversation;
+                            let at = reader.message_at(e.position.y);
+                            let id = at.map(|i| &reader.layout.sections[i].id);
+                            if reader.tapped.is_some() && reader.tapped.as_ref() != id {
+                                reader.tapped = None;
+                                cx.notify();
+                            }
+                        });
+                    }
+                });
                 w.on_mouse_event(move |_: &MouseMoveEvent, phase, w, cx| {
                     if phase.bubble() {
                         look(w, cx);

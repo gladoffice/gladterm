@@ -269,12 +269,10 @@ impl Client {
         if (matches!(mode, Mode::Terminal | Mode::Disconnected) || self.view.watching())
             && let Some(chat) = &mut self.chat
         {
-            let sent = chat.leave_pty_chat();
-            // Without the service nobody knows what became of it.
-            if let Some(text) = sent
-                && !matches!(mode, Mode::Disconnected)
-            {
-                self.conversation.clear_sent_draft(&text, cx);
+            // Only a report says that the program took the message. Until then its
+            // text stays as a draft.
+            if chat.leave_pty_chat() {
+                self.notice = chat::UNCONFIRMED.into();
             }
         }
         if matches!(mode, Mode::Terminal) {
@@ -307,9 +305,10 @@ impl Client {
         if self.composing(cx) {
             return self.status(COMPOSING, cx);
         }
+        let chat = matches!(self.mode, Mode::Chat(_));
         self.switch(Mode::Terminal, window, cx);
-        // The settings can close Chat just when a report did not arrive.
-        if !(self.chat_off(cx) && self.notice == chat::UNCONFIRMED) {
+        // A message without a report needs a look at the terminal.
+        if !(chat && self.notice == chat::UNCONFIRMED) {
             self.status(self.terminal_help(), cx);
         }
         self.resize(window, cx);
@@ -426,6 +425,16 @@ impl Client {
     /// ACP has nothing else to show.
     fn chat_off(&self, cx: &App) -> bool {
         cx.global::<theme::Preferences>().chat_disabled && !self.is_acp_chat()
+    }
+
+    /// Where Chat writes to its program. Everything that Chat gives to it asks here
+    /// right before, so nothing starts or continues once the settings turn Chat off.
+    fn writer(&self, cx: &App) -> Result<&View, String> {
+        if self.chat_off(cx) {
+            Err(CHAT_OFF.into())
+        } else {
+            Ok(&self.view)
+        }
     }
 
     /// Go back to the terminal once the settings turn Chat off. This waits for the

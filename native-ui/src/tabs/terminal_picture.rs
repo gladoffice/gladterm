@@ -33,7 +33,7 @@ const PREFIX: &str = "terminal-picture-";
 /// A file stays this long after its last use, unless newer ones need the room.
 const AGE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 /// What was used in this time stays even without room, as it can be open.
-const RECENT: Duration = Duration::from_secs(24 * 60 * 60);
+const RECENT: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const ROOM: u64 = 256 << 20;
 
 /// The whole picture in its own size. The graphics card has blue first.
@@ -191,13 +191,17 @@ impl Tabs {
                 let Some(path) = picker.await.ok().transpose()?.flatten() else {
                     return Ok(None);
                 };
-                let replace = files::dialog_confirmed(&path);
-                if !replace && path.symlink_metadata().is_ok() {
+                if !files::dialog_confirmed(&path) && path.symlink_metadata().is_ok() {
                     bail!(crate::i18n::tr(
                         "That name is taken. Choose a different name."
                     ));
                 }
-                let mut new = NewPicture::create(&Place::File { path, replace })?;
+                // Many external drives cannot rename without replacing.
+                let place = Place::File {
+                    path,
+                    replace: true,
+                };
+                let mut new = NewPicture::create(&place)?;
                 new.file.write_all(&png(&image)?)?;
                 new.save().map(Some)
             });
@@ -272,10 +276,10 @@ mod tests {
         assert!(!second.exists() && edited.exists() && copy.exists());
         assert!(fs::read(&edited).unwrap() == b"after");
 
-        // The oldest go first, but none of the last day.
+        // The oldest go first, but none of the last week.
         let second = store(b"other", &dir, 100).unwrap();
-        age(&first, 3);
-        age(&second, 2);
+        age(&first, 9);
+        age(&second, 8);
         let third = store(b"third", &dir, 10).unwrap();
         assert!(!first.exists() && second.exists());
         let fourth = store(b"larger than the room", &dir, 10).unwrap();

@@ -388,6 +388,9 @@ fn findings(list: &Value) -> Option<Said> {
 
 /// A path in the folder of the agent without that folder.
 fn inside<'a>(text: &'a str, folder: &str) -> &'a str {
+    if folder.is_empty() {
+        return text;
+    }
     text.strip_prefix(folder)
         .and_then(|rest| rest.strip_prefix(std::path::is_separator))
         .unwrap_or(text)
@@ -757,6 +760,10 @@ mod tests {
             json!({"command":"private","description":"Run the tests"}),
         );
         assert_eq!(line("Bash", Some(&bash), false), "Bash · Run the tests");
+        for start in ["/", "\\"] {
+            let text = format!("{start}start");
+            assert_eq!(inside(&text, ""), text, "No folder is known");
+        }
         let mut edit = use_(
             "Edit",
             json!({"file_path":"/work/app/src/a.rs","old_string":"private"}),

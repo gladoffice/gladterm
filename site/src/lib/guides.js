@@ -338,12 +338,12 @@ export function markdown(guide, site) {
 
 // Markdown wants a space or punctuation outside of bold text that begins or ends
 // with punctuation. Chinese, Japanese and Korean have neither in `**注意：**文字`.
+// Asterisks in code and in addresses are not the end.
 const bold = {
   name: 'strong',
   level: 'inline',
-  start: (source) => source.match(/(?<!\\)\*\*/)?.index,
   tokenizer(source) {
-    const match = source.match(/^\*\*(?![\s*])([^*]*[^\s*])\*\*(?!\*)/);
+    const match = source.match(/^\*\*(?![\s*])((?:`[^`]*`|\]\([^)]*\)|\](?!\()|[^*`\]])+)(?<!\s)\*\*(?!\*)/);
     if (!match) return;
     const [raw, text] = match;
     return { type: 'strong', raw, text, tokens: this.lexer.inlineTokens(text) };

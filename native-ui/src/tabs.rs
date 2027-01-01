@@ -1086,7 +1086,8 @@ impl Tabs {
             // Letting go only fails without a connection.
             Access::Watch => Panel::Error(reason, true),
         };
-        let reply = match view.change_access(next) {
+        let client = self.terminal().1.clone();
+        let reply = match client.update(cx, |page, _| page.view.change_access(next)) {
             Ok(reply) => reply,
             Err(e) => return self.present(failed(e), window, cx),
         };

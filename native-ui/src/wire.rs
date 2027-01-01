@@ -734,13 +734,16 @@ pub type Secret = [u8; 16];
 /// of such a view for hours, and a new view must be able to replace that one, too.
 static LEFT: Mutex<BTreeMap<(String, u64), Arc<Secret>>> = Mutex::new(BTreeMap::new());
 
-/// The secret for a claim. An open view keeps its own to itself.
+/// The secret of a closed view. An open view keeps its own to itself.
+fn left(instance: &str, id: u64) -> Option<Arc<Secret>> {
+    let left = LEFT.lock().unwrap();
+    let secret = left.get(&(instance.to_owned(), id))?;
+    (Arc::strong_count(secret) == 1).then(|| secret.clone())
+}
+
+/// The secret for the claim of a new view.
 fn secret_for(instance: Option<&str>, id: u64) -> io::Result<Arc<Secret>> {
-    let left = instance.and_then(|instance| {
-        let left = LEFT.lock().unwrap();
-        let secret = left.get(&(instance.to_owned(), id))?;
-        (Arc::strong_count(secret) == 1).then(|| secret.clone())
-    });
+    let left = instance.and_then(|instance| left(instance, id));
     left.map_or_else(|| gladterm_control::random().map(Arc::new), Ok)
 }
 
@@ -1667,7 +1670,13 @@ impl View {
             check_idle: true,
         })
     }
-    pub fn change_access(&self, next: Access) -> Result<Waiting, String> {
+    pub fn change_access(&mut self, next: Access) -> Result<Waiting, String> {
+        // The view that had control can have closed since this one opened.
+        if next == Access::Control
+            && let Some(secret) = left(&self.instance, self.id)
+        {
+            self.secret = secret;
+        }
         self.request(next.command(self.id, Some(&self.instance), Some(*self.secret)))
     }
     /// Find the folder before a local session ends, so that its tab can open again.
@@ -2393,6 +2402,13 @@ mod tests {
         // Also a second time, when the network was still gone at the first.
         assert_eq!(claimed("closed"), [7; 16]);
         assert_eq!(claimed("closed"), [7; 16]);
+        // A view that watched all the time takes it with control, and keeps it.
+        let mut watcher = view(Access::Watch, Arc::new([8; 16]));
+        let _ = watcher.change_access(Access::Control);
+        assert_eq!(*watcher.secret, [7; 16]);
+        let _ = watcher.change_access(Access::Control);
+        assert_eq!(*watcher.secret, [7; 16]);
+        assert_ne!(claimed("closed"), [7; 16]);
     }
 
     #[test]

@@ -322,60 +322,14 @@ pub(crate) async fn within<T>(
     seconds: u64,
     operation: impl Future<Output = io::Result<T>>,
 ) -> io::Result<T> {
-    let limit = Duration::from_secs(seconds);
-    let late = async {
-        let mut deadline = Instant::now() + limit;
-        while Instant::now() < deadline {
-            Timer::at(deadline).await;
-            let (sending, arrived) = *LONG.lock().unwrap();
-            if sending > 0 {
-                deadline = Instant::now() + limit;
-            } else if let Some(arrived) = arrived {
-                deadline = deadline.max(arrived + limit);
-            }
-        }
-    };
-    unless(late, operation).await
-}
-
-async fn unless<T>(
-    late: impl Future,
-    operation: impl Future<Output = io::Result<T>>,
-) -> io::Result<T> {
     let timeout = async {
-        late.await;
+        Timer::after(Duration::from_secs(seconds)).await;
         Err(io::Error::new(
             io::ErrorKind::TimedOut,
             "Session service did not respond",
         ))
     };
     future::or(timeout, operation).await
-}
-
-/// How many long messages are on their way, and when the last one had arrived. All
-/// tabs of a host share one SSH connection, so on a slow line every other request
-/// waits behind them. None of these may pass for lost.
-static LONG: Mutex<(usize, Option<Instant>)> = Mutex::new((0, None));
-/// Shorter ones pass a slow line in time.
-const LONG_MESSAGE: usize = 32 * 1024;
-/// Bytes in each second that a long one may take. SSH compresses them to a fraction,
-/// and ends a dead connection itself after about 20 seconds.
-const PACE: usize = 16 * 1024;
-
-struct Long;
-
-impl Long {
-    fn start() -> Self {
-        LONG.lock().unwrap().0 += 1;
-        Self
-    }
-}
-
-impl Drop for Long {
-    fn drop(&mut self) {
-        let mut long = LONG.lock().unwrap();
-        *long = (long.0 - 1, Some(Instant::now()));
-    }
 }
 
 /// The service can have done it although no answer came. The window shows the
@@ -480,17 +434,11 @@ impl Connection {
     /// An empty message only waits for the answer to an earlier one.
     async fn exchange(&mut self, seconds: u64, message: &[u8]) -> io::Result<Vec<u8>> {
         let mut reply = Vec::new();
-        let answered = async {
+        within(seconds, async {
             self.0.get_mut().write_all(message).await?;
             self.0.fill_buf().await.map(|_| ())
-        };
-        if message.len() > LONG_MESSAGE {
-            let _long = Long::start();
-            let limit = Duration::from_secs(seconds + (message.len() / PACE) as u64);
-            unless(Timer::after(limit), answered).await?;
-        } else {
-            within(seconds, answered).await?;
-        }
+        })
+        .await?;
         // A picture may take long on a slow link. Give up only once it stops.
         loop {
             let bytes = timed(self.0.fill_buf()).await?;
@@ -2289,47 +2237,8 @@ mod tests {
         assert_eq!(rule.advice(), None);
     }
 
-    /// A long message gives the requests of all tests more time.
-    static LIMITS: Mutex<()> = Mutex::new(());
-
-    #[test]
-    fn a_long_paste_over_a_slow_line_disconnects_no_tab() {
-        let _alone = LIMITS.lock();
-        async_io::block_on(async {
-            let open = || {
-                let (client, peer) = local::pair().unwrap();
-                (Connection(BufReader::new(client)), BufReader::new(peer))
-            };
-            let ((mut control, mut host), (mut frames, mut other)) = (open(), open());
-            let paste = Command::Input {
-                id: 1,
-                target: None,
-                data: vec![b'a'; 128 * 1024],
-                expected: None,
-                errors: 0,
-            };
-            let service = async {
-                host.read_line(&mut String::new()).await.unwrap();
-                Timer::after(Duration::from_secs(6)).await;
-                host.get_mut().write_all(b"{\"ok\":true}\n").await.unwrap();
-                // The screen was behind the paste.
-                Timer::after(Duration::from_secs(1)).await;
-                other.get_mut().write_all(b"{\"ok\":true}\n").await.unwrap();
-            };
-            let calls = future::zip(control.call(&paste), frames.call(&Command::Watch { id: 1 }));
-            let ((pasted, screen), ()) = future::zip(calls, service).await;
-            assert!(pasted.is_ok() && screen.is_ok());
-            // From then on the usual limit holds again.
-            let since = Instant::now();
-            let lost = frames.call(&Command::Watch { id: 1 }).await;
-            assert_eq!(lost.unwrap_err().kind(), io::ErrorKind::TimedOut);
-            assert!(since.elapsed() < Duration::from_secs(6));
-        });
-    }
-
     #[test]
     fn a_late_reply_cannot_revive_an_expired_connection() {
-        let _alone = LIMITS.lock();
         async_io::block_on(async {
             let (client, mut peer) = local::pair().unwrap();
             let mut connection = Connection(BufReader::new(client));

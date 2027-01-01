@@ -127,7 +127,7 @@ If someone else has taken control, wait for them to release it and try again. If
 
 ## Typing over slow connections
 
-After a pause, GladTerm sends the first input event on its own. It can group ordinary keys already waiting when the service accepts that event. A separate Enter travels only after acceptance of the preceding text. This can add a round trip on a slow link. A paste or an IME commit can contain multiple characters in a single event. GladTerm always compresses the tunnel, even with `Compression no` in your SSH configuration, so that a long paste arrives sooner. At 0.1 Mbit/s, 128 KiB take about 4 seconds as ordinary text and 12 seconds as encoded data. Keys and the screens of all tabs on this host wait meanwhile.
+After a pause, GladTerm sends the first input event on its own. It can group ordinary keys already waiting when the service accepts that event. A separate Enter travels only after acceptance of the preceding text. This can add a round trip on a slow link. A paste or an IME commit can contain multiple characters in a single event. GladTerm always compresses the tunnel, even with `Compression no` in your SSH configuration, so that a long paste arrives within the time limit of four seconds. For 128 KiB, that needs an upload of about 0.1 Mbit/s for ordinary text and 0.3 Mbit/s for encoded data. On a slower line, paste in parts.
 
 Detaching a tab closes its input queue immediately. If a timeout and a late reply arrive together, the timeout wins. Neither action can recall bytes already sent. After reconnecting, inspect the prompt and clear any partial command before continuing.
 

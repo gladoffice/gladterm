@@ -131,7 +131,7 @@ impl Forward {
             // another ssh has the port. `ensure` waits for ours.
             "-oExitOnForwardFailure=no",
             // Input and screens are JSON. A pasted text takes almost four times its
-            // size without this, and everything else waits behind it on a slow line.
+            // size without this, and a slow upload would exceed the time limits.
             "-oCompression=yes",
             "-oConnectTimeout=8",
             "-oServerAliveInterval=8",

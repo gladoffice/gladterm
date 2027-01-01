@@ -207,6 +207,9 @@ pub(super) struct SessionState {
     pub view: Option<Sessions>,
     pub focus: gpui::FocusHandle,
     pub load: Option<gpui::Task<()>>,
+    /// The host of a view that opened again, until its first list is there. The
+    /// terminal in front can be on another one.
+    pub reopened: Option<Route>,
     /// Loads the list or connects the tab behind [`Panel::Busy`]. Escape cancels it.
     pub browse: Option<gpui::Task<()>>,
     /// Gives up the SSH connection for a tab that opens again. The rest of that
@@ -222,6 +225,7 @@ impl SessionState {
             view: None,
             focus: cx.focus_handle(),
             load: None,
+            reopened: None,
             browse: None,
             dial: None,
             error: None,
@@ -231,6 +235,7 @@ impl SessionState {
     pub(super) fn release(&mut self) {
         self.view = None;
         self.load = None;
+        self.reopened = None;
     }
 
     fn fail(&mut self, error: String) {
@@ -569,7 +574,9 @@ impl Tabs {
             .sessions
             .view
             .as_ref()
-            .map_or_else(|| self.session_route(cx), |s| s.route.clone());
+            .map(|s| s.route.clone())
+            .or_else(|| self.sessions.reopened.clone())
+            .unwrap_or_else(|| self.session_route(cx));
         self.sessions.error = None;
         super::search_window::memory::prepare(cx);
         let target = route.clone();
@@ -689,7 +696,7 @@ impl Tabs {
         self.refresh_sessions(route, None, false, window, cx);
     }
 
-    pub(super) fn refresh_sessions(
+    fn refresh_sessions(
         &mut self,
         route: Route,
         error: Option<String>,

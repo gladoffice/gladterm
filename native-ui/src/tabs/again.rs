@@ -670,12 +670,10 @@ impl Tabs {
                 let size = dock.size;
                 self.set_dock_size(side, size, w);
             }
-            let sessions = matches!(item, Item::Sessions(_)) && self.sessions.view.is_none();
-            self.open_tool(item, w, cx);
-            if sessions {
-                // The terminal in front can be on another host.
-                self.refresh_sessions(self.primary.clone(), None, true, w, cx);
+            if matches!(item, Item::Sessions(_)) {
+                self.sessions.reopened = Some(self.primary.clone());
             }
+            self.open_tool(item, w, cx);
         }
         Ok(())
     }
@@ -944,6 +942,9 @@ impl Tabs {
                 Ready::View(item, saved) => {
                     if let Some(saved) = saved {
                         self.docks.reopen_view(&item, saved);
+                    }
+                    if matches!(item, Item::Sessions(_)) {
+                        self.sessions.reopened = Some(self.primary.clone());
                     }
                     self.tools.insert(key, item);
                 }

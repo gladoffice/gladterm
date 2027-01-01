@@ -78,8 +78,11 @@ sealed interface Page {
     data class Offline(val host: Host?, val reason: String) : Page
 }
 
-/** Typed text, empty for a key. Once SENT it can have reached the host. */
-data class Line(val text: String, val sent: Boolean = false)
+/** Typed text, empty for a key. Once SENT it can have reached the host. Only the link
+ *  sets that, and it stays as it is from the end of the link. */
+class Line(val text: String) {
+    var sent = false
+}
 
 /** One connection. A call that waits for a silent host holds up no other connection. */
 private class Link {
@@ -89,15 +92,39 @@ private class Link {
     // a poll mid-read would advance the remote revision without updating the UI.
     val request = Mutex()
     private var client: Mobile? = null
+    // Why no more calls may start.
+    private var end: Exception? = null
+
+    /** Every call starts here, in the lane. This alone decides whether a line leaves. */
+    @Synchronized
+    private fun start(line: Line? = null) {
+        end?.let { throw it }
+        line?.sent = true
+    }
+
+    /** A line that has not left by now never does. */
+    @Synchronized
+    fun end(reason: Exception = CancellationException()) {
+        if (end == null) end = reason
+    }
 
     suspend fun open(connect: () -> Mobile) = withContext(lane) {
+        start()
         val opened = connect()
         client = opened
         ensureActive()
         opened.sessions()
     }
 
-    suspend fun <T> run(block: Mobile.() -> T) = withContext(lane) { checkNotNull(client).block() }
+    suspend fun <T> run(line: Line? = null, block: Mobile.() -> T) = withContext(lane) {
+        start(line)
+        try {
+            checkNotNull(client).block()
+        } catch (e: MobileException.Disconnected) {
+            end(e)
+            throw e
+        }
+    }
 
     /** Call this in the lane. A canceled attempt to connect has ended by then. */
     fun close() {
@@ -189,8 +216,8 @@ class Controller(private val scope: CoroutineScope, context: Context) {
 
     // A result belongs to the page that asked for it. After a disconnect even a late
     // refusal must change nothing.
-    private suspend fun <T> remote(block: Mobile.() -> T) = try {
-        link.run(block)
+    private suspend fun <T> remote(line: Line? = null, block: Mobile.() -> T) = try {
+        link.run(line, block)
     } finally {
         currentCoroutineContext().ensureActive()
     }
@@ -291,9 +318,9 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         page = current.copy(screen = remote { live() })
     }
 
-    fun send(current: Page.Terminal) {
-        if (busy) return
-        val text = draft.text
+    /** Send TEXT as it was shown, unless the draft has changed since. */
+    fun send(current: Page.Terminal, text: String) {
+        if (busy || text != draft.text) return
         // The field stays editable, or the keyboard would close. Take the text out
         // so it cannot be sent twice.
         draft = TextFieldValue()
@@ -305,12 +332,11 @@ class Controller(private val scope: CoroutineScope, context: Context) {
 
     private fun write(current: Page.Terminal, text: String = "", call: Mobile.() -> Unit) {
         if (busy) return
-        input = Line(text)
+        val line = Line(text)
+        input = line
         action {
-            // Until here it waited for the answer to a poll and had not left the phone.
-            input = Line(text, sent = true)
             try {
-                remote(call)
+                remote(line, call)
             } catch (e: MobileException.Rejected) {
                 input = null
                 restore(text)
@@ -370,9 +396,7 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         unsent = emptyList()
     }
 
-    fun disconnect(reason: String = resources.getString(
-        if (input?.sent == true) R.string.core_connection_lost else R.string.connection_closed
-    )): Boolean {
+    fun disconnect(reason: String? = null): Boolean {
         pastingInvitation = false
         val host = when (val current = page) {
             is Page.Sessions -> current.host
@@ -385,6 +409,7 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         poll?.cancel()
         departure?.cancel()
         leaving = false
+        link.end()
         val last = input
         input = null
         // A line of its own, as what was typed since has certainly not been sent.
@@ -398,7 +423,8 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         busy = false
         if (page is Page.Add) return false
         notice = ""
-        page = Page.Offline(host, reason)
+        page = Page.Offline(host, reason ?: resources.getString(
+            if (last?.sent == true) R.string.core_connection_lost else R.string.connection_closed))
         return true
     }
 }

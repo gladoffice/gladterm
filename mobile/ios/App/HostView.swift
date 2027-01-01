@@ -90,7 +90,11 @@ struct HostView: View {
         }
         .onChange(of: awake) { UIApplication.shared.isIdleTimerDisabled = $0 }
         .onChange(of: phase) { phase in
-            if phase == .background { session.stop() }
+            if phase == .background {
+                session.stop()
+                field?.text = nil
+                field = nil
+            }
         }
         .announces(session.notice)
         .announces(session.retry
@@ -230,7 +234,10 @@ struct HostView: View {
             }
             HStack {
                 // Disabling a focused field closes the keyboard. Disable the buttons instead.
-                TextField("input.placeholder", text: $session.draft)
+                // A field that goes away can still write its text after the end.
+                TextField("input.placeholder", text: Binding(
+                    get: { session.draft },
+                    set: { if session.terminal != nil { session.draft = $0 } }))
                     .textInputAutocapitalization(.never).disableAutocorrection(true)
                     .submitLabel(.done).padding(10)
                     .background(Color.panel, in: RoundedRectangle(cornerRadius: 10))
@@ -239,6 +246,7 @@ struct HostView: View {
                         field = $0.object as? UITextField
                         sendAsTyped(field)
                     }
+                    .onDisappear { field = nil }
                 fresh(sending) {
                     // Ignore the tap while an input method still composes the text.
                     if field?.markedTextRange == nil { session.send(draft, revision: revision) }

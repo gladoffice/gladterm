@@ -15,22 +15,43 @@ func blocking<T>(on queue: DispatchQueue = DispatchQueue(label: "dev.gladterm.ca
     }
 }
 
-/// Typed text, empty for a key. Once SENT it can have reached the host.
-struct Line {
+/// Typed text, empty for a key. Once SENT it can have reached the host. Only the link
+/// sets that, and it stays as it is from the end of the link.
+final class Line: @unchecked Sendable {
     let text: String
-    var sent = false
+    fileprivate(set) var sent = false
+
+    init(text: String) { self.text = text }
 }
 
 // Synchronous UniFFI calls share one connection. Its queue also prevents new input from
 // overtaking a refresh or a release, and holds up no other connection.
 private final class Link: @unchecked Sendable {
     private let queue = DispatchQueue(label: "dev.gladterm.link")
-    // Only calls in the queue use these two.
+    // Only calls in the queue use it.
     private var client: Mobile?
-    private var failure: Error?
+    private let lock = NSLock()
+    // Why no more calls may start.
+    private var reason: Error?
+
+    /// Every call starts here, in the queue. This alone decides whether a line leaves.
+    private func start(_ line: Line? = nil) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        if let reason { throw reason }
+        line?.sent = true
+    }
+
+    /// A line that has not left by now never does.
+    func end(_ error: Error = CancellationError()) {
+        lock.lock()
+        defer { lock.unlock() }
+        if reason == nil { reason = error }
+    }
 
     func open(_ destination: Destination) async throws -> Catalog {
         try await blocking(on: queue) { () throws -> Void in
+            try self.start()
             switch destination {
             case .ssh(let host):
                 let key = try DeviceKey.load()
@@ -40,24 +61,17 @@ private final class Link: @unchecked Sendable {
                 self.client = try connectPair(invitation: code)
             }
         }
-        try Task.checkCancellation()
         return try await run { try $0.sessions() }
     }
 
-    /// Wait for a running poll. Fail as it did if it lost the connection.
-    func turn() async throws {
-        try await blocking(on: queue) { () throws -> Void in
-            if let failure = self.failure { throw failure }
-        }
-    }
-
-    func run<T>(_ action: @escaping (Mobile) throws -> T) async throws -> T {
-        try await blocking(on: queue) {
+    func run<T>(sending line: Line? = nil, _ action: @escaping (Mobile) throws -> T) async throws -> T {
+        try await blocking(on: queue) { () throws -> T in
+            try self.start(line)
             guard let client = self.client else { throw CancellationError() }
             do {
                 return try action(client)
             } catch {
-                if case MobileError.Disconnected = error { self.failure = error }
+                if case MobileError.Disconnected = error { self.end(error) }
                 throw error
             }
         }
@@ -93,6 +107,7 @@ final class Session: ObservableObject {
         operation?.cancel()
         leaving?.cancel()
         leaving = nil
+        link?.end()
         notice = input?.sent == true ? String(localized:
             "Connection lost. Reconnect and check the screen. Sent input may have taken effect.") : nil
         link = nil
@@ -103,8 +118,7 @@ final class Session: ObservableObject {
             else { draft = input.text + draft }
         }
         input = nil
-        // A field that goes away can still write its text after this.
-        if terminal != nil, !draft.isEmpty { unsent.append(Line(text: draft)) }
+        if !draft.isEmpty { unsent.append(Line(text: draft)) }
         terminal = nil
         draft = ""
         busy = false
@@ -175,9 +189,10 @@ final class Session: ObservableObject {
 
     private func write(_ text: String = "", _ action: @escaping (Mobile) throws -> Void) {
         guard !busy, let id = terminal?.id else { return }
-        input = Line(text: text)
+        let line = Line(text: text)
+        input = line
         perform({ link -> Result<Snapshot?, Error> in
-            try await link.run(action)
+            try await link.run(sending: line, action)
             try Task.checkCancellation()
             // The host accepted the input. A failed poll must not restore it.
             self.input = nil
@@ -207,11 +222,6 @@ final class Session: ObservableObject {
         notice = nil
         operation = Task {
             do {
-                // Until its turn a request waits for the answer to a poll. It has not
-                // left the phone, and a disconnect still cancels it.
-                try await link.turn()
-                try Task.checkCancellation()
-                input?.sent = true
                 let value = try await action(link)
                 guard !Task.isCancelled else { return }
                 busy = false

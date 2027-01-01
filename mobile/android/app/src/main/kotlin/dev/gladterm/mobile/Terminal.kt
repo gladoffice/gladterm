@@ -177,8 +177,9 @@ private fun Controls(page: Page.Terminal, model: Controller) {
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() })
         )
-        val shown = page.screen.revision to input.text
-        Button(onClick = { model.send(page) },
+        val text = input.text
+        val shown = page.screen.revision to text
+        Button(onClick = { model.send(page, text) },
             enabled = input.text.isNotEmpty() && valid && !model.busy, shape = RoundedCornerShape(14.dp),
             interactionSource = pressesFor(shown),
             modifier = Modifier.heightIn(min = 52.dp).touchesFor(shown)) { Text(stringResource(R.string.send)) }

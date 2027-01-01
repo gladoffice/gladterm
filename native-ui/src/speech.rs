@@ -667,6 +667,18 @@ impl Speech {
         self.said = Some((self.count, text));
     }
 
+    /// Read a new notice once the user is there to hear it. Without one before,
+    /// this pane has just begun to speak.
+    fn notify(&mut self, notice: &str, heard: bool) {
+        if self.notice.as_deref() == Some(notice) || !heard && self.notice.is_some() {
+            return;
+        }
+        let first = self.notice.replace(notice.to_owned()).is_none();
+        if !first && !self.secret && !notice.is_empty() {
+            self.say(crate::i18n::tr(notice).to_owned());
+        }
+    }
+
     /// Keep the position of the terminal for the next tree.
     pub fn locate(&self) -> impl Fn(Point<Pixels>) + 'static + use<> {
         let cells = self.cells.clone();
@@ -788,23 +800,17 @@ impl Client {
         } else {
             speech.section = None;
         }
-        if speech.notice.as_ref() != Some(&self.notice) {
-            let notice = crate::i18n::tr(&self.notice).to_owned();
-            if speech.notice.replace(self.notice.clone()).is_some()
-                && heard
-                && !secret
-                && !notice.is_empty()
-            {
-                speech.say(notice);
-            }
-        }
+        speech.notify(&self.notice, heard);
         // The answers are in the title bar, outside of the terminal with the focus.
         let answer = match self.mode {
             crate::Mode::Review { paste: true, .. } => Some("Paste once"),
             crate::Mode::Review { .. } => Some("Cancel"),
             _ => None,
         };
-        let before = std::mem::replace(&mut speech.answer, answer);
+        let before = speech.answer;
+        if heard {
+            speech.answer = answer;
+        }
         if let Some(answer) = answer.filter(|_| heard && before != answer) {
             let answer = crate::i18n::tr(answer).to_owned();
             speech.say(match before {
@@ -877,6 +883,19 @@ mod tests {
             width,
             Default::default(),
         )
+    }
+
+    #[test]
+    fn a_notice_waits_for_the_user() {
+        let mut speech = Speech::default();
+        speech.notify("Old", false);
+        speech.notify("Old", true);
+        speech.notify("Offline", false);
+        assert!(speech.said.is_none());
+        speech.notify("Offline", true);
+        assert_eq!(speech.said, Some((1, "Offline".into())));
+        speech.notify("Offline", true);
+        assert_eq!(speech.count, 1);
     }
 
     #[test]

@@ -1,4 +1,4 @@
-use super::{Bounds, Frame, Grid, Pixels, Window, point, px, size};
+use super::{Bounds, Cell, Frame, Grid, Pixels, Window, point, px, size};
 use crate::{
     sixel::{self, MAX_PIXELS, MAX_SIDE, WORK},
     terminal::{Animation, Placement, SIXEL, Step, Terminal},
@@ -344,19 +344,33 @@ pub(super) fn valid(p: &Placement, frame: &Frame) -> bool {
         && view.part[3] > 0.
 }
 
+/// Whether a picture lies on these cells.
+fn covers(p: &Placement, frame: &Frame, row: usize, start: usize, width: usize) -> bool {
+    let [x, y, w, h] = p.view().area;
+    let (left, top) = (p.x as f32 + x, p.y as f32 + y);
+    valid(p, frame)
+        && left < (start + width) as f32
+        && left + w > start as f32
+        && top < (row + 1) as f32
+        && top + h > row as f32
+}
+
 /// Whether a picture lies below these cells, so that their background is not
 /// the one of the theme.
 pub(super) fn behind(frame: &Frame, row: usize, start: usize, width: usize) -> bool {
-    frame.terminal.images.iter().any(|p| {
-        let [x, y, w, h] = p.view().area;
-        let (left, top) = (p.x as f32 + x, p.y as f32 + y);
-        p.z < 0
-            && valid(p, frame)
-            && left < (start + width) as f32
-            && left + w > start as f32
-            && top < (row + 1) as f32
-            && top + h > row as f32
-    })
+    let mut images = frame.terminal.images.iter();
+    images.any(|p| p.z < 0 && covers(p, frame, row, start, width))
+}
+
+/// The whole picture that is uppermost in this cell, with the frame it shows now.
+pub(super) fn under(frame: &Frame, (row, col): Cell, still: bool) -> Option<Arc<RenderImage>> {
+    let images = frame.terminal.images.iter().take(256);
+    let (_, picture) = images
+        .filter(|p| covers(p, frame, row, col, 1))
+        .filter_map(|p| Some((p, &frame.pictures.iter().find(|(key, _)| *key == p.key)?.1)))
+        // Later ones are painted over earlier ones, but those below the text first.
+        .max_by_key(|(p, _)| p.z >= 0)?;
+    Some(picture.frame(still).0.clone())
 }
 
 impl Grid {
@@ -527,6 +541,12 @@ mod tests {
         assert!(Arc::ptr_eq(shown, &picture.frames[2]) && next.is_some());
         let (shown, next) = picture.frame(true);
         assert!(Arc::ptr_eq(shown, &picture.frames[0]) && next.is_none());
+        let mut frame = crate::grid::tests::frame();
+        frame.pictures = moving.clone();
+        frame.terminal.images = terminal.images.clone();
+        let clicked = |still| under(&frame, (0, 0), still).unwrap();
+        assert!(Arc::ptr_eq(&clicked(false), &picture.frames[2]));
+        assert!(Arc::ptr_eq(&clicked(true), &picture.frames[0]));
         // Only the changed first frame is left over.
         assert_eq!(unused(&still, &moving).len(), 1);
 
@@ -538,6 +558,65 @@ mod tests {
         assert!(Arc::ptr_eq(&again[0].1, picture));
         assert!(unused(&moving, &again).is_empty());
         assert_eq!(unused(&moving, &Vec::new()).len(), 3);
+    }
+
+    #[test]
+    fn a_cell_gives_the_uppermost_picture_in_full() {
+        let mut frame = crate::grid::tests::frame();
+        (frame.rows, frame.cols) = (4, 8);
+        let mut add = |key, x, y, z, color: [u8; 4], view| {
+            let pixels = RgbaImage::from_pixel(5, 3, image::Rgba(color));
+            let picture = Picture {
+                frames: vec![render(pixels)],
+                motion: None,
+            };
+            let place = Placement {
+                key,
+                x,
+                y,
+                z,
+                cols: 2,
+                rows: 2,
+                view,
+                ..placement(32, 5, 3)
+            };
+            frame.terminal.images.push(place);
+            frame.pictures.push((key, Arc::new(picture)));
+        };
+        add(1, 0, -1, 0, RED, None);
+        add(2, 1, 0, -1, BLUE, None);
+        // Only the first column of this one is there, in half a cell.
+        let view = crate::terminal::View {
+            area: [0., 0., 0.5, 1.],
+            part: [0., 0., 1., 3.],
+        };
+        add(3, 5, 2, 0, BLUE, Some(view));
+        // Its data never came.
+        frame.terminal.images.push(Placement {
+            key: 4,
+            x: 7,
+            ..placement(32, 5, 3)
+        });
+        let key = |cell| {
+            let found = under(&frame, cell, false)?;
+            assert_eq!((found.size(0).width.0, found.size(0).height.0), (5, 3));
+            let same = |(_, p): &&(u64, Arc<Picture>)| Arc::ptr_eq(&p.frames[0], &found);
+            frame.pictures.iter().find(same).map(|(key, _)| *key)
+        };
+        for (cell, expected) in [
+            ((0, 0), Some(1)),
+            // The text and the other picture are above this one.
+            ((0, 1), Some(1)),
+            ((0, 2), Some(2)),
+            ((1, 1), Some(2)),
+            ((1, 0), None),
+            ((2, 5), Some(3)),
+            ((2, 6), None),
+            ((3, 5), None),
+            ((0, 7), None),
+        ] {
+            assert_eq!(key(cell), expected, "{cell:?}");
+        }
     }
 
     #[test]

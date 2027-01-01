@@ -8,15 +8,16 @@ use crate::{
         input::types_with_alt_gr,
         shortcuts::{key_name, matches},
     },
+    tabs::PictureUse,
     theme::{Color, Theme},
 };
 use gpui::{
     Anchor, AnyElement, App, Bounds, ClipboardItem, Context, Div, EntityInputHandler, FocusHandle,
-    Global, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, Role, ScrollHandle,
-    SharedString, Stateful, Toggled, WeakEntity, Window, WindowId, anchored, deferred, div, point,
-    prelude::*, px, rgb,
+    Global, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, RenderImage, Role,
+    ScrollHandle, SharedString, Stateful, Toggled, WeakEntity, Window, WindowId, anchored,
+    deferred, div, point, prelude::*, px, rgb,
 };
-use std::{cell::Cell, ops::Range, rc::Rc};
+use std::{cell::Cell, ops::Range, rc::Rc, sync::Arc};
 
 pub fn popup(cx: &App) -> Div {
     let ui = Theme::get(cx).ui();
@@ -96,12 +97,15 @@ enum Command {
     Copy,
     Quote,
     Paste,
+    Picture(PictureUse),
 }
 
 type Entry<C> = (&'static str, &'static str, Option<C>);
 
 pub(crate) struct Menu {
     selection: String,
+    /// The clicked picture. It can scroll away or change under the menu.
+    picture: Option<Arc<RenderImage>>,
     actions: Actions<Command>,
 }
 
@@ -279,6 +283,7 @@ impl Client {
     fn open_menu(
         &mut self,
         selection: String,
+        picture: Option<Arc<RenderImage>>,
         items: Vec<Entry<Command>>,
         at: Point<Pixels>,
         w: &mut Window,
@@ -289,9 +294,24 @@ impl Client {
         if self.composing(cx) {
             return self.status(crate::COMPOSING, cx);
         }
+        let mut actions = Actions::new(at, vec![]);
+        if picture.is_some() {
+            actions.group(
+                [
+                    ("Open in Editor", PictureUse::Open),
+                    ("Open with default app", PictureUse::OpenDefault),
+                    ("Copy image", PictureUse::CopyImage),
+                    ("Copy path", PictureUse::CopyPath),
+                    ("Save image as…", PictureUse::Save),
+                ]
+                .map(|(label, how)| (label, "", Some(Command::Picture(how)))),
+            );
+        }
+        actions.group(items);
         self.menu = Some(Box::new(Menu {
             selection,
-            actions: Actions::new(at, items),
+            picture,
+            actions,
         }));
         cx.notify();
     }
@@ -299,6 +319,7 @@ impl Client {
     pub(crate) fn grid_menu(
         &mut self,
         selected: Option<String>,
+        picture: Option<Arc<RenderImage>>,
         e: &MouseDownEvent,
         w: &mut Window,
         cx: &mut Context<Self>,
@@ -312,7 +333,8 @@ impl Client {
         {
             items.push(("Paste", "Ctrl+Shift+V", Some(Command::Paste)));
         }
-        self.open_menu(selected.unwrap_or_default(), items, e.position, w, cx);
+        let selected = selected.unwrap_or_default();
+        self.open_menu(selected, picture, items, e.position, w, cx);
     }
 
     pub(crate) fn document_menu(
@@ -337,7 +359,7 @@ impl Client {
             if self.conversation.editable_text(cx).is_ok() {
                 items.push(("Quote", "", Some(Command::Quote)));
             }
-            self.open_menu(text, items, at, w, cx);
+            self.open_menu(text, None, items, at, w, cx);
         }
     }
 
@@ -375,6 +397,11 @@ impl Client {
             Some(Command::Paste) => {
                 if let Some(item) = cx.read_from_clipboard() {
                     self.paste(item, window, cx);
+                }
+            }
+            Some(Command::Picture(how)) => {
+                if let Some(picture) = menu.picture {
+                    cx.emit(crate::tabs::Action::UsePicture(picture, how));
                 }
             }
             _ => {}

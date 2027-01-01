@@ -941,7 +941,8 @@ impl Client {
                 }
                 return;
             }
-            return self.grid_menu(self.grid.selected(frame), e, window, cx);
+            let picture = pictures::under(frame, self.cell(e.position), cx.reduce_motion());
+            return self.grid_menu(self.grid.selected(frame), picture, e, window, cx);
         }
         let local = self.local_position(e.position);
         if e.button == MouseButton::Left

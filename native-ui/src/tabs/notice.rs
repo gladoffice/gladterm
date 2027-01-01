@@ -49,6 +49,12 @@ impl Notice {
         }
     }
 
+    /// A new picture, with what can be done with it.
+    pub(super) fn created(path: PathBuf, cx: &Context<Tabs>) -> Self {
+        let message = msg("Created {}", &[&path.display()]);
+        Self::result(message, Subject::Picture(path), cx)
+    }
+
     fn result(message: String, subject: Subject, cx: &Context<Tabs>) -> Self {
         Self {
             message,
@@ -208,7 +214,12 @@ impl Tabs {
     }
 
     fn copy_picture(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        let read = cx.background_spawn(async move { std::fs::read(path) });
+        let read = cx.background_spawn(async move { Ok(std::fs::read(path)?) });
+        self.copy_png(read, cx);
+    }
+
+    /// Copy a picture once its file or its pixels are read.
+    pub(super) fn copy_png(&mut self, read: Task<anyhow::Result<Vec<u8>>>, cx: &mut Context<Self>) {
         let number = crate::grid::begin_copy();
         cx.spawn(async move |this, cx| {
             let bytes = read.await;

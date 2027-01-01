@@ -233,6 +233,29 @@ pub fn state_dir() -> io::Result<PathBuf> {
     Ok(root.join(gladterm_control::app_id()?))
 }
 
+/// Where programs of the user keep files that can go at any time.
+pub fn cache_home() -> Option<PathBuf> {
+    if cfg!(windows) {
+        return state_home();
+    }
+    env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| {
+            let folder = if cfg!(target_os = "macos") {
+                "Library/Caches"
+            } else {
+                ".cache"
+            };
+            Some(env::home_dir()?.join(folder))
+        })
+}
+
+pub fn cache_dir() -> io::Result<PathBuf> {
+    let root = cache_home().ok_or_else(|| io::Error::other("Cache folder unavailable."))?;
+    Ok(root.join(gladterm_control::app_id()?))
+}
+
 /// Write a small file of the state folder. Only the user can read a temporary
 /// file, and it keeps its permissions.
 pub fn write_state(path: &Path, state: &impl serde::Serialize) -> io::Result<()> {

@@ -3,18 +3,29 @@
 import json
 import os
 from pathlib import Path
+from time import monotonic, sleep
 
 import classic
 from crash import serve, shell, window
 from editor import clipboard, set_clipboard
-from flow import click, count, return_to_main, screen, wait, x
+from flow import at_rest, click, count, return_to_main, screen, wait, x
 from tab_titles import paste
 from workspace import title
 
 
 def copy_json():
+    """Copy the editor and wait for it.
+
+    A busy window can handle the keys late. It would then take the clipboard back
+    from the text that the test wants to paste next.
+    """
+    before = "nothing copied yet"
+    set_clipboard(before)
     x("key", "ctrl+a", "ctrl+c")
-    return clipboard().strip()
+    limit = monotonic() + 5
+    while (text := clipboard()) == before and monotonic() < limit:
+        sleep(0.05)
+    return "" if text == before else text.strip()
 
 
 def wait_for_form(number):
@@ -144,7 +155,7 @@ def exercise(api):
             )
             paste(invalid)
             x("key", "ctrl+s")
-            set_clipboard("not copied")
+            at_rest()  # The paste reads the clipboard before the next copy changes it.
             wait(
                 name + " keeps the refused text",
                 lambda expected=invalid: copy_json() == expected,

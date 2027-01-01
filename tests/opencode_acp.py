@@ -154,7 +154,10 @@ def copy_last_code(expected):
         return starts and starts[-1]
 
     y = wait("Chat code block", header)
-    click(screen().width - 48, y + 18)
+    image = screen()
+    # The header ends with its bubble, before the edge of the window.
+    right = next(x for x in range(450, image.width) if image.getpixel((x, y)) != (32, 44, 60))
+    click(right - 24, y + 18)
     actual = clipboard()
     assert actual == expected, actual
 

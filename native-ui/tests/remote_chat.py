@@ -17,6 +17,7 @@ from crash import shell, window
 from flow import (
     CLI,
     Connection,
+    at_rest,
     chat_active,
     click,
     count,
@@ -68,6 +69,7 @@ def desktop(accept, new_host=None):
         x("key", "ctrl+shift+h")
         title(wid, "Hosts")
         if new_host is None:
+            at_rest()  # The title changes before the button shows.
             click(873, 321)  # Connect to the saved host
         else:
             x("type", "workstation")

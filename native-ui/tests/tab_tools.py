@@ -1,6 +1,7 @@
 """Color, duplicate and reopen tabs in a real window."""
 
 import os
+from pathlib import Path
 
 from cli import HOME, MISSING, USAGE, main
 from flow import capture, return_to_main, screen, tab_menu, title, wait, x
@@ -177,13 +178,13 @@ def panes_and_views(cli):
     wait("Editor again", lambda: documents() == shown)
     cli.json("editor", "show", names[0], "--focus")
     assert not any(d["unsaved"] for d in cli.json("editor", "list")["documents"])
-    assert open(names[0]).read() == "on disk\n"
+    assert Path(names[0]).read_text() == "on disk\n"
 
     # Leave one tab, and no closed one.
     cli.text("dock", "hide", "left")
     (view,) = tabs()[1]
     cli.json("dock", "move", "git", "bottom")
-    assert view not in sum(tabs(), [])
+    assert all(view not in part for part in tabs())
     cli.text("dock", "hide", "bottom")
     for pane in tabs()[0][1:]:
         cli.text("pane", "close", "--end", "--pane", pane)

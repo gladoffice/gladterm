@@ -1922,6 +1922,7 @@ impl Client {
                     }
                     other => {
                         chat.exiting = false;
+                        let answers = matches!(cmd, acp::Command::Answer { .. });
                         if sending {
                             chat.sending = false;
                             chat.sent.pop_back();
@@ -1933,6 +1934,9 @@ impl Client {
                             _ if chat.harness.is_opencode() => UNCONFIRMED.into(),
                             _ => "ACP delivery unknown. Check F6 before trying again.".into(),
                         };
+                        if answers {
+                            this.thaw_form();
+                        }
                         this.status(message, cx);
                     }
                 }

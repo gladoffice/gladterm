@@ -225,7 +225,10 @@ impl Client {
                         return self.status(message, cx);
                     }
                 };
-                return self.acp_command(acp::Command::Answer { key, answers }, w, cx);
+                self.acp_command(acp::Command::Answer { key, answers }, w, cx);
+                let sent = self.chat.as_ref().is_some_and(|chat| chat.awaiting_reply());
+                self.form().unwrap().confirming = sent;
+                return;
             }
         };
         self.turn_to(next, w, cx);

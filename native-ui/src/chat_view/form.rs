@@ -674,6 +674,13 @@ impl Client {
         answered
     }
 
+    /// The program did not take the answer, so it can be changed again.
+    pub(crate) fn thaw_form(&mut self) {
+        if let Some(view) = self.form() {
+            view.confirming = false;
+        }
+    }
+
     /// The dialog is over or belongs to another conversation, where it can look
     /// the same. Nothing of its form goes over to the next one.
     fn close_form(&mut self, reason: &str, w: &mut Window, cx: &mut Context<Self>) {

@@ -1,5 +1,28 @@
 # Desktop benchmarks
 
+## alpha.1 and a beta.2 test build on an idle host, January 1, 2027
+
+We compared the published alpha.1 package with a CI build of commit `eb79ec14`, which has all changes of beta.2 that reach the Linux programs. **The results show no clear change in typing delay, processor time or the memory of the service. The window uses about 2.5 MiB more.** Five rounds ran each combination once and swapped the order every round. The computer was otherwise idle: the one-minute load average at the start of a run was between 0.43 and 6.55 on 20 logical CPUs, and below 3 after the first round. Both builds used the same scripts and software rendering.
+
+Each value is the median of five runs, with the lowest and highest run in parentheses.
+
+| Measurement | alpha.1, 50 tabs | beta.2, 50 tabs | alpha.1, 100 tabs | beta.2, 100 tabs |
+|---|---:|---:|---:|---:|
+| Key to pixel, all other tabs idle, p50 | 17.9 ms (14.3–19.1) | 18.2 ms (13.7–18.8) | 17.4 ms (14.2–18.2) | 18.5 ms (14.2–19.1) |
+| Key to pixel, all other tabs idle, p95 | 25.8 ms (21.2–27.8) | 26.6 ms (21.1–27.3) | 24.6 ms (20.6–25.6) | 26.6 ms (21.2–28.2) |
+| Key to pixel, 12 hidden tabs redrawing, p50 | 17.4 ms (16.1–18.3) | 18.2 ms (14.0–19.1) | 17.9 ms (14.5–19.0) | 17.8 ms (17.4–20.3) |
+| Key to pixel, 12 hidden tabs redrawing, p95 | 24.2 ms (23.7–26.9) | 26.2 ms (20.9–27.0) | 26.8 ms (21.1–28.0) | 26.6 ms (25.3–27.7) |
+| Window CPU, 12 hidden tabs redrawing | 29.9% (22.0–30.9) | 29.0% (15.0–32.1) | 29.2% (15.5–31.6) | 29.8% (26.5–32.3) |
+| Service CPU, 12 hidden tabs redrawing | 6.8% (4.0–7.2) | 6.6% (2.5–7.3) | 6.4% (2.7–7.4) | 6.4% (5.8–7.6) |
+| Window memory | 176 MiB (176–177) | 179 MiB (177–179) | 180 MiB (179–180) | 182 MiB (182–183) |
+| Service memory | 96 MiB (96–96) | 97 MiB (97–97) | 187 MiB (187–187) | 187 MiB (187–187) |
+
+With every tab idle, the window and the service each used less than 1% of one logical CPU in all 20 runs. Going from 50 to 100 tabs adds about 3.5 MiB to the window and 90 MiB to the service.
+
+The service uses much more memory than in the table for dev.8 below, because alpha.1 made Ghostty the default terminal engine. It reserves about 1.8 MiB for each terminal from the start. The [engine comparison](engines.md) shows the other side: with filled scrollback, it needs less than Alacritty.
+
+Memory is proportional set size (PSS). CPU is a percentage of one logical CPU. The machine and the test wrapper were the same as below: a Core i7-12700H, a 1600×1100 Xvfb desktop and Mesa software Vulkan. A run with a hardware GPU is still missing.
+
 ## dev.8 and an alpha.1 test build, December 23, 2026
 
 We compared the published dev.8 package with a CI build of commit `bf504571`, which has almost all changes of alpha.1. **The results show no speedup and no clear slowdown. Memory grew.** Five rounds ran each benchmark once per build and swapped the order every round. The host was shared with other work. The one-minute load average at the start of a run was between 1.04 and 10.81 on 20 logical CPUs. Both builds used the same benchmark scripts and software rendering.

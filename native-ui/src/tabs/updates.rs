@@ -196,6 +196,9 @@ impl Tabs {
     /// Run the command from the palette, a shortcut or the CLI. The result must
     /// not take the keyboard from a terminal, so it appears as a notice.
     pub(super) fn check_updates(&mut self, cx: &mut Context<Self>) {
+        if cx.global::<Updates>().checking() {
+            return self.show_result(tr("Checking for updates…").into(), cx);
+        }
         self.show_progress("Checking for updates…", cx);
         let check = update::check(cx);
         cx.spawn(async move |tabs, cx| {

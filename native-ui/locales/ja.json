@@ -1216,6 +1216,7 @@
   "Save as…": "名前を付けて保存…",
   "Save changes to {}?": "「{}」の変更を保存しますか？",
   "Save everything in the current view as one tall picture, including scrollback.": "スクロール履歴を含む現在のビューの内容全体を、1枚の縦長の画像として保存します。",
+  "Save image as…": "名前を付けて画像を保存…",
   "Save or clear drafts in other tabs before resetting the layout.": "レイアウトをリセットする前に、他のタブの下書きを保存するか消去してください。",
   "Save or clear your draft before leaving Chat.": "チャットを離れる前に下書きを保存または消去してください。",
   "Save or discard your edits first.": "先に編集内容を保存または破棄してください。",
@@ -2082,5 +2083,7 @@
   "Move up": "上へ移動",
   "Move down": "下へ移動",
   "Add or remove bookmark": "ブックマークを追加/削除",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "エディターのファイルと「ファイル」のフォルダーのうち、最後に使ったほうをブックマークします。もう一度実行すると削除します。"
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "エディターのファイルと「ファイル」のフォルダーのうち、最後に使ったほうをブックマークします。もう一度実行すると削除します。",
+  "Search stopped early. Matches can be missing.": "検索が途中で停止しました。一致が欠けている可能性があります。",
+  "Ctrl+click to open on the host": "Ctrlキーを押しながらクリックしてホスト上で開く"
 }

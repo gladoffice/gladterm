@@ -8,7 +8,7 @@ from accessibility import Atspi, GLib, accessibility_bus, descendants
 from cli import DENIED, FAILED, HOME, MISSING, ROOT, USAGE, Agent, main
 from cli_permission import answer, button
 from editor_presses import center
-from flow import return_to_main, settings_window, terminal_active, wait, x
+from flow import hold_reader, return_to_main, settings_window, terminal_active, wait, x
 
 CONFIG = HOME / ".config/gladterm"
 SETTINGS = CONFIG / "settings.json"
@@ -142,7 +142,8 @@ def changed_outside(cli):
     cli.text("settings", "open", "appearance", "--focus")
     settings_window(main_window)
     cli.json("pane", "list")
-    hosts.write_text(json.dumps([lab]))
+    with hold_reader(hosts) as pipe:
+        pipe.write(json.dumps([lab]))
     hosts.unlink()
     x("key", "Escape")
     return_to_main(main_window)

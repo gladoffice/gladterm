@@ -3,10 +3,12 @@
 //! not answer stops only this process. See [`gladterm_control::files`].
 #[path = "host_files/save.rs"]
 mod save;
-
+#[path = "host_search.rs"]
+mod search;
 use super::Result;
 use gladterm_control::files::{
-    Entry, File as Found, Kind, MOST, Opened, PAGE, PART, Page, Part, Request, SHOWN, Written,
+    Entry, File as Found, Kind, LONGEST_REQUEST, MOST, Opened, PAGE, PART, Page, Part, Request,
+    SHOWN, Written,
 };
 use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags, Stat, fstat, openat, statat};
 use serde::Serialize;
@@ -24,7 +26,6 @@ use std::{
 };
 
 const LONGEST_PATH: usize = 4096;
-const LONGEST_REQUEST: u64 = 64 * 1024;
 /// Names that one listing reads and sorts at most.
 const READ: usize = 100_000;
 /// A window asks again much sooner, sends spaces while an answer arrives slowly or
@@ -213,6 +214,7 @@ struct Host {
     listing: Option<Listing>,
     reading: Option<Reading>,
     writing: Option<save::Writing>,
+    search: Option<search::Running>,
 }
 
 impl Host {
@@ -301,6 +303,17 @@ impl Host {
                 }
                 line(&reply)
             }
+            Request::Search(what) => {
+                if self.search.is_some() {
+                    return Err(io::Error::other("A search is already running."));
+                }
+                let mut running =
+                    search::Running::start(&root.folder, &root.path, what, search::TIME)?;
+                let matches = running.matches();
+                self.search = Some(running);
+                line(&matches)
+            }
+            Request::Matches => line(&self.search.as_mut().ok_or_else(early)?.matches()),
         }
     }
 }
@@ -388,11 +401,11 @@ mod tests {
     use serde_json::{Value, json};
     use std::{fs, os::unix::fs::symlink};
 
-    pub(super) struct Window(BufReader<UnixStream>, pub(super) tempfile::TempDir);
+    pub(super) struct Window(BufReader<UnixStream>, pub tempfile::TempDir);
 
     impl Window {
         /// A window that has opened `project` in a new folder.
-        pub(super) fn new() -> Self {
+        pub fn new() -> Self {
             let mut window = Self::connect();
             fs::create_dir(window.1.path().join("project")).unwrap();
             let project = window.1.path().canonicalize().unwrap().join("project");
@@ -401,7 +414,7 @@ mod tests {
             window
         }
 
-        fn connect() -> Self {
+        pub fn connect() -> Self {
             let (ours, theirs) = UnixStream::pair().unwrap();
             thread::spawn(move || serve(theirs, || ()));
             let mut window = Self(BufReader::new(ours), tempfile::tempdir().unwrap());
@@ -409,7 +422,16 @@ mod tests {
             window
         }
 
-        pub(super) fn project(&self) -> std::path::PathBuf {
+        /// Another connection to the same project.
+        pub fn again(self) -> Self {
+            let project = self.project();
+            let mut window = Self::connect();
+            window.1 = self.1;
+            window.ask(json!({"op":"open", "folder":project}));
+            window
+        }
+
+        pub fn project(&self) -> std::path::PathBuf {
             self.1.path().join("project")
         }
 
@@ -419,12 +441,12 @@ mod tests {
             serde_json::from_str(&line).unwrap()
         }
 
-        pub(super) fn ask(&mut self, request: Value) -> Value {
+        pub fn ask(&mut self, request: Value) -> Value {
             writeln!(self.0.get_mut(), "{request}").unwrap();
             self.reply()
         }
 
-        pub(super) fn refused(&mut self, request: Value) -> String {
+        pub fn refused(&mut self, request: Value) -> String {
             let reply = self.ask(request);
             reply["error"]
                 .as_str()

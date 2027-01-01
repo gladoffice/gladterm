@@ -1216,6 +1216,7 @@
   "Save as…": "অন্য নামে সংরক্ষণ করুন…",
   "Save changes to {}?": "“{}”-এ করা পরিবর্তনগুলো সংরক্ষণ করবেন?",
   "Save everything in the current view as one tall picture, including scrollback.": "স্ক্রলের ইতিহাসসহ বর্তমান ভিউয়ের সবকিছু একটি লম্বা ছবি হিসেবে সংরক্ষণ করুন।",
+  "Save image as…": "ছবি অন্য নামে সংরক্ষণ করুন…",
   "Save or clear drafts in other tabs before resetting the layout.": "বিন্যাস রিসেট করার আগে অন্য ট্যাবের খসড়াগুলো সংরক্ষণ করুন বা মুছে ফেলুন।",
   "Save or clear your draft before leaving Chat.": "চ্যাট ছাড়ার আগে খসড়া সংরক্ষণ বা সাফ করুন।",
   "Save or discard your edits first.": "আগে সম্পাদনা সংরক্ষণ বা বাতিল করুন।",
@@ -2082,5 +2083,7 @@
   "Move up": "উপরে সরান",
   "Move down": "নিচে সরান",
   "Add or remove bookmark": "বুকমার্ক যোগ করুন বা সরান",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "সম্পাদকের ফাইল বা ফাইল প্যানের ফোল্ডার, যেটি সবশেষে ব্যবহার করা হয়েছে সেটি বুকমার্ক করুন। বুকমার্ক সরাতে আবার চালান।"
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "সম্পাদকের ফাইল বা ফাইল প্যানের ফোল্ডার, যেটি সবশেষে ব্যবহার করা হয়েছে সেটি বুকমার্ক করুন। বুকমার্ক সরাতে আবার চালান।",
+  "Search stopped early. Matches can be missing.": "খোঁজা আগেই থেমে গেছে। কিছু মিল বাদ পড়ে থাকতে পারে।",
+  "Ctrl+click to open on the host": "হোস্টে খুলতে Ctrl চেপে ক্লিক করুন"
 }

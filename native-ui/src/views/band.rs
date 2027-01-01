@@ -1,5 +1,5 @@
 //! Select icons with a rectangle, drawn from an empty place.
-use super::{Mode, UiColors, Views};
+use super::{Mode, UiColors, Views, explorer::lane_at};
 use gpui::{Bounds, Context, Div, MouseDownEvent, Pixels, Point, Window, div, prelude::*, px, rgb};
 use std::{collections::HashSet, path::PathBuf};
 
@@ -10,6 +10,15 @@ pub(super) struct Band {
     /// With Ctrl, the rectangle adds to this selection.
     kept: HashSet<PathBuf>,
     chosen: Vec<usize>,
+}
+
+impl Band {
+    /// A hand that shakes during a click draws nothing and selects nothing.
+    fn area(&self) -> Option<Bounds<Pixels>> {
+        let (start, end) = (&self.start, &self.end);
+        let area = Bounds::from_corners(start.min(end), start.max(end));
+        (area.size.width + area.size.height > px(4.)).then_some(area)
+    }
 }
 
 impl Views {
@@ -60,7 +69,7 @@ impl Views {
         }
         let lanes = self.lanes();
         let lines = self.lines;
-        let (view, line) = {
+        let line = {
             let scroll = self.tree_scroll.0.borrow();
             let handle = &scroll.base_handle;
             let view = handle.bounds();
@@ -76,24 +85,21 @@ impl Views {
             let Some(size) = scroll.last_item_size else {
                 return;
             };
-            (view, size.contents.height / lines.max(1) as f32)
+            size.contents.height / lines.max(1) as f32
         };
         let end = position - self.list_origin();
         let Some(band) = &mut self.band else { return };
         band.end = end;
-        let area = Bounds::from_corners(band.start.min(&end), band.start.max(&end));
-        // The margin beside the first icon is part of its lane.
-        let width = view.size.width / lanes as f32;
-        let span = |from: Pixels, to: Pixels, size: Pixels, count: usize| {
-            let first = (from / size).max(0.) as usize;
-            let last = (to / size).max(0.) as usize;
-            first..(last + 1).min(count)
-        };
-        let columns = span(area.left(), area.right(), width, lanes);
-        let chosen: Vec<_> = span(area.top(), area.bottom(), line, lines)
-            .flat_map(|line| columns.clone().map(move |lane| line * lanes + lane))
-            .filter(|&i| i < self.tree.len())
-            .collect();
+        let lane = |x| lane_at(x, self.width.get(), lanes);
+        let chosen = band.area().map_or_else(Vec::new, |area| {
+            let columns = lane(area.left())..lane(area.right()) + 1;
+            let first = (area.top() / line).max(0.) as usize;
+            let last = (area.bottom() / line).max(0.) as usize;
+            (first..(last + 1).min(lines))
+                .flat_map(|line| columns.clone().map(move |lane| line * lanes + lane))
+                .filter(|&i| i < self.tree.len())
+                .collect()
+        });
         cx.notify();
         if chosen == band.chosen {
             return;
@@ -112,10 +118,9 @@ impl Views {
     }
 
     pub(super) fn draw_band(&self, ui: UiColors) -> Option<Div> {
-        let band = self.band.as_ref()?;
-        let area = Bounds::from_corners(band.start.min(&band.end), band.start.max(&band.end));
+        let area = self.band.as_ref()?.area()?;
         let offset = self.tree_scroll.0.borrow().base_handle.offset();
-        (area.size.width + area.size.height > px(4.)).then(|| {
+        Some(
             div()
                 .absolute()
                 .left(area.left() + offset.x)
@@ -127,7 +132,25 @@ impl Views {
                 .bg(gpui::Rgba {
                     a: 0.15,
                     ..rgb(ui.accent)
-                })
-        })
+                }),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::point;
+
+    #[test]
+    fn a_rectangle_begins_after_a_few_pixels() {
+        let band = |x, y| Band {
+            start: point(px(10.), px(10.)),
+            end: point(px(x), px(y)),
+            kept: HashSet::new(),
+            chosen: Vec::new(),
+        };
+        assert!(band(11., 10.).area().is_none() && band(8., 12.).area().is_none());
+        assert_eq!(band(4., 12.).area().unwrap().left(), px(4.));
     }
 }

@@ -8,7 +8,7 @@ from time import sleep
 import slow_start
 from crash import serve, shell, window
 from editor import clipboard, keys
-from flow import paste, title, wait, x
+from flow import hold_reader, paste, title, wait, x
 from search_memory import copy
 from workspace import send
 
@@ -29,12 +29,11 @@ def saved(section):
 
 def answer(text):
     """Let the read of the file end, and have a normal file from then on."""
-    pipe = os.open(FILE, os.O_WRONLY)
-    normal = FILE.with_suffix(".new")
-    normal.write_text(text)
-    normal.replace(FILE)
-    os.write(pipe, text.encode())
-    os.close(pipe)
+    with hold_reader(FILE) as pipe:
+        normal = FILE.with_suffix(".new")
+        normal.write_text(text)
+        normal.replace(FILE)
+        pipe.write(text)
 
 
 def late_memory(typed=""):

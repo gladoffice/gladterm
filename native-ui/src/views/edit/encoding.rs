@@ -19,28 +19,30 @@ impl Edit {
                     .child(self.document.encoding.get().label()),
             );
         }
-        let open = !self.encoding_open;
-        bar.child(
-            tool(
-                "Change Encoding",
-                div().child(self.document.encoding.get().label()),
-                ui,
-            )
-            .w_auto()
-            .px_1()
-            .aria_expanded(self.encoding_open)
-            .when(self.encoding_open, |button| button.bg(rgb(ui.selected)))
-            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-            .on_click(Self::listener(cx, move |edit, _, _, cx| {
+        let open = self.encoding_open;
+        let button = tool(
+            "Change Encoding",
+            div().child(self.document.encoding.get().label()),
+            ui,
+        )
+        .w_auto()
+        .px_1()
+        .aria_expanded(open)
+        .when(open, |button| button.bg(rgb(ui.selected)))
+        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default());
+        bar.child(crate::button::opener(
+            button,
+            open,
+            Self::listener(cx, move |edit, _, _, cx| {
                 if edit.composing(cx) {
                     return;
                 }
                 edit.language_filter = None;
-                edit.encoding_open = open;
+                edit.encoding_open = !open;
                 edit.reopen_encoding = !edit.protected(cx);
                 cx.notify();
-            })),
-        )
+            }),
+        ))
     }
 
     pub(super) fn encoding_picker(&self, pane: Div, ui: UiColors, cx: &Context<Views>) -> Div {
@@ -75,7 +77,7 @@ impl Edit {
             } else {
                 self.document.encoding.get() == encoding
             };
-            list = list.child(choice(encoding, active, cx).on_click(cx.listener(
+            list = list.child(choice(encoding, active, active, cx).on_click(cx.listener(
                 move |v, _, w, cx| {
                     w.focus(&v.editor_focus, cx);
                     let Some(edit) = v.editor_mut() else { return };
@@ -120,9 +122,14 @@ impl Edit {
 }
 
 /// A row in a list of encodings.
-pub(in crate::views) fn choice(encoding: Encoding, active: bool, cx: &App) -> Stateful<Div> {
+pub(in crate::views) fn choice(
+    encoding: Encoding,
+    active: bool,
+    marked: bool,
+    cx: &App,
+) -> Stateful<Div> {
     let label = encoding.label();
-    crate::button::reach(context_menu::row(label, "", active, true, None, cx))
+    crate::button::reach(context_menu::row(label, "", marked, true, None, cx))
         .role(gpui::Role::Button)
         .aria_label(label)
         .aria_toggled(active.into())

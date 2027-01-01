@@ -76,7 +76,9 @@ impl Client {
             self.ime_check = None;
             self.menu = None;
             self.handoff = None;
-            self.speech = None;
+            if let Some(speech) = &mut self.speech {
+                speech.rest();
+            }
             cx.notify();
         }
     }

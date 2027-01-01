@@ -95,10 +95,14 @@ class Front:
                     if self.mode == "old":
                         client.sendall(UNKNOWN)
                         continue
+                if self.mode == "browse" and line.startswith(b'{"op":"search"'):
+                    client.sendall(UNKNOWN.replace(b"files", b"search"))
+                    continue
                 held = {
                     "slow": b'{"op":"list","path"',
                     "first": b'{"op":"read","path"',
                     "start": b'"most":4194304}',
+                    "search": b'{"op":"search"',
                 }
                 if held.get(self.mode, b"no") in line:
                     while self.mode and not self.left(client):
@@ -501,6 +505,22 @@ def exercise(front, accept, ssh_pid):
             wait("both parts", lambda: clipboard() == PARTS)
             wait("no helper", lambda: helpers() == 0)
 
+            # The list of encodings takes its keys before the tree and the text.
+            row("gbk.txt").do_action(0)
+            wait("GBK", lambda: shown() == GBK.decode("gbk"))
+            choices = lambda: find(Atspi.Role.TOGGLE_BUTTON, "Big5")
+            press("Change Encoding")
+            wait("the list", choices)
+            x("key", "Down", "Up", "Escape")
+            wait("no list", lambda: not choices())
+            assert shown() == GBK.decode("gbk"), "Escape closed the file"
+            press("Change Encoding")
+            wait("the list", choices)
+            # GB18030 comes after GBK, and Big5 after it.
+            x("key", "Down", "Down", "Return")
+            wait("the chosen encoding", lambda: shown() == GBK.decode("big5"))
+            assert not choices() and in_text()
+
             # Another encoding needs nothing from the host.
             row("gbk.txt").do_action(0)
             wait("GBK", lambda: "中文编码" in shown())
@@ -647,9 +667,10 @@ def exercise(front, accept, ssh_pid):
             wait("views gone", lambda: find(ROW, "src") is None)
             wait("no helper", lambda: helpers() == 0)
     assert (SHOP / "src/main.rs").read_text() == "the text of this computer\n"
+    print("Files of an SSH host: tree, text, links, old and slow hosts, reconnect OK")
 
 
-def main():
+def main(run=exercise):
     (SHOP / "src").mkdir(parents=True)
     (SHOP / "src/main.rs").write_text("the text of this computer\n")
     host = app("app", "the text of the host")
@@ -682,8 +703,7 @@ def main():
     front = Front(HOME / "front/control")
     front.text = lambda text: (host / "src/main.rs").write_text(f"{text}\n")
     with connected(HOME / "front/control") as (accept, ssh_pid):
-        exercise(front, accept, ssh_pid)
-    print("Files of an SSH host: tree, text, links, old and slow hosts, reconnect OK")
+        run(front, accept, ssh_pid)
 
 
 @contextlib.contextmanager

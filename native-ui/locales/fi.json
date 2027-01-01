@@ -1216,6 +1216,7 @@
   "Save as…": "Tallenna nimellä…",
   "Save changes to {}?": "Tallennetaanko tiedoston ”{}” muutokset?",
   "Save everything in the current view as one tall picture, including scrollback.": "Tallenna kaikki nykyisen näkymän sisältö, myös vierityshistoria, yhtenä korkeana kuvana.",
+  "Save image as…": "Tallenna kuva nimellä…",
   "Save or clear drafts in other tabs before resetting the layout.": "Tallenna tai poista muiden välilehtien luonnokset ennen asettelun nollaamista.",
   "Save or clear your draft before leaving Chat.": "Tallenna tai tyhjennä luonnos ennen keskustelusta poistumista.",
   "Save or discard your edits first.": "Tallenna tai hylkää muutokset ensin.",
@@ -2082,5 +2083,7 @@
   "Move up": "Siirrä ylös",
   "Move down": "Siirrä alas",
   "Add or remove bookmark": "Lisää tai poista kirjanmerkki",
-  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Lisää kirjanmerkin Editorin tiedostoon tai Tiedostojen kansioon sen mukaan, kumpaa käytettiin viimeksi. Poista kirjanmerkki suorittamalla uudelleen."
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Lisää kirjanmerkin Editorin tiedostoon tai Tiedostojen kansioon sen mukaan, kumpaa käytettiin viimeksi. Poista kirjanmerkki suorittamalla uudelleen.",
+  "Search stopped early. Matches can be missing.": "Haku päättyi kesken. Osumia voi puuttua.",
+  "Ctrl+click to open on the host": "Avaa palvelimella Ctrl-napsautuksella"
 }

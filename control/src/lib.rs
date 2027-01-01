@@ -16,6 +16,8 @@ mod platform;
 pub mod readable;
 #[cfg(unix)]
 pub mod save;
+#[cfg(feature = "search")]
+pub mod search;
 #[cfg(unix)]
 #[path = "platform/unix.rs"]
 mod unix;

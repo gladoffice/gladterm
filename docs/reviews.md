@@ -26,6 +26,17 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2027-01-01 · Bookmarks
+
+| | |
+|---|---|
+| Change | `21c23be9` adds bookmarks for folders and files. |
+| Models | Claude Opus 5.6 wrote it. Codex (`gpt-6.3-astra`) read it. |
+| Findings | Eleven, from reading only. The most serious: Enter after a right-click on a bookmark could clear the history. |
+| Outcome | `7086404f` repairs all eleven. |
+| Read only by the coordinating Claude | `7086404f` |
+| Not checked | The list by hand on macOS and Windows |
+
 ### 2027-01-01 · Files on an SSH host
 
 | | |
@@ -34,7 +45,9 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Models | Claude Opus 5.6 wrote them. Codex (`gpt-6.3-astra`) read the view twice. Another instance of Claude Opus 5.6 read the third round of the view, the whole texts and the pictures. |
 | Findings | From reading only. The first round had 11 P1: a replaced folder could be shown in place of the opened one, a helper could outlive a crashed service, and starting one could hold up all terminals, among others. The second round left three. The last reading found nothing serious. |
 | Outcome | Repaired, except that returning to a view reads the file again. |
-| Read only by the coordinating Claude | `5d078a15` and `94cd433a`, which answer the last reading |
+| Later check | Codex read `5d078a15` and `94cd433a`, which answer the last reading, and found four points about the chosen encoding, long paths and slow transfers. `df1f0ce0` to `008bbca7` repair them. Codex read those too and found two small faults. |
+| Read only by the coordinating Claude | `9615b942`, which repairs these two |
+| Known | A transfer that takes longer than ten minutes says that the folder does not respond. |
 | Not checked | Typing over a real slow SSH line, and the view by hand on macOS and Windows |
 
 ### 2027-01-01 · Input and drafts on phones
@@ -45,8 +58,8 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Models | Claude Opus 5.6 wrote them. Codex (`gpt-6.3-astra`) read the apps twice, before and after the first repairs. Another instance of Claude Opus 5.6 read the commits up to `904cd5a8`. |
 | Findings | From reading only. P0: a press that began on one prompt could answer the next one, and text typed during **Release** was lost. The last reading found nothing serious. |
 | Outcome | Repaired |
-| Read only by the coordinating Claude | `b59549f1` and `eb062054`, which answer the last reading |
-| Not checked | Real phones |
+| Later check | Codex read `b59549f1` and `eb062054`, which answer the last reading, and found nothing serious. An iPhone can give the wrong reason if a session ends while the user leaves it. |
+| Not checked | Real phones, and Android before version 13 |
 
 ### 2026-12-31 · Light theme, small pictures and full-screen programs
 

@@ -3,3 +3,4 @@ terminal.paste = A clipboard can hold passwords, so no command types it. Use ter
 terminal.primary = A selection can hold passwords, so no command types it. Use terminal send.
 menu.terminal.Quote = Puts text selected with the mouse into the draft of a Chat. It has no meaning outside of that draft.
 menu.terminal.Paste = See terminal.paste.
+menu.terminal.Picture = The menu of the picture under the pointer. See menu.tab.UsePicture.

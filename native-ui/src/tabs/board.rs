@@ -840,11 +840,15 @@ impl Tabs {
 
     /// The pane that shows a session.
     pub(super) fn pane_showing(&self, instance: &str, id: u64, cx: &App) -> Option<u64> {
-        let (key, _) = self.pages.iter().find(|(_, page)| {
+        self.panes_showing(instance, id, cx).next()
+    }
+
+    fn panes_showing(&self, instance: &str, id: u64, cx: &App) -> impl Iterator<Item = u64> {
+        let pages = self.pages.iter().filter(move |(_, page)| {
             let view = &page.read(cx).view;
             view.id == id && view.instance == instance
-        })?;
-        Some(*key)
+        });
+        pages.map(|(key, _)| *key)
     }
 
     /// The path of the service of a session, and whether a window controls it,
@@ -1318,8 +1322,13 @@ impl Tabs {
         self.mark_notifications_read(&[number], cx);
         self.hide_notification(number, cx);
         // The terminal can have a new pane, and another one its old pane.
+        // Of several panes with it, the message belongs to the one it came from.
         let pane = match &place.terminal {
-            Some((instance, id)) => self.pane_showing(instance, *id, cx),
+            Some((instance, id)) => {
+                let panes: Vec<_> = self.panes_showing(instance, *id, cx).collect();
+                let own = panes.contains(&place.pane).then_some(place.pane);
+                own.or(panes.first().copied())
+            }
             None => Some(place.pane),
         };
         match pane.filter(|pane| self.groups.iter().any(|g| g.tree.contains(*pane))) {

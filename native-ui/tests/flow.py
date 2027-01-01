@@ -526,6 +526,7 @@ class Desktop(unittest.TestCase):
         finally:
             app.terminate()
             app.wait(timeout=15)
+            x("mouseup", 1)  # A failed drag can still hold it.
 
     def shell(self):
         self.start("sh", "-c", "cat guide; exec bash --noprofile --norc -i")

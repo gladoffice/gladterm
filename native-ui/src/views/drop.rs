@@ -2,7 +2,7 @@
 //! the entries, the root of the pane.
 use super::{
     Entry, Mode, UiColors, Views,
-    explorer::TILE_GAP,
+    explorer::lane_at,
     filename,
     multi::{self, Batch},
     transfer::{Change, Transfer},
@@ -163,9 +163,7 @@ impl Views {
         let line = (at.y / self.line_height()?).max(0.) as usize;
         let index = if self.look.mode == Mode::Icons {
             let lanes = self.lanes();
-            let width = (self.width.get() - px(2. * TILE_GAP)) / lanes as f32;
-            let lane = ((at.x - px(TILE_GAP)) / width).max(0.) as usize;
-            line * lanes + lane.min(lanes - 1)
+            line * lanes + lane_at(at.x, self.width.get(), lanes)
         } else {
             line
         };

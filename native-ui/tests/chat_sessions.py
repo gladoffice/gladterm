@@ -93,6 +93,9 @@ def script(name, messages):
     if "tasks" in mark and results < (3 if claude else 2):
         return tasks(claude, results, everything, call)
     if results:
+        result = str([m for m in messages if "'tool_result'" in str(m)][-1:])
+        if "asks" in mark and not ("蓝色" in result and "Small" in result):
+            return f"Not what the user chose: {result}", None
         return answer(mark), None
     if "hold" in mark:
         return held(answer(mark)), None

@@ -8,7 +8,7 @@ from pathlib import Path
 from shlex import quote
 
 from crash import window
-from flow import ROOT, Connection, keep_sessions, wait, x
+from flow import ROOT, Connection, hold_reader, keep_sessions, wait, x
 
 from tests.processes import wait_for_service
 
@@ -64,7 +64,8 @@ class Agent:
         line = " ".join(quote(str(arg)) for arg in (*app, *args))
         # Rename the status last. It then says that everything is written.
         line += f" >{base}.out 2>{base}.err; echo $? >{base}.tmp; mv {base}.tmp {base}.code\n"
-        (self.dir / "commands").write_text(line)
+        with hold_reader(self.dir / "commands") as commands:
+            commands.write(line)
         return base
 
     def finish(self, base, timeout=30):

@@ -3,6 +3,7 @@
 import os
 import subprocess as sp
 import sys
+from contextlib import ExitStack
 
 from cli import BASH, DENIED, FAILED, HOME, MISSING, USAGE, Agent, main, rules
 from flow import ROOT, focused, wait, x
@@ -13,22 +14,26 @@ SHOTS = HOME / "Pictures/GladTerm"
 BLUE = (12, 58, 183)
 
 
-def portal(folder):
-    """A desktop portal on a private bus. Returns its processes."""
+def portal(folder, programs):
+    """A desktop portal on a private bus. `programs` ends its processes."""
     folder.mkdir()
     config = folder / "bus.conf"
     config.write_text(BUS.format(folder))
-    bus = sp.Popen(
-        ["dbus-daemon", "--nofork", "--print-address", f"--config-file={config}"],
-        stdout=sp.PIPE,
-        text=True,
+    bus = programs.enter_context(
+        sp.Popen(
+            ["dbus-daemon", "--nofork", "--print-address", f"--config-file={config}"],
+            stdout=sp.PIPE,
+            text=True,
+        )
     )
+    programs.callback(bus.terminate)
     os.environ["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
     Image.effect_noise((60, 40), 80).convert("RGB").save(folder / "Shot 1.png")
     (folder / "answer").write_text("ok")
-    service = sp.Popen(
-        [sys.executable, ROOT / "native-ui/tests/fake_portal.py", folder]
+    service = programs.enter_context(
+        sp.Popen([sys.executable, ROOT / "native-ui/tests/fake_portal.py", folder])
     )
+    programs.callback(service.terminate)
     query = "org.freedesktop.DBus.NameHasOwner"
     wait(
         "fake portal",
@@ -44,7 +49,6 @@ def portal(folder):
             )
         ),
     )
-    return service, bus
 
 
 def shows(shot, color):
@@ -172,10 +176,6 @@ def exercise(cli):
 
 
 if __name__ == "__main__":
-    programs = portal(HOME / "portal")
-    try:
+    with ExitStack() as programs:
+        portal(HOME / "portal", programs)
         main(exercise)
-    finally:
-        for program in programs:
-            program.terminate()
-            program.wait(timeout=5)

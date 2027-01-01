@@ -11,7 +11,7 @@ use std::{
     env, fs, io,
     path::{Component, Path, PathBuf, Prefix},
     sync::{LazyLock, mpsc},
-    time::SystemTime,
+    time::{Duration, Instant, SystemTime},
 };
 #[cfg(windows)]
 pub use system::*;
@@ -305,12 +305,32 @@ fn in_order(work: Work) {
 /// One process at a time reads and replaces such a file. A folder without locks,
 /// as on some network drives, still remembers it.
 pub fn lock_state(path: &Path) -> io::Result<fs::File> {
-    fs::create_dir_all(path.parent().unwrap())?;
-    let mut options = fs::File::options();
-    let file = options.create(true).truncate(false).write(true);
-    let file = file.open(path.with_extension("lock"))?;
+    let file = lock_of(path)?;
     let _ = file.lock();
     Ok(file)
+}
+
+/// The same with a limit, and without the lock only where `lock_to_save` allows it.
+pub fn lock_state_within(path: &Path, limit: Duration) -> io::Result<fs::File> {
+    let file = lock_of(path)?;
+    let start = Instant::now();
+    loop {
+        match lock_to_save(&file) {
+            Ok(other) => return Ok(other.unwrap_or(file)),
+            Err(fs::TryLockError::WouldBlock) if start.elapsed() < limit => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(fs::TryLockError::WouldBlock) => return Err(io::ErrorKind::TimedOut.into()),
+            Err(fs::TryLockError::Error(e)) => return Err(e),
+        }
+    }
+}
+
+fn lock_of(path: &Path) -> io::Result<fs::File> {
+    fs::create_dir_all(path.parent().unwrap())?;
+    let mut options = fs::File::options();
+    let options = options.create(true).truncate(false).write(true);
+    options.open(path.with_extension("lock"))
 }
 
 /// Folders that programs look for by path. Moving one breaks these programs.
@@ -374,6 +394,7 @@ fn standard_in(home: &Path, user_dirs: &str) -> Vec<PathBuf> {
         .collect();
     // Files can show the same folder at the target of a link.
     let real = canonicalize(home).unwrap_or_else(|_| home.to_owned());
+    let mounts = system::mount_points();
     for i in 0..folders.len() {
         let folder = folders[i].clone();
         if let Ok(target) = fs::read_link(&folder)
@@ -384,6 +405,7 @@ fn standard_in(home: &Path, user_dirs: &str) -> Vec<PathBuf> {
         if let Ok(inside) = folder.strip_prefix(home) {
             folders.push(real.join(inside));
         }
+        folders.push(resolve_with(&mounts, &folder));
     }
     folders
 }
@@ -765,9 +787,12 @@ mod tests {
         let home = root.join("home");
         std::os::unix::fs::symlink(&real, &home)?;
         std::os::unix::fs::symlink("/data/music", real.join("Music"))?;
+        std::os::unix::fs::symlink(&real, root.join("alias"))?;
         let dirs = "# comment\nXDG_DESKTOP_DIR=\"$HOME/My \\$ Desktop\"\n\
                     XDG_MUSIC_DIR=\"$HOME/Music\"\nXDG_VIDEOS_DIR=\"/data/videos\"\n";
-        let folders = standard_in(&home, dirs);
+        let alias = root.join("alias/vault");
+        let dirs = format!("{dirs}XDG_DOCUMENTS_DIR=\"{}\"\n", alias.display());
+        let folders = standard_in(&home, &dirs);
         for path in [
             home.clone(),
             real.clone(),
@@ -776,6 +801,7 @@ mod tests {
             real.join("My $ Desktop"),
             "/data/music".into(),
             "/data/videos".into(),
+            real.join("vault"),
         ] {
             assert!(folders.contains(&path), "{}", path.display());
         }

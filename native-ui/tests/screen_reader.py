@@ -153,13 +153,16 @@ def terminal():
     return find(Atspi.Role.TERMINAL)
 
 
+WITH_TEXT = Atspi.Role.TERMINAL, Atspi.Role.ENTRY, Atspi.Role.PASSWORD_TEXT
+
+
 def everything():
     """Every name and text in the tree."""
     found = []
     for node in nodes():
         try:
             found.append(node.get_name() or "")
-            if node.get_role() in (Atspi.Role.TERMINAL, Atspi.Role.ENTRY):
+            if node.get_role() in WITH_TEXT:
                 found.append(text(node))
         except GLib.Error:
             pass
@@ -248,7 +251,8 @@ def hidden_input():
         assert terminal() is None
         x("type", SECRET)
         settled(1.5)
-        assert find(Atspi.Role.PASSWORD_TEXT)
+        field = find(Atspi.Role.PASSWORD_TEXT)
+        assert field and not text(field)
         shown = everything()
         assert "Secret:" not in shown and SECRET not in shown, shown
         x("key", "Return")

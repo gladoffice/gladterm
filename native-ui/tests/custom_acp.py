@@ -10,7 +10,7 @@ from time import sleep
 import classic
 from automation import APP, BASH, HOME
 from crash import window
-from editor import clipboard, keys
+from editor import check_kept_draft, clipboard, keys
 from flow import ROOT, Connection, click, count, screen, terminal_active, wait, x
 from tab_titles import paste
 from workspace import send, title
@@ -120,8 +120,7 @@ def exercise(api, wid, command):
     keys("ctrl+s")
     sleep(0.4)
     assert json.loads(config.read_text()) == [changed]
-    keys("ctrl+a", "ctrl+c")
-    wait("agent edit kept", lambda: clipboard() == "Edited name")
+    check_kept_draft("Edited name")
     paste("Orchid")  # Settings does not close with an edited agent.
     sleep(0.65)
     keys("Escape")

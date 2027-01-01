@@ -410,6 +410,7 @@ impl Tabs {
             );
             return None;
         }
+        self.dismiss_program_notices(&keys, cx);
         // A key is local to one window. Remap the entire tree, including
         // inactive stack members, before exposing any of it to the destination.
         let mut ids = HashMap::new();

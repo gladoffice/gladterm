@@ -118,40 +118,21 @@ impl Inodes {
     }
 }
 
-/// Whether a file system has no locks, as some network drives. ENOLCK comes from
-/// NFS without its lock service. The save still compares the file right before
-/// it replaces it.
-fn locks_missing(error: &io::Error) -> bool {
-    let missing = [libc::ENOTSUP, libc::EOPNOTSUPP, libc::ENOSYS, libc::ENOLCK];
-    error.raw_os_error().is_some_and(|e| missing.contains(&e))
-}
-
-#[cfg(test)]
-#[test]
-fn only_missing_locks_allow_a_save_without_one() {
-    let missing = |code| locks_missing(&io::Error::from_raw_os_error(code));
-    assert!(
-        [libc::ENOTSUP, libc::EOPNOTSUPP, libc::ENOSYS, libc::ENOLCK].map(missing) == [true; 4]
-    );
-    assert!([libc::EWOULDBLOCK, libc::EBADF, libc::EIO, libc::EINTR].map(missing) == [false; 4]);
-}
-
 /// Lock a file while it is saved. Keep the result as long, because it can hold
 /// the lock instead of `file`.
 pub fn lock_to_save(file: &File) -> Result<Option<File>, fs::TryLockError> {
     let error = fs::TryLockError::Error;
-    match file.try_lock() {
+    let lock = match file.try_lock() {
         // NFS refuses an exclusive lock on a file opened for reading. A shared
         // one would let two windows save at the same time.
         Err(fs::TryLockError::Error(e)) if e.raw_os_error() == Some(libc::EBADF) => {
             let path = system::pinned_path(file).map_err(error)?;
             let writable = File::options().write(true).open(path).map_err(error)?;
-            writable.try_lock()?;
-            Ok(Some(writable))
+            writable.try_lock().map(|()| Some(writable))
         }
-        Err(fs::TryLockError::Error(e)) if locks_missing(&e) => Ok(None),
         result => result.map(|()| None),
-    }
+    };
+    gladterm_control::no_locks::or_local(lock)
 }
 
 #[cfg(all(test, target_os = "linux"))]

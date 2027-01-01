@@ -557,7 +557,7 @@ impl Views {
         source.committed = false;
         if editor_views(cx).iter().any(|editor| {
             editor.read(cx).dirty_documents(cx).any(|(path, _)| {
-                let Ok(path) = path.strip_prefix(&repo.root) else {
+                let Some(path) = path_in(&repo.root, path) else {
                     return false;
                 };
                 match action {
@@ -850,6 +850,30 @@ impl Views {
             .children(crate::scrollbar::vertical(&source.scroll, cx))
             .child(footer)
     }
+}
+
+/// The Editor keeps a path as it was opened, but the root names no links.
+fn path_in(root: &Path, path: &Path) -> Option<PathBuf> {
+    let path = crate::platform::files::resolve(path);
+    path.strip_prefix(root).ok().map(Path::to_owned)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_opened_through_a_link_belongs_to_its_repository() {
+    let dir = tempfile::tempdir().unwrap();
+    let place = crate::platform::files::canonicalize(dir.path()).unwrap();
+    let (root, link) = (place.join("real/app"), place.join("link"));
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("a"), "text").unwrap();
+    std::os::unix::fs::symlink(place.join("real"), &link).unwrap();
+    // A file that is gone can still have edits.
+    for name in ["a", "gone"] {
+        for folder in [&root, &link.join("app")] {
+            assert_eq!(path_in(&root, &folder.join(name)), Some(name.into()));
+        }
+    }
+    assert_eq!(path_in(&root, &link.join("other")), None);
 }
 
 fn stage_button(item: &Item, enabled: bool, ui: UiColors, cx: &Context<Views>) -> Stateful<Div> {

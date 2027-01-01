@@ -2434,3 +2434,22 @@ fn mutate_reader_transcripts_and_index() {
         }
     });
 }
+
+#[test]
+fn a_folder_that_does_not_answer_holds_few_threads_and_no_search() {
+    let (answer, hang) = mpsc::channel::<()>();
+    let hang = Arc::new(Mutex::new(hang));
+    let since = std::time::Instant::now();
+    for _ in 0..40 {
+        let hang = hang.clone();
+        let asked = in_time(move || hang.lock().unwrap().recv().err());
+        assert!(asked.is_none());
+    }
+    let waited = since.elapsed();
+    assert!(waited < Duration::from_secs(20), "{waited:?}");
+    // It answers again.
+    drop(answer);
+    while in_time(|| Some(1)) != Some(1) {
+        thread::sleep(Duration::from_millis(20));
+    }
+}

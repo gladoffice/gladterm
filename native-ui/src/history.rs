@@ -19,8 +19,10 @@ use std::{
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
+        mpsc,
     },
-    time::SystemTime,
+    thread,
+    time::{Duration, SystemTime},
 };
 mod antigravity;
 mod database;
@@ -307,8 +309,30 @@ pub fn related_file(
 /// This asks the disk, so call it once for a search and only on a worker.
 fn places(path: &Path) -> Vec<PathBuf> {
     let mut places = vec![path.to_owned(), files::resolve(path)];
+    if files::slow(path) {
+        let path = path.to_owned();
+        places.extend(in_time(move || files::canonicalize(&path).ok()));
+    }
     places.dedup();
     places
+}
+
+/// The answer of a network folder, which alone knows its links. One that does not
+/// answer can hold this search for a moment, and no more than four threads.
+fn in_time<T: Send + 'static>(ask: impl FnOnce() -> Option<T> + Send + 'static) -> Option<T> {
+    static ASKING: Mutex<usize> = Mutex::new(0);
+    let mut asking = ASKING.lock().unwrap();
+    if *asking == 4 {
+        return None;
+    }
+    let (send, answer) = mpsc::channel();
+    let asked = thread::Builder::new().spawn(move || {
+        let _ = send.send(ask());
+        *ASKING.lock().unwrap() -= 1;
+    });
+    *asking += usize::from(asked.is_ok());
+    drop(asking);
+    answer.recv_timeout(Duration::from_secs(1)).ok()?
 }
 
 fn within(folder: &Path, roots: &[PathBuf]) -> bool {

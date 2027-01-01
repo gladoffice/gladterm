@@ -18,7 +18,8 @@ target=$arch-apple-darwin
 
 # Name the commit in --version. Sources without Git must supply it themselves.
 if [[ -e .git ]]; then
-    if [[ -n $(git status --porcelain) ]]; then
+    changes=$(git status --porcelain)
+    if [[ -n $changes ]]; then
         echo 'Commit or remove local changes before packaging.' >&2
         exit 1
     fi
@@ -33,9 +34,11 @@ export RUSTFLAGS="${RUSTFLAGS:---remap-path-prefix=$HOME=/builder --remap-path-p
 export CFLAGS="${CFLAGS:-} -ffile-prefix-map=$HOME=/builder -ffile-prefix-map=$PWD=/source"
 MACOSX_DEPLOYMENT_TARGET=$(plutil -extract LSMinimumSystemVersion raw packaging/macos/Info.plist)
 export MACOSX_DEPLOYMENT_TARGET
-cargo build --release --locked --features ghostty --target "$target"
+# The programs come from these folders, also if CARGO_TARGET_DIR names another.
+cargo build --release --locked --features ghostty --target "$target" --target-dir target
 if [[ $desktop ]]; then
-    cargo build --manifest-path native-ui/Cargo.toml --release --locked --target "$target"
+    cargo build --manifest-path native-ui/Cargo.toml --release --locked --target "$target" \
+        --target-dir native-ui/target
     python3 scripts/fetch_7zip.py --target "$target" "native-ui/target/$target/release"
     python3 scripts/build_ffmpeg.py --target "$target" "native-ui/target/$target/release"
 else

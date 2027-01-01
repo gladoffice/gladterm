@@ -5,12 +5,18 @@ umask 022
 scripts=$(dirname "$(realpath "$0")")
 archive=$(realpath "${1:?Pass a GladTerm Linux preview tar.gz}")
 out=$(dirname "$archive")
+# Each package is made from it. A checksum of another file does not count.
+[[ $(< "$archive.sha256") == "$(cd "$out" && sha256sum "${archive##*/}")" ]] || {
+    echo "$archive.sha256 is not the checksum of this archive." >&2
+    exit 1
+}
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 tar -xzf "$archive"
 src=$work/$(basename "$archive" .tar.gz)
-read -r _ version _ < <("$src/target/release/gladterm" --version)
+version=$("$src/target/release/gladterm" --version)
+read -r _ version _ <<< "$version"
 arch=$(uname -m)
 debarch=$(dpkg --print-architecture)
 [[ $src == "$work/gladterm-$version-linux-$arch" ]]

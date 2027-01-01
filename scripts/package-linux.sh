@@ -10,7 +10,8 @@ arch=$(uname -m)
 
 # Name the commit in --version. Sources without Git must supply it themselves.
 if [[ -e .git ]]; then
-    if [[ -n $(git status --porcelain) ]]; then
+    changes=$(git status --porcelain)
+    if [[ -n $changes ]]; then
         echo 'Commit or remove local changes before packaging.' >&2
         exit 1
     fi
@@ -20,16 +21,20 @@ export GLADTERM_BUILD_COMMIT="${GLADTERM_BUILD_COMMIT:?Set it to the source comm
 # The const-random crate puts random numbers into programs without a seed.
 export CONST_RANDOM_SEED=$GLADTERM_BUILD_COMMIT
 
-python3 scripts/build_ghostty.py "$arch-unknown-linux-gnu"
+target=$arch-unknown-linux-gnu
+python3 scripts/build_ghostty.py "$target"
 export RUSTFLAGS="${RUSTFLAGS:---remap-path-prefix=$HOME=/builder --remap-path-prefix=$PWD=/source}"
 # Tree-sitter also embeds C source locations in assertions.
 export CFLAGS="${CFLAGS:-} -ffile-prefix-map=$HOME=/builder -ffile-prefix-map=$PWD=/source"
-cargo build --release --locked --features ghostty
-cargo build --manifest-path native-ui/Cargo.toml --release --locked
-python3 scripts/fetch_7zip.py
-python3 scripts/build_ffmpeg.py
+# Name the folders of the programs, which a setting of the user can change.
+cargo build --release --locked --features ghostty --target "$target" --target-dir target
+cargo build --manifest-path native-ui/Cargo.toml --release --locked --target "$target" \
+    --target-dir native-ui/target
+python3 scripts/fetch_7zip.py "native-ui/target/$target/release"
+python3 scripts/build_ffmpeg.py "native-ui/target/$target/release"
 
-read -r _ version _ < <(target/release/gladterm --version)
+version=$("target/$target/release/gladterm" --version)
+read -r _ version _ <<< "$version"
 name=gladterm-$version-linux-$arch
 out=$PWD/target/dist
 mkdir -p "$out"
@@ -39,10 +44,14 @@ stage=$work/$name
 mkdir "$stage"
 scripts/install.sh --payload > "$work/files"
 while IFS= read -r file; do
-    cp --parents -- "$file" "$stage/"
+    source=$file
+    if [[ $file == *target/release/* ]]; then source=${file%/release/*}/$target/release/${file##*/}; fi
+    mkdir -p "$(dirname "$stage/$file")"
+    cp -- "$source" "$stage/$file"
 done < "$work/files"
 python3 scripts/license_texts.py "$stage/THIRD-PARTY-LICENSES.txt"
 cargo run --manifest-path native-ui/Cargo.toml --release --locked \
+    --target "$target" --target-dir native-ui/target \
     --example syntax_notices >> "$stage/THIRD-PARTY-LICENSES.txt"
 
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -C "$work" -cf - "$name" \

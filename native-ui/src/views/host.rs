@@ -331,27 +331,28 @@ async fn find(
     let here = entry.current.as_deref().map(folder).transpose()?;
     let file = HostFolder::named(here.as_ref(), name).ok_or_else(unknown)?;
     let project = entry.project().map(|path| folder(path)).transpose()?;
-    for root in known.map(|root| &root.folder).into_iter().chain(&project) {
-        if let Some(path) = root.place_of(&file) {
-            let (files, found) = Files::open(route.path(), root).await?;
-            return if found.folder == *root {
-                Ok((files, found, path))
-            } else {
-                Err(gone(root))
-            };
-        }
+    if let Some(known) = known
+        && let Some(path) = known.folder.place_of(&file)
+    {
+        let (files, found) = Files::open(route.path(), &known.folder).await?;
+        return if found.folder == known.folder {
+            Ok((files, found, path))
+        } else {
+            Err(gone(&known.folder))
+        };
     }
-    let (above, path) = file.up().ok_or_else(unknown)?;
-    let outside = async {
-        let (mut files, root) = Files::open(route.path(), &above).await?;
-        if root.folder != above {
+    let inside = project.and_then(|root| root.place_of(&file).map(|path| (root, path)));
+    let (folder, path) = inside.or_else(|| file.up()).ok_or_else(unknown)?;
+    let elsewhere = async {
+        let (mut files, root) = Files::open(route.path(), &folder).await?;
+        if root.folder != folder {
             return Err(io::Error::other("Links are not followed here."));
         }
         // The view stays where it is if there is nothing to show.
         files.read(&path, 0, |_| true, |_| ()).await?;
         Ok((files, root, path))
     };
-    outside.await.map_err(|error| {
+    elsewhere.await.map_err(|error| {
         if !refused(&error) {
             return error;
         }
@@ -460,6 +461,7 @@ impl HostView {
             return;
         }
         self.visible = visible;
+        self.forget_location();
         if visible {
             self.look_again();
         } else {
@@ -468,6 +470,24 @@ impl HostView {
             self.stop_search();
         }
         self.sync(cx);
+    }
+
+    /// A later click or look goes elsewhere. The path would also mean another file
+    /// once the terminal is in another folder.
+    fn forget_location(&mut self) {
+        let waits = |goal: &Goal| matches!(goal.place, Place::File(..));
+        if self.goal.as_ref().is_some_and(waits) {
+            self.goal = None;
+            self.loading = None;
+        }
+    }
+
+    fn drop_location(&mut self, cx: &mut Context<Self>) {
+        let waited = self.loading.is_some();
+        self.forget_location();
+        if waited && self.loading.is_none() {
+            self.sync(cx);
+        }
     }
 
     /// All that is on screen comes from the host again.
@@ -483,6 +503,7 @@ impl HostView {
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.forget_location();
         self.look_again();
         self.anew = true;
         if let Some(file) = &mut self.file {
@@ -538,7 +559,7 @@ impl HostView {
 
     fn loaded(&mut self, result: io::Result<Loaded>, cx: &mut Context<Self>) {
         self.loading = None;
-        self.anew = false;
+        let anew = std::mem::take(&mut self.anew);
         let goal = self.goal.take();
         let again = std::mem::take(&mut self.stale) || goal.is_some();
         self.reached(result.as_ref().err());
@@ -592,6 +613,9 @@ impl HostView {
         } else if again && let Some(path) = self.asked.clone() {
             self.read(path, cx);
         }
+        if anew {
+            self.search_again(cx);
+        }
         // Folders that were opened meanwhile.
         if self.tree.as_ref().is_some_and(|t| !t.missing().is_empty()) {
             self.sync(cx);
@@ -620,7 +644,8 @@ impl HostView {
         if !refused(error) {
             return tr("Disconnected. Restore the connection and press F5 to reconnect.").into();
         }
-        if text.starts_with("unknown variant `files`") {
+        let old = ["unknown variant `files`", "unknown variant `search`"];
+        if old.iter().any(|start| text.starts_with(start)) {
             return msg(
                 "GladTerm on {} is too old to show files. Update it there and restart its service when your terminals allow it.",
                 &[&self.host],
@@ -682,6 +707,7 @@ impl HostView {
 
     fn choose(&mut self, at: usize, cx: &mut Context<Self>) {
         self.select(at, cx);
+        self.drop_location(cx);
         let Some(Line { path, entry, .. }) = self.lines().get(at) else {
             return;
         };

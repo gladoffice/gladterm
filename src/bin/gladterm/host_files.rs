@@ -5,7 +5,8 @@
 mod search;
 use super::Result;
 use gladterm_control::files::{
-    Entry, File as Found, Kind, MOST, Opened, PAGE, PART, Page, Part, Request, SHOWN,
+    Entry, File as Found, Kind, LONGEST_REQUEST, MOST, Opened, PAGE, PART, Page, Part, Request,
+    SHOWN,
 };
 use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags, Stat, fstat, openat, statat};
 use serde::Serialize;
@@ -23,7 +24,6 @@ use std::{
 };
 
 const LONGEST_PATH: usize = 4096;
-const LONGEST_REQUEST: u64 = 64 * 1024;
 /// Names that one listing reads and sorts at most.
 const READ: usize = 100_000;
 /// A window asks again much sooner or closes the connection.

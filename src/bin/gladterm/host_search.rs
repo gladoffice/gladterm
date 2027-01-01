@@ -1,5 +1,7 @@
 //! Looks for a text in all files of the folder. The walk goes by path, but each
 //! file is opened below the open folder and without following a link.
+#[path = "host_rules.rs"]
+mod rules;
 use super::{FILE, LONGEST_PATH, descend, step};
 use gladterm_control::{
     files::{Cut, MATCHES, MATCHES_PAGE, Match, Matches, PART, Search},
@@ -8,7 +10,7 @@ use gladterm_control::{
 use std::{
     fs::File,
     io,
-    os::{fd::OwnedFd, unix::fs::OpenOptionsExt},
+    os::fd::OwnedFd,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -33,13 +35,6 @@ pub(super) struct Running {
     end: Instant,
 }
 
-fn open_rules(path: &Path) -> io::Result<File> {
-    File::options()
-        .read(true)
-        .custom_flags(rustix::fs::OFlags::NONBLOCK.bits() as _)
-        .open(path)
-}
-
 /// Open a file below the folder.
 fn open(root: &OwnedFd, relative: &Path) -> io::Result<File> {
     let path = relative.to_str().ok_or(io::ErrorKind::InvalidFilename)?;
@@ -61,7 +56,12 @@ fn open(root: &OwnedFd, relative: &Path) -> io::Result<File> {
 impl Running {
     /// `path` leads to `root`.
     pub fn start(root: &OwnedFd, path: &str, what: Search, time: Duration) -> io::Result<Self> {
-        let query = Query::contents(
+        let compile = if what.names {
+            Query::names
+        } else {
+            Query::contents
+        };
+        let query = compile(
             &what.query,
             what.case_sensitive,
             what.whole_word,
@@ -97,22 +97,39 @@ impl Running {
                 let found = Match {
                     // `open` has refused other names.
                     path: below.unwrap_or_default().into(),
+                    folder: hit.directory,
                     line: hit.line.unwrap_or_default(),
-                    column: hit.character,
+                    column: hit.column,
                     text: hit.text,
                     start: hit.matched.start,
                     end: hit.matched.end,
                 };
                 send.send(found).is_ok()
             };
+            let Ok(below) = root.try_clone() else {
+                skipped.fetch_add(1, Relaxed);
+                return;
+            };
+            let rules = rules::Rules::new(
+                below,
+                path.clone(),
+                what.hidden,
+                what.ignored,
+                skipped.clone(),
+            );
+            // `Rules` decides what is hidden or ignored, so the walk opens no rules.
+            let none = |_: &Path| Err(io::ErrorKind::Unsupported.into());
             scan(
                 &mut walk(
                     &path,
-                    what.hidden,
-                    what.ignored,
+                    true,
+                    true,
                     skipped.clone(),
-                    open_rules,
-                    |path, _| path.as_os_str().len() <= LONGEST_PATH,
+                    none,
+                    move |path, folder| {
+                        path.to_str().is_none_or(|name| name.len() <= LONGEST_PATH)
+                            && rules.allow(path, folder)
+                    },
                 ),
                 &path,
                 &query,
@@ -181,7 +198,7 @@ mod tests {
     use std::{fs, os::unix::fs::symlink};
 
     fn search(query: &str) -> Value {
-        json!({"op":"search", "query":query, "case_sensitive":false, "whole_word":false,
+        json!({"op":"search", "query":query, "names":false, "case_sensitive":false, "whole_word":false,
             "regex":false, "hidden":false, "ignored":false})
     }
 
@@ -225,7 +242,7 @@ mod tests {
         assert_eq!(places(&found), [("src/a.rs", 2)]);
         assert_eq!((end.skipped, end.cut), (0, None));
         let hit = &found[0];
-        assert_eq!((hit.column, &hit.text[hit.start..hit.end]), (4, "Needle"));
+        assert_eq!((hit.column, &hit.text[hit.start..hit.end]), (6, "Needle"));
         // One connection, one search.
         window.refused(search("one"));
 
@@ -242,6 +259,72 @@ mod tests {
         let mut exact = search("needle");
         exact["case_sensitive"] = json!(true);
         assert!(all(&mut window, exact).0.is_empty());
+    }
+
+    #[test]
+    fn rules_apply_from_the_project_only_and_never_through_a_link() {
+        let mut window = Window::new();
+        let project = window.project();
+        let write = |path: &str, text: &str| {
+            let path = project.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        let outside = window.1.path().join("rules");
+        fs::write(&outside, "*.txt\n").unwrap();
+        // Git would read this one for a project inside its repository.
+        fs::write(window.1.path().join(".gitignore"), "*.txt\n").unwrap();
+        symlink(&outside, project.join(".ignore")).unwrap();
+        write("found.txt", "needle");
+        write(".gitignore", "*.log\n/build/\n!.shown\n");
+        write("a.log", "needle");
+        write("build/a", "needle");
+        write("src/build/a", "needle");
+        write(".shown", "needle");
+        write("src/.gitignore", "!keep.log\n");
+        write("src/keep.log", "needle");
+        // Another repository inside has rules of its own.
+        write("other/.git/info/exclude", "private\n");
+        write("other/private", "needle");
+        write("other/b.log", "needle");
+        write("other/.ignore", "*.md\n");
+        write("other/c.md", "needle");
+        let (found, end) = all(&mut window, search("needle"));
+        assert_eq!(
+            places(&found),
+            [
+                (".shown", 1),
+                ("found.txt", 1),
+                ("other/b.log", 1),
+                ("src/build/a", 1),
+                ("src/keep.log", 1)
+            ]
+        );
+        // The link is told.
+        assert_eq!(end.skipped, 1);
+    }
+
+    #[test]
+    fn a_search_can_look_at_names_only() {
+        let mut window = Window::new();
+        let project = window.project();
+        fs::create_dir_all(project.join("needles")).unwrap();
+        fs::write(project.join("needles/other"), "needle").unwrap();
+        fs::write(project.join("my-needle.rs"), "").unwrap();
+        let mut names = search("needle");
+        names["names"] = json!(true);
+        let (found, _) = all(&mut window, names);
+        let found: Vec<_> = found
+            .iter()
+            .map(|m| (&*m.path, m.folder, m.line, &m.text[m.start..m.end]))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("my-needle.rs", false, 0, "needle"),
+                ("needles", true, 0, "needle")
+            ]
+        );
     }
 
     #[test]

@@ -304,12 +304,8 @@ impl HostView {
         };
         let pattern = match (&self.find, &self.search) {
             (Some(find), _) => pattern(find.input.read(cx).text(), true, false, false).ok(),
-            (None, Some(search)) if !search.query.query.is_empty() => {
-                let what = &search.query;
-                let (case, word) = (what.case_sensitive, what.whole_word);
-                pattern(&what.query, case, word, what.regex).ok()
-            }
-            _ => None,
+            (None, Some(search)) => search.pattern.clone(),
+            (None, None) => None,
         };
         let pattern = pattern.filter(|pattern| !pattern.as_str().is_empty());
         let found = pattern.map(|pattern| Found {

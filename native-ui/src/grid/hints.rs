@@ -60,7 +60,12 @@ impl Client {
         {
             return None;
         }
-        let token = Grid::span_text(frame, frame.span(point, 2));
+        let span = frame.span(point, 2);
+        let token = Grid::span_text(frame, span);
+        let line = Grid::span_text(frame, (frame.span(point, 3).0, span.1));
+        if line.strip_suffix(&*token).is_none_or(Location::is_rest) {
+            return None;
+        }
         // Only the host knows its home folder.
         Location::parse(&token).filter(|found| !(on_host && found.path.starts_with("~")))
     }

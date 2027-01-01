@@ -13,13 +13,14 @@ use futures_channel::mpsc;
 use futures_util::StreamExt;
 use gladterm_control::{
     files::{Cut, MATCHES, Search as Query},
-    search::Query as Pattern,
+    search::{Query as Pattern, pattern},
 };
 use gpui::{
     Context, Div, HighlightStyle, KeyDownEvent, Modifiers, MouseButton, Role, ScrollStrategy,
     Stateful, StyledText, Subscription, Task, UniformListScrollHandle, Window, div, prelude::*, px,
     rgb, uniform_list,
 };
+use regex::Regex;
 use std::{io, ops::Range, time::Duration};
 
 /// Each search starts a program on the host, so wait for a pause in typing.
@@ -32,6 +33,8 @@ pub(super) struct Search {
     input: gpui::Entity<Draft>,
     /// What the rows are for.
     pub query: Query,
+    /// Marks the matches in the text on screen.
+    pub pattern: Option<Regex>,
     /// Dropping it closes the connection, which ends the search on the host.
     running: Option<Task<()>>,
     rows: Vec<Found>,
@@ -46,6 +49,20 @@ pub(super) struct Jump {
     pub path: HostPath,
     pub line: usize,
     pub column: Column,
+}
+
+/// A complex pattern takes a while, so call this off the UI thread. Without a
+/// pattern for the text if the search is for names.
+fn compile(query: &Query) -> Result<Option<Regex>, String> {
+    let (case, word) = (query.case_sensitive, query.whole_word);
+    let check = if query.names {
+        Pattern::names
+    } else {
+        Pattern::contents
+    };
+    check(&query.query, case, word, query.regex)?;
+    let pattern = (!query.names).then(|| pattern(&query.query, case, word, query.regex));
+    pattern.transpose().map_err(|error| error.to_string())
 }
 
 /// Like `plain`, and where the match is afterwards.
@@ -69,6 +86,7 @@ impl HostView {
             Search {
                 input,
                 query: Query::default(),
+                pattern: None,
                 running: None,
                 rows: Vec::new(),
                 selected: 0,
@@ -121,26 +139,24 @@ impl HostView {
         };
         search.query.query = search.input.read(cx).text().to_owned();
         search.running = None;
+        search.pattern = None;
         search.rows.clear();
         search.selected = 0;
         search.scroll = Default::default();
         search.status.clear();
         let query = search.query.clone();
-        // A wrong pattern needs no answer of the host.
-        let pattern = Pattern::contents(
-            &query.query,
-            query.case_sensitive,
-            query.whole_word,
-            query.regex,
-        );
-        if query.query.is_empty() {
-        } else if let Err(error) = pattern {
-            search.status = tr(error.lines().last().unwrap_or_default()).into();
-        } else {
+        if !query.query.is_empty() {
             search.status = tr("Searching…").into();
             let (route, root) = (self.route.clone(), tree.root.clone());
             search.running = Some(cx.spawn(async move |this, cx| {
                 async_io::Timer::after(pause).await;
+                let asked = query.clone();
+                let compiled = cx.background_spawn(async move { compile(&asked) }).await;
+                // A wrong pattern needs no answer of the host.
+                let fine = this.update(cx, |view, cx| view.compiled(compiled, cx));
+                if !fine.unwrap_or_default() {
+                    return;
+                }
                 let (send, mut pages) = mpsc::unbounded();
                 let work = cx.background_spawn(async move {
                     let files = open(&route, &root).await?;
@@ -156,6 +172,35 @@ impl HostView {
         }
         self.mark_found(cx);
         cx.notify();
+    }
+
+    /// The same search in the files as they are now.
+    pub(super) fn search_again(&mut self, cx: &mut Context<Self>) {
+        if self
+            .search
+            .as_ref()
+            .is_some_and(|search| !search.query.query.is_empty())
+        {
+            self.look_for(Duration::ZERO, cx);
+        }
+    }
+
+    /// Returns whether the host can look for it.
+    fn compiled(&mut self, result: Result<Option<Regex>, String>, cx: &mut Context<Self>) -> bool {
+        let Some(search) = &mut self.search else {
+            return false;
+        };
+        let fine = result.is_ok();
+        match result {
+            Ok(pattern) => search.pattern = pattern,
+            Err(error) => {
+                search.status = tr(error.lines().last().unwrap_or_default()).into();
+                search.running = None;
+            }
+        }
+        self.mark_found(cx);
+        cx.notify();
+        fine
     }
 
     fn found(&mut self, mut found: Vec<Found>, cx: &mut Context<Self>) {
@@ -210,12 +255,30 @@ impl HostView {
 
     fn open_match(&mut self, at: usize, cx: &mut Context<Self>) {
         self.select_match(at, cx);
+        self.drop_location(cx);
         let found = self.search.as_ref().and_then(|search| search.rows.get(at));
-        if let Some(found) = found {
+        let Some(found) = found else {
+            return;
+        };
+        let path = found.path.clone();
+        if found.folder {
+            // Show it in the tree.
+            self.close_search(cx);
+            self.selected = Some(path.clone());
+            if let Some(tree) = &mut self.tree {
+                tree.open.extend(path.above());
+                tree.open.insert(path);
+            }
+            self.sync(cx);
+            self.reveal();
+        } else if found.line == 0 {
+            self.selected = Some(path.clone());
+            self.read(path, cx);
+        } else {
             let jump = Jump {
-                path: found.path.clone(),
+                path,
                 line: found.line,
-                column: Column::Characters(found.column),
+                column: Column::Bytes(found.column),
             };
             self.selected = Some(jump.path.clone());
             self.read_at(jump, cx);
@@ -349,25 +412,36 @@ impl HostView {
         let regex = crate::icon!("regex", 15.);
         let hidden = crate::icon!("eye", 15.);
         let ignored = crate::icon!("list-collapse", 15.);
+        let names = crate::icon!("file-text", 15.);
+        // A narrow view has no room for it beside the buttons.
+        let status = (!search.status.is_empty()).then(|| {
+            div()
+                .id("host-search-status")
+                .flex_none()
+                .px_3()
+                .pb_1()
+                .truncate()
+                .text_color(rgb(ui.muted))
+                .tooltip(tip(search.status.clone()))
+                .child(crate::speech::text(search.status.clone()))
+        });
         let options = div()
             .flex_none()
             .flex()
+            .flex_wrap()
             .items_center()
+            .justify_end()
             .gap_1()
             .px_2()
             .py_1()
-            .child(
-                div()
-                    .id("host-search-status")
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_color(rgb(ui.muted))
-                    .when(!search.status.is_empty(), |s| {
-                        s.tooltip(tip(search.status.clone()))
-                    })
-                    .child(crate::speech::text(search.status.clone())),
-            )
+            .child(self.option(
+                "Search filenames only",
+                names,
+                query.names,
+                |query| &mut query.names,
+                ui,
+                cx,
+            ))
             .child(self.option(
                 "Match case",
                 case,
@@ -427,6 +501,7 @@ impl HostView {
             .flex_col()
             .child(bar)
             .child(options)
+            .children(status)
             .child(
                 div()
                     .id("host-match-list")
@@ -445,9 +520,20 @@ impl HostView {
     fn match_row(&self, at: usize, ui: UiColors, cx: &Context<Self>) -> Stateful<Div> {
         let search = self.search.as_ref().unwrap();
         let found = &search.rows[at];
-        let place = format!("{}:{}", plain_path(found.path.text()), found.line);
-        let (text, matched) = preview(&found.text, found.matched.clone());
-        let spoken = format!("{place}: {text}");
+        let path = plain_path(found.path.text());
+        let (mut text, mut matched) = preview(&found.text, found.matched.clone());
+        let (place, spoken) = if found.line == 0 {
+            (path.clone(), if found.folder { path + "/" } else { path })
+        } else {
+            let place = format!("{path}:{}", found.line);
+            (place.clone(), format!("{place}: {text}"))
+        };
+        if found.line == 0 {
+            // The path is above it, and the name matters most.
+            let name = text.rfind('/').map_or(0, |at| at + 1);
+            text.drain(..name);
+            matched = matched.start.saturating_sub(name)..matched.end.saturating_sub(name);
+        }
         let selected = search.selected == at;
         let mark = HighlightStyle {
             color: Some(rgb(ui.on_accent).into()),
@@ -481,8 +567,16 @@ impl HostView {
             )
             .child(
                 div()
-                    .truncate()
-                    .child(StyledText::new(text).with_highlights(marks)),
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .children(found.folder.then(|| crate::icon!("folder", 14.)))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .child(StyledText::new(text).with_highlights(marks)),
+                    ),
             )
             .on_click(cx.listener(move |view, _, _, cx| view.open_match(at, cx)))
     }

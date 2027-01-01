@@ -36,12 +36,13 @@ NAMES = (
     "../latest/day.txt:1",
     "./way-out:1",
     f"{SHOP}/long.txt:90000",
+    "src/[id]/etc/hosts:1",
 )
 
 
-def follow(line):
+def follow(line, across=290):
     """Click on one of the names, in the order above."""
-    x("keydown", "Control_L", "mousemove", 290, 73 + 18 * line)
+    x("keydown", "Control_L", "mousemove", across, 73 + 18 * line)
     sleep(0.2)
     x("click", 1, "keyup", "Control_L")
 
@@ -80,11 +81,30 @@ def exercise(front, accept, _ssh_pid):
             x("keyup", "Control_L")
             assert front.files == asked, "a hint asked the host"
 
+            # The end of a path with brackets is no path of its own.
+            follow(6, 354)
+            sleep(0.5)
+            assert front.files == asked and "Ctrl+click" not in everything()
+
             follow(0)
             wait("the file", lambda: "the text of the host\n" in shown())
             row("main.rs")
             row("only-here")
             capture("host-location-inside")
+
+            # Hiding the view drops a click that still waits for the host.
+            front.mode = "first"
+            follow(1)
+            wait("a waiting click", lambda: helpers() == 1)
+            x("key", "ctrl+shift+b")
+            wait("no helper", lambda: helpers() == 0)
+            front.mode = None
+            # Close the local Files in front of it.
+            x("key", "ctrl+shift+w")
+            row("only-here")
+            wait("the same file", lambda: "the text of the host\n" in shown())
+            sleep(0.5)
+            assert find(ROW, "only-logs") is None
 
             # Outside the project the view goes to the folder of the file.
             follow(1)

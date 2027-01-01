@@ -14,6 +14,7 @@ from crash import window
 from flow import CLI, capture, title, wait, x
 from host_files import (
     ENTRY,
+    F5,
     HOST,
     ROW,
     document,
@@ -99,6 +100,38 @@ def search(front, wid):
     look_for("text o. the h..t$")
     result("src/main.rs:1: the text of the host")
     press("Regex", TOGGLE)
+
+    # Names of files and folders. A folder opens in the list.
+    press("Search filenames only", TOGGLE)
+    look_for("main")
+    result("src/main.rs")
+    look_for("the text")
+    shows("No matches")
+    look_for("src")
+    result("src/")
+    capture("host-search-names")
+    x("key", "Return")
+    row("main.rs")
+    assert field() is None
+
+    # F5 also looks again.
+    press("Search files")
+    wait("the field", lambda: focused(field()))
+    look_for("only for a while")
+    shows("No matches")
+    new = HOST / "new.txt"
+    new.write_text("only for a while\n")
+    x("key", F5)
+    result("new.txt:1: only for a while")
+    new.unlink()
+    x("key", F5)
+    shows("No matches")
+
+    # This one can list files but not search.
+    front.mode = "browse"
+    look_for("anything")
+    shows("GladTerm on workstation is too old to show files.")
+    front.mode = None
 
     # A new query ends the old one, and Escape or hiding the view ends it too.
     front.mode = "search"

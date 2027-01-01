@@ -12,6 +12,8 @@ pub const MOST: usize = 8 * 1024 * 1024;
 /// Entries in one answer, and in all answers for one folder.
 pub const PAGE: usize = 500;
 pub const SHOWN: usize = 10_000;
+/// Bytes of one request with the end of its line.
+pub const LONGEST_REQUEST: u64 = 64 * 1024;
 /// Matches in one answer, and in all answers for one search.
 pub const MATCHES_PAGE: usize = 100;
 pub const MATCHES: usize = 2000;
@@ -41,6 +43,8 @@ pub enum Request {
 #[serde(deny_unknown_fields)]
 pub struct Search {
     pub query: String,
+    /// Look at the names of files and folders instead of what is in the files.
+    pub names: bool,
     pub case_sensitive: bool,
     pub whole_word: bool,
     pub regex: bool,
@@ -52,11 +56,12 @@ pub struct Search {
 pub struct Match {
     /// Below the folder.
     pub path: String,
-    /// Counted from 1.
+    pub folder: bool,
+    /// Counted from 1, or 0 for a name.
     pub line: usize,
-    /// Characters before the match in its line.
+    /// Bytes before the match in its line.
     pub column: usize,
-    /// The line, or the part of a long one around the match.
+    /// The line, or the part of a long one around the match. For a name, the path.
     pub text: String,
     /// The bytes of `text` that match.
     pub start: usize,

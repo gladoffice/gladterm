@@ -89,6 +89,9 @@ class Front:
                     if self.mode == "old":
                         client.sendall(UNKNOWN)
                         continue
+                if self.mode == "browse" and line.startswith(b'{"op":"search"'):
+                    client.sendall(UNKNOWN.replace(b"files", b"search"))
+                    continue
                 held = {
                     "slow": b'{"op":"list","path"',
                     "first": b'{"op":"read","path"',

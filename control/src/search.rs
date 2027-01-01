@@ -5,6 +5,7 @@ use grep_matcher::{LineTerminator, Matcher};
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{BinaryDetection, SearcherBuilder, sinks::UTF8};
 use ignore::{DirEntry, WalkBuilder, WalkState};
+pub use ignore::{Match, gitignore};
 use regex::{Regex, RegexBuilder};
 use std::{
     borrow::Cow,

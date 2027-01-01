@@ -5,7 +5,11 @@ pub mod acp;
 mod agent;
 #[path = "../../shared/opencode.rs"]
 mod opencode;
-pub(crate) use agent::{ANSWERS, MAX_TEXT, PLAN, Pictures, Wanted, calls, notice, summary, tasks};
+#[cfg(test)]
+pub(crate) use agent::prompt_text;
+pub(crate) use agent::{
+    ANSWERS, MAX_TEXT, PLAN, Pictures, Wanted, calls, is_cut, notice, summary, tasks,
+};
 #[path = "worker/hooks.rs"]
 mod hooks;
 #[path = "lua.rs"]

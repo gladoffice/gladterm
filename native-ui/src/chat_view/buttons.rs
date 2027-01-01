@@ -177,7 +177,7 @@ impl ChatView {
         let section = &self.layout.sections[index];
         let mut controls = vec![Control::Fold];
         if !self.layout.folded(index) {
-            if self.layout.has_views(index) {
+            if self.layout.has_views(&self.blocks, index) {
                 controls.push(Control::View);
             }
             controls.push(Control::Copy);

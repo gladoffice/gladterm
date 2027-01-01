@@ -91,15 +91,23 @@ pub(crate) enum Wanted {
     Prompt { id: String, shown: String },
 }
 
+/// The end of a prompt that is longer than the view shows.
+const CUT: &str = " …";
+
 /// A prompt in the view with its lines. One typed in the terminal has no size limit.
-fn prompt_text(full: &str) -> String {
+pub(crate) fn prompt_text(full: &str) -> String {
     let shown = &full[..full.floor_char_boundary(MAX_TEXT)];
     let mut text = shown.replace("\r\n", "\n");
     text = text.replace(['\r', '\u{2029}'], "\n").replace('\0', " ");
     if shown.len() < full.len() {
-        text.push_str(" …");
+        text.push_str(CUT);
     }
     text
+}
+
+/// Whether `prompt_text` left something out. A break of up to three bytes became one.
+pub(crate) fn is_cut(shown: &str) -> bool {
+    shown.ends_with(CUT) && shown.len() > MAX_TEXT / 3
 }
 
 impl Entry {

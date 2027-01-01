@@ -227,7 +227,8 @@ def markdown():
     wait("the original text", lambda: clipboard() == typed)
     # The next message and its reply change nothing above them.
     send("Thanks a lot")
-    wait("the next reply", lambda: len(replied()) > 1)
+    # Only this one is short. The first reply has the whole width.
+    wait("the next reply", lambda: (found := replied()) and found[-1][1] < 200)
     x("mousemove", 500, 400, "click", "--repeat", 20, 4)
     wait("the same preview", lambda: spans(classic.MESSAGE)[0] == shown)
     click(view, y)

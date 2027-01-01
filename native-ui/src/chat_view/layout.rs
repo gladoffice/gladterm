@@ -2,7 +2,7 @@
 //! a collapsed section contributes no body rows to selection, copy or quote.
 use crate::worker::rich::{Gutter, Line};
 use gladterm_plugin::{Block, Section, SectionKind};
-use std::{collections::HashMap, rc::Rc};
+use std::{cell::OnceCell, collections::HashMap, rc::Rc};
 
 #[derive(Clone, Copy)]
 pub(super) enum Row {
@@ -19,8 +19,6 @@ pub(super) struct Layout {
     /// Lines of the first message that are missing above its first row.
     pub hidden: usize,
     views: Vec<View>,
-    /// The messages of the user that look different as Markdown.
-    markdown: Vec<bool>,
     lines: Rc<[Line]>,
     /// The document has this many blocks. Higher numbers are lines of `Preview`.
     count: usize,
@@ -108,6 +106,9 @@ struct View {
     alternate: bool,
     /// What a message of the user shows instead of its source.
     preview: Option<Preview>,
+    /// Whether the text of the user looks different as Markdown, once its buttons
+    /// were needed. It stays with the same text, as the rest of the view does.
+    markdown: OnceCell<bool>,
 }
 
 impl View {
@@ -188,36 +189,14 @@ impl Layout {
                 }
             }
         }
-        let markdown = self.find_markdown(before, blocks, &sections);
         let mut layout = Self {
             sections,
             views,
-            markdown,
             lines: lines.into(),
             ..Self::default()
         };
         layout.build(blocks.len());
         layout
-    }
-
-    /// Format only the messages that are new or changed.
-    fn find_markdown(&self, before: &[Block], blocks: &[Block], next: &[Section]) -> Vec<bool> {
-        let user = |s: &Section| s.id.starts_with("user-");
-        let old = self.sections.iter().zip(&self.markdown);
-        let known: HashMap<_, _> = old
-            .filter(|(s, _)| user(s))
-            .map(|(s, &markdown)| (&*s.id, (&before[s.start].text, markdown)))
-            .collect();
-        let sections = next.iter().map(|s| {
-            user(s) && {
-                let text = &blocks[s.start].text;
-                match known.get(&*s.id) {
-                    Some(&(old, markdown)) if old == text => markdown,
-                    _ => crate::worker::rich::has_markdown(text),
-                }
-            }
-        });
-        sections.collect()
     }
 
     fn build(&mut self, len: usize) {
@@ -417,9 +396,17 @@ impl Layout {
         self.views[index].alternate
     }
 
-    /// Whether the source and the preview of a message look different.
-    pub fn has_views(&self, index: usize) -> bool {
-        self.markdown[index] || self.sections[index].id.starts_with("message-")
+    /// Whether a message has another view to switch to.
+    pub fn has_views(&self, blocks: &[Block], index: usize) -> bool {
+        let (section, view) = (&self.sections[index], &self.views[index]);
+        let markdown = || {
+            let text = &blocks[section.start].text;
+            // The preview shows more of a cut one.
+            crate::worker::is_cut(text) || crate::worker::rich::has_markdown(text)
+        };
+        section.id.starts_with("message-")
+            || section.id.starts_with("user-")
+                && (view.alternate || *view.markdown.get_or_init(markdown))
     }
 
     /// Whether a Markdown card shows its source as code.
@@ -628,7 +615,6 @@ mod tests {
             layout.show_preview(i, preview, blocks.len());
         }
         let text = |layout: &Layout, row| layout.visible(&blocks, row).unwrap().text.clone();
-        assert!([0, 1, 2].iter().all(|&i| layout.has_views(i)));
         assert_eq!(layout.len(3), 3 + 6 + 1 + 3);
         assert_eq!(text(&layout, 1), "Plan");
         assert_eq!(text(&layout, 2), "•  one");
@@ -642,9 +628,8 @@ mod tests {
         let mut more = blocks.to_vec();
         more.push(block("Next"));
         let mut next = sections;
-        next.push(section("user-2", 3));
+        next.push(section("message-2", 3));
         let layout = layout.project(&blocks, &more, next, vec![Line::default(); 4]);
-        assert!(layout.has_views(0) && !layout.has_views(3));
         assert_eq!(layout.visible(&more, 1).unwrap().text, "Plan");
         assert_eq!(layout.shown(2), 10..13);
         // Without them the text is there as it was typed.
@@ -652,6 +637,52 @@ mod tests {
         layout.switch_view(0, 4);
         assert_eq!(layout.visible(&more, 1).unwrap().text, typed);
         assert_eq!(layout.shown(2), 4..7);
+    }
+
+    #[test]
+    fn a_prompt_has_a_view_button_for_markdown_a_cut_or_the_way_back() {
+        let block = |text: &str| Block {
+            text: text.into(),
+            style: "body".into(),
+            links: vec![],
+        };
+        let cut = crate::worker::prompt_text(&("a".repeat(65000) + "\n# Plan"));
+        let blocks = ["Plain", "# Plan", &cut].map(block);
+        let sections: Vec<_> = (0..3)
+            .map(|i| Section {
+                id: format!("user-{i}"),
+                title: "You".into(),
+                kind: SectionKind::Card,
+                start: i,
+                count: 1,
+            })
+            .collect();
+        let load = |layout: &Layout, blocks: &[Block]| {
+            layout.project(blocks, blocks, sections.clone(), vec![Line::default(); 3])
+        };
+        let mut layout = load(&Layout::default(), &blocks);
+        // Nothing is formatted before its buttons are needed.
+        assert!(
+            layout
+                .views
+                .iter()
+                .all(|view| view.markdown.get().is_none())
+        );
+        assert_eq!(
+            [0, 1, 2].map(|i| layout.has_views(&blocks, i)),
+            [false, true, true]
+        );
+        // The same text keeps the answer, also after a return to the tab.
+        let known = |layout: &Layout| layout.views.iter().filter_map(|v| v.markdown.get()).count();
+        assert_eq!(known(&load(&layout, &blocks)), 3);
+        let mut back = load(&Layout::default(), &blocks);
+        back.restore_views(&blocks, &layout.kept_views(&blocks));
+        assert_eq!(known(&back), 3);
+        // A late preview can meet other text.
+        layout.show_preview(0, crate::worker::rich::preview("# Plan"), 3);
+        assert!(layout.has_views(&blocks, 0));
+        layout.switch_view(0, 3);
+        assert!(!layout.has_views(&blocks, 0));
     }
 
     #[test]

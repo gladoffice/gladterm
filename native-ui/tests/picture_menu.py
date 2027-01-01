@@ -117,6 +117,15 @@ class PictureMenu(Desktop):
             wait("iTerm2 picture", lambda: cells(20, 6).getpixel((4, 4))[2] > 150)
 
             # Without Shift, the click belongs to the program.
+            # A busy computer can still be painting the new window.
+            last = None
+
+            def settled():
+                nonlocal last
+                before, last = last, screen().tobytes()
+                return before == last
+
+            wait("a quiet window", settled)
             still = screen()
             x("mousemove", LEFT + 3 * CELL, TOP + 6 * LINE + 5, "click", 3)
             sleep(0.5)

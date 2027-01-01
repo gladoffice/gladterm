@@ -156,6 +156,16 @@ Programs can show pictures between the text of a terminal. This needs no setting
 
 Pictures stay when you close the window and open the session again. They disappear with their rows from the scrollback. If you change the width while a full-screen program such as Vim runs, the pictures and prompt marks from before it are gone when it ends. Copying text next to a picture leaves the picture out.
 
+Right-click a picture to use it outside the program. These entries stand above the usual ones of the menu:
+
+- **Open in Editor** shows it in GladTerm's own picture viewer, and **Open with default app** in the one of your system.
+- **Copy image** copies the picture itself. **Copy path** copies the full path of a file with it, which you can paste into any program.
+- **Save image as…** asks for a place and then shows the same links as after a screenshot.
+
+If a program uses the mouse, such as Claude Code, hold **Shift** while you right-click. Do the same if **Right-click to copy or paste** is on in Settings. You always get the whole picture in its own size with its transparency, even if the terminal shows it smaller or cuts it. An animation gives the frame that it showed when you clicked. You get the picture you clicked even if it scrolls away or the program replaces it while the menu is open. This also works for a session on a remote host. The file is then on this computer.
+
+A program sends only the pixels, so GladTerm does not know the original file. **Open in Editor**, **Open with default app** and **Copy path** write a PNG file such as `terminal-picture-2027-01-01-124705.png`, which only you can read. The same picture uses the same file again. The files are in `~/.cache/gladterm/terminal-pictures` on Linux, `~/Library/Caches/gladterm/terminal-pictures` on macOS and `%LOCALAPPDATA%\gladterm\terminal-pictures` on Windows. They stay after you close the window, for 30 days after the last use. If they need more than 256 MB together, the oldest go earlier. GladTerm cleans up when you use the next picture. Use **Save image as…** for a picture you want to keep.
+
 Each terminal keeps up to 64 pictures with 8 million pixels and 6 MiB in total. All frames of an animation count. The oldest pictures go first. A larger picture is not shown. All animations of a terminal together can paint about 33 million pixels. A program that needs more gets an error and can send the picture again. Programs cannot make GladTerm read a picture from a file or shared memory.
 
 ## Input methods

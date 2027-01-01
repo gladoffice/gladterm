@@ -104,10 +104,11 @@ final class Session: ObservableObject {
     }
 
     func disconnect() {
+        // First, so that no line can leave after the cancellation.
+        link?.end()
         operation?.cancel()
         leaving?.cancel()
         leaving = nil
-        link?.end()
         notice = input?.sent == true ? String(localized:
             "Connection lost. Reconnect and check the screen. Sent input may have taken effect.") : nil
         link = nil

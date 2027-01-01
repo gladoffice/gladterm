@@ -405,11 +405,12 @@ class Controller(private val scope: CoroutineScope, context: Context) {
             is Page.Add -> null
             else -> return false
         }
+        // First, so that no line can leave after the cancellation.
+        link.end()
         job?.cancel()
         poll?.cancel()
         departure?.cancel()
         leaving = false
-        link.end()
         val last = input
         input = null
         // A line of its own, as what was typed since has certainly not been sent.

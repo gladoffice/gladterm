@@ -54,7 +54,7 @@ class DaemonTests(unittest.TestCase):
                 "TMUX": "/nowhere,1,0",
                 "TERM_PROGRAM": "Other",
             },
-            preexec_fn=ignore_signals,
+            preexec_fn=ignore_signals,  # noqa: PLW1509 - no other threads yet
         )
         cls.addClassCleanup(cls.server.wait, timeout=15)
         cls.addClassCleanup(cls.server.terminate)

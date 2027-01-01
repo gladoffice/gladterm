@@ -27,10 +27,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -140,15 +138,16 @@ private fun Footer(page: Page.Terminal, model: Controller) {
         Hint(stringResource(if (frame.exit != null) R.string.last_screen else R.string.selection_hint),
             Modifier.padding(vertical = 14.dp))
     }
-    if (model.draft.text.isNotEmpty()) Unsent(model.draft.text)
+    if (model.draft.text.isNotEmpty()) Unsent(Line(model.draft.text))
 }
 
 /** Typed text that has nowhere to go now. It can still be copied. */
 @Composable
-fun Unsent(text: String) {
-    OutlinedTextField(value = text, onValueChange = {}, readOnly = true,
+fun Unsent(line: Line) {
+    OutlinedTextField(value = line.text, onValueChange = {}, readOnly = true,
         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), singleLine = true,
-        label = { Text(stringResource(R.string.unsent)) }, shape = RoundedCornerShape(14.dp))
+        label = { Text(stringResource(if (line.sent) R.string.unconfirmed else R.string.unsent)) },
+        shape = RoundedCornerShape(14.dp))
 }
 
 @Composable
@@ -179,18 +178,7 @@ private fun Controls(page: Page.Terminal, model: Controller) {
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() })
         )
         val shown = page.screen.revision to input.text
-        // The field stays editable, or the keyboard would close. Take the text out
-        // so it cannot be sent twice. Put it back only if the host refuses it.
-        Button(onClick = {
-            if (!model.busy) {
-                val text = input.text
-                input = TextFieldValue()
-                model.send(page, text) {
-                    val all = text + input.text
-                    input = TextFieldValue(all, TextRange(all.length))
-                }
-            }
-        },
+        Button(onClick = { model.send(page) },
             enabled = input.text.isNotEmpty() && valid && !model.busy, shape = RoundedCornerShape(14.dp),
             interactionSource = pressesFor(shown),
             modifier = Modifier.heightIn(min = 52.dp).touchesFor(shown)) { Text(stringResource(R.string.send)) }

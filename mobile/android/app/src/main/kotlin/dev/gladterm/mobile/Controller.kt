@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -77,6 +78,9 @@ sealed interface Page {
     data class Offline(val host: Host?, val reason: String) : Page
 }
 
+/** Typed text, empty for a key. Once SENT it can have reached the host. */
+data class Line(val text: String, val sent: Boolean = false)
+
 /** One connection. A call that waits for a silent host holds up no other connection. */
 private class Link {
     // All blocking calls, including destruction after onStop, run in order.
@@ -131,11 +135,11 @@ class Controller(private val scope: CoroutineScope, context: Context) {
     // Only sending, the person or leaving the terminal ends a draft. It survives a
     // release and the end of the session.
     var draft by mutableStateOf(TextFieldValue())
-    // Drafts that lost their connection. They stay until the person leaves this host.
-    var unsent by mutableStateOf<List<String>>(emptyList())
+    // Lines that lost their connection. They stay until the person leaves this host.
+    var unsent by mutableStateOf<List<Line>>(emptyList())
         private set
-    // The host has not confirmed the last input.
-    private var writing = false
+    // The input that the host has not confirmed.
+    private var input: Line? = null
 
     init {
         action { hosts = withContext(disk) { storage.hosts() } }
@@ -225,8 +229,7 @@ class Controller(private val scope: CoroutineScope, context: Context) {
                 }
             } catch (e: MobileException) {
                 ensureActive()
-                // An input that waits behind this poll matters more than its reason.
-                if (writing) disconnect() else disconnect(userMessage(e))
+                disconnect(userMessage(e))
             }
         }
     }
@@ -288,27 +291,41 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         page = current.copy(screen = remote { live() })
     }
 
-    fun send(current: Page.Terminal, text: String, refused: () -> Unit) =
-        write(current, refused) { send(text, current.screen.revision) }
+    fun send(current: Page.Terminal) {
+        if (busy) return
+        val text = draft.text
+        // The field stays editable, or the keyboard would close. Take the text out
+        // so it cannot be sent twice.
+        draft = TextFieldValue()
+        write(current, text) { send(text, current.screen.revision) }
+    }
 
     fun press(current: Page.Terminal, key: TerminalKey) =
         write(current) { press(key, current.screen.revision) }
 
-    private fun write(current: Page.Terminal, refused: () -> Unit = {}, input: Mobile.() -> Unit) {
+    private fun write(current: Page.Terminal, text: String = "", call: Mobile.() -> Unit) {
         if (busy) return
-        // From the tap on, because the input can wait here for the answer to a poll.
-        writing = true
+        input = Line(text)
         action {
+            // Until here it waited for the answer to a poll and had not left the phone.
+            input = Line(text, sent = true)
             try {
-                remote(input)
+                remote(call)
             } catch (e: MobileException.Rejected) {
-                writing = false
-                refused()
+                input = null
+                restore(text)
                 throw e
             }
-            writing = false
+            input = null
             update(current)
         }
+    }
+
+    /** Put a text that did not arrive back in front of what was typed since. */
+    private fun restore(text: String) {
+        if (text.isEmpty()) return
+        val all = text + draft.text
+        draft = TextFieldValue(all, TextRange(all.length))
     }
 
     // Let a running request finish, so that its result is known. A host that does not
@@ -354,7 +371,7 @@ class Controller(private val scope: CoroutineScope, context: Context) {
     }
 
     fun disconnect(reason: String = resources.getString(
-        if (writing) R.string.core_connection_lost else R.string.connection_closed
+        if (input?.sent == true) R.string.core_connection_lost else R.string.connection_closed
     )): Boolean {
         pastingInvitation = false
         val host = when (val current = page) {
@@ -368,8 +385,12 @@ class Controller(private val scope: CoroutineScope, context: Context) {
         poll?.cancel()
         departure?.cancel()
         leaving = false
-        writing = false
-        if (page is Page.Terminal && draft.text.isNotEmpty()) unsent = unsent + draft.text
+        val last = input
+        input = null
+        // A line of its own, as what was typed since has certainly not been sent.
+        if (last?.sent == true && last.text.isNotEmpty()) unsent = unsent + last
+        else restore(last?.text.orEmpty())
+        if (page is Page.Terminal && draft.text.isNotEmpty()) unsent = unsent + Line(draft.text)
         draft = TextFieldValue()
         val old = link
         link = Link()

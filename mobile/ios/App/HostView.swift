@@ -199,7 +199,7 @@ struct HostView: View {
                 ScrollView { input(frame.revision) }
                     .frame(maxHeight: min(controlsHeight, size.height * 0.50))
             }
-            if !typing, !session.draft.isEmpty { unsent(session.draft) }
+            if !typing, !session.draft.isEmpty { unsent(Line(text: session.draft)) }
         }
     }
 
@@ -208,10 +208,11 @@ struct HostView: View {
     }
 
     /// Typed text that has nowhere to go now. It can still be copied.
-    private func unsent(_ text: String) -> some View {
+    private func unsent(_ line: Line) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("input.unsent").font(.caption).foregroundColor(.secondary)
-            Text(verbatim: text).textSelection(.enabled).lineLimit(3)
+            Text(LocalizedStringKey(line.sent ? "input.unconfirmed" : "input.unsent"))
+                .font(.caption).foregroundColor(.secondary)
+            Text(verbatim: line.text).textSelection(.enabled).lineLimit(3)
         }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
             .background(Color.panel, in: RoundedRectangle(cornerRadius: 10))
     }

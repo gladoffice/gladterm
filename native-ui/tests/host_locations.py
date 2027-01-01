@@ -19,7 +19,6 @@ from host_files import (
     cli,
     helpers,
     row,
-    show,
     shown,
     shows,
 )
@@ -67,14 +66,19 @@ def exercise(front, accept, _ssh_pid):
         with accept():
             assert opened.wait(30) == 0
             title(wid, "Session 1 · workstation")
-            # The terminal keeps its place when the view is there from the start.
-            show(wid)
-            row("only-here")
             x("mousemove", 600, 500, "click", 1)
             x("type", f"clear; printf '%s\\n' {' '.join(NAMES)}")
             x("key", "Return")
             sleep(1)
             capture("host-locations")
+            # The first click also opens the view.
+            follow(0, 70)
+            wait("the file", lambda: "the text of the host\n" in shown())
+            row("main.rs")
+            row("only-here")
+            capture("host-location-inside")
+            wait("no helper", lambda: helpers() == 0)
+
             asked = front.files
             x("keydown", "Control_L", "mousemove", 290, 73)
             shows("Ctrl+click to open on the host · src/main.rs:2")
@@ -85,12 +89,6 @@ def exercise(front, accept, _ssh_pid):
             follow(6, 354)
             sleep(0.5)
             assert front.files == asked and "Ctrl+click" not in everything()
-
-            follow(0)
-            wait("the file", lambda: "the text of the host\n" in shown())
-            row("main.rs")
-            row("only-here")
-            capture("host-location-inside")
 
             # Hiding the view drops a click that still waits for the host.
             front.mode = "first"

@@ -6,7 +6,7 @@ use gladterm_control::search::{
     Match, RULE_FILE_LIMIT,
     gitignore::{Gitignore, GitignoreBuilder},
 };
-use rustix::fs::{AtFlags, statat};
+use rustix::fs::{AtFlags, Dev, fstat, statat};
 use std::{
     collections::HashMap,
     io::{self, Read},
@@ -35,6 +35,8 @@ pub(super) struct Rules {
     pub ignored: bool,
     /// Also counts rule files that could not be read.
     pub skipped: Arc<AtomicUsize>,
+    /// The file system of `root`.
+    device: Option<Dev>,
     /// Only folders that have rules.
     folders: RwLock<HashMap<PathBuf, Folder>>,
 }
@@ -48,6 +50,7 @@ impl Rules {
         skipped: Arc<AtomicUsize>,
     ) -> Self {
         let rules = Self {
+            device: fstat(&root).ok().map(|root| root.st_dev),
             root,
             path,
             hidden,
@@ -109,8 +112,14 @@ impl Rules {
             return;
         };
         let names: Vec<_> = relative.iter().filter_map(|name| name.to_str()).collect();
-        let git = descend(&self.root, &names)
-            .is_ok_and(|at| statat(at, ".git", AtFlags::SYMLINK_NOFOLLOW).is_ok());
+        let Ok(at) = descend(&self.root, &names) else {
+            return;
+        };
+        // The walk does not go to another file system, and a network can be slow.
+        if fstat(&at).ok().map(|at| at.st_dev) != self.device {
+            return;
+        }
+        let git = statat(&at, ".git", AtFlags::SYMLINK_NOFOLLOW).is_ok();
         let read = |name: &str| {
             let mut rules = GitignoreBuilder::new(folder);
             let text = self.read(&relative.join(name));
@@ -164,5 +173,29 @@ impl Rules {
                 String::new()
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rules_on_another_file_system_are_not_read() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().canonicalize().unwrap();
+        let inside = path.join("mounted");
+        std::fs::create_dir(&inside).unwrap();
+        std::fs::write(inside.join(".gitignore"), "a\n").unwrap();
+        let root = super::super::super::root(path.to_str().unwrap()).unwrap();
+        let mut rules = Rules::new(root, path, false, false, Arc::default());
+        let own = rules.device.unwrap();
+        // As if the folder were on another one.
+        rules.device = Some(own + 1);
+        rules.enter(&inside);
+        assert!(rules.folders.read().unwrap().is_empty());
+        rules.device = Some(own);
+        rules.enter(&inside);
+        assert!(!rules.allow(&inside.join("a"), false));
     }
 }

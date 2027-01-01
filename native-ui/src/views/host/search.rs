@@ -262,7 +262,8 @@ impl HostView {
         };
         let path = found.path.clone();
         if found.folder {
-            // Show it in the tree.
+            // Show it in the tree, which can be older than the folder.
+            self.stale = true;
             self.close_search(cx);
             self.selected = Some(path.clone());
             if let Some(tree) = &mut self.tree {

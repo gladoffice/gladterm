@@ -127,8 +127,8 @@ pub(super) async fn fetch(
         let start = files.read(&path, START, is_text, |_| ()).await?;
         drop(files);
         let size = start.size;
-        let progress = |read| {
-            let _ = steps.unbounded_send(Step::Percent(read as u64 * 100 / size.max(1)));
+        let progress = |percent| {
+            let _ = steps.unbounded_send(Step::Percent(percent));
         };
         if image::is_raster(&start.bytes) {
             if size > MOST as u64 {

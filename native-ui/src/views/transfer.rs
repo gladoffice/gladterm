@@ -435,8 +435,14 @@ impl Views {
             let warning = warning.await;
             let _ = this.update_in(cx, |v, w, cx| {
                 v.changing = None;
-                v.confirm_first(entries, change, ask, warning, w, cx);
                 cx.notify();
+                if (ask || warning.is_some()) && Dialog::is_open(w, cx) {
+                    // The user went on. The question would replace what they typed.
+                    let text = "Finish the current operation in the main window first.";
+                    v.notice = Some(tr(text).into());
+                    return;
+                }
+                v.confirm_first(entries, change, ask, warning, w, cx);
             });
         });
         self.changing = Some(Running {

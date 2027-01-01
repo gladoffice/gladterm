@@ -109,6 +109,8 @@ final class Session: ObservableObject {
         // First, so that no line can leave after the cancellation.
         link?.end()
         operation?.cancel()
+        polling?.cancel()
+        polling = nil
         leaving?.cancel()
         leaving = nil
         notice = input?.sent == true ? String(localized:

@@ -121,6 +121,11 @@ class Front:
                 if self.mode == "trickle" and data.startswith(b'{"bytes":'):
                     # The helper has sent all of this part and waits for the next
                     # request. The first pause is inside the line before the part.
+                    while b"\n" not in data:
+                        data += service.recv(65536)
+                    head = data.index(b"\n") + 1
+                    rest = head + json.loads(data[:head])["bytes"] - len(data)
+                    data += service.recv(rest, socket.MSG_WAITALL) if rest else b""
                     self.mode = None
                     for end in [9, *[3000] * 9]:
                         client.sendall(data[:end])
@@ -440,6 +445,7 @@ def exercise(front, accept, ssh_pid):
             row("other-gbk.txt").do_action(0)
             slow = lambda: shown().startswith("part 0\n")
             wait("the slow text", slow, timeout=100)
+            assert front.mode is None, "nothing was slow"
             press("Copy")
             wait("both parts", lambda: clipboard() == PARTS)
             wait("no helper", lambda: helpers() == 0)

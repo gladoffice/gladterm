@@ -278,6 +278,8 @@ pub(crate) struct Draft {
     lender: Option<FocusHandle>,
     /// An open menu has the keys. Only one element may claim the focus.
     pub menu: std::cell::Cell<bool>,
+    /// Keep the end of the field free for a button that the owner draws there.
+    pub button_room: std::cell::Cell<bool>,
     pub composer: Option<gladterm_plugin::Composer>,
     buffer: Buffer,
     /// A file that is only for reading, as it was in the last frame. Every edit
@@ -421,6 +423,7 @@ impl Draft {
             focus: cx.focus_handle(),
             lender: None,
             menu: Default::default(),
+            button_room: Default::default(),
             composer: None,
             buffer: Buffer::default(),
             fixed: None,
@@ -1316,6 +1319,7 @@ impl Render for Draft {
             })
             .rounded_md()
             .px_3()
+            .when(self.button_room.get(), |s| s.pr(px(30.)))
             .py(px(padding))
             .cursor_text()
             .whitespace_normal()

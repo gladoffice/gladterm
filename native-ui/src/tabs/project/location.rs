@@ -8,6 +8,7 @@ use crate::{
     theme::Theme,
     views::{
         Follow, Views,
+        bookmarks::{self, List},
         project::{
             Choice,
             menu::{self, FolderMenu},
@@ -302,14 +303,21 @@ impl SearchWindow {
     }
 
     fn choose_location(&mut self, choice: Option<Choice>, w: &mut Window, cx: &mut Context<Self>) {
+        let keep = matches!(&choice, Some(Choice::Bookmark(_, edit)) if !edit.asks());
         let Section::Project(p) = &mut self.section else {
             return;
         };
-        p.location.menu = None;
+        if !keep {
+            p.location.menu = None;
+        }
         cx.notify();
         let Some(choice) = choice else { return };
+        if let Choice::Bookmark(path, edit) = choice {
+            return bookmarks::edit(List::Folders, path, edit, Self::bookmark_failed, w, cx);
+        }
         w.focus(&p.input.read(cx).focus.clone(), cx);
         match choice {
+            Choice::Bookmark(..) => {}
             Choice::All => p.search_all(true, cx),
             Choice::Conversation => self.search_current(cx),
             Choice::Pick => p.pick_location(cx),
@@ -323,6 +331,12 @@ impl SearchWindow {
                 p.leave_projects(cx);
                 self.follow(source, false, cx);
             }
+        }
+    }
+
+    fn bookmark_failed(&mut self, error: String) {
+        if let Section::Project(p) = &mut self.section {
+            p.location.error = Some(error);
         }
     }
 

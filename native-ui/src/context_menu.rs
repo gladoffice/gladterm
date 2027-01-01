@@ -124,10 +124,14 @@ pub(crate) struct Item<C> {
     pub full: Option<SharedString>,
     shortcut: SharedString,
     command: Option<C>,
-    submenu: Option<Box<Actions<C>>>,
+    /// A row with a command of its own runs it. The right button, Right and the
+    /// Menu key then open these rows.
+    pub submenu: Option<Box<Actions<C>>>,
     pub divider: bool,
     pub checked: bool,
     pub danger: bool,
+    /// What the row names is not there now.
+    pub gone: bool,
     /// The color of a dot before the label.
     pub dot: Option<gpui::Rgba>,
     /// The agent whose logo stands before the label.
@@ -424,6 +428,33 @@ impl<C: Clone + 'static> Actions<C> {
         self.items.is_empty()
     }
 
+    pub(crate) fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    /// Put other rows in the place of the first ones. The cursor stays on its
+    /// row, or in its place if that row is gone.
+    pub(crate) fn replace_first(&mut self, count: usize, rows: Self) {
+        let new = rows.len();
+        let cursor = self.cursor.map(|i| {
+            if i >= count {
+                return i - count + new;
+            }
+            let name = &self.items[i].full;
+            let same = |row: &Item<C>| name.is_some() && row.full == *name;
+            rows.items.iter().position(same).unwrap_or(i)
+        });
+        self.items.splice(..count, rows.items);
+        if let Some(next) = self.items.get_mut(new) {
+            next.divider = new > 0;
+        }
+        self.open.set(None);
+        self.cursor = cursor.and_then(|i| step(&self.items, i.checked_sub(1), "down"));
+        if let Some(i) = self.cursor {
+            self.scroll.scroll_to_item(i);
+        }
+    }
+
     pub(crate) fn contains(&self, at: Point<Pixels>) -> bool {
         self.scroll.bounds().contains(&at)
     }
@@ -461,6 +492,23 @@ impl<C: Clone + 'static> Actions<C> {
         Some((i, self.items.get(i)?.submenu.as_deref()?))
     }
 
+    /// Whether the key opens the submenu of the row with the cursor, or belongs
+    /// to one that the keys are in.
+    pub(crate) fn submenu_key(&self, e: &KeyDownEvent) -> bool {
+        let inner = self.opened();
+        inner.is_some_and(|(_, menu)| menu.entered())
+            || opens_submenu(e) && self.cursor.is_some_and(|i| self.items[i].submenu.is_some())
+    }
+
+    /// The same as `in_submenu` for what is drawn now.
+    fn submenu_area(&self) -> impl Fn(Point<Pixels>) -> bool + use<C> {
+        let menu = self.opened().map(|(_, menu)| menu.scroll.clone());
+        move |at| {
+            menu.as_ref()
+                .is_some_and(|menu| menu.bounds().contains(&at))
+        }
+    }
+
     /// The submenu lies outside the panel but belongs to it.
     pub(crate) fn in_submenu(&self, at: Point<Pixels>) -> bool {
         self.opened()
@@ -492,9 +540,8 @@ impl<C: Clone + 'static> Actions<C> {
             }
             return menu.key(e);
         }
-        if plain
-            && matches!(key, "enter" | "right")
-            && let Some(i) = self.cursor
+        if let Some(i) = self.cursor
+            && (opens_submenu(e) || plain && key == "enter" && self.items[i].command.is_none())
             && let Some(menu) = &mut self.items[i].submenu
         {
             menu.cursor = step(&menu.items, None, "home");
@@ -590,14 +637,11 @@ impl<C: Clone + 'static> Actions<C> {
         cx: &Context<T>,
         apply: fn(&mut T, Option<C>, &mut Window, &mut Context<T>),
     ) -> impl IntoElement + use<T, C> {
-        let submenu = self.opened().map(|(_, menu)| menu.scroll.clone());
+        let in_submenu = self.submenu_area();
         let panel = self
             .panel("edit-menu", false, focus, cx, apply)
             .on_mouse_down_out(cx.listener(move |v, e: &MouseDownEvent, w, cx| {
-                if !submenu
-                    .as_ref()
-                    .is_some_and(|menu| menu.bounds().contains(&e.position))
-                {
+                if !in_submenu(e.position) {
                     apply(v, None, w, cx);
                 }
             }));
@@ -626,10 +670,12 @@ impl<C: Clone + 'static> Actions<C> {
         cx: &Context<T>,
         apply: fn(&mut T, Option<C>, &mut Window, &mut Context<T>),
     ) -> impl IntoElement + use<T, C> {
+        let in_submenu = self.submenu_area();
         let panel = self
             .panel("edit-menu", false, None, cx, apply)
             .on_mouse_down_out(cx.listener(move |v, e: &MouseDownEvent, w, cx| {
-                if e.button != MouseButton::Left || !control.contains(&e.position) {
+                let in_control = e.button == MouseButton::Left && control.contains(&e.position);
+                if !in_control && !in_submenu(e.position) {
                     apply(v, None, w, cx);
                 }
             }));
@@ -680,7 +726,8 @@ impl<C: Clone + 'static> Actions<C> {
         }
         let bounds = opened.map(|(_, menu)| menu.scroll.clone());
         let spares_checks = self.spares_checks();
-        let submenus = self.items.iter().any(|item| item.submenu.is_some());
+        let hovers = |item: &Item<C>| item.submenu.is_some() && item.command.is_none();
+        let submenus = self.items.iter().any(hovers);
         // Only rows near the cursor or the visible part need their text.
         let top = (-self.scroll.offset().y / px(32.)) as usize;
         let reach = (self.scroll.bounds().size.height / px(32.)) as usize + 20;
@@ -737,6 +784,7 @@ impl<C: Clone + 'static> Actions<C> {
                 s.aria_expanded(opened.is_some_and(|(row, _)| row == i))
             })
             .when(item.danger, |s| s.text_color(rgb(error)))
+            .when(item.gone, |s| s.text_color(rgb(ui.muted)))
             .when(item.checked, |s| s.child(crate::icon!("check", 15.).ml_2()))
             .when(spares_checks && item.path.is_some() && !item.checked, |s| {
                 s.child(div().flex_none().w(px(15.)).ml_2())
@@ -744,7 +792,19 @@ impl<C: Clone + 'static> Actions<C> {
             .when_some(item.command.clone(), |s, action| {
                 s.on_click(cx.listener(move |v, _, w, cx| apply(v, Some(action.clone()), w, cx)))
             })
-            .when(item.submenu.is_some(), |s| {
+            .when(item.submenu.is_some() && !hovers(item), |s| {
+                let open = self.open.clone();
+                s.on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |_, _, w, cx| {
+                        w.prevent_default();
+                        cx.stop_propagation();
+                        open.set(Some(i));
+                        cx.notify();
+                    }),
+                )
+            })
+            .when(hovers(item), |s| {
                 let open = self.open.clone();
                 s.child(crate::icon!("chevron-right", 14.).ml_2())
                     .on_click(cx.listener(move |_, _, _, cx| {
@@ -753,7 +813,7 @@ impl<C: Clone + 'static> Actions<C> {
                     }))
             })
             .when(submenus, |s| {
-                let next = item.submenu.is_some().then_some(i);
+                let next = hovers(item).then_some(i);
                 let open = self.open.clone();
                 let pointer = self.pointer.clone();
                 let bounds = bounds.clone();
@@ -821,6 +881,7 @@ impl<C> Item<C> {
             divider: false,
             checked: false,
             danger: false,
+            gone: false,
             dot: None,
             logo: None,
         }
@@ -858,6 +919,12 @@ impl<C> Item<C> {
             key => tr(key).to_owned(),
         }
     }
+}
+
+fn opens_submenu(e: &KeyDownEvent) -> bool {
+    let (key, modifiers) = (e.keystroke.key.as_str(), e.keystroke.modifiers);
+    modifiers == gpui::Modifiers::default() && matches!(key, "right" | "menu")
+        || modifiers == gpui::Modifiers::shift() && key == "f10"
 }
 
 /// Move to the next enabled row and wrap around at either end.

@@ -2,6 +2,7 @@
 pub(crate) mod animation;
 mod archive;
 mod band;
+pub(crate) mod bookmarks;
 mod browser;
 mod capture;
 mod checksums;
@@ -292,6 +293,8 @@ impl Views {
         local_service: Option<String>,
         cx: &mut Context<Self>,
     ) -> Self {
+        cx.observe_global::<bookmarks::Bookmarks>(|_, cx| cx.notify())
+            .detach();
         Self {
             nav: navigation::Navigation::new(&root, cx),
             editor_target: None,

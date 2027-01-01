@@ -2068,5 +2068,12 @@
   "Some names are not shown.": "Неки називи нису приказани.",
   "Files on a Windows host are not supported yet.": "Датотеке на Windows домаћину још нису подржане.",
   "The folder of this terminal is unknown. Change to another folder there and try again.": "Фасцикла овог терминала није позната. Тамо пређите у другу фасциклу и покушајте поново.",
-  "Not in the part that is shown. The file is longer.": "Није у приказаном делу. Датотека је дужа."
+  "Not in the part that is shown. The file is longer.": "Није у приказаном делу. Датотека је дужа.",
+  "Bookmarks": "Bookmarks",
+  "Add bookmark": "Add bookmark",
+  "Remove bookmark": "Remove bookmark",
+  "Move up": "Move up",
+  "Move down": "Move down",
+  "Add or remove bookmark": "Add or remove bookmark",
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark."
 }

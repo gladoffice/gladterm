@@ -29,6 +29,7 @@ pub(super) enum Action {
     SaveAs,
     Move,
     Rename,
+    Bookmark,
     Trash,
     Extract(Extract),
     Compress,
@@ -55,11 +56,14 @@ pub(super) const CONTAINING: &str = "Open containing folder";
 pub(super) const OPEN_EXTERNAL: &str = "Open with default app";
 const EXTERNAL: Binding = (OPEN_EXTERNAL, "Ctrl+Enter", Action::External);
 const REVEAL: Binding = (CONTAINING, "Alt+R", Action::Reveal);
+/// The label follows the bookmark.
+const BOOKMARK: Binding = ("Add bookmark", "", Action::Bookmark);
 const FILE: &[Binding] = &[
     ("Open in Editor", "Enter", Action::Open),
     EXTERNAL,
     REVEAL,
     (Related::LABEL, Related::SHORTCUT, Action::Related),
+    BOOKMARK,
 ];
 const CD: Binding = ("Change terminal directory", "Alt+T", Action::Cd);
 const FOLDER: &[Binding] = &[
@@ -67,6 +71,7 @@ const FOLDER: &[Binding] = &[
     CD,
     EXTERNAL,
     REVEAL,
+    BOOKMARK,
 ];
 const PATH: Binding = ("Copy path", "Ctrl+Shift+C", Action::CopyPath);
 const RELATIVE: Binding = ("Copy relative path", "Ctrl+Alt+C", Action::CopyRelative);
@@ -93,7 +98,7 @@ pub(super) const PROPERTIES: &[Binding] =
 /// The menu of the root. Keys reach it while nothing is selected, so commands
 /// that could take away or copy the whole folder have none.
 const ROOT: &[&[Binding]] = &[
-    &[CD, EXTERNAL, REVEAL],
+    &[CD, EXTERNAL, REVEAL, BOOKMARK],
     &[PATH, NAME, TREE],
     CREATE,
     &[
@@ -277,7 +282,13 @@ impl Views {
                     continue;
                 }
                 let enabled = self.available(action, &entries, cx);
-                let row = actions.push(tr(label), *shortcut, enabled.then(|| action.clone()));
+                let label = if matches!(action, Action::Bookmark) {
+                    let path = entries.first().map_or(&self.root, |item| &item.path);
+                    bookmarks::label(bookmarks::find(path, cx).is_some())
+                } else {
+                    tr(label)
+                };
+                let row = actions.push(label, *shortcut, enabled.then(|| action.clone()));
                 row.divider = group > 0 && i == 0;
                 row.danger = matches!(action, Action::Trash);
             }
@@ -545,6 +556,7 @@ impl Views {
                 };
                 self.ask_change(entries, operation, w, cx)
             }
+            Action::Bookmark => self.toggle_entry_bookmark(item, cx),
             Action::Store(transfer) => Clip::store(&entries, transfer, cx),
             Action::Cd => cx.emit(Cd(item.path)),
             Action::Related => cx.emit(Related(item.path)),

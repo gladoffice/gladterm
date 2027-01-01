@@ -413,6 +413,7 @@ impl Tabs {
             }
         }
         tabs.check_keychain(cx);
+        crate::views::bookmarks::refresh(cx);
         tabs.load_window_events("window-opened", window, cx);
         let mut fullscreen = crate::platform::window::FullscreenRestore::default();
         cx.observe_window_bounds(window, move |tabs: &mut Self, w, cx| {
@@ -434,6 +435,7 @@ impl Tabs {
             tabs.see_messages(cx);
             tabs.read_visible(cx);
             if focused {
+                crate::views::bookmarks::refresh(cx);
                 board::withdraw_group(cx);
             }
             tabs.withdraw_popups(cx);

@@ -2068,5 +2068,12 @@
   "Some names are not shown.": "Некоторые имена не показаны.",
   "Files on a Windows host are not supported yet.": "Файлы на узле Windows пока не поддерживаются.",
   "The folder of this terminal is unknown. Change to another folder there and try again.": "Папка этого терминала неизвестна. Перейдите там в другую папку и повторите попытку.",
-  "Not in the part that is shown. The file is longer.": "В показанной части не найдено. Файл длиннее."
+  "Not in the part that is shown. The file is longer.": "В показанной части не найдено. Файл длиннее.",
+  "Bookmarks": "Bookmarks",
+  "Add bookmark": "Add bookmark",
+  "Remove bookmark": "Remove bookmark",
+  "Move up": "Move up",
+  "Move down": "Move down",
+  "Add or remove bookmark": "Add or remove bookmark",
+  "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark."
 }

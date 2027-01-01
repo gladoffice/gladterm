@@ -259,6 +259,7 @@ pub(super) struct SearchWindow {
     pub(super) on_results: bool,
     pub(super) focus: FocusHandle,
     pub(super) input_menu: Option<Box<InputMenu>>,
+    pub(super) dialog: Option<Entity<super::dialog::Dialog>>,
     drag: TitleDrag,
     /// Waits for the frame that tells where the selected match is.
     placing: Option<Subscription>,
@@ -585,6 +586,7 @@ impl SearchWindow {
             late: false,
             on_results: false,
             input_menu: None,
+            dialog: None,
             drag: TitleDrag::Idle,
             placing: None,
         };
@@ -804,6 +806,9 @@ impl SearchWindow {
     }
 
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        if self.dialog.is_some() {
+            return;
+        }
         if self.section_key(e, w, cx) {
             cx.stop_propagation();
             return;
@@ -991,7 +996,7 @@ impl Render for SearchWindow {
             Section::Project(p) => p.render(card, cx),
             Section::Commands(p) => self.render_palette(p, card, cx),
         };
-        Self::edges(root.child(self.bar(w, cx)).child(content), w, cx)
+        Self::edges(root.child(self.bar(w, cx)).child(content), w, cx).children(self.dialog.clone())
     }
 }
 

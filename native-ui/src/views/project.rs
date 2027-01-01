@@ -4,7 +4,10 @@
 pub(crate) mod menu;
 
 use super::{
-    Follow, Kind, UiColors, Views, browser::tool_if, display_path, files_views, msg, strip, tip, tr,
+    Follow, Kind, UiColors, Views,
+    bookmarks::{Edit, List},
+    browser::tool_if,
+    display_path, files_views, msg, strip, tip, tr,
 };
 use crate::{context_menu::Actions, i18n::shortcut, platform::files};
 use gpui::{
@@ -30,6 +33,7 @@ pub(crate) enum Choice {
     Follow(Follow),
     Pick,
     Folder(PathBuf),
+    Bookmark(PathBuf, Edit),
 }
 impl EventEmitter<Choice> for Views {}
 
@@ -328,6 +332,11 @@ impl Views {
     }
 
     fn choose_folder(&mut self, choice: Option<Choice>, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Choice::Bookmark(path, edit)) = &choice
+            && !edit.asks()
+        {
+            return self.edit_bookmark(List::Folders, path.clone(), edit.clone(), w, cx);
+        }
         let menu = self.line.menu.take();
         cx.notify();
         let Some((menu, choice)) = menu.zip(choice) else {
@@ -341,6 +350,7 @@ impl Views {
         match choice {
             Choice::Pick => self.pick_project(cx),
             Choice::Folder(path) => self.choose_project(path, cx),
+            Choice::Bookmark(path, edit) => self.edit_bookmark(List::Folders, path, edit, w, cx),
             choice => cx.emit(choice),
         }
     }

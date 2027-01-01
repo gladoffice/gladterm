@@ -34,6 +34,9 @@ def text(*command):
 
 
 def cargo(action, manifest, *arguments):
+    if action == "build":
+        # Also if CARGO_TARGET_DIR names another folder.
+        arguments = ("--target-dir", manifest.parent / "target", *arguments)
     run("cargo", action, "--manifest-path", manifest, "--locked", *arguments)
 
 

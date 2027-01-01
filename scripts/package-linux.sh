@@ -10,7 +10,8 @@ arch=$(uname -m)
 
 # Name the commit in --version. Sources without Git must supply it themselves.
 if [[ -e .git ]]; then
-    if [[ -n $(git status --porcelain) ]]; then
+    changes=$(git status --porcelain)
+    if [[ -n $changes ]]; then
         echo 'Commit or remove local changes before packaging.' >&2
         exit 1
     fi
@@ -24,12 +25,14 @@ python3 scripts/build_ghostty.py "$arch-unknown-linux-gnu"
 export RUSTFLAGS="${RUSTFLAGS:---remap-path-prefix=$HOME=/builder --remap-path-prefix=$PWD=/source}"
 # Tree-sitter also embeds C source locations in assertions.
 export CFLAGS="${CFLAGS:-} -ffile-prefix-map=$HOME=/builder -ffile-prefix-map=$PWD=/source"
-cargo build --release --locked --features ghostty
-cargo build --manifest-path native-ui/Cargo.toml --release --locked
+# The programs come from these folders, also if CARGO_TARGET_DIR names another.
+cargo build --release --locked --features ghostty --target-dir target
+cargo build --manifest-path native-ui/Cargo.toml --release --locked --target-dir native-ui/target
 python3 scripts/fetch_7zip.py
 python3 scripts/build_ffmpeg.py
 
-read -r _ version _ < <(target/release/gladterm --version)
+version=$(target/release/gladterm --version)
+read -r _ version _ <<< "$version"
 name=gladterm-$version-linux-$arch
 out=$PWD/target/dist
 mkdir -p "$out"

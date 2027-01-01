@@ -101,6 +101,28 @@ class FileViews(ProjectDesktop):
             capture("files-columns")
             click(370, 340)
 
+    def test_the_number_of_items_fits_in_every_language(self):
+        for folder, items in (("x", 2), ("y", 3)):
+            Path(folder).mkdir()
+            for item in range(items):
+                Path(folder, str(item)).touch()
+        SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+        SETTINGS.write_text('{"language":"ru"}')
+
+        def size(row):
+            middle = ROW + row * 21
+            return 185, middle - 8, 250, middle + 8
+
+        with self.project_window():
+            view(3)
+            wait("sizes", lambda: text_at(size(3)) and text_at(size(4)))
+            at_rest((10, 165, 250, 260))
+            capture("files-items-russian")
+            # They come after src and its two files. Cut texts are the same.
+            x, y = (screen().crop(size(row)).tobytes() for row in (3, 4))
+            self.assertNotEqual(x, y)
+            click(370, 340)
+
     def test_a_folder_with_only_hidden_files_is_not_called_empty(self):
         empty, hidden = (Path.cwd().parent / name for name in ("empty", "hidden"))
         empty.mkdir()

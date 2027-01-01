@@ -2,8 +2,11 @@
 //! their own without a way to a `Path`, so that nothing opens them here.
 use super::{Connection, decode_reply, within};
 use futures_lite::io::AsyncReadExt;
-use gladterm_control::files::{Entry, File, Opened, PAGE, PART, Page, Part, Request, SHOWN};
+use gladterm_control::files::{
+    Entry, File, Opened, PAGE, PART, Page, Part, Request, SHOWN, Version, Written,
+};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::Value;
 use std::{
     io,
     sync::Arc,
@@ -12,6 +15,8 @@ use std::{
 
 /// Seconds for each answer. The disk of the host can be slow or gone.
 const ANSWER: u64 = 10;
+/// The same for the last part of a text, which waits until the disk has stored it.
+const STORED: u64 = 30;
 /// Bytes of a name or characters of a text from a host. Real ones are shorter.
 pub const LONGEST: usize = 4096;
 /// A part of a file that takes longer would be noticed while typing.
@@ -98,8 +103,22 @@ pub struct Listing {
 /// The start of a file, or all of it.
 pub struct Start {
     pub size: u64,
+    /// Device and inode, if the user can save this file.
+    pub id: Option<[u64; 2]>,
     pub bytes: Vec<u8>,
     pub partial: bool,
+}
+
+/// How an attempt to save a file ended.
+#[derive(Debug)]
+pub enum Saved {
+    Done([u64; 2]),
+    /// The file on the host is not the expected version. It stays as it is.
+    Changed,
+    /// Nothing was saved.
+    Failed(io::Error),
+    /// The host may have got everything, but its answer is missing.
+    Unknown(io::Error),
 }
 
 /// One connection and one helper on the host. Both end when this drops. Errors
@@ -174,7 +193,7 @@ impl Files {
         progress: impl Fn(usize),
     ) -> io::Result<Start> {
         let path = path.0.clone();
-        let File { size, .. } = self.ask(&Request::Read { path, most }).await?;
+        let File { size, id } = self.ask(&Request::Read { path, most }).await?;
         let mut next = serde_json::to_vec(&Request::Next)?;
         next.push(b'\n');
         let expected = size.min(most as u64);
@@ -207,12 +226,65 @@ impl Files {
             }
             return Ok(Start {
                 size,
+                id,
                 // The size of a file in /sys says nothing about its text.
                 partial: !part.end || size > most as u64,
                 bytes,
             });
         }
     }
+
+    /// Put a text in the place of the expected version of a file. This sends it
+    /// once. Nothing can be saved before the last part is on its way.
+    pub async fn write(&mut self, path: &HostPath, expected: Version, text: &[u8]) -> Saved {
+        // An empty text has one empty part.
+        let last = text.len().saturating_sub(1) / PART * PART;
+        let before = async {
+            let path = path.0.clone();
+            let size = text.len();
+            let write = Request::Write {
+                path,
+                expected,
+                size,
+            };
+            let mut reply: Written = self.ask(&write).await?;
+            for part in text[..last].chunks(PART) {
+                if reply != Written::More {
+                    break;
+                }
+                reply = decode_reply(&self.0.exchange(ANSWER, &put(part)?).await?)?;
+            }
+            Ok(reply)
+        };
+        let message = match (before.await, put(&text[last..])) {
+            (Ok(Written::More), Ok(message)) => message,
+            (Ok(Written::Changed), _) => return Saved::Changed,
+            // Nobody can have saved it yet, whatever the host says.
+            (Ok(_), _) => return Saved::Failed(invalid()),
+            (Err(error), _) => return Saved::Failed(error),
+        };
+        let reply = match self.0.exchange(STORED, &message).await {
+            Ok(reply) => reply,
+            Err(error) => return Saved::Unknown(error),
+        };
+        // Only a clear answer says what happened.
+        let reply: Value = serde_json::from_slice(&reply).unwrap_or_default();
+        if let Some(error) = reply["error"].as_str() {
+            return Saved::Failed(io::Error::other(error));
+        }
+        match serde_json::from_value(reply) {
+            Ok(Written::Saved(id)) => Saved::Done(id),
+            Ok(Written::Changed) => Saved::Changed,
+            _ => Saved::Unknown(invalid()),
+        }
+    }
+}
+
+fn put(part: &[u8]) -> io::Result<Vec<u8>> {
+    let mut message = serde_json::to_vec(&Request::Put { bytes: part.len() })?;
+    message.push(b'\n');
+    message.extend(part);
+    Ok(message)
 }
 
 #[cfg(test)]
@@ -278,6 +350,52 @@ mod tests {
         assert!(whole.bytes == b"b" && !whole.partial);
         let more = read(&format!("{{\"size\":99999}}\n{last}\nb")).unwrap();
         assert!(more.partial);
+    }
+
+    /// What a host that answers like this, and then leaves, means for a save.
+    #[test]
+    fn only_a_clear_answer_to_the_last_part_says_what_happened() {
+        let write = |size: usize, answers: &str| {
+            async_io::block_on(async {
+                let (mut files, peer) = host(answers);
+                let expected = Version {
+                    id: [1, 2],
+                    sha256: String::new(),
+                };
+                let path = HostPath::default().join("a");
+                // The other end closes after these answers.
+                let text = vec![b'x'; size];
+                let close = async {
+                    async_io::Timer::after(Duration::from_millis(200)).await;
+                    drop(peer);
+                    std::future::pending().await
+                };
+                let write = async { format!("{:?}", files.write(&path, expected, &text).await) };
+                let text = futures_lite::future::or(close, write).await;
+                text.split(['(', '{']).next().unwrap().to_owned()
+            })
+        };
+        let more = "\"more\"\n";
+        let saved = "{\"saved\":[3,4]}\n";
+        let error = "{\"error\":\"no\"}\n";
+        for (size, parts) in [(0, 0), (1, 0), (PART, 0), (PART + 1, 1), (3 * PART, 2)] {
+            let start = more.repeat(parts + 1);
+            assert_eq!(write(size, &(start.clone() + saved)), "Done", "{size}");
+            assert_eq!(write(size, &(start.clone() + "\"changed\"\n")), "Changed");
+            assert_eq!(write(size, &(start.clone() + error)), "Failed");
+            // Everything else after the last part is unknown.
+            for odd in ["", more, "{\"saved\":", "{\"later\":1}\n", "nonsense\n"] {
+                let reply = write(size, &(start.clone() + odd));
+                assert_eq!(reply, "Unknown", "{size} {odd}");
+            }
+            // And everything before it is not saved.
+            let start = more.repeat(parts);
+            for odd in ["", error, saved, "nonsense\n"] {
+                let reply = write(size, &(start.clone() + odd));
+                assert_eq!(reply, "Failed", "{size} {odd}");
+            }
+            assert_eq!(write(size, &(start + "\"changed\"\n")), "Changed");
+        }
     }
 
     #[test]

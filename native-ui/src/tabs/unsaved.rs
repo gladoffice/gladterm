@@ -5,7 +5,7 @@
 use super::{Panel, Tabs, docks::Item, settings_window::SettingsWindow};
 use crate::{
     i18n::tr,
-    views::{Stamp, Views},
+    views::{self, Stamp, Views},
 };
 use gpui::{App, Context, Entity, EntityId, Window};
 use std::collections::HashSet;
@@ -25,6 +25,8 @@ pub(super) enum Work {
     /// Edits in Settings, which closes with the last window. Only the user can
     /// save or discard them there.
     Settings(String),
+    /// An edited file of a host.
+    HostText(views::host::Stamp),
 }
 
 /// What closes.
@@ -74,7 +76,7 @@ fn drafts(work: Vec<Work>) -> Vec<Work> {
 }
 
 impl Tabs {
-    fn going_items(&self, going: &Going) -> Vec<&Item> {
+    pub(super) fn going_items(&self, going: &Going) -> Vec<&Item> {
         match going {
             Going::Window => self.items().collect(),
             Going::Panes(keys) => keys.iter().filter_map(|k| self.tools.get(k)).collect(),
@@ -102,6 +104,9 @@ impl Tabs {
             {
                 work.push(Work::Message(pane.view.entity_id(), text));
             }
+        }
+        for view in self.unsaved_hosts(self.going_items(going), cx) {
+            work.extend(view.read(cx).stamp(cx).map(Work::HostText));
         }
         for (key, client) in &self.pages {
             let goes = match going {
@@ -161,8 +166,8 @@ impl Tabs {
             SettingsWindow::show_edits(cx);
             return false;
         }
-        if work.iter().any(|w| matches!(w, Work::Document(_))) {
-            self.ask_save_views(self.going_editors(going), w, cx, next);
+        if (work.iter()).any(|w| matches!(w, Work::Document(_) | Work::HostText(_))) {
+            self.ask_save_views(going, w, cx, next);
             return false;
         }
         let messages: Vec<_> = work

@@ -168,6 +168,13 @@ impl Tabs {
                 );
                 loses = true;
             }
+            if !self.unsaved_hosts(item, cx).is_empty() {
+                ensure!(
+                    how.discard,
+                    "A file of the host has unsaved changes in this pane. Save it there or use --discard."
+                );
+                loses = true;
+            }
             return Ok(Step::Detach {
                 keep_draft: false,
                 loses,

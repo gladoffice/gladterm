@@ -419,7 +419,8 @@ impl Tabs {
             );
             let views = || tabs.docks.panes.values().map(|pane| pane.view.read(cx));
             ensure!(
-                views().all(|view| !view.editor_protected(cx)),
+                views().all(|view| !view.editor_protected(cx))
+                    && tabs.unsaved_hosts(tabs.items(), cx).is_empty(),
                 tr("Save or discard your edits first.")
             );
             ensure!(

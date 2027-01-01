@@ -748,8 +748,10 @@ impl Tabs {
         self.check_free(cx)?;
         let whole = matches!(doomed, Doomed::Window);
         let editors = self.doomed_editors(doomed, keys);
+        let hosts = self.unsaved_hosts(self.going_items(&doomed.going(keys)), cx);
         ensure!(
-            !editors.iter().any(|editor| editor.read(cx).editor_saving()),
+            !editors.iter().any(|editor| editor.read(cx).editor_saving())
+                && !hosts.iter().any(|view| view.read(cx).saving()),
             "A file is being saved. Try again afterwards."
         );
         // The interface cancels a transfer in Files when the window closes.
@@ -805,11 +807,16 @@ impl Tabs {
         let settings = whole
             && (self.unsaved(&Going::Window, cx).iter()).any(|w| matches!(w, Work::Settings(_)));
         let unsaved = self.needs_save(&editors, cx);
+        let on_host = !hosts.is_empty();
         let message = self.doomed_message(doomed, keys, cx);
         if !terms.discard {
             ensure!(
                 !unsaved,
                 "The Editor has unsaved changes. Save them first or add --discard to lose them."
+            );
+            ensure!(
+                !on_host,
+                "A file of a host has unsaved changes. Save it first or add --discard to lose them."
             );
             ensure!(
                 !settings,
@@ -824,7 +831,7 @@ impl Tabs {
                 "{drafts} unsent message drafts would be lost. Add --discard to lose them."
             );
         }
-        Ok(terms.end || unsaved || settings || message || drafts > 0)
+        Ok(terms.end || unsaved || on_host || settings || message || drafts > 0)
     }
 
     /// Close tabs or the whole window without any question in the window.

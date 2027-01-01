@@ -1,8 +1,9 @@
-//! Files on the host of an SSH session: a tree and the start of text files.
+//! Files on the host of an SSH session: a tree, and one file to read or edit.
 //! This is not one of the [`Views`](super::Views). They work on local paths, and
 //! one forgotten check would change a local file under the name of a remote one.
 //! Each action has its own connection, so nothing runs on the host in between.
 mod preview;
+mod save;
 
 use super::{chevron, explorer, icons, image::Viewport, note, notice, status_bar, tip};
 use crate::{
@@ -24,6 +25,7 @@ use gpui::{
     uniform_list,
 };
 use preview::{Find, Shown, Step};
+pub(crate) use save::Stamp;
 use std::{
     collections::{BTreeSet, HashMap},
     io,
@@ -45,6 +47,8 @@ enum Place {
 struct Goal {
     place: Place,
     select: Option<HostPath>,
+    /// The unsaved text that may go for it.
+    given_up: Option<Stamp>,
 }
 
 struct Line {
@@ -348,6 +352,7 @@ impl HostView {
         self.goal = Some(Goal {
             place: Place::Session(instance, id),
             select: None,
+            given_up: None,
         });
     }
 
@@ -382,21 +387,27 @@ impl HostView {
     fn refresh(&mut self, cx: &mut Context<Self>) {
         self.look_again();
         self.anew = true;
-        if let Some(file) = &mut self.file {
+        let protected = self.protected(cx);
+        if let Some(file) = &mut self.file
+            && !protected
+        {
             file.chosen = None;
         }
         self.sync(cx);
     }
 
-    fn up(&mut self, cx: &mut Context<Self>) {
-        let folder = self.tree.as_ref().map(|tree| &tree.root.folder);
-        if let Some((above, name)) = folder.and_then(HostFolder::up) {
-            self.goal = Some(Goal {
-                place: Place::Folder(above),
-                select: Some(name),
-            });
-            self.sync(cx);
-        }
+    fn up(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.leave(w, cx, |view, given_up, cx| {
+            let folder = view.tree.as_ref().map(|tree| &tree.root.folder);
+            if let Some((above, name)) = folder.and_then(HostFolder::up) {
+                view.goal = Some(Goal {
+                    place: Place::Folder(above),
+                    select: Some(name),
+                    given_up,
+                });
+                view.sync(cx);
+            }
+        });
     }
 
     /// Load what is missing now, instead of what still loads.
@@ -451,6 +462,13 @@ impl HostView {
                 return;
             }
         };
+        let given_up = goal.as_ref().and_then(|goal| goal.given_up.as_ref());
+        let keeps = self.keeps(given_up, cx);
+        if let Some(tree) = self.tree.as_mut().filter(|tree| keeps && tree.root != root) {
+            self.tree_error = Some(save::first());
+            tree.settle();
+            return;
+        }
         let tree = match self.tree.take() {
             Some(tree) if tree.root == root => tree,
             _ => {
@@ -470,7 +488,7 @@ impl HostView {
             self.reveal();
         }
         if again && let Some(path) = self.asked.clone() {
-            self.read(path, cx);
+            self.read(path, None, cx);
         }
         // Folders that were opened meanwhile.
         if self.tree.as_ref().is_some_and(|t| !t.missing().is_empty()) {
@@ -560,7 +578,7 @@ impl HostView {
         }
     }
 
-    fn choose(&mut self, at: usize, cx: &mut Context<Self>) {
+    fn choose(&mut self, at: usize, w: &mut Window, cx: &mut Context<Self>) {
         self.select(at, cx);
         let Some(Line { path, entry, .. }) = self.lines().get(at) else {
             return;
@@ -568,16 +586,24 @@ impl HostView {
         let (path, kind) = (path.clone(), entry.kind);
         match kind {
             Kind::Folder => self.fold(path.clone(), !self.is_open(&path), cx),
+            Kind::File if self.file.as_ref().is_some_and(|file| file.path != path) => {
+                self.leave(w, cx, |view, given_up, cx| view.read(path, given_up, cx));
+            }
             // The host says why it does not open a link or a pipe.
-            _ => self.read(path, cx),
+            _ => self.read(path, None, cx),
         }
     }
 
-    /// What is on screen stays until the new text is here.
-    fn read(&mut self, path: HostPath, cx: &mut Context<Self>) {
+    /// What is on screen stays until the new text is here. Unsaved text stays
+    /// even then, unless it is what the user has `given_up`.
+    fn read(&mut self, path: HostPath, given_up: Option<Stamp>, cx: &mut Context<Self>) {
         let Some(tree) = &self.tree else {
             return;
         };
+        // The end of a save says what the file is.
+        if self.saving() {
+            return;
+        }
         let (send, mut steps) = mpsc::unbounded();
         let (route, root) = (self.route.clone(), tree.root.clone());
         let work = preview::fetch(route, root, path.clone(), self.chosen(&path), send);
@@ -589,28 +615,52 @@ impl HostView {
             // Dropping it closes the connection.
             let _work = work;
             while let Some(step) = steps.next().await {
-                let _ = this.update(cx, |view, cx| view.step(&path, step, cx));
+                let _ = this.update(cx, |view, cx| view.step(&path, step, given_up.as_ref(), cx));
             }
         }));
         cx.notify();
     }
 
-    fn step(&mut self, path: &HostPath, step: Step, cx: &mut Context<Self>) {
+    fn step(
+        &mut self,
+        path: &HostPath,
+        step: Step,
+        given_up: Option<&Stamp>,
+        cx: &mut Context<Self>,
+    ) {
         cx.notify();
+        let here = self.file.as_ref().is_some_and(|file| file.path == *path);
         let done = match step {
             Step::Percent(percent) => {
                 self.percent = Some(percent);
                 return;
             }
             // Do not shrink a text that is here in full.
-            Step::Start(_) if self.file.as_ref().is_some_and(|f| f.path == *path) => return,
-            Step::Start(got) => return self.show(path.clone(), got, cx),
+            Step::Start(_) if here => return,
+            Step::Start(got) if !self.keeps(given_up, cx) => {
+                return self.show(path.clone(), got, cx);
+            }
+            Step::Start(got) => Ok(got),
             Step::Done(done) => done,
         };
         self.reading = None;
         self.reached(done.as_ref().err());
         match done {
-            Ok(got) => self.show(path.clone(), got, cx),
+            Ok(got) if self.keeps(given_up, cx) => {
+                if here {
+                    self.compare(got);
+                } else {
+                    // The user has typed while the other file was loading.
+                    self.asked = self.file.as_ref().map(|file| file.path.clone());
+                    self.file_error = Some(save::first());
+                }
+            }
+            Ok(got) => {
+                let got = got.follow(self.chosen(path));
+                if self.protected(cx) || !self.has(path, &got) {
+                    self.show(path.clone(), got, cx);
+                }
+            }
             Err(error) => {
                 let text = self.explain(&error);
                 self.file_error = Some(if refused(&error) {
@@ -663,7 +713,7 @@ impl HostView {
         } else if self.text_focus.is_focused(w) {
             w.focus(&self.focus, cx);
         } else if self.file.is_some() || self.file_error.is_some() {
-            self.close_file(cx);
+            self.leave_file(w, cx);
         } else {
             return false;
         }
@@ -676,6 +726,9 @@ impl HostView {
         let mods = e.keystroke.modifiers;
         if e.keystroke.key != "tab" || !mods.is_subset_of(&Modifiers::shift()) {
             return;
+        }
+        if self.editable() && self.text_focus.is_focused(w) {
+            return; // It goes into the text, and Escape leads out of it.
         }
         if !self.focus.is_focused(w) {
             w.focus(&self.focus, cx);
@@ -697,6 +750,11 @@ impl HostView {
             || if mods == Modifiers::secondary_key(cx) && key == "c" && !in_text {
                 self.copy_path(cx);
                 true
+            } else if crate::context_menu::matches_shortcut(e, "Ctrl+S") && self.editable() {
+                if !e.is_held {
+                    self.save(cx);
+                }
+                true
             } else if mods != Modifiers::default() {
                 false
             } else {
@@ -706,7 +764,7 @@ impl HostView {
                         self.refresh(cx);
                         true
                     }
-                    _ => !in_text && self.tree_key(key, e.is_held, cx),
+                    _ => !in_text && self.tree_key(key, e.is_held, w, cx),
                 }
             };
         if used {
@@ -714,7 +772,7 @@ impl HostView {
         }
     }
 
-    fn tree_key(&mut self, key: &str, held: bool, cx: &mut Context<Self>) -> bool {
+    fn tree_key(&mut self, key: &str, held: bool, w: &mut Window, cx: &mut Context<Self>) -> bool {
         let lines = self.lines();
         let last = lines.len().saturating_sub(1);
         let page = || explorer::page_lines(&self.scroll, lines.len());
@@ -728,11 +786,11 @@ impl HostView {
             ("home", _) => 0,
             ("end", _) => last,
             ("backspace", _) if !held => {
-                self.up(cx);
+                self.up(w, cx);
                 return true;
             }
             ("enter", Some(at)) if !held => {
-                self.choose(at, cx);
+                self.choose(at, w, cx);
                 return true;
             }
             ("left" | "right", Some(at)) => {
@@ -783,11 +841,11 @@ impl HostView {
                     .text_color(rgb(ui.link))
                     .child(explorer::selection_bar(ui))
             })
-            .on_click(cx.listener(move |view, _, _, cx| {
+            .on_click(cx.listener(move |view, _, w, cx| {
                 // The rows can have moved since they were drawn.
                 let at = view.lines().iter().position(|line| line.path == path);
                 if let Some(at) = at {
-                    view.choose(at, cx);
+                    view.choose(at, w, cx);
                 }
             }))
             .child(
@@ -817,7 +875,7 @@ impl HostView {
         hint: String,
         ui: UiColors,
         cx: &Context<Self>,
-        run: fn(&mut Self, &mut Context<Self>),
+        run: fn(&mut Self, &mut Window, &mut Context<Self>),
     ) -> Stateful<Div> {
         button(id, hint.clone())
             .flex_none()
@@ -830,7 +888,7 @@ impl HostView {
             .hover(move |s| s.bg(rgb(ui.hover)))
             .tooltip(tip(hint))
             .child(icon)
-            .on_click(cx.listener(move |view, _, _, cx| run(view, cx)))
+            .on_click(cx.listener(move |view, _, w, cx| run(view, w, cx)))
     }
 
     fn bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
@@ -867,7 +925,7 @@ impl HostView {
                 format!("{}    F5", tr("Refresh")),
                 ui,
                 cx,
-                Self::refresh,
+                |view, _, cx| view.refresh(cx),
             ))
             .child(Self::tool(
                 "host-copy",
@@ -875,7 +933,7 @@ impl HostView {
                 tr("Copy path").into(),
                 ui,
                 cx,
-                |view, cx| view.copy_path(cx),
+                |view, _, cx| view.copy_path(cx),
             ))
     }
 
@@ -933,7 +991,7 @@ impl Render for HostView {
         } else {
             ""
         };
-        let state = format!("{partial}{}", tr("Read only"));
+        let state = self.mode(cx).map(|mode| format!("{partial}{mode}"));
         let percent = self.percent.filter(|_| self.reading.is_some());
         let busy = self.loading.is_some() || self.reading.is_some();
         div()
@@ -966,9 +1024,10 @@ impl Render for HostView {
             .child(
                 status_bar(ui, cx)
                     .justify_between()
-                    .child(crate::speech::text(state))
+                    .child(div().children(state.map(crate::speech::text)))
                     .children(busy.then(|| tr("Loading…")))
-                    .children(percent.map(|percent| format!("{percent}%"))),
+                    .children(percent.map(|percent| format!("{percent}%")))
+                    .children(self.save_buttons(ui, cx)),
             )
     }
 }

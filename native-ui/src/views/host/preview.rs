@@ -1,6 +1,9 @@
 //! What a chosen file of the host shows. The text is in a widget that knows no
-//! path and cannot be edited, so nothing here can save it anywhere.
-use super::{HostView, open};
+//! path. Only [`save`](super::save) can change the file.
+use super::{
+    HostView, open,
+    save::{Edit, hash},
+};
 use crate::{
     chat_view::{Draft, Found, TextEdit},
     i18n::{shortcut, tr},
@@ -26,26 +29,28 @@ use futures_util::{
     future::select,
     lock::{Mutex, MutexGuard},
 };
-use gladterm_control::files::{MOST, START};
+use gladterm_control::files::{MOST, START, TEXT, Version};
 use gpui::{
     Context, Div, Entity, FocusHandle, KeyDownEvent, Modifiers, Stateful, Subscription, Window,
     div, prelude::*, px, relative, rgb,
 };
 use std::io;
 
-/// Of a longer text only the start is shown.
-const TEXT: usize = 4 * 1024 * 1024;
 /// Seconds for all of a large file. 8 MiB fit if 14 KiB arrive in each.
 const TRANSFER: u64 = 600;
 
 /// What has arrived of a file.
 pub(super) struct Got {
-    start: Start,
+    pub start: Start,
     /// The choice of the user that `text` follows, if it can.
     chosen: Option<Encoding>,
     /// Missing if this is no text.
-    text: Option<(Encoding, Rope)>,
+    pub text: Option<(Encoding, Rope)>,
     picture: Option<Picture>,
+    /// Missing if this is not all of the file, or if the user cannot save it.
+    pub version: Option<Version>,
+    /// Whether saving this text again gives the same bytes.
+    exact: bool,
 }
 
 pub(super) enum Step {
@@ -65,13 +70,26 @@ fn text_of(start: &Start, chosen: Option<Encoding>) -> Option<(Encoding, Rope)> 
     Some((encoding, Rope::from(text)))
 }
 
+fn exact(text: Option<&(Encoding, Rope)>, bytes: &[u8]) -> bool {
+    text.is_some_and(|(encoding, text)| {
+        let again = encoding.encode(&text.to_string());
+        again.is_some_and(|again| again == bytes)
+    })
+}
+
 impl Got {
     fn new(start: Start, chosen: Option<Encoding>) -> Self {
         let text = text_of(&start, chosen);
         let drawing = text.as_ref().map(|(_, text)| text);
         let drawing = drawing.filter(|text| !start.partial && image::holds_svg(text));
         let picture = drawing.map(image::from_svg);
+        let id = start.id.filter(|_| !start.partial && text.is_some());
         Self {
+            version: id.map(|id| Version {
+                id,
+                sha256: hash(&start.bytes),
+            }),
+            exact: id.is_some() && exact(text.as_ref(), &start.bytes),
             start,
             chosen,
             text,
@@ -81,10 +99,11 @@ impl Got {
 
     /// The user can choose another encoding while the bytes are on their way. A drawing
     /// stays as it is, because this runs in the interface.
-    fn follow(mut self, chosen: Option<Encoding>) -> Self {
+    pub fn follow(mut self, chosen: Option<Encoding>) -> Self {
         // A picture comes without its bytes.
         if self.chosen != chosen && !self.start.bytes.is_empty() {
             self.text = text_of(&self.start, chosen);
+            self.exact = exact(self.text.as_ref(), &self.start.bytes);
             self.chosen = chosen;
         }
         self
@@ -94,12 +113,15 @@ impl Got {
         Self {
             start: Start {
                 size,
+                id: None,
                 bytes: Vec::new(),
                 partial: false,
             },
             chosen: None,
             text: None,
             picture: Some(picture),
+            version: None,
+            exact: false,
         }
     }
 }
@@ -172,10 +194,14 @@ pub(super) async fn fetch(
 
 pub(super) struct Shown {
     pub path: HostPath,
-    size: u64,
-    bytes: Vec<u8>,
+    pub size: u64,
+    /// What the host has, as far as this window knows.
+    pub bytes: Vec<u8>,
     partial: bool,
-    text: Option<(Encoding, Entity<Draft>)>,
+    pub text: Option<(Encoding, Entity<Draft>)>,
+    pub version: Option<Version>,
+    /// Missing if the text is only for reading.
+    pub edit: Option<Edit>,
     /// The encoding that the user chose for this file, until F5.
     pub chosen: Option<Encoding>,
     picture: Option<Picture>,
@@ -202,10 +228,11 @@ impl Shown {
         }
     }
 
-    /// Text on screen that has at least one character.
+    /// Text on screen that has at least one character or can get some.
     pub fn code(&self) -> Option<&Entity<Draft>> {
         let (_, code) = self.text.as_ref()?;
-        (!self.bytes.is_empty() && !self.pictured).then_some(code)
+        let empty = self.bytes.is_empty() && self.edit.is_none();
+        (!empty && !self.pictured).then_some(code)
     }
 }
 
@@ -250,6 +277,9 @@ impl HostView {
             };
             (encoding, code)
         });
+        let code = text.as_ref().map(|(_, code)| code);
+        let code = code.filter(|_| got.version.is_some() && got.exact && got.picture.is_none());
+        let edit = code.map(|code| Edit::new(code, cx));
         if let (Some(chosen), Some((now, _))) = (chosen, &text)
             && now.without_bom() != chosen
         {
@@ -261,6 +291,8 @@ impl HostView {
             bytes: got.start.bytes,
             partial: got.start.partial,
             text,
+            version: got.version,
+            edit,
             chosen,
             picture: got.picture,
             pictured,
@@ -273,6 +305,11 @@ impl HostView {
         self.encodings = false;
         self.file_error = None;
         cx.notify();
+        // The bytes give another text, without the edits.
+        if self.protected(cx) {
+            self.file_error = Some(super::save::first());
+            return;
+        }
         let Some(file) = &mut self.file else {
             return;
         };
@@ -282,8 +319,13 @@ impl HostView {
         match data::text_in(encoding, &file.bytes, file.partial) {
             Some((encoding, text)) => {
                 file.chosen = Some(encoding.without_bom());
+                let text = (encoding, Rope::from(text));
+                let editable = file.version.is_some()
+                    && file.picture.is_none()
+                    && exact(Some(&text), &file.bytes);
                 *now = encoding;
-                code.update(cx, |code, cx| code.show_version(Rope::from(text), cx));
+                code.update(cx, |code, cx| code.show_version(text.1, cx));
+                file.edit = editable.then(|| Edit::new(code, cx));
             }
             None => self.file_error = Some(data::decode_error(encoding).to_string()),
         }
@@ -527,10 +569,7 @@ impl HostView {
             open = self.encodings.then(|| self.encoding_list(*encoding, cx));
         }
         let close = tool("Close", crate::icon!("x", 15.), ui);
-        let bar = bar.child(close.on_click(cx.listener(|view, _, _, cx| {
-            view.close_file(cx);
-            cx.notify();
-        })));
+        let bar = bar.child(close.on_click(cx.listener(|view, _, w, cx| view.leave_file(w, cx))));
         let pane = div()
             .relative()
             .flex_1()
@@ -550,7 +589,8 @@ impl HostView {
         let Some(code) = file.code() else {
             return pane.child(note(ui, tr("This file is empty.")));
         };
-        pane.children(self.find.as_ref().map(|find| self.find_bar(find, ui, cx)))
+        pane.children(self.save_notice(ui, cx))
+            .children(self.find.as_ref().map(|find| self.find_bar(find, ui, cx)))
             .child(
                 div()
                     .flex_1()
@@ -568,6 +608,30 @@ mod tests {
     use super::*;
     use async_io::{Timer, block_on};
     use std::time::Duration;
+
+    #[test]
+    fn only_a_text_that_saves_to_the_same_bytes_can_be_edited() {
+        let got = |bytes: &[u8], id, partial, chosen| {
+            let start = Start {
+                size: bytes.len() as u64,
+                id,
+                bytes: bytes.to_vec(),
+                partial,
+            };
+            let got = Got::new(start, chosen);
+            (got.version.is_some(), got.exact)
+        };
+        let id = Some([1, 2]);
+        let bom = b"\xef\xbb\xbfa\r\nb\rc\n";
+        let wide = b"\xff\xfea\0\r\0\n\0";
+        let (gbk, _, _) = encoding_rs::GBK.encode("中文编码的文本\n中文编码的文本\n");
+        for bytes in [b"", &b"one\r\ntwo"[..], bom, wide, &gbk] {
+            assert_eq!(got(bytes, id, false, None), (true, true), "{bytes:?}");
+            assert_eq!(got(bytes, id, true, None), (false, false));
+            assert_eq!(got(bytes, None, false, None), (false, false));
+        }
+        assert_eq!(got(b"\x7fELF\0\0\x01", id, false, None), (false, false));
+    }
 
     #[test]
     fn a_slow_transfer_gives_its_place_back() {

@@ -375,6 +375,10 @@ impl Tabs {
             .filter(|item| matches!(item, Item::Host(_, name) if **name == *host))
             .cloned()
             .collect();
+        anyhow::ensure!(
+            self.unsaved_hosts(&files, cx).is_empty(),
+            "A file of {host} has unsaved changes. Save or discard them in its view first."
+        );
         let mut keys: HashSet<u64> = self
             .pages
             .iter()

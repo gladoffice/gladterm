@@ -285,6 +285,8 @@ pub(crate) struct Draft {
     /// A file that is only for reading, as it was in the last frame. Every edit
     /// ends in `changed`, which brings it back.
     fixed: Option<Box<Buffer>>,
+    /// No Editor is around this code to open its own menu.
+    alone: bool,
     suggestions: Suggestions,
     code: Option<Box<code::Code>>,
     unmarked_since_render: bool,
@@ -427,6 +429,7 @@ impl Draft {
             composer: None,
             buffer: Buffer::default(),
             fixed: None,
+            alone: false,
             suggestions: Suggestions::default(),
             code: None,
             unmarked_since_render: false,
@@ -1026,7 +1029,7 @@ impl Draft {
                             .filter(|(name, ..)| !fixed || !matches!(*name, "Cut" | "Paste"))
                             .collect(),
                         );
-                        let own = this.code.is_some() && !fixed;
+                        let own = this.code.is_some() && !this.alone;
                         crate::tabs::input_menu::open(own, actions, w, cx);
                     }
                 }),

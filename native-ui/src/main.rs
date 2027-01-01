@@ -266,13 +266,18 @@ impl Client {
         }
         self.handoff = None;
         self.ime_check = None;
+        let off = self.chat_off(cx);
         if (matches!(mode, Mode::Terminal | Mode::Disconnected) || self.view.watching())
             && let Some(chat) = &mut self.chat
         {
-            // Only a report says that the program took the message. Until then its
-            // text stays as a draft.
-            if chat.leave_pty_chat() {
-                self.notice = chat::UNCONFIRMED.into();
+            match chat.leave_pty_chat() {
+                // The user did not ask to leave, so the text stays until they look.
+                Some(_) if off => self.notice = chat::UNCONFIRMED.into(),
+                // Without the service nobody knows what became of it.
+                Some(text) if !matches!(mode, Mode::Disconnected) => {
+                    self.conversation.clear_sent_draft(&text, cx);
+                }
+                _ => {}
             }
         }
         if matches!(mode, Mode::Terminal) {
@@ -305,10 +310,9 @@ impl Client {
         if self.composing(cx) {
             return self.status(COMPOSING, cx);
         }
-        let chat = matches!(self.mode, Mode::Chat(_));
         self.switch(Mode::Terminal, window, cx);
-        // A message without a report needs a look at the terminal.
-        if !(chat && self.notice == chat::UNCONFIRMED) {
+        // The settings can close Chat just when a report did not arrive.
+        if !(self.chat_off(cx) && self.notice == chat::UNCONFIRMED) {
             self.status(self.terminal_help(), cx);
         }
         self.resize(window, cx);

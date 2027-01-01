@@ -674,8 +674,10 @@ def chat():
     row = next(n for n in descendants(log) if n.get_name() == "first line\nsecond")
     box = Atspi.Component.get_extents(row, Atspi.CoordType.SCREEN)
     y = box.y + 10
-    x("mousemove", box.x + 5, y, "mousedown", 1, "mousemove", box.x + 70, y)
-    x("mouseup", 1, "mousemove", box.x + 40, y, "click", 3)
+    # The row is as wide as Chat, and the own message stands at its right end.
+    right = box.x + box.width
+    x("mousemove", right - 70, y, "mousedown", 1, "mousemove", right - 26, y)
+    x("mouseup", 1, "mousemove", right - 50, y, "click", 3)
     item = wait("menu", lambda: find(Atspi.Role.MENU_ITEM, "Copy"))
     x("key", "Home")
     wait("focus in the menu", lambda: focused(item))

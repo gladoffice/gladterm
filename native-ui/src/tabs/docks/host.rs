@@ -1,5 +1,6 @@
 //! The view of files on the host of an SSH session.
 use super::{HostView, Item, Tabs};
+use crate::{tabs::Route, views::host::Location};
 use gpui::{App, Context, Entity, Window, prelude::*};
 use std::sync::Arc;
 
@@ -15,9 +16,32 @@ impl Tabs {
         self.docks.hosts.get(&item.id()).cloned()
     }
 
-    /// Show the project of the terminal in front. A window has one such view for
-    /// each host.
+    /// Show the project of the terminal in front.
     pub(in crate::tabs) fn files_on_host(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.show_host(w, cx, |view, route, instance, id, cx| {
+            view.show_session(route, instance, id, cx);
+        });
+    }
+
+    /// Show a file that the terminal in front names.
+    pub(in crate::tabs) fn location_on_host(
+        &mut self,
+        place: Location,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_host(w, cx, |view, route, instance, id, cx| {
+            view.show_location(route, instance, id, place, cx);
+        });
+    }
+
+    /// A window has one view for each host.
+    fn show_host(
+        &mut self,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+        show: impl FnOnce(&mut HostView, Route, String, u64, &mut Context<HostView>),
+    ) {
         let Some((_, page)) = self.active_page() else {
             return;
         };
@@ -36,7 +60,7 @@ impl Tabs {
             }
         };
         self.docks.hosts[&item.id()].update(cx, |view, cx| {
-            view.show_session(route, instance, id, cx);
+            show(view, route, instance, id, cx);
         });
         self.open_tool(item, w, cx);
     }

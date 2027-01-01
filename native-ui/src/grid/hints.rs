@@ -7,6 +7,7 @@ use crate::{
     tabs::{Action, activity_badge, tip},
     theme::Theme,
     tr,
+    views::host::Location as HostPlace,
 };
 use gpui::{App, Context, Div, div, img, prelude::*, px, rgb};
 use location::Location;
@@ -39,9 +40,10 @@ pub(super) fn browse(uri: &str, cx: &App) {
 impl Client {
     pub(super) fn location_at(&self, point: Cell, cx: &App) -> Option<Location> {
         let frame = &self.frame;
+        let on_host = self.route.host().is_some();
         if !matches!(self.mode, Mode::Terminal)
             || self.view.watching()
-            || !self.local_terminal(cx)
+            || !(on_host || self.local_terminal(cx))
             || frame.mode("alt")
             || frame.reports_mouse()
             || frame.separator(point)
@@ -59,7 +61,8 @@ impl Client {
             return None;
         }
         let token = Grid::span_text(frame, frame.span(point, 2));
-        Location::parse(&token)
+        // Only the host knows its home folder.
+        Location::parse(&token).filter(|found| !(on_host && found.path.starts_with("~")))
     }
 
     pub(super) fn hover_terminal_link(&mut self, point: Cell, cx: &mut Context<Self>) {
@@ -71,12 +74,12 @@ impl Client {
             Some(uri.to_owned())
         } else {
             self.location_at(point, cx).map(|location| {
-                format!(
-                    "{} · {}:{}",
-                    tr("Ctrl+click to open in Editor"),
-                    location.path.display(),
-                    location.line
-                )
+                let action = if self.route.host().is_some() {
+                    tr("Ctrl+click to open on the host")
+                } else {
+                    tr("Ctrl+click to open in Editor")
+                };
+                format!("{action} · {}:{}", location.path.display(), location.line)
             })
         };
         if self.grid.hovered_link != hint {
@@ -86,7 +89,17 @@ impl Client {
     }
 
     pub(super) fn open_terminal_location(&mut self, location: Location, cx: &mut Context<Self>) {
-        self.open_local_location(location, false, cx);
+        if self.route.host().is_none() {
+            return self.open_local_location(location, false, cx);
+        }
+        // Never look for it on this computer.
+        if let Some(name) = location.path.to_str() {
+            cx.emit(Action::HostLocation(HostPlace {
+                name: name.into(),
+                line: location.line,
+                column: location.column,
+            }));
+        }
     }
 
     pub(crate) fn open_chat_path(

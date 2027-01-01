@@ -2076,5 +2076,6 @@
   "Move down": "Mozgatás le",
   "Add or remove bookmark": "Könyvjelző hozzáadása vagy eltávolítása",
   "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Könyvjelzőt tesz a Szerkesztő fájljára vagy a Fájlok mappájára, attól függően, melyiket használtad utoljára. Futtasd újra a könyvjelző eltávolításához.",
-  "Search stopped early. Matches can be missing.": "A keresés idő előtt leállt. Hiányozhatnak találatok."
+  "Search stopped early. Matches can be missing.": "A keresés idő előtt leállt. Hiányozhatnak találatok.",
+  "Ctrl+click to open on the host": "Megnyitás a gazdagépen Ctrl+kattintással"
 }

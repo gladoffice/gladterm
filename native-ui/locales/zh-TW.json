@@ -2076,5 +2076,6 @@
   "Move down": "下移",
   "Add or remove bookmark": "新增或移除書籤",
   "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "為編輯器中的檔案或檔案窗格中的資料夾新增書籤，以最近使用的為準。再次執行可移除該書籤。",
-  "Search stopped early. Matches can be missing.": "搜尋提前停止，可能缺少部分匹配項。"
+  "Search stopped early. Matches can be missing.": "搜尋提前停止，可能缺少部分匹配項。",
+  "Ctrl+click to open on the host": "按住Ctrl並點選，在主機上開啟"
 }

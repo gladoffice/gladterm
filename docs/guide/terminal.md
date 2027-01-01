@@ -39,7 +39,7 @@ Programs that capture the mouse can receive vertical and horizontal wheel events
 | Shift+Insert or middle-click | Paste the Linux primary selection. A program using the mouse may receive the click itself. |
 | Right-click | Open the terminal menu by default. With **Settings → Terminal → Right-click to copy or paste** enabled, copy and clear the selection, or paste if nothing is selected. |
 | Shift+right-click | Open the terminal menu even when the program captures the mouse. |
-| Ctrl+click a source location | Open `src/main.rs:12:4` or `/path/file#L12` in Editor. Relative paths use the local foreground process's working directory at click time. Remote connections, explicit sockets and programs capturing the mouse keep their own behavior. |
+| Ctrl+click a source location | Open `src/main.rs:12:4` or `/path/file#L12` in Editor. Relative paths use the local foreground process's working directory at click time. In an SSH terminal, the file [opens in Files on the host](remote.md#look-at-files-on-the-host) and never on this computer. Explicit sockets and programs capturing the mouse keep their own behavior. |
 | Ctrl+= or Ctrl++ / Ctrl+- / Ctrl+0 | Enlarge, shrink or reset the grid font in this pane |
 
 Releasing a drag also writes the selection to Linux PRIMARY. Other applications can read it. Both paste paths reject control characters. Newlines and tabs require the program to enable bracketed paste. If blocked, remove any trailing newline or paste one line at a time. GladTerm adds no Enter. An interactive program can still act on a single character.

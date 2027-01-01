@@ -2076,5 +2076,6 @@
   "Move down": "Liiguta alla",
   "Add or remove bookmark": "Lisa või eemalda järjehoidja",
   "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Lisab järjehoidja Redaktori failile või Failide kaustale, olenevalt sellest, kumba viimati kasutati. Järjehoidja eemaldamiseks käivita uuesti.",
-  "Search stopped early. Matches can be missing.": "Otsing peatus enne lõppu. Mõni vaste võib puududa."
+  "Search stopped early. Matches can be missing.": "Otsing peatus enne lõppu. Mõni vaste võib puududa.",
+  "Ctrl+click to open on the host": "Ctrl+klõpsuga ava hostis"
 }

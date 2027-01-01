@@ -2076,5 +2076,6 @@
   "Move down": "Pārvietot lejup",
   "Add or remove bookmark": "Pievienot vai noņemt grāmatzīmi",
   "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Pievieno grāmatzīmi datnei Redaktorā vai mapei Datnēs atkarībā no tā, kas lietots pēdējais. Palaidiet vēlreiz, lai noņemtu grāmatzīmi.",
-  "Search stopped early. Matches can be missing.": "Meklēšana apstājās pirms beigām. Dažas atbilstības var trūkt."
+  "Search stopped early. Matches can be missing.": "Meklēšana apstājās pirms beigām. Dažas atbilstības var trūkt.",
+  "Ctrl+click to open on the host": "Nospiediet Ctrl un klikšķiniet, lai atvērtu resursdatorā"
 }

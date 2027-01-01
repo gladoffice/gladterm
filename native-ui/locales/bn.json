@@ -2076,5 +2076,6 @@
   "Move down": "নিচে সরান",
   "Add or remove bookmark": "বুকমার্ক যোগ করুন বা সরান",
   "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "সম্পাদকের ফাইল বা ফাইল প্যানের ফোল্ডার, যেটি সবশেষে ব্যবহার করা হয়েছে সেটি বুকমার্ক করুন। বুকমার্ক সরাতে আবার চালান।",
-  "Search stopped early. Matches can be missing.": "খোঁজা আগেই থেমে গেছে। কিছু মিল বাদ পড়ে থাকতে পারে।"
+  "Search stopped early. Matches can be missing.": "খোঁজা আগেই থেমে গেছে। কিছু মিল বাদ পড়ে থাকতে পারে।",
+  "Ctrl+click to open on the host": "হোস্টে খুলতে Ctrl চেপে ক্লিক করুন"
 }

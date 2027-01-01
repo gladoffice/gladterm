@@ -2076,5 +2076,6 @@
   "Move down": "Flytta ned",
   "Add or remove bookmark": "Lägg till eller ta bort bokmärke",
   "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Bokmärk filen i Redigerare eller mappen i Filer, beroende på vilken som användes senast. Kör igen för att ta bort bokmärket.",
-  "Search stopped early. Matches can be missing.": "Sökningen avbröts i förtid. Träffar kan saknas."
+  "Search stopped early. Matches can be missing.": "Sökningen avbröts i förtid. Träffar kan saknas.",
+  "Ctrl+click to open on the host": "Ctrl+klicka för att öppna på värden"
 }

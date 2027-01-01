@@ -2076,5 +2076,6 @@
   "Move down": "Omlaag verplaatsen",
   "Add or remove bookmark": "Bladwijzer toevoegen of verwijderen",
   "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Maak een bladwijzer van het bestand in Editor of de map in Bestanden, naargelang wat het laatst is gebruikt. Voer opnieuw uit om de bladwijzer te verwijderen.",
-  "Search stopped early. Matches can be missing.": "Zoeken is voortijdig gestopt. Er kunnen resultaten ontbreken."
+  "Search stopped early. Matches can be missing.": "Zoeken is voortijdig gestopt. Er kunnen resultaten ontbreken.",
+  "Ctrl+click to open on the host": "Ctrl+klik om op de host te openen"
 }

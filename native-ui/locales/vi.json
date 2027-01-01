@@ -2076,5 +2076,6 @@
   "Move down": "Chuyển xuống",
   "Add or remove bookmark": "Thêm hoặc xóa dấu trang",
   "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Đánh dấu trang cho tệp trong Trình soạn thảo hoặc thư mục trong Tệp, tùy mục nào được dùng sau cùng. Chạy lại để xóa dấu trang.",
-  "Search stopped early. Matches can be missing.": "Tìm kiếm dừng sớm. Có thể thiếu kết quả khớp."
+  "Search stopped early. Matches can be missing.": "Tìm kiếm dừng sớm. Có thể thiếu kết quả khớp.",
+  "Ctrl+click to open on the host": "Giữ Ctrl và nhấp để mở trên máy chủ"
 }

@@ -2076,5 +2076,6 @@
   "Move down": "Perkelti žemyn",
   "Add or remove bookmark": "Pridėti arba pašalinti žymelę",
   "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Pažymi failą Rengyklėje arba aplanką Failuose, atsižvelgiant į tai, kas naudota paskiausiai. Paleiskite dar kartą, kad pašalintumėte žymelę.",
-  "Search stopped early. Matches can be missing.": "Paieška sustojo anksčiau laiko. Gali trūkti atitikmenų."
+  "Search stopped early. Matches can be missing.": "Paieška sustojo anksčiau laiko. Gali trūkti atitikmenų.",
+  "Ctrl+click to open on the host": "Atverti serveryje laikant Ctrl ir spustelėjus"
 }

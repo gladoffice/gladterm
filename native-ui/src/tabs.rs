@@ -105,6 +105,8 @@ pub enum Action {
     Unpin(docks::Side),
     MoveDock(docks::Side, docks::Side),
     Close(Close),
+    /// A place in a file on the host of an SSH terminal.
+    HostLocation(crate::views::host::Location),
 }
 
 #[derive(Clone, Copy)]
@@ -743,6 +745,7 @@ impl Tabs {
                         });
                 }
             }
+            Action::HostLocation(place) => self.location_on_host(place, window, cx),
             Action::OpenPicture(path) if !crate::views::fits(&path) => {
                 self.open_tall_picture(path, cx);
             }

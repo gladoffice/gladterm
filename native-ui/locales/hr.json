@@ -2076,5 +2076,6 @@
   "Move down": "Pomakni dolje",
   "Add or remove bookmark": "Dodaj ili ukloni knjižnu oznaku",
   "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Označava datoteku u Uređivaču ili mapu u Datotekama, ovisno o tome što je zadnje korišteno. Ponovno pokrenite za uklanjanje oznake.",
-  "Search stopped early. Matches can be missing.": "Pretraga je prekinuta prije kraja. Neki rezultati možda nedostaju."
+  "Search stopped early. Matches can be missing.": "Pretraga je prekinuta prije kraja. Neki rezultati možda nedostaju.",
+  "Ctrl+click to open on the host": "Drži Ctrl i klikni za otvaranje na udaljenom računalu"
 }

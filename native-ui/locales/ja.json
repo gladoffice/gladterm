@@ -2076,5 +2076,6 @@
   "Move down": "下へ移動",
   "Add or remove bookmark": "ブックマークを追加/削除",
   "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "エディターのファイルと「ファイル」のフォルダーのうち、最後に使ったほうをブックマークします。もう一度実行すると削除します。",
-  "Search stopped early. Matches can be missing.": "検索が途中で停止しました。一致が欠けている可能性があります。"
+  "Search stopped early. Matches can be missing.": "検索が途中で停止しました。一致が欠けている可能性があります。",
+  "Ctrl+click to open on the host": "Ctrlキーを押しながらクリックしてホスト上で開く"
 }

@@ -2076,5 +2076,6 @@
   "Move down": "Mover para baixo",
   "Add or remove bookmark": "Adicionar ou remover favorito",
   "Bookmark the file in Editor or the folder in Files, whichever was used last. Run it again to remove the bookmark.": "Adiciona aos favoritos o arquivo no Editor ou a pasta em Arquivos, o que tiver sido usado por último. Execute de novo para remover o favorito.",
-  "Search stopped early. Matches can be missing.": "A busca parou antes do fim. Podem faltar correspondências."
+  "Search stopped early. Matches can be missing.": "A busca parou antes do fim. Podem faltar correspondências.",
+  "Ctrl+click to open on the host": "Segure Ctrl e clique para abrir no host"
 }

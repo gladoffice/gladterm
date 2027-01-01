@@ -10,11 +10,12 @@ use super::{
 };
 use crate::{
     button::button,
+    chat_view::Column,
     i18n::{msg, tr},
     tabs::{Route, path_end},
     theme::{Color, UiColors},
     wire::{
-        SessionList,
+        self, SessionList,
         host::{Files, HostFolder, HostPath, LONGEST, Listing, Root},
     },
 };
@@ -42,6 +43,17 @@ enum Place {
     /// The project of a session, or else its folder.
     Session(String, u64),
     Folder(HostFolder),
+    /// The folder of a file that this session names, and the file itself.
+    File(String, u64, Location),
+}
+
+/// A place in a file as a program in a terminal writes it.
+#[derive(Clone)]
+pub(crate) struct Location {
+    pub name: String,
+    pub line: usize,
+    /// In bytes.
+    pub column: usize,
 }
 
 /// Another place to go to, and what to select there.
@@ -194,7 +206,12 @@ pub(crate) struct HostView {
     pub(crate) lost: bool,
 }
 
-type Loaded = (Root, Vec<(HostPath, io::Result<Listing>)>);
+struct Loaded {
+    root: Root,
+    lists: Vec<(HostPath, io::Result<Listing>)>,
+    /// What [`Place::File`] has found.
+    file: Option<HostPath>,
+}
 
 /// Whether the host itself refused, and the connection goes on.
 fn refused(error: &io::Error) -> bool {
@@ -219,6 +236,7 @@ impl Load {
             let failed = |e: io::Error| io::Error::new(io::ErrorKind::NotConnected, e.to_string());
             self.route.ensure().await.map_err(failed)?;
         }
+        let mut file = None;
         let (mut files, root) = match (self.place, &self.known) {
             (Place::Folder(_), Some(known)) if !self.renew => {
                 (open(&self.route, known).await?, known.clone())
@@ -235,6 +253,12 @@ impl Load {
                 let folder = project(&self.route, &instance, id).await?;
                 Files::open(self.route.path(), &folder).await?
             }
+            (Place::File(instance, id, place), known) => {
+                let (files, root, path) =
+                    find(&self.route, known.as_ref(), &instance, id, &place.name).await?;
+                file = Some(path);
+                (files, root)
+            }
         };
         let paths = if self.known.as_ref() == Some(&root) {
             self.paths
@@ -248,7 +272,7 @@ impl Load {
                 list => lists.push((path, list)),
             }
         }
-        Ok((root, lists))
+        Ok(Loaded { root, lists, file })
     }
 }
 
@@ -267,22 +291,74 @@ async fn open(route: &Route, root: &Root) -> io::Result<Files> {
     }
 }
 
-async fn project(route: &Route, instance: &str, id: u64) -> io::Result<HostFolder> {
+async fn session(route: &Route, instance: &str, id: u64) -> io::Result<wire::Entry> {
     let list = SessionList::named(route.path()).await?;
     if list.instance != instance {
         return Err(io::Error::other(
             "Service changed. Reconnect this tab before opening a session.",
         ));
     }
-    let entry = list.entries.iter().find(|entry| entry.id == id);
-    let entry = entry.ok_or_else(|| io::Error::other("Session closed"))?;
-    let folder = entry.project().ok_or_else(|| {
-        io::Error::other(
-            "The folder of this terminal is unknown. Change to another folder there and try again.",
-        )
-    })?;
-    // Only Windows has paths without a slash in front.
-    HostFolder::new(folder).ok_or_else(|| io::Error::other(WINDOWS))
+    let entry = list.entries.into_iter().find(|entry| entry.id == id);
+    entry.ok_or_else(|| io::Error::other("Session closed"))
+}
+
+fn unknown() -> io::Error {
+    io::Error::other(
+        "The folder of this terminal is unknown. Change to another folder there and try again.",
+    )
+}
+
+/// Only Windows has paths without a slash in front.
+fn folder(path: &str) -> io::Result<HostFolder> {
+    HostFolder::new(path).ok_or_else(|| io::Error::other(WINDOWS))
+}
+
+async fn project(route: &Route, instance: &str, id: u64) -> io::Result<HostFolder> {
+    let entry = session(route, instance, id).await?;
+    folder(entry.project().ok_or_else(unknown)?)
+}
+
+/// Open the folder on screen, the project or else the folder of a file, whichever
+/// has the file first. Output chose the name, so no link in it is followed.
+async fn find(
+    route: &Route,
+    known: Option<&Root>,
+    instance: &str,
+    id: u64,
+    name: &str,
+) -> io::Result<(Files, Root, HostPath)> {
+    let entry = session(route, instance, id).await?;
+    let here = entry.current.as_deref().map(folder).transpose()?;
+    let file = HostFolder::named(here.as_ref(), name).ok_or_else(unknown)?;
+    let project = entry.project().map(|path| folder(path)).transpose()?;
+    for root in known.map(|root| &root.folder).into_iter().chain(&project) {
+        if let Some(path) = root.place_of(&file) {
+            let (files, found) = Files::open(route.path(), root).await?;
+            return if found.folder == *root {
+                Ok((files, found, path))
+            } else {
+                Err(gone(root))
+            };
+        }
+    }
+    let (above, path) = file.up().ok_or_else(unknown)?;
+    let outside = async {
+        let (mut files, root) = Files::open(route.path(), &above).await?;
+        if root.folder != above {
+            return Err(io::Error::other("Links are not followed here."));
+        }
+        // The view stays where it is if there is nothing to show.
+        files.read(&path, 0, |_| true, |_| ()).await?;
+        Ok((files, root, path))
+    };
+    outside.await.map_err(|error| {
+        if !refused(&error) {
+            return error;
+        }
+        let name = plain_path(&file.text(&HostPath::default()));
+        let why = tr(&plain(&error.to_string())).to_owned();
+        io::Error::other(msg("Cannot preview {}. {}", &[&name, &why]))
+    })
 }
 
 /// Never let a text of the host hide or reorder what stands beside it, or take
@@ -348,6 +424,24 @@ impl HostView {
         self.route = route;
         self.session = (instance, id);
         self.go_to_session();
+        self.sync(cx);
+    }
+
+    /// Go to a place in a file that the terminal of a session names.
+    pub(crate) fn show_location(
+        &mut self,
+        route: Route,
+        instance: String,
+        id: u64,
+        location: Location,
+        cx: &mut Context<Self>,
+    ) {
+        self.route = route;
+        self.session = (instance.clone(), id);
+        self.goal = Some(Goal {
+            place: Place::File(instance, id, location),
+            select: None,
+        });
         self.sync(cx);
     }
 
@@ -450,7 +544,7 @@ impl HostView {
         self.reached(result.as_ref().err());
         self.tree_error = None;
         cx.notify();
-        let (root, lists) = match result {
+        let Loaded { root, lists, file } = match result {
             Ok(loaded) => loaded,
             Err(error) => {
                 self.tree_error = Some(self.explain(&error));
@@ -460,6 +554,7 @@ impl HostView {
                 return;
             }
         };
+        let placed = self.position().is_some();
         let tree = match self.tree.take() {
             Some(tree) if tree.root == root => tree,
             _ => {
@@ -472,15 +567,29 @@ impl HostView {
             }
         };
         let tree = self.tree.insert(tree);
+        if let Some(file) = &file {
+            tree.open.extend(file.above());
+        }
         if let Some((path, error)) = tree.accept(lists) {
             let (label, error) = (self.label(&path), self.explain(&error));
             self.tree_error = Some(msg("Cannot list {}. {}", &[&label, &error]));
         }
-        if let Some(select) = goal.and_then(|goal| goal.select) {
+        let (place, select) = goal.map_or((None, None), |goal| (Some(goal.place), goal.select));
+        if let Some(select) = select.or_else(|| file.clone()) {
             self.selected = Some(select);
             self.reveal();
+        } else if !placed {
+            // The folder of a selected file has just arrived.
+            self.reveal();
         }
-        if again && let Some(path) = self.asked.clone() {
+        if let (Some(path), Some(Place::File(_, _, place))) = (file, place) {
+            let jump = search::Jump {
+                path,
+                line: place.line,
+                column: Column::Bytes(place.column),
+            };
+            self.read_at(jump, cx);
+        } else if again && let Some(path) = self.asked.clone() {
             self.read(path, cx);
         }
         // Folders that were opened meanwhile.

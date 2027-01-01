@@ -13,6 +13,7 @@ from cli_notification import DESKTOP, SHOWN, WITHDRAWN, desktop, nothing_shown
 from flow import (
     ROOT,
     capture,
+    hold_reader,
     notifications_closed,
     open_notifications,
     return_to_main,
@@ -55,7 +56,8 @@ def exercise(cli):
 
     def send(*commands):
         text = "".join(f"\x1b]99;{command}\x1b\\" for command in commands)
-        (HOME / "commands").write_bytes(text.encode())
+        with hold_reader(HOME / "commands") as pipe:
+            pipe.write(text)
 
     def replies(*texts):
         expected = "".join(f"\x1b]99;{text}\x1b\\" for text in texts).encode()

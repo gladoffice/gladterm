@@ -78,6 +78,7 @@ def window(sid=None, cli=CLI):
             raise
         finally:
             app.terminate()
+            x("mouseup", 1)  # A failed drag can still hold it.
 
 
 @contextmanager

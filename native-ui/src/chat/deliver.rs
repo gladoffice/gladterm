@@ -780,7 +780,7 @@ impl Recipient {
                 return later("The agent is not ready for a message yet.");
             }
         }
-        let data = format!("\x1b[200~{text}\x1b[201~\r").into_bytes();
+        let data = super::submission(&text, native);
         self.check_page(cx)?;
         let write = self.view(cx, |view| match native {
             Some(harness) => {

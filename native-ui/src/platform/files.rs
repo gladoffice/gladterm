@@ -310,17 +310,20 @@ pub fn lock_state(path: &Path) -> io::Result<fs::File> {
     Ok(file)
 }
 
-/// The same, for a file whose owner can keep the others waiting.
+/// The same with a limit, and without the lock only where `lock_to_save` allows it.
 pub fn lock_state_within(path: &Path, limit: Duration) -> io::Result<fs::File> {
     let file = lock_of(path)?;
     let start = Instant::now();
-    while let Err(fs::TryLockError::WouldBlock) = file.try_lock() {
-        if start.elapsed() >= limit {
-            return Err(io::ErrorKind::TimedOut.into());
+    loop {
+        match lock_to_save(&file) {
+            Ok(other) => return Ok(other.unwrap_or(file)),
+            Err(fs::TryLockError::WouldBlock) if start.elapsed() < limit => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(fs::TryLockError::WouldBlock) => return Err(io::ErrorKind::TimedOut.into()),
+            Err(fs::TryLockError::Error(e)) => return Err(e),
         }
-        std::thread::sleep(Duration::from_millis(50));
     }
-    Ok(file)
 }
 
 fn lock_of(path: &Path) -> io::Result<fs::File> {

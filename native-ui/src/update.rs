@@ -21,9 +21,8 @@ const LATEST: &str = "https://api.github.com/repos/gladoffice/gladterm/releases/
 const DAY: u64 = 24 * 60 * 60;
 /// Let the first shell start before the first request.
 const STARTUP: Duration = Duration::from_secs(5);
-/// One request, and how long another window waits for its result.
-const REQUEST: Duration = Duration::from_secs(15);
-const TURN: Duration = Duration::from_secs(20);
+/// Others only read and write the small file.
+const TURN: Duration = Duration::from_secs(5);
 const FILE: &str = "update.json";
 const RESPONSE_BYTES: u64 = 1024 * 1024;
 const NOTES_CHARS: usize = 16_000;
@@ -91,8 +90,7 @@ impl Saved {
             .unwrap_or_default()
     }
 
-    /// The only way to change the file. Everyone else waits for `work`, so nobody
-    /// sees a check without its result or writes an older state.
+    /// The only way to change the file. `work` must be quick, others wait for it.
     fn change(path: &Path, work: impl FnOnce(&mut Self)) -> std::io::Result<Self> {
         let _turn = files::lock_state_within(path, TURN)?;
         let mut saved = Self::read(path);
@@ -204,7 +202,10 @@ pub fn start(cx: &mut App) {
         show(saved, cx).await;
         async_io::Timer::after(STARTUP).await;
         loop {
-            let enabled = cx.update(|cx| cx.global::<Preferences>().check_updates);
+            // A check that a person just started is enough.
+            let enabled = cx.update(|cx| {
+                cx.global::<Preferences>().check_updates && !cx.global::<Updates>().checking()
+            });
             let saved = if enabled {
                 ask(true).await
             } else {
@@ -265,7 +266,7 @@ async fn ask(automatic: bool) -> Result<Saved> {
         let _ = tx.send_blocking(
             Saved::path()
                 .map_err(Into::into)
-                .and_then(|path| refresh(&path, automatic, now, || fetch(port))),
+                .and_then(|path| refresh(&path, automatic, now(), || fetch(port))),
         );
     });
     rx.recv().await?
@@ -275,19 +276,25 @@ async fn ask(automatic: bool) -> Result<Saved> {
 fn refresh(
     path: &Path,
     automatic: bool,
-    now: impl FnOnce() -> u64,
+    now: u64,
     fetch: impl FnOnce() -> Result<Release>,
 ) -> Result<Saved> {
-    let mut result = Ok(());
+    let saved = Saved::read(path);
+    if automatic && saved.wait(now) > 0 {
+        return Ok(saved);
+    }
+    // The time is saved only with the result. Another process that starts during
+    // the request would otherwise wait a day for it.
+    let result = fetch();
+    let mut failure = None;
     let saved = Saved::change(path, |saved| {
-        let now = now();
-        if automatic && saved.wait(now) > 0 {
-            return;
-        }
         saved.checked = now;
-        result = fetch().map(|release| saved.release = Some(release));
+        match result {
+            Ok(release) => saved.release = Some(release),
+            Err(e) => failure = Some(e),
+        }
     })?;
-    result.map(|()| saved)
+    failure.map_or(Ok(saved), Err)
 }
 
 /// Ask GitHub, or the test fixture on this loopback port.
@@ -303,7 +310,7 @@ fn fetch(port: Option<u16>) -> Result<Release> {
         .https_only(port.is_none())
         .proxy(port.map_or_else(ureq::Proxy::try_from_env, |_| None))
         .max_redirects(0)
-        .timeout_global(Some(REQUEST))
+        .timeout_global(Some(Duration::from_secs(15)))
         .user_agent("GladTerm")
         .build()
         .into();
@@ -384,7 +391,7 @@ mod tests {
         let path = dir.path().join("state/update.json");
         let start = 1_000_000;
         assert_eq!(Saved::read(&path).wait(start), 0);
-        assert!(refresh(&path, true, || start, || anyhow::bail!("offline")).is_err());
+        assert!(refresh(&path, true, start, || anyhow::bail!("offline")).is_err());
         assert_eq!(Saved::read(&path).wait(start + 60), DAY - 60);
         assert_eq!(Saved::read(&path).wait(start + DAY), 0);
         assert_eq!(Saved::read(&path).wait(start - 1), 0);
@@ -394,41 +401,35 @@ mod tests {
     }
 
     #[test]
-    fn others_wait_for_a_check_and_keep_its_result() {
+    fn a_request_blocks_nobody_and_keeps_what_others_saved() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("update.json");
         let old = Some(Version::new(1, 0, 0));
-        let (started, begun) = std::sync::mpsc::channel();
-        let (answer, answered) = std::sync::mpsc::channel();
-        std::thread::scope(|s| {
-            let first = s.spawn(|| {
-                let fetch = move || {
-                    started.send(()).unwrap();
-                    answered.recv().unwrap();
-                    release("v2.0.0")
-                };
-                refresh(&path, true, || DAY * 9, fetch).unwrap();
-            });
-            begun.recv().unwrap();
-            let second =
-                s.spawn(|| refresh(&path, true, || DAY * 9, || panic!("a second request")));
-            let dismissal = s.spawn(|| Saved::change(&path, |saved| saved.dismiss(old.clone())));
-            std::thread::sleep(Duration::from_millis(100));
-            assert!(!second.is_finished() && !dismissal.is_finished());
+        let today = DAY * 9;
+        // A dismissal and the check of another process during the request.
+        let fetch = || {
+            let turn = files::lock_state_within(&path, Duration::ZERO)?;
             let busy = files::lock_state_within(&path, Duration::ZERO).unwrap_err();
             assert_eq!(busy.kind(), std::io::ErrorKind::TimedOut);
-            answer.send(()).unwrap();
-            first.join().unwrap();
-            assert!(second.join().unwrap().unwrap().release.is_some());
-            dismissal.join().unwrap().unwrap();
-        });
-        let saved = Saved::read(&path);
+            drop(turn);
+            Saved::change(&path, |saved| saved.dismiss(old.clone()))?;
+            let other = refresh(&path, true, today, || release("v2.0.0"))?;
+            assert!(other.release.is_some());
+            release("v2.0.0")
+        };
+        let saved = refresh(&path, true, today, fetch).unwrap();
         assert_eq!(saved.release.unwrap().version, Version::new(2, 0, 0));
         assert_eq!(saved.dismissed, old);
-        // A person can ask at any time, and a dismissal stays.
-        let saved = refresh(&path, false, || DAY * 9, || release("v3.0.0")).unwrap();
-        assert_eq!(saved.release.unwrap().version, Version::new(3, 0, 0));
-        assert_eq!(saved.dismissed, old);
+        let again = || panic!("a second request on one day");
+        assert!(
+            refresh(&path, true, today, again)
+                .unwrap()
+                .release
+                .is_some()
+        );
+        // A person can ask at any time. A failure keeps the known release.
+        assert!(refresh(&path, false, today, || anyhow::bail!("offline")).is_err());
+        assert!(Saved::read(&path).release.is_some());
     }
 
     fn serve(response: Vec<u8>) -> (Result<Release>, String) {

@@ -47,9 +47,9 @@ def copy(source, dest, asks):
     except OSError:
         pass
 listener = socket.socket(socket.AF_UNIX)
-listener.bind(local)
 with open(target + ".pid", "w") as file:
     file.write(str(os.getpid()))
+listener.bind(local)  # ssh also listens at once. A window takes the file as ready.
 listener.listen()
 while True:
     client = listener.accept()[0]

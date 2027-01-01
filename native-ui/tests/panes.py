@@ -55,9 +55,9 @@ def choose_editor(row):
     """Choose where Files opens its files. The menu covers the line at its right."""
     at_rest((116, 56, 262, 440))  # Another menu can still be closing.
     lines = dividers()
-    click(141, 103)
+    click(167, 103)
     wait("menu of editors", lambda: dividers() != lines)
-    click(160, row)
+    click(186, row)
     wait("menu closed", lambda: dividers() == lines)
 
 

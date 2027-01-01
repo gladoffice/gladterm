@@ -9,9 +9,11 @@ import os
 import shutil
 import signal
 import statistics
+import struct
 import subprocess as sp
 import sys
 import threading
+from collections import Counter, namedtuple
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
@@ -31,10 +33,13 @@ from daemon import memory, report
 from flow import focused, screen, wait, x
 
 GIB = 1 << 30
+MISSING = "there is no such text"
 INDEX = HOME / ".local/state/gladterm/conversation-index"
 CLAUDE = HOME / ".claude/projects"
 CODEX = HOME / ".codex/archived_sessions"
 LIMIT = 512 << 20
+# A file of the index. Without room it covers nothing, from `end` to `end`.
+Entry = namedtuple("Entry", "path length start end")
 MIB = 1 << 20
 
 
@@ -84,6 +89,25 @@ def index_size():
     return count, size, blocks
 
 
+def entries():
+    """What each complete file of the index covers, by its transcript.
+
+    See native-ui/src/history/index.rs. Only the header is read, not the hash.
+    """
+    found = {}
+    for path in INDEX.rglob("*.messages"):
+        with path.open("rb") as file:
+            magic, data = file.readline(100), file.read(64 * 1024)
+        if magic.startswith(b"GladTerm messages ") and len(data) > 16:
+            size = int.from_bytes(data[12:16], "little")
+            numbers = data[16 + size :][:56]
+            if len(numbers) == 56:
+                length, _, _, start, end, _, _ = struct.unpack("<7Q", numbers)
+                name = Path(os.fsdecode(data[16 : 16 + size]))
+                found[name] = Entry(path, length, start, end)
+    return found
+
+
 class Watch:
     """Follow one window until `stop`. Keep the peaks and the slowest answer."""
 
@@ -91,7 +115,9 @@ class Watch:
         self.bench, self.pid = bench, pid
         self.done = threading.Event()
         self.size = self.blocks = 0
-        self.answers, self.cpu = [], {}
+        self.answers = []
+        self.earlier = indexers(pid)  # CPU time of a thread that runs already.
+        self.cpu = dict(self.earlier)
         Path(f"/proc/{pid}/clear_refs").write_text("5")  # Reset the peak of RSS.
         self.sample()
         self.pool = ThreadPoolExecutor(1)
@@ -117,7 +143,9 @@ class Watch:
         self.sample()
         assert self.size < LIMIT * 1.1, f"The index has {self.size} bytes"
         return {
-            "index_cpu_s": round(sum(self.cpu.values()), 1),
+            "index_cpu_s": round(
+                sum(self.cpu.values()) - sum(self.earlier.values()), 1
+            ),
             "peak_rss_mib": peak_rss(self.pid) // 1024,
             "peak_index_mib": round(self.size / MIB, 1),
             "peak_index_on_disk_mib": round(self.blocks / MIB, 1),
@@ -129,6 +157,9 @@ class Bench:
     def __init__(self, cli, plans, mounts):
         self.cli, self.plans, self.mounts = cli, plans, mounts
         self.pid = cli.window
+        self.folders = CLAUDE / "-work-scale", CODEX
+        # Each record that is too large for a search counts as skipped.
+        self.oversized = sum(row[3] > 0 for rows in plans for row in rows)
 
     def served(self):
         """Bytes of transcripts that were not in the memory of the kernel."""
@@ -148,6 +179,15 @@ class Bench:
     def find(self, *args, **options):
         return self.ask("search", "conversations", *args, **options)
 
+    def exact(self, needles, *args, **options):
+        """Search everything and expect one message with each of these texts."""
+        result = self.find(*args, **options)
+        found = [(hit["text"].split()[0], hit["agent"]) for hit in result["matches"]]
+        assert sorted(found) == sorted((n, n.rsplit("-", 1)[1]) for n in needles), found
+        assert not result["warning"] and not result["truncated"], result
+        if "--directory" not in args:
+            assert result["skipped"] == self.oversized, result["skipped"]
+
     def transcript(self, number, kind=0):
         """A transcript by its age, 0 is the newest, or the largest one."""
         rows = self.plans[kind]
@@ -161,8 +201,7 @@ class Bench:
         return f"needle-{self.transcript(number, kind):08d}-00000000-{agent}"
 
     def path(self, number, kind=0):
-        folder = (CLAUDE / "-work-scale", CODEX)[kind]
-        return folder / self.plans[kind][self.transcript(number, kind)][0]
+        return self.folders[kind] / self.plans[kind][self.transcript(number, kind)][0]
 
     @contextmanager
     def measured(self, phase, pid=None):
@@ -200,6 +239,25 @@ class Bench:
         sleep(1)  # The thread starts a moment after the result of the search.
         wait("complete index", lambda: not indexers(pid), timeout=7200)
 
+    def usable(self):
+        """Count the transcripts by their index, and fail if it is not as it should be."""
+        known, counts = entries(), Counter()
+        for kind, rows in enumerate(self.plans):
+            newest = {self.path(number, kind) for number in range(10)}
+            for name, blocks, *_ in rows:
+                path = self.folders[kind] / name
+                entry, length = known.get(path), blocks * pool.BLOCK
+                if entry is None:
+                    state = "evicted"
+                else:
+                    assert entry.length == entry.end == length, (path, entry)
+                    state = "indexed" if entry.start < entry.end else "without_room"
+                counts[state] += 1
+                assert state == "indexed" or path not in newest, (path, state)
+        full = index_size()[1] > LIMIT * 0.9
+        assert full or set(counts) == {"indexed"}, counts
+        return dict(counts)
+
     def quiet(self):
         """Wait until the window reads nothing for three seconds."""
 
@@ -215,27 +273,36 @@ class Bench:
 
         A search that takes more than 20 seconds runs only once.
         """
-        searches = {
-            "newest": (self.needle(0),),
-            "largest": (self.needle("largest"),),
-            "oldest": (self.needle(-1),),
-            "missing": ("there is no such text",),
-            "chinese": ("输入法的候选框",),
-            "common": ("terminal",),
-            # The needles are in this folder and in no other.
-            "folder": (self.needle(0), "--directory", "/work/scale/p00"),
-            "elsewhere": (self.needle(0), "--directory", "/work/scale/p07"),
+        newest = self.needle(0)
+        everything = {
+            "newest": newest,
+            "largest": self.needle("largest"),
+            "oldest": self.needle(-1),
+            "missing": MISSING,
         }
-        expected = dict.fromkeys(searches, 1) | {"missing": 0, "elsewhere": 0}
-        expected |= {"chinese": 50, "common": 50}
+        # The needles are in this folder and in no other.
+        folders = {"folder": "/work/scale/p00", "elsewhere": "/work/scale/p07"}
+        words = {"chinese": "输入法的候选框", "common": "terminal"}
+
+        def search(name):
+            if name in everything:
+                text = everything[name]
+                self.exact([] if text == MISSING else [text], text)
+            elif name in folders:
+                needles = [newest] if name == "folder" else []
+                self.exact(needles, newest, "--directory", folders[name])
+            else:
+                hits = self.find(words[name])["matches"]
+                assert len(hits) == 50, (name, len(hits))
+                assert all(words[name] in hit["text"].lower() for hit in hits), hits
+
         times, once = {}, []
-        for name in names or searches:
+        for name in names or (*everything, *words, *folders):
             took = []
             while len(took) < 4:
                 start = now()
-                count = len(self.find(*searches[name])["matches"])
+                search(name)
                 took.append(round((now() - start) * 1000))
-                assert count == expected[name], (name, count)
                 if took[0] > 20_000:
                     once.append(name)
                     break
@@ -269,15 +336,13 @@ def everything(bench):
     bench.close()
     with bench.measured("after-closing"):
         bench.quiet()
-    with bench.measured("first-search-of-everything") as fields:
-        fields["matches"] = len(bench.find(bench.needle(-1))["matches"])
-        assert fields["matches"] == 1
+    with bench.measured("first-search-of-everything"):
+        bench.exact([bench.needle(-1)], bench.needle(-1))
     with bench.measured("indexing"):
         bench.indexed()
     count, size, blocks = index_size()
-    report(
-        "index", files=count, mib=round(size / MIB, 1), disk_mib=round(blocks / MIB, 1)
-    )
+    sizes = {"mib": round(size / MIB, 1), "disk_mib": round(blocks / MIB, 1)}
+    report("index", files=count, **sizes, **bench.usable())
     bench.latency("indexed")
     report("rest", pss_kib=memory(bench.pid)["Pss"], **rest(bench.pid))
 
@@ -294,9 +359,14 @@ def closing_early(bench):
     size = sum(row[1] for rows in bench.plans for row in rows) * pool.BLOCK
     start = window_read(bench.pid)
     with bench.measured("closed-in-the-middle") as fields:
-        text = "there is no such text"
         bench.ask(
-            "search", "window", text, "--section", "conversations", "--all", "--focus"
+            "search",
+            "window",
+            MISSING,
+            "--section",
+            "conversations",
+            "--all",
+            "--focus",
         )
         wait("reading", lambda: window_read(bench.pid) - start > size // 50)
         bench.close()
@@ -307,11 +377,10 @@ def closing_early(bench):
     assert window_read(bench.pid) - start < size / 2, "The search went on"
 
 
-class Changes(threading.Thread):
+class Changes:
     """Real transcripts that grow, shrink, go away and get damaged meanwhile."""
 
     def __init__(self, count=300):
-        super().__init__(daemon=True)
         self.done = threading.Event()
         self.agent = pool.Claude(seed=7)
         self.agent.folder = "/work/changes"
@@ -330,11 +399,11 @@ class Changes(threading.Thread):
     def run(self):
         count = len(self.expected)
         while not self.done.wait(0.05):
-            self.steps += 1
-            step = self.steps
+            step = self.steps + 1
             n = step * 7 % count
             path = self.folder / f"s{n}.jsonl"
-            match step % 5:
+            # Another change in each pass through the files.
+            match (step + self.steps // count) % 5:
                 case 0 | 1:  # Grow, and once with the start of a line first.
                     line = pool.encode(self.agent.user(f"marker-{n}-{step}-end"))
                     with path.open("ab", buffering=0) as file:
@@ -348,15 +417,12 @@ class Changes(threading.Thread):
                 case 2:
                     self.write(n, step)
                 case 3:
-                    path.unlink(missing_ok=True)
+                    path.unlink()
                     self.expected[n] = set()
                 case 4:  # Damaged lines hide nothing else.
                     with path.open("ab") as file:
                         file.write(b'{"type":"user","message":\n\xff\xfe\n')
-
-    def stop(self):
-        self.done.set()
-        self.join()
+            self.steps = step
 
     def check(self, bench):
         found = {}
@@ -375,39 +441,38 @@ class Changes(threading.Thread):
 
 def changing(bench):
     changes = Changes()
-    changes.start()
-    with bench.measured("searching-while-files-change") as fields:
-        fields["searches"] = 0
-        # Every file changes at least twice.
-        while changes.steps < 600:
-            bench.find("there is no such text")
-            bench.indexed()
-            fields["searches"] += 1
-        fields["changes"] = changes.steps
-    changes.stop()
+    with ThreadPoolExecutor(1) as worker:
+        job = worker.submit(changes.run)
+        try:
+            with bench.measured("searching-while-files-change") as fields:
+                fields["searches"] = 0
+                # Every file changes at least twice.
+                while changes.steps < 600 and not job.done():
+                    # A file can go away in the middle, which may be a warning.
+                    result = bench.find(MISSING)
+                    assert not result["matches"], result
+                    bench.indexed()
+                    fields["searches"] += 1
+                fields["changes"] = changes.steps
+        finally:
+            changes.done.set()
+        job.result()
     for state in ("before", "after"):
         report(f"changed-{state}-indexing", messages=changes.check(bench))
         bench.indexed()
 
 
-def indexed_path(index):
-    """The transcript that an index file belongs to. See native-ui/src/history/index.rs."""
-    data = index.read_bytes()
-    start = data.index(b"\n") + 13
-    length = int.from_bytes(data[start : start + 4], "little")
-    return Path(os.fsdecode(data[start + 4 : start + 4 + length]))
-
-
 def damaged(bench):
-    files = {indexed_path(path): path for path in INDEX.rglob("*.messages")}
-    # Those that grew a little since then would get a newer index instead.
-    files = {
-        name: path for name, path in files.items() if name.parent.name != "changes"
-    }
-    assert len(files) > 50
-    places = [(number, kind) for kind in (0, 1) for number in (0, 1, 2, 3, "largest")]
-    searched = list(dict.fromkeys(files[bench.path(*place)] for place in places))
-    others = sorted(set(files.values()) - set(searched))
+    # Transcripts of `changing` that grew a little would get a newer index instead.
+    planned = set(bench.folders)
+    known = {name: entry for name, entry in entries().items() if name.parent in planned}
+    assert len(known) > 50
+    places = [(number, kind) for kind in (0, 1) for number in range(5)]
+    if bench.transcript("largest") not in map(bench.transcript, range(5)):
+        places.append(("largest", 0))
+    searched = [known[bench.path(*place)].path for place in places]
+    names = {entry.path: name for name, entry in known.items()}
+    others = sorted(names.keys() - set(searched))
     before = {}
     for n, path in enumerate([*searched, *others[:: max(1, len(others) // 200)]]):
         good = path.read_bytes()
@@ -422,32 +487,33 @@ def damaged(bench):
             case 3:
                 data[:] = os.urandom(5000)
         path.write_bytes(data)
-        before[path] = good, bytes(data)
+        before[path] = good
     left = searched[0].with_name("left.building")
     left.write_bytes(b"x" * 1000)
     os.utime(left, (0, 0))
     with bench.measured("search-with-damaged-index") as fields:
         # One search for all of them, as each can read everything.
         needles = {bench.needle(*place) for place in places}
-        found = bench.find("|".join(needles), "--regex")["matches"]
-        assert {hit["text"].split()[0] for hit in found} == needles, found
-        assert len(found) == len(needles), found
+        bench.exact(needles, "|".join(needles), "--regex")
         bench.indexed()
         fields["damaged"] = len(before)
-    # At the limit an older transcript can be left without room. Its file then
-    # only says so, or is gone.
-    wrong, without_room = [], 0
-    for path, (good, bad) in before.items():
-        data = path.read_bytes() if path.exists() else None
-        if data != good:
-            magic = good[: good.index(b"\n")]
-            said = data is None or data != bad and data.startswith(magic)
-            if said and len(data or b"") < 4096 and index_size()[1] > LIMIT * 0.9:
-                without_room += 1
-            else:
-                wrong.append(path.name)
-    assert not wrong, f"{len(wrong)} of {len(before)} files are wrong: {wrong[:5]}"
-    report("repaired", files=len(before), without_room=without_room)
+    # At the limit an older transcript can be left without room or lose its file.
+    counts, now_known = Counter(), entries()
+    full = index_size()[1] > LIMIT * 0.9
+    for path, good in before.items():
+        name = names[path]
+        entry = now_known.get(name)
+        if path.exists() and path.read_bytes() == good:
+            counts["restored"] += 1
+            continue
+        assert full and path not in searched, f"Not repaired: {path.name}"
+        if path.exists():
+            # Without room it covers nothing, up to the end of the transcript.
+            empty = entry and entry.start == entry.end == known[name].length
+            assert empty, f"Still damaged: {path.name}"
+        counts["without_room" if path.exists() else "evicted"] += 1
+    report("repaired", files=len(before), **counts)
+    bench.usable()
     assert not left.exists()
     bench.latency("repaired", "newest", "oldest", "common")
 
@@ -465,22 +531,23 @@ def two_windows(bench):
         second = int(x("getwindowpid", wid))
         assert second != bench.pid
         with bench.measured("first-of-two"), bench.measured("second-of-two", second):
-            found = {}
+            windows = {bench.pid: bench.needle(-1), second: bench.needle(-2)}
+            with ThreadPoolExecutor(2) as searches:
+                jobs = [
+                    searches.submit(bench.exact, [text], text, pid=pid)
+                    for pid, text in windows.items()
+                ]
 
-            def search(pid, number):
-                found[pid] = len(bench.find(bench.needle(number), pid=pid)["matches"])
+                def both():
+                    # Raises what went wrong in a search.
+                    _ = [job.result() for job in jobs if job.done()]
+                    return all(indexers(pid) for pid in windows)
 
-            both = [
-                threading.Thread(target=search, args=args)
-                for args in ((bench.pid, -1), (second, -2))
-            ]
-            for thread in both:
-                thread.start()
-            for thread in both:
-                thread.join()
-            assert found == {bench.pid: 1, second: 1}, found
+                wait("indexing in both windows at once", both, timeout=7200)
+                _ = [job.result() for job in jobs]
             bench.indexed()
             bench.indexed(second)
+        report("index-of-two", **bench.usable())
         assert not list(INDEX.rglob("*.building"))
         bench.latency("after-two-windows", "newest", "oldest", "common")
 
@@ -491,7 +558,7 @@ def killed(bench):
     session = bench.cli.api.call("spawn", argv=BASH, cwd=str(HOME), cols=80, rows=24)
     with window(session["id"], cli=(APP,)) as wid:
         pid = int(x("getwindowpid", wid))
-        bench.find("there is no such text", pid=pid)
+        bench.exact([], MISSING, pid=pid)
         wait("some of the index", lambda: index_size()[0] > 30, timeout=600)
         assert indexers(pid)
         os.kill(pid, signal.SIGKILL)
@@ -499,8 +566,9 @@ def killed(bench):
         "killed", files=index_size()[0], unfinished=len(list(INDEX.rglob("*.building")))
     )
     with bench.measured("after-kill"):
-        bench.find("there is no such text")
+        bench.exact([], MISSING)
         bench.indexed()
+    report("index-after-kill", **bench.usable())
     bench.latency("after-kill", "newest", "oldest", "common")
 
 

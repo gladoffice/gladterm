@@ -98,10 +98,9 @@ def exercise(cli):
     # A newer one replaces the older one, and the program can take it back.
     cli.text("cli", "activate-pane", "--pane-id", first)
     send("i=2;10%")
-    wait("10%", lambda: texts()[0] == ("10%", None))
+    wait("10%", lambda: texts() == [("10%", None)])
     send("i=2:c=1;20%")
-    wait("20%", lambda: texts()[0] == ("20%", None))
-    assert len(texts()) == 1
+    wait("20%", lambda: texts() == [("20%", None)])
 
     # Going to the terminal reads it. The window shows it for the rest of its time.
     cli.text("cli", "activate-pane", "--pane-id", pane)

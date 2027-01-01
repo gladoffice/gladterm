@@ -371,10 +371,7 @@ pub(super) fn run(command: &mut Command) -> io::Result<()> {
 // Unlike std::fs::rename, this fails atomically if a file, folder or link
 // already occupies the destination, even if it appeared during a copy.
 pub fn rename_new(source: &Path, destination: &Path) -> io::Result<()> {
-    use std::os::unix::ffi::OsStrExt;
-    let from = CString::new(source.as_os_str().as_bytes())?;
-    let to = CString::new(destination.as_os_str().as_bytes())?;
-    let Err(error) = system::rename_new(&from, &to) else {
+    let Err(error) = rename_step(source, destination) else {
         return Ok(());
     };
     // A link followed by unlink can delete a concurrent save at the old name.
@@ -383,6 +380,48 @@ pub fn rename_new(source: &Path, destination: &Path) -> io::Result<()> {
         Some(libc::EINVAL | libc::EOPNOTSUPP | libc::ENOSYS) => Err(io::Error::other(tr(
             "This filesystem cannot guarantee that existing files are kept. Use your file manager instead.",
         ))),
+        Some(libc::EEXIST)
+            if cfg!(target_os = "linux") && finds_itself(source, destination).unwrap_or(false) =>
+        {
+            rename_twice(source, destination)
+        }
         _ => Err(error),
     }
+}
+
+fn rename_step(source: &Path, destination: &Path) -> io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    let from = CString::new(source.as_os_str().as_bytes())?;
+    let to = CString::new(destination.as_os_str().as_bytes())?;
+    system::rename_new(&from, &to)
+}
+
+/// Whether the new name leads to the same entry only because the folder ignores
+/// upper and lower case. A hard link has an entry with exactly that name.
+fn finds_itself(source: &Path, destination: &Path) -> io::Result<bool> {
+    let (old, new) = (source.symlink_metadata()?, destination.symlink_metadata()?);
+    if (old.dev(), old.ino()) != (new.dev(), new.ino()) {
+        return Ok(false);
+    }
+    for entry in destination.parent().unwrap().read_dir()? {
+        if Some(entry?.file_name().as_os_str()) == destination.file_name() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Linux refuses such a name in one step.
+fn rename_twice(source: &Path, destination: &Path) -> io::Result<()> {
+    let number = u64::from_ne_bytes(gladterm_control::random()?);
+    let name = format!(".gladterm-rename-{number:016x}");
+    let between = source.with_file_name(&name);
+    rename_step(source, &between)?;
+    rename_step(&between, destination).map_err(|error| {
+        match rename_step(&between, source) {
+            Ok(()) => error,
+            // Say where the file is now.
+            Err(back) => io::Error::other(format!("{name}: {back}")),
+        }
+    })
 }

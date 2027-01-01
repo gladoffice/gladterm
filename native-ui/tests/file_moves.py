@@ -584,6 +584,30 @@ class FileMoves(ProjectDesktop):
             wait("dialog closed", lambda: navigation_buttons() == before)
             click(370, 340)
 
+    def test_undo_asks_before_it_moves_a_standard_folder(self):
+        vault = Path("vault").resolve()
+        vault.mkdir()
+        moved = Path("src/vault").resolve()
+        config = Path.home() / ".config/user-dirs.dirs"
+        config.parent.mkdir(exist_ok=True)
+        with self.project_window():
+            wait("vault below the source files", lambda: file_visible(3))
+            drag_entry(92, file_row(3), 92, file_row(0))
+            wait("moved", moved.exists)
+            wait("Undo", lambda: text_at((165, 808, 212, 832)))
+            config.write_text(f'XDG_DESKTOP_DIR="{moved}"\n')
+            self.addCleanup(config.unlink)
+            click(188, 820)
+            wait("question for a standard folder", move_dialog)
+            keys("Return")  # The dialog starts at Cancel.
+            wait("canceled", lambda: not move_dialog())
+            self.assertTrue(moved.exists())
+            click(188, 820)
+            confirm_move()
+            wait("moved back", vault.exists)
+            self.assertFalse(moved.exists())
+            click(370, 340)
+
     def test_a_double_click_answers_only_the_first_of_two_questions(self):
         def main_button():
             return area(classic.ACCENT, (300, 300, 800, 760))

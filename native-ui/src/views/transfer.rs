@@ -120,7 +120,11 @@ impl Moved {
         Some(Self {
             text: msg(
                 "Moved {} from {} to {}.",
-                &[&names(&old), &parents(&old), &display_path(folder)],
+                &[
+                    &names(&old),
+                    &parents(old.iter().map(|item| &item.path)),
+                    &display_path(folder),
+                ],
             ),
             entries,
         })
@@ -145,8 +149,8 @@ pub(super) fn names(entries: &[Entry]) -> String {
     }
 }
 
-fn parents(entries: &[Entry]) -> String {
-    let mut folders: Vec<_> = entries.iter().filter_map(|e| e.path.parent()).collect();
+fn parents<'a>(paths: impl Iterator<Item = &'a PathBuf>) -> String {
+    let mut folders: Vec<_> = paths.filter_map(|path| path.parent()).collect();
     folders.sort_unstable();
     folders.dedup();
     some(folders.into_iter().map(display_path).collect())
@@ -421,12 +425,20 @@ impl Views {
         let warning = (!change.copies())
             .then(|| standard_warning(&entries))
             .flatten();
+        let from = parents(entries.iter().map(|item| &item.path));
         let (action, question) = match &change {
             Change::Transfer(Transfer::Move, folder) if ask || warning.is_some() => (
                 tr("Move"),
                 msg(
                     "Move {} from {} to {}?",
-                    &[&names(&entries), &parents(&entries), &display_path(folder)],
+                    &[&names(&entries), &from, &display_path(folder)],
+                ),
+            ),
+            Change::Back(old) if warning.is_some() => (
+                tr("Move"),
+                msg(
+                    "Move {} from {} to {}?",
+                    &[&names(&entries), &from, &parents(old.values())],
                 ),
             ),
             Change::Rename(path) if warning.is_some() => (
@@ -477,19 +489,20 @@ impl Views {
         })
     }
 
-    fn undo_move(&mut self, cx: &mut Context<Self>) {
+    fn undo_move(&mut self, w: &Window, cx: &mut Context<Self>) {
         let Some(moved) = &self.moved else { return };
         let entries = moved.entries.iter().map(|(item, _)| item.clone());
         let old = moved.entries.iter();
         let old = old.map(|(item, old)| (item.path.clone(), old.clone()));
         let (entries, back) = (entries.collect(), Change::Back(old.collect()));
-        self.change_entries(entries, back, None, cx);
+        self.review_change(entries, back, false, w, cx);
     }
 
     /// What the last move did, with a way back.
     pub(super) fn last_move(&self, ui: UiColors, cx: &Context<Self>) -> Option<Div> {
         let moved = self.moved.as_ref().filter(|_| !self.updating())?;
-        let undo = button(ui, "Undo", false).on_click(cx.listener(|v, _, _, cx| v.undo_move(cx)));
+        let undo =
+            button(ui, "Undo", false).on_click(cx.listener(|v, _, w, cx| v.undo_move(w, cx)));
         let close = super::browser::tool("Close", crate::icon!("x", 14.), ui).on_click(
             cx.listener(|v, _, _, cx| {
                 v.moved = None;

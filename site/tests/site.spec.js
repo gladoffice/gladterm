@@ -10,6 +10,9 @@ function watch(context) {
     const { origin, protocol } = new URL(request.url());
     if (protocol.startsWith('http') && origin !== allowed) problems.push(request.url());
   });
+  context.on('response', (response) => {
+    if (response.status() >= 400) problems.push(response.status() + ' ' + response.url());
+  });
   context.on('weberror', (event) => problems.push(event.error().stack));
   context.on('console', (message) => {
     if (message.type() === 'error' && /Content Security Policy/i.test(message.text()))
@@ -231,6 +234,11 @@ test('tap through the demo with reduced motion without loading 3D or unused font
   const sleep = page.getByRole('img', { name: 'Zzz' });
   await expect(sleep).toBeVisible();
   await expect(sleep).toHaveCSS('background-image', /robot-sleep/);
+  await sleep.evaluate((el) => {
+    const poster = new Image();
+    poster.src = getComputedStyle(el).backgroundImage.slice(5, -2);
+    return poster.decode();
+  });
   await page.getByText('Reopen window').tap();
   await expect(sleep).toBeHidden();
   await expect(antenna).toBeVisible();
@@ -929,7 +937,9 @@ test('copy installation commands and verify the script at the URL in the command
   const source = await response.text();
   expect(source).toMatch(/^#!\/bin\/sh\n/);
   expect(source).toContain(`version='${pins.version}'`);
-  for (const [arch, digest] of Object.entries(pins.sha256)) {
+  for (const arch of ['x86_64', 'aarch64']) {
+    const digest = pins.sha256[arch];
+    expect(digest).toMatch(/^[0-9a-f]{64}$/);
     expect(source).toContain(`Linux/${arch}) digest='${digest}'`);
   }
 });
@@ -1336,21 +1346,22 @@ test('change the homepage language and open its documentation', async ({ page })
 
 test('keep the guide and its section when changing the language', async ({ page }) => {
   await page.goto('/docs/theme/#language');
-  for (const locale of ['ja', 'fr']) {
+  for (const [locale, heading] of [
+    ['ja', '言語'],
+    ['fr', 'Langue'],
+  ]) {
     await page.locator('header summary').click();
     await page.locator('.language-list a[lang="' + locale + '"]').click();
     await expect(page).toHaveURL('/' + locale + '/docs/theme/#language');
     await expect(page.locator('html')).toHaveAttribute('lang', locale);
     await expect(page.locator('#language')).toBeInViewport();
+    await expect(page.locator('#language')).toHaveText(heading);
   }
-  // The text is either French or English with a note and the English address for search engines.
-  const english = (await page.locator('article[lang=en]').count()) > 0;
+  await expect(page.locator('article[lang=en]')).toHaveCount(0);
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
     'href',
-    'https://gladterm.com' + (english ? '' : '/fr') + '/docs/theme/',
+    'https://gladterm.com/fr/docs/theme/',
   );
-  if (english)
-    await expect(page.getByRole('note').getByRole('link')).toHaveAttribute('href', '/docs/theme/');
   await page.getByRole('searchbox').fill('settings.json');
   await expect(page.locator('#results a').first()).toHaveAttribute('href', /^\/fr\/docs\//);
   await page.keyboard.press('Escape');
@@ -1358,6 +1369,23 @@ test('keep the guide and its section when changing the language', async ({ page 
   await expect(page).toHaveURL('/fr/docs/');
   await page.locator('header .brand').click();
   await expect(page).toHaveURL('/fr/');
+});
+
+test('a guide without a translation shows the English text with a note', async ({ page }) => {
+  const name = readdirSync('dist/fr/docs', { recursive: true }).find(
+    (file) =>
+      file.endsWith('/index.html') &&
+      readFileSync('dist/fr/docs/' + file, 'utf8').includes('<article lang="en"'),
+  );
+  test.skip(!name, 'Every guide has a French translation.');
+  const path = '/docs/' + name.slice(0, -10);
+  await page.goto('/fr' + path);
+  // Search engines get the English address.
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    'href',
+    'https://gladterm.com' + path,
+  );
+  await expect(page.getByRole('note').getByRole('link')).toHaveAttribute('href', path);
 });
 
 test('translated guides keep the sections and links of the English guides', async ({
@@ -1385,10 +1413,9 @@ test('translated guides keep the sections and links of the English guides', asyn
     const guide = await read(prefix + path);
     const english = await read(path);
     expect(guide.ids, prefix + path).toEqual(english.ids);
-    expect(
-      guide.links.map((href) => (href.startsWith(prefix + '/') ? href.slice(prefix.length) : href)).sort(),
-      prefix + path,
-    ).toEqual(english.links);
+    expect(guide.links, prefix + path).toEqual(
+      english.links.map((href) => (href.startsWith('/') ? prefix + href : href)).sort(),
+    );
     expect(guide.versions).toEqual(english.versions);
     expect(guide.versions).toContain('https://gladterm.com' + prefix + path);
   }
@@ -1396,7 +1423,10 @@ test('translated guides keep the sections and links of the English guides', asyn
   await page.goto(prefix + path);
   const heading = page.locator('article h1');
   await page.getByRole('searchbox').fill(await heading.innerText());
-  await expect(page.locator('#results a[href^="' + prefix + path + '"]').first()).toBeVisible();
+  const result = page.locator('#results a').first();
+  await expect(result).toHaveAttribute('href', new RegExp('^' + prefix + path + '(#|$)'));
+  await result.click();
+  await expect(page).toHaveURL(({ pathname }) => pathname === prefix + path);
 });
 
 test('open languages by hover or Tab and browse them with arrow keys', async ({ page }) => {
@@ -1671,11 +1701,21 @@ test('resize Editor in the demo while Files is closed', async ({ page }) => {
   await page.goto('/#tour');
   const demo = page.locator('.screen');
   const width = async () => (await demo.locator('.editor').boundingBox()).width;
+  const divider = demo.getByLabel('Resize Editor');
+  // Screen readers hear the share of the panes that Editor really has.
+  const announced = async () => {
+    const all = (await demo.locator('.panes').boundingBox()).width;
+    const share = Math.round(((await width()) / all) * 100);
+    await expect(divider).toHaveAttribute('aria-valuenow', String(share));
+  };
+  await announced();
   await demo.getByLabel('Close left pane').click();
+  await announced();
   const start = await width();
-  await demo.getByLabel('Resize Editor').press('ArrowLeft');
+  await divider.press('ArrowLeft');
   expect(await width()).toBeCloseTo(start - 16, 0);
-  await demo.getByLabel('Resize Editor').press('ArrowRight');
+  await announced();
+  await divider.press('ArrowRight');
   expect(await width()).toBeCloseTo(start, 0);
 });
 
@@ -1700,31 +1740,29 @@ test('git status and Worktree in the demo show saved changes, not drafts', async
   await page.goto('/#tour');
   const demo = page.locator('.screen');
   const log = demo.locator('.bash-log');
-  const run = async (command) => {
+  const run = async (command, output) => {
     await demo.locator('#demo-new').click();
     for (const line of ['clear', command]) {
       await demo.getByLabel('Demo command').fill(line);
       await page.keyboard.press('Enter');
     }
+    await expect(log).toBeVisible();
+    await expect(log).toContainText(output);
     await demo.locator('.agent-tab [data-session]').click();
   };
   await demo.locator('.tree [data-path="src/city.rs"]').click();
   await demo.getByLabel('Demo editor').fill('// Not saved');
-  await run('git status');
-  await expect(log).toContainText('Working tree clean');
-  await run('cat src/city.rs');
-  await expect(log).toContainText('pub struct City');
+  await run('git status', 'Working tree clean');
+  await run('cat src/city.rs', 'pub struct City');
   await demo.getByLabel('Folder actions').click();
   await demo.getByRole('menuitem', { name: 'New file' }).click();
   await demo.getByRole('textbox', { name: 'New file name' }).fill('new.rs');
   await page.keyboard.press('Enter');
-  await run('git status');
-  await expect(log).toContainText('Untracked: new.rs');
+  await run('git status', 'Untracked: new.rs');
   await expect(log).not.toContainText('Changed');
   await demo.locator('.ask').getByRole('radio', { name: 'Yes' }).check();
   await demo.getByRole('button', { name: 'Confirm' }).click();
-  await run('git status');
-  await expect(log).toContainText('Changed: src/main.rs');
+  await run('git status', 'Changed: src/main.rs');
   await expect(log).not.toContainText('city.rs');
   await demo.locator('[data-side=git]').click();
   await demo.getByRole('button', { name: 'Worktree' }).click();
@@ -1764,6 +1802,7 @@ test('show messages on two sides and their buttons where they are needed', async
     [390, true],
   ]) {
     const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch, isMobile: hasTouch });
+    watch(page.context());
     await page.goto('/#tour');
     const area = await page.locator('.messages > div').boundingBox();
     const mine = page.locator('.message.you');

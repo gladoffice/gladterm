@@ -590,6 +590,9 @@ pub(super) fn diff(
             return Err(tr("Select a commit from Git history.").into());
         }
         cmd.args([
+            // The repository can choose another way for -m.
+            "-c",
+            "log.diffMerges=first-parent",
             "show",
             "--date=format:%Y-%m-%d %H:%M:%S %z",
             DETAILS,

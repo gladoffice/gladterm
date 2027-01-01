@@ -379,6 +379,7 @@ fn history_follows_merge_tracks_across_pages_and_picks_the_first_parent_diff() {
     drop(input);
     assert!(import.wait().unwrap().success());
     run_git(root, &["tag", "test-release"]);
+    run_git(root, &["config", "log.diffMerges", "combined"]);
     let first = load_view(root, None, View::History).unwrap();
     assert_eq!(first.rows.len(), 200);
     let history = first.history.unwrap();

@@ -741,9 +741,12 @@ fn left(instance: &str, id: u64) -> Option<Arc<Secret>> {
     (Arc::strong_count(secret) == 1).then(|| secret.clone())
 }
 
-/// The secret for the claim of a new view.
-fn secret_for(instance: Option<&str>, id: u64) -> io::Result<Arc<Secret>> {
-    let left = instance.and_then(|instance| left(instance, id));
+/// The secret of a new view. One that only watches leaves that of a closed view
+/// to others until it asks for control.
+fn secret_for(access: Access, instance: Option<&str>, id: u64) -> io::Result<Arc<Secret>> {
+    let left = instance
+        .filter(|_| access == Access::Control)
+        .and_then(|instance| left(instance, id));
     left.map_or_else(|| gladterm_control::random().map(Arc::new), Ok)
 }
 
@@ -1466,7 +1469,7 @@ impl Session {
     // controller taking over since the picker opened prevents the close.
     pub async fn end_detached(path: &str, instance: &str, id: u64, mode: End) -> io::Result<()> {
         let mut control = Connection::open(path).await?;
-        let secret = secret_for(Some(instance), id)?;
+        let secret = secret_for(Access::Control, Some(instance), id)?;
         let claim = Access::Control.command(id, Some(instance), Some(*secret));
         control.command(&claim).await?;
         control.close_session(id, mode).await
@@ -1513,7 +1516,7 @@ impl Session {
         expected: Option<&str>,
         secret: Option<Arc<Secret>>,
     ) -> io::Result<Session> {
-        let secret = secret.map_or_else(|| secret_for(expected, id), Ok)?;
+        let secret = secret.map_or_else(|| secret_for(access, expected, id), Ok)?;
         // Before the claim reads them, so that no change is lost.
         let colors = colors();
         let claim = access.command(id, expected, Some(*secret));
@@ -2402,6 +2405,9 @@ mod tests {
         // Also a second time, when the network was still gone at the first.
         assert_eq!(claimed("closed"), [7; 16]);
         assert_eq!(claimed("closed"), [7; 16]);
+        // A new view that only watches leaves it to the one that takes control.
+        let other = secret_for(Access::Watch, Some("closed"), 1).unwrap();
+        assert_ne!(*other, [7; 16]);
         // A view that watched all the time takes it with control, and keeps it.
         let mut watcher = view(Access::Watch, Arc::new([8; 16]));
         let _ = watcher.change_access(Access::Control);

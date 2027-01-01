@@ -903,6 +903,9 @@ impl WindowTextSystem {
                 max_wrap_lines.map(|max| max.saturating_sub(wrapped_lines)),
             );
             wrapped_lines += layout.wrap_boundaries.len();
+            if let Some(order) = &layout.order {
+                decoration_runs = order.sort(&decoration_runs);
+            }
 
             lines.push(WrappedLine {
                 layout,

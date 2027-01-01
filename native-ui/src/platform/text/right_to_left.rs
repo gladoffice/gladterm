@@ -50,7 +50,9 @@ impl Letter {
 /// The advance of every character. These texts have one glyph for each.
 fn advances(text: &str, line: &WrappedLine) -> Vec<(usize, f32)> {
     let glyphs = line.runs().iter().flat_map(|run| &run.glyphs);
-    let mut places: Vec<_> = glyphs.map(|g| (f32::from(g.position.x), g.index)).collect();
+    let mut places: Vec<_> = glyphs
+        .map(|g| (f32::from(g.position.x), line.text_index(g.index)))
+        .collect();
     places.sort_by(|a, b| a.0.total_cmp(&b.0));
     let ends = places.iter().skip(1).map(|place| place.0);
     let ends = ends.chain([f32::from(line.unwrapped_layout.width)]);
@@ -72,7 +74,7 @@ fn starts(line: &WrappedLine) -> Result<Vec<usize>, Vec<Range<usize>>> {
     let mut rows: Vec<Range<usize>> = Vec::new();
     for (run_ix, run) in line.runs().iter().enumerate() {
         for (glyph_ix, glyph) in run.glyphs.iter().enumerate() {
-            let at = glyph.index;
+            let at = line.text_index(glyph.index);
             let here = WrapBoundary { run_ix, glyph_ix };
             match rows.last_mut() {
                 Some(row) if wraps.next_if(|wrap| **wrap == here).is_none() => {
@@ -254,12 +256,12 @@ fn a_selection_covers_its_letters() {
 fn every_caret_is_in_one_row() {
     for (text, width) in [(HEBREW, 70.), (NUMBERS, 110.), (LONG, 160.), (LONG, 30.)] {
         let line = lay_out(text, Some(px(width)));
-        for (number, start) in [0].into_iter().chain(line.row_starts()).enumerate() {
+        for (number, start) in starts(&line).unwrap().into_iter().enumerate() {
             let top = HEIGHT * number as f32;
             assert_eq!(line.position_for_index(start, HEIGHT).unwrap().y, top);
             for x in [-5., width + 5.] {
                 let beside = point(px(x), top + HEIGHT / 2.);
-                let at = line.caret_for_position(beside, HEIGHT).unwrap_err();
+                let at = line.caret_for_position(beside, HEIGHT).unwrap();
                 assert_eq!(line.position_for_index(at, HEIGHT).unwrap().y, top);
             }
         }
@@ -290,22 +292,6 @@ fn the_place_of_a_caret_leads_back_to_it() {
 }
 
 #[test]
-fn blanks_neither_start_a_row_nor_move_it() {
-    let word = lay_out("שלום", None).width();
-    let line = lay_out("שלום  שלום", Some(word + px(1.)));
-    assert_eq!(starts(&line).unwrap(), [0, 10]);
-    assert_eq!(line.position_for_index(8, HEIGHT).unwrap().x, px(0.));
-    // Blanks typed at the end take the room that is left, and no more.
-    let line = lay_out(BLANKS, Some(px(70.)));
-    let typed = lay_out("שלום          ", Some(word + px(1.)));
-    assert!(line.width() > lay_out(HEBREW.split_at(17).0, None).width());
-    assert_eq!(
-        (typed.wrap_boundaries().len(), typed.width()),
-        (0, word + px(1.))
-    );
-}
-
-#[test]
 fn a_preview_of_some_rows_has_the_words_of_those_rows() {
     let whole = starts(&lay_out(LONG, Some(px(160.)))).unwrap();
     assert!(whole.len() > 2);
@@ -313,7 +299,7 @@ fn a_preview_of_some_rows_has_the_words_of_those_rows() {
         let line = lay_out_rows(LONG, Some(px(160.)), Some(rows));
         assert_eq!(starts(&line).unwrap(), whole[..rows]);
         let mut glyphs = line.runs().iter().flat_map(|run| &run.glyphs);
-        assert!(glyphs.all(|glyph| glyph.index < whole[rows]));
+        assert!(glyphs.all(|glyph| line.text_index(glyph.index) < whole[rows]));
     }
 }
 

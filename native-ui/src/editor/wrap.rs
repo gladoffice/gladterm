@@ -9,9 +9,10 @@ use gpui::{
 };
 
 /// Whether a break divides an operator, so that each row needs a shape of its own.
+/// Rows of text from right to left are not in the order of the text and stay whole.
 pub(crate) fn splits_operator(breaks: &[usize], byte: impl Fn(usize) -> Option<u8>) -> bool {
     let mark = |at| byte(at).is_some_and(|byte| byte.is_ascii_punctuation());
-    breaks.iter().any(|&at| at > 0 && mark(at - 1) && mark(at))
+    breaks.is_sorted() && breaks.iter().any(|&at| at > 0 && mark(at - 1) && mark(at))
 }
 
 pub(super) fn text(styled: StyledText, base: usize, cx: &Context<Draft>) -> AnyElement {
@@ -69,16 +70,15 @@ impl Element for WrappedCode {
         let draft = self.draft.read(cx);
         let source = draft.file();
         let lines = layout.line_layouts();
+        // The rows of such a line are not pieces of the text that can be shaped alone.
+        if lines.iter().any(|line| line.has_rtl()) {
+            return None;
+        }
         let mut breaks = Vec::new();
         let mut start = 0;
-        // A row of text from right to left can take another direction alone. Such a
-        // line wraps again in the copy.
-        let mut width = AvailableSpace::MaxContent;
-        for line in &lines {
-            if let Some(wrap) = line.wrap_width.filter(|_| line.has_rtl()) {
-                width = AvailableSpace::Definite(wrap);
-            } else {
-                breaks.extend(line.row_starts().map(|at| start + at));
+        for line in lines {
+            for at in line.wrap_boundaries() {
+                breaks.push(start + line.runs()[at.run_ix].glyphs[at.glyph_ix].index);
             }
             start += line.len() + 1;
         }
@@ -88,16 +88,12 @@ impl Element for WrappedCode {
         }) {
             return None;
         }
-        let mut text = layout.text();
-        for &at in breaks.iter().rev() {
-            text.insert(at, '\n');
-        }
         let mut rows = draft
-            .styled_code(text, self.base, &breaks, cx)
+            .styled_code(layout.wrapped_text(), self.base, &breaks, cx)
             .into_any_element();
         rows.prepaint_as_root(
             bounds.origin,
-            size(width, AvailableSpace::MaxContent),
+            size(AvailableSpace::MaxContent, AvailableSpace::MaxContent),
             window,
             cx,
         );

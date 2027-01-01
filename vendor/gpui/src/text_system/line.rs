@@ -1,4 +1,3 @@
-use super::bidi::Places;
 use crate::{
     App, Bounds, DevicePixels, Half, Hsla, LineLayout, Pixels, Point, RenderGlyphParams, Result,
     SharedString, StrikethroughStyle, TextAlign, UnderlineStyle, Window, WrapBoundary,
@@ -471,9 +470,6 @@ impl WrappedLine {
             Some(bounds) => Some(bounds.size.width),
             None => self.layout.wrap_width,
         };
-        if let Some(places) = &self.layout.places {
-            return self.paint_unordered(places, origin, line_height, align, align_width, window);
-        }
 
         paint_line(
             origin,
@@ -508,27 +504,6 @@ impl WrappedLine {
         if !has_background(&self.decoration_runs) {
             return Ok(());
         }
-        if let Some(places) = &self.layout.places {
-            let align_width = align_width.unwrap_or(self.layout.unwrapped_layout.width);
-            window.paint_layer(|window| {
-                for (range, run) in ranges(&self.decoration_runs) {
-                    let Some(color) = run.background_color else {
-                        continue;
-                    };
-                    for (row, span) in places.spans(&range) {
-                        let left = aligned_x(align, align_width, places.width(row));
-                        window.paint_quad(fill(
-                            Bounds {
-                                origin: origin + point(left + span.start, row as f32 * line_height),
-                                size: size(span.end - span.start, line_height),
-                            },
-                            color,
-                        ));
-                    }
-                }
-            });
-            return Ok(());
-        }
         paint_line_background(
             origin,
             &self.layout.unwrapped_layout,
@@ -541,107 +516,6 @@ impl WrappedLine {
         )?;
 
         Ok(())
-    }
-
-    /// Paint glyphs whose order on screen is not that of the text, so that the style of
-    /// each one has to be looked up.
-    fn paint_unordered(
-        &self,
-        places: &Places,
-        origin: Point<Pixels>,
-        line_height: Pixels,
-        align: TextAlign,
-        align_width: Option<Pixels>,
-        window: &mut Window,
-    ) -> Result<()> {
-        let layout = &self.layout.unwrapped_layout;
-        let align_width = align_width.unwrap_or(layout.width);
-        let styles: Vec<_> = ranges(&self.decoration_runs).collect();
-        window.paint_layer(|window| {
-            let baseline = (line_height - layout.ascent - layout.descent) / 2. + layout.ascent;
-            let mut wraps = self.wrap_boundaries.iter().peekable();
-            let (mut row, mut row_x) = (0, px(0.));
-            let mut left = aligned_x(align, align_width, places.width(0));
-            for (run_ix, run) in layout.runs.iter().enumerate() {
-                let glyph_size = (window.text_system())
-                    .bounding_box(run.font_id, layout.font_size)
-                    .size;
-                for (glyph_ix, glyph) in run.glyphs.iter().enumerate() {
-                    if wraps
-                        .next_if(|at| **at == WrapBoundary { run_ix, glyph_ix })
-                        .is_some()
-                    {
-                        row += 1;
-                        row_x += places.width(row - 1);
-                        left = aligned_x(align, align_width, places.width(row));
-                    }
-                    let top_left =
-                        origin + point(left + glyph.position.x - row_x, row as f32 * line_height);
-                    let bounds = Bounds {
-                        origin: top_left,
-                        size: glyph_size,
-                    };
-                    if !bounds.intersects(&window.content_mask().bounds) {
-                        continue;
-                    }
-                    let at = top_left + point(px(0.), baseline + glyph.position.y);
-                    if glyph.is_emoji {
-                        window.paint_emoji(at, run.font_id, glyph.id, layout.font_size)?;
-                    } else {
-                        let style = styles.partition_point(|(range, _)| range.end <= glyph.index);
-                        let color = styles.get(style).map_or(black(), |(_, run)| run.color);
-                        window.paint_glyph(at, run.font_id, glyph.id, layout.font_size, color)?;
-                    }
-                }
-            }
-
-            let underline_y = underline_y_offset(line_height, layout.ascent, layout.descent);
-            let strikethrough_y = (layout.ascent * 0.5 + baseline) * 0.5;
-            for (range, run) in &styles {
-                if run.underline.is_none() && run.strikethrough.is_none() {
-                    continue;
-                }
-                for (row, span) in places.spans(range) {
-                    let left = aligned_x(align, align_width, places.width(row)) + span.start;
-                    let start = origin + point(left, row as f32 * line_height);
-                    let width = span.end - span.start;
-                    if let Some(underline) = &run.underline {
-                        let style = UnderlineStyle {
-                            color: Some(underline.color.unwrap_or(run.color)),
-                            ..*underline
-                        };
-                        window.paint_underline(start + point(px(0.), underline_y), width, &style);
-                    }
-                    if let Some(strikethrough) = &run.strikethrough {
-                        let style = StrikethroughStyle {
-                            color: Some(strikethrough.color.unwrap_or(run.color)),
-                            ..*strikethrough
-                        };
-                        let start = start + point(px(0.), strikethrough_y);
-                        window.paint_strikethrough(start, width, &style);
-                    }
-                }
-            }
-            Ok(())
-        })
-    }
-}
-
-/// The styles with the bytes they apply to.
-fn ranges(runs: &[DecorationRun]) -> impl Iterator<Item = (Range<usize>, &DecorationRun)> {
-    runs.iter().scan(0, |end, run| {
-        let start = *end;
-        *end += run.len as usize;
-        Some((start..*end, run))
-    })
-}
-
-/// The left end of a row.
-fn aligned_x(align: TextAlign, width: Pixels, row: Pixels) -> Pixels {
-    match align {
-        TextAlign::Left => px(0.),
-        TextAlign::Center => (width - row) / 2.,
-        TextAlign::Right => width - row,
     }
 }
 
@@ -1395,7 +1269,7 @@ mod tests {
                             glyph_ix: 2,
                         }]),
                         wrap_width: Some(px(16.)),
-                        places: None,
+                        order: None,
                     }),
                     text: line.text,
                     decoration_runs: line.decoration_runs.into_vec(),

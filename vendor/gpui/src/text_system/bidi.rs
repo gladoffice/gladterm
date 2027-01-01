@@ -1,142 +1,113 @@
 //! Added by GladTerm: rows, carets and selections of text with letters from
 //! right to left, after the Unicode Bidirectional Algorithm (UAX #9).
 //!
-//! The platform shapes a whole line. Rows break in the order of the text, and the
-//! glyphs of each one are put in the order on screen. A wrap boundary is still the
-//! first glyph of a row, so painting goes on as before. Every byte has its caret in
-//! one row: the one that it starts or is inside of.
-use super::LineWrapper;
+//! GPUI works on lines whose glyphs go from left to right. The clusters of such a text
+//! are first put in the order of the text, so that GPUI chooses the rows as in any other
+//! text. Then each row is sorted as it shows, and the index of a glyph counts the bytes
+//! from the left. A row has the same range of bytes in both orders, so GPUI can paint
+//! the result as it is. `Order` leads from the places on screen to the text.
+use super::DecorationRun;
 use crate::{FontId, LineLayout, Pixels, ShapedGlyph, ShapedGlyphs, ShapedRun, WrapBoundary, px};
 use smallvec::SmallVec;
 use std::ops::Range;
 use unicode_bidi::{BidiClass::*, Level, ParagraphBidiInfo};
+use unicode_segmentation::UnicodeSegmentation;
 
-/// Glyphs for the same characters. The sides count from the left end of the row.
-#[derive(Debug)]
-struct Cluster {
-    range: Range<usize>,
-    left: Pixels,
-    right: Pixels,
-    rtl: bool,
-}
-
-#[derive(Debug)]
-struct Row {
-    range: Range<usize>,
-    /// Where the last caret of the row stands.
-    last: usize,
-    /// From left to right.
-    clusters: Vec<Cluster>,
-}
-
-/// Where the characters of a wrapped line are.
-#[derive(Debug)]
-pub(crate) struct Places {
-    rows: Vec<Row>,
-    rtl: bool,
-}
-
-/// Whether a text can have a letter from right to left. All of them are in these blocks.
-fn may_have_rtl(text: &str) -> bool {
+/// Whether a text has a letter from right to left. Marks for the direction and digits
+/// are none. All such letters are in these blocks.
+fn has_rtl_letter(text: &str) -> bool {
     !text.is_ascii()
         && text.chars().any(|c| {
             matches!(c,
-                '\u{590}'..='\u{8ff}' | '\u{200f}' | '\u{202b}' | '\u{202e}' | '\u{2067}'
-                | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{feff}'
-                | '\u{10800}'..='\u{10fff}' | '\u{1e800}'..='\u{1efff}')
+                '\u{590}'..='\u{61b}' | '\u{61d}'..='\u{8ff}' | '\u{fb1d}'..='\u{fdff}'
+                | '\u{fe70}'..='\u{feff}' | '\u{10800}'..='\u{10fff}' | '\u{1e800}'..='\u{1efff}')
+                && matches!(unicode_bidi::bidi_class(c), R | AL)
         })
 }
 
-/// Whether the first letter of a text with a direction goes from right to left (rules
-/// P2 and P3).
+/// Whether a text has such letters and starts from the right (rules P2 and P3).
 pub fn starts_from_right(text: &str) -> bool {
-    may_have_rtl(text) && unicode_bidi::get_base_direction(text) == unicode_bidi::Direction::Rtl
+    has_rtl_letter(text) && unicode_bidi::get_base_direction(text) == unicode_bidi::Direction::Rtl
 }
 
-/// The glyphs of one cluster as the platform has placed them.
-struct Shaped {
+/// Glyphs for the same characters. Their places count from the left end of the cluster.
+struct Cluster {
     start: usize,
-    blank: bool,
-    left: Pixels,
     advance: Pixels,
-    glyphs: Vec<(FontId, ShapedGlyph)>,
+    glyphs: SmallVec<[(FontId, ShapedGlyph); 1]>,
 }
 
 /// The clusters in the order of the text.
-fn clusters(layout: &LineLayout, text: &str) -> Vec<Shaped> {
-    let mut clusters: Vec<Shaped> = Vec::new();
+fn clusters(layout: &LineLayout) -> Vec<Cluster> {
+    let mut clusters: Vec<Cluster> = Vec::new();
     for run in &layout.runs {
         for glyph in &run.glyphs {
-            let (glyph, x) = ((run.font_id, glyph.clone()), glyph.position.x);
+            let glyph = (run.font_id, glyph.clone());
             match clusters.last_mut() {
-                Some(last) if last.start == glyph.1.index => {
-                    // A mark can stand in front of its letter.
-                    last.left = last.left.min(x);
-                    last.glyphs.push(glyph);
-                }
-                _ => clusters.push(Shaped {
+                Some(last) if last.start == glyph.1.index => last.glyphs.push(glyph),
+                _ => clusters.push(Cluster {
                     start: glyph.1.index,
-                    blank: text.as_bytes()[glyph.1.index] == b' ',
-                    left: x,
                     advance: px(0.),
-                    glyphs: vec![glyph],
+                    glyphs: SmallVec::from_iter([glyph]),
                 }),
             }
         }
     }
     let mut end = layout.width;
     for cluster in clusters.iter_mut().rev() {
-        cluster.advance = (end - cluster.left).max(px(0.));
-        end = cluster.left;
+        // A mark can stand in front of its letter. GPUI takes the first glyph for the
+        // left end.
+        (cluster.glyphs).sort_by(|a, b| a.1.position.x.0.total_cmp(&b.1.position.x.0));
+        let left = cluster.glyphs[0].1.position.x;
+        for (_, glyph) in &mut cluster.glyphs {
+            glyph.position.x -= left;
+        }
+        cluster.advance = (end - left).max(px(0.));
+        end = left;
     }
     clusters.sort_by_key(|cluster| cluster.start);
+    clusters.dedup_by(|next, cluster| {
+        let same = next.start == cluster.start;
+        if same {
+            for (font_id, mut glyph) in next.glyphs.drain(..) {
+                glyph.position.x += cluster.advance;
+                cluster.glyphs.push((font_id, glyph));
+            }
+            cluster.advance += next.advance;
+        }
+        same
+    });
     clusters
 }
 
-/// The first cluster of every row. A blank never starts a row by itself: those at the
-/// end of a row take no room.
-fn rows(
-    clusters: &[Shaped],
-    text: &str,
-    wrap_width: Option<Pixels>,
-    max_lines: Option<usize>,
-) -> Vec<usize> {
-    let mut rows = vec![0];
-    let Some(wrap_width) = wrap_width else {
-        return rows;
-    };
-    let mut breaks = LineWrapper::break_indices(text).peekable();
-    let mut candidate = None;
-    let (mut row_x, mut x) = (px(0.), px(0.));
-    for (index, cluster) in clusters.iter().enumerate() {
-        let first = index == rows[rows.len() - 1];
-        while breaks.next_if(|at| *at < cluster.start).is_some() {}
-        if !first && breaks.peek() == Some(&cluster.start) {
-            candidate = Some((index, x));
+/// Put a cluster at the end of a line, with `at` as the index of its glyphs.
+fn push(line: &mut LineLayout, cluster: &Cluster, at: usize, x: Pixels) -> WrapBoundary {
+    let mut first = None;
+    for (font_id, glyph) in &cluster.glyphs {
+        if line.runs.last().is_none_or(|run| run.font_id != *font_id) {
+            line.runs.push(ShapedRun {
+                font_id: *font_id,
+                glyphs: ShapedGlyphs::default(),
+            });
         }
-        let end = x + cluster.advance;
-        if !first && !cluster.blank && end - row_x > wrap_width {
-            let (start, start_x) = candidate.take().unwrap_or((index, x));
-            rows.push(start);
-            row_x = start_x;
-            // One more row tells where the last visible one ends.
-            if max_lines.is_some_and(|max| rows.len() > max) {
-                break;
-            }
-        }
-        x = end;
+        let run_ix = line.runs.len() - 1;
+        let glyphs = &mut line.runs[run_ix].glyphs;
+        let glyph_ix = glyphs.len();
+        first.get_or_insert(WrapBoundary { run_ix, glyph_ix });
+        let mut glyph = glyph.clone();
+        glyph.position.x += x;
+        glyph.index = at;
+        glyphs.push(glyph);
     }
-    rows
+    first.unwrap()
 }
 
 /// Rule L1: tabs, and blanks in front of them or at the end of a row, have the direction
 /// of the paragraph.
-fn levels(clusters: &[Shaped], bidi: &ParagraphBidiInfo) -> Vec<Level> {
-    let mut levels: Vec<_> = (clusters.iter())
-        .map(|cluster| bidi.levels[cluster.start])
-        .collect();
+fn levels(row: &[Cluster], bidi: &ParagraphBidiInfo) -> Vec<Level> {
+    let mut levels: Vec<_> = row.iter().map(|c| bidi.levels[c.start]).collect();
     let mut reset = true;
-    for (level, cluster) in levels.iter_mut().zip(clusters).rev() {
+    for (level, cluster) in levels.iter_mut().zip(row).rev() {
         reset = match bidi.original_classes[cluster.start] {
             B | S => true,
             WS | FSI | LRI | RLI | PDI | LRE | LRO | RLE | RLO | PDF | BN => reset,
@@ -149,193 +120,274 @@ fn levels(clusters: &[Shaped], bidi: &ParagraphBidiInfo) -> Vec<Level> {
     levels
 }
 
-/// Put the rows of a text in order, or nothing if it has only text from left to right.
+/// Put a line in the order on screen, or nothing if it has no letter from right to left.
+/// `wrap` chooses the rows of a line from left to right, up to a number of them.
 pub(super) fn arrange(
     layout: &LineLayout,
     text: &str,
-    wrap_width: Option<Pixels>,
     max_lines: Option<usize>,
-) -> Option<(LineLayout, SmallVec<[WrapBoundary; 1]>, Places)> {
-    if !may_have_rtl(text) {
+    wrap: impl FnOnce(&LineLayout, Option<usize>) -> SmallVec<[WrapBoundary; 1]>,
+) -> Option<(LineLayout, SmallVec<[WrapBoundary; 1]>, Order)> {
+    if !has_rtl_letter(text) {
         return None;
     }
+    let empty = || LineLayout {
+        runs: Vec::new(),
+        width: px(0.),
+        ..*layout
+    };
+    let clusters = clusters(layout);
+    let mut line = empty();
+    for cluster in &clusters {
+        let x = line.width;
+        push(&mut line, cluster, cluster.start, x);
+        line.width += cluster.advance;
+    }
+    let max_lines = max_lines.map(|max| max.max(1));
+    // One more row tells where the last visible one ends.
+    let breaks = wrap(&line, max_lines.map(|max| max + 1));
+    let mut ends: Vec<_> = (breaks.iter())
+        .map(|at| line.runs[at.run_ix].glyphs[at.glyph_ix].index)
+        .map(|start| clusters.partition_point(|cluster| cluster.start < start))
+        .collect();
+    ends.push(clusters.len());
+    ends.truncate(max_lines.unwrap_or(usize::MAX));
+
     let bidi = ParagraphBidiInfo::new(text, None);
-    if !bidi.has_rtl() {
-        return None;
-    }
-    let mut clusters = clusters(layout, text);
-    let starts = rows(&clusters, text, wrap_width, max_lines);
-    let mut runs: Vec<ShapedRun> = Vec::new();
+    let byte = |cluster: usize| match clusters.get(cluster) {
+        _ if cluster == 0 => 0,
+        Some(cluster) => cluster.start,
+        None => text.len(),
+    };
+    let mut line = empty();
     let mut boundaries = SmallVec::new();
-    let mut rows = Vec::with_capacity(starts.len());
-    let mut row_x = px(0.);
-    for (number, &start) in starts
-        .iter()
-        .take(max_lines.unwrap_or(usize::MAX).max(1))
-        .enumerate()
-    {
-        let next = starts.get(number + 1).copied();
-        let end = next.unwrap_or(clusters.len());
-        let byte = |index: usize| clusters.get(index).map_or(text.len(), |c| c.start);
-        let range = if number == 0 { 0 } else { byte(start) }..byte(end);
-        // A caret shows at the end of the last row only. That byte starts the next one.
-        let last = if next.is_some() {
-            byte(end - 1)
-        } else {
-            range.end
-        };
-        let ends: Vec<_> = (start..end).map(|index| byte(index + 1)).collect();
-
-        let inside = &mut clusters[start..end];
-        let blanks = inside.iter().rev().take_while(|c| c.blank).count();
-        let (visible, blanks) = inside.split_at_mut(inside.len() - blanks);
-        let mut room = match (next, wrap_width) {
-            (Some(_), _) => px(0.),
-            (None, None) => Pixels::MAX,
-            (None, Some(width)) => {
-                let used = visible
-                    .iter()
-                    .fold(px(0.), |x, cluster| x + cluster.advance);
-                (width - used).max(px(0.))
-            }
-        };
-        for blank in blanks {
-            blank.advance = blank.advance.min(room);
-            room -= blank.advance;
-        }
-
-        let levels = levels(inside, &bidi);
-        let mut placed = Vec::with_capacity(inside.len());
-        let mut left = px(0.);
+    let mut order = Order {
+        letters: Vec::new(),
+        rows: Vec::new(),
+        parts: Vec::new(),
+        end: byte(ends[ends.len() - 1]),
+        rtl: bidi.paragraph_level.is_rtl(),
+    };
+    let mut first = 0;
+    for (number, end) in ends.into_iter().enumerate() {
+        let row = &clusters[first..end];
+        let blanks = (row.iter().rev())
+            .take_while(|cluster| text.as_bytes()[cluster.start] == b' ')
+            .count();
+        let levels = levels(row, &bidi);
+        let (row_x, mut left, mut at) = (line.width, px(0.), byte(first));
+        let mut boxes = Vec::with_capacity(row.len());
         for index in ParagraphBidiInfo::reorder_visual(&levels) {
-            let cluster = &inside[index];
-            for (font_id, glyph) in &cluster.glyphs {
-                if runs.last().is_none_or(|run| run.font_id != *font_id) {
-                    runs.push(ShapedRun {
-                        font_id: *font_id,
-                        glyphs: ShapedGlyphs::default(),
-                    });
-                }
-                let run_ix = runs.len() - 1;
-                let glyphs = &mut runs[run_ix].glyphs;
-                if boundaries.len() < number {
-                    let glyph_ix = glyphs.len();
-                    boundaries.push(WrapBoundary { run_ix, glyph_ix });
-                }
-                let mut glyph = glyph.clone();
-                glyph.position.x += row_x + left - cluster.left;
-                glyphs.push(glyph);
+            // Blanks in front of a wrap take no room.
+            let hidden = index >= row.len() - blanks && end < clusters.len();
+            let advance = if hidden { px(0.) } else { row[index].advance };
+            let place = push(&mut line, &row[index], at, row_x + left);
+            if boundaries.len() < number {
+                boundaries.push(place);
             }
-            let right = left + cluster.advance;
-            placed.push(Cluster {
-                range: cluster.start..ends[index],
+            let range = byte(first + index)..byte(first + index + 1);
+            boxes.push(Letter {
+                range: range.clone(),
                 left,
-                right,
+                right: left + advance,
                 rtl: levels[index].is_rtl(),
             });
-            left = right;
+            order.parts.push((at, range.start));
+            at += range.len();
+            left += advance;
         }
-        row_x += left;
-        rows.push(Row {
-            range,
-            last,
-            clusters: placed,
-        });
+        line.width += left;
+        boxes.sort_by_key(|cluster| cluster.range.start);
+        order.rows.push(order.letters.len());
+        order.letters.extend(letters(&boxes, text));
+        first = end;
     }
-    let layout = LineLayout {
-        font_size: layout.font_size,
-        width: row_x,
-        ascent: layout.ascent,
-        descent: layout.descent,
-        runs,
-        len: layout.len,
+    order.parts.push((order.end, order.end));
+    Some((line, boundaries, order))
+}
+
+/// Divide the width of a glyph among its characters, or join glyphs of one character.
+fn letters(clusters: &[Letter], text: &str) -> Vec<Letter> {
+    let (Some(first), Some(last)) = (clusters.first(), clusters.last()) else {
+        return Vec::new();
     };
-    let rtl = bidi.paragraph_level.is_rtl();
-    Some((layout, boundaries, Places { rows, rtl }))
+    let start = first.range.start;
+    let characters = text[start..last.range.end].grapheme_indices(true);
+    let mut rest = clusters;
+    characters
+        .map(|(at, character)| {
+            let range = start + at..start + at + character.len();
+            while rest[0].range.end <= range.start {
+                rest = &rest[1..];
+            }
+            let shared = rest.iter().take_while(|c| c.range.start < range.end);
+            let sides = shared.map(|cluster| (cluster.sides(&range), cluster.rtl));
+            let joined = sides.reduce(|(a, _), (b, rtl)| ((a.0.min(b.0), a.1.max(b.1)), rtl));
+            let ((left, right), rtl) = joined.unwrap();
+            Letter {
+                range,
+                left,
+                right,
+                rtl,
+            }
+        })
+        .collect()
 }
 
-impl Cluster {
-    /// The place of a byte. Characters that share a glyph share its width.
-    fn part(&self, at: usize) -> Pixels {
-        let (start, end) = if self.rtl {
-            (self.right, self.left)
-        } else {
-            (self.left, self.right)
+/// A character as the reader sees it. The sides count from the left end of its row.
+#[derive(Debug, Clone)]
+struct Letter {
+    range: Range<usize>,
+    left: Pixels,
+    right: Pixels,
+    rtl: bool,
+}
+
+impl Letter {
+    /// What a range of the text covers of it.
+    fn sides(&self, range: &Range<usize>) -> (Pixels, Pixels) {
+        let part = |at: usize| {
+            let at = at.clamp(self.range.start, self.range.end) - self.range.start;
+            let part = (self.right - self.left) * (at as f32 / self.range.len() as f32);
+            if self.rtl {
+                self.right - part
+            } else {
+                self.left + part
+            }
         };
-        if at <= self.range.start {
-            start
-        } else if at >= self.range.end {
-            end
+        let (start, end) = (part(range.start), part(range.end));
+        (start.min(end), start.max(end))
+    }
+
+    /// The side where reading begins, or the other one.
+    fn side(&self, leading: bool) -> Pixels {
+        if self.rtl == leading {
+            self.right
         } else {
-            start + (end - start) * ((at - self.range.start) as f32 / self.range.len() as f32)
+            self.left
         }
     }
 }
 
-impl Row {
-    fn width(&self) -> Pixels {
-        self.clusters.last().map_or(px(0.), |last| last.right)
-    }
-
-    /// The caret in front of a byte, or behind the last one.
-    fn x(&self, at: usize) -> Pixels {
-        let found = (self.clusters.iter())
-            .find(|cluster| cluster.range.contains(&at))
-            .or_else(|| self.clusters.iter().max_by_key(|cluster| cluster.range.end));
-        found.map_or(px(0.), |cluster| cluster.part(at))
-    }
+/// Where the letters of a line are that has some from right to left.
+#[derive(Debug)]
+pub(crate) struct Order {
+    /// In the order of the text.
+    letters: Vec<Letter>,
+    /// The first letter of each row.
+    rows: Vec<usize>,
+    /// Where the clusters start, counted from the left and in the text.
+    parts: Vec<(usize, usize)>,
+    /// The end of the last row. A limit of rows can leave out more.
+    end: usize,
+    /// The direction of the paragraph.
+    pub(super) rtl: bool,
 }
 
-impl Places {
-    pub(super) fn starts(&self) -> impl Iterator<Item = usize> {
-        self.rows.iter().map(|row| row.range.start)
+impl Order {
+    fn row(&self, row: usize) -> Option<&[Letter]> {
+        let end = self.rows.get(row + 1).copied();
+        self.letters
+            .get(*self.rows.get(row)?..end.unwrap_or(self.letters.len()))
     }
 
-    /// The row and the distance from its left end.
-    pub(super) fn position(&self, index: usize) -> (usize, Pixels) {
-        let row = self.rows.partition_point(|row| row.range.end <= index);
-        let row = row.min(self.rows.len() - 1);
-        (row, self.rows[row].x(index))
+    /// The row and the distance from its left end for the caret in front of a byte. A
+    /// byte belongs to the row that it starts.
+    pub(super) fn caret(&self, index: usize) -> (usize, Pixels) {
+        let letter = self.letters.partition_point(|l| l.range.start <= index);
+        let letter = letter.saturating_sub(1);
+        let row = self.rows.partition_point(|first| *first <= letter) - 1;
+        let found = self.letters.get(letter);
+        (row, found.map_or(px(0.), |l| l.side(index < self.end)))
     }
 
-    /// The character at a place, or with `closest` the one whose caret is next to it.
-    /// Beside the row it is the first or last caret.
-    pub(super) fn index(&self, row: usize, x: Pixels, closest: bool) -> Result<usize, usize> {
-        let row = self.rows.get(row).ok_or(0usize)?;
-        if x < px(0.) || x >= row.width() {
-            let end = (x < px(0.)) == self.rtl;
-            return Err(if end { row.last } else { row.range.start });
+    /// The letter at a place, or beside the row its start or end.
+    pub(super) fn letter_at(&self, row: usize, x: Pixels) -> Result<usize, usize> {
+        let letters = self.row(row).ok_or(0usize)?;
+        if let Some(letter) = letters.iter().find(|l| l.left <= x && x < l.right) {
+            return Ok(letter.range.start);
         }
-        if closest {
-            let carets = (row.clusters.iter()).map(|c| (c.range.start, c.part(c.range.start)));
-            let carets = carets.chain([(row.last, row.x(row.last))]);
-            let nearest = carets.min_by_key(|caret| (caret.1 - x).abs());
-            return nearest.map(|caret| caret.0).ok_or(row.last);
-        }
-        let found = row.clusters.iter().find(|cluster| x < cluster.right);
-        found.map(|cluster| cluster.range.start).ok_or(row.last)
+        Err(if (x < px(0.)) != self.rtl {
+            letters.first().map_or(0, |letter| letter.range.start)
+        } else if row + 1 == self.rows.len() {
+            self.end
+        } else {
+            letters.last().map_or(0, |letter| letter.range.start)
+        })
     }
 
-    /// The parts of the rows that a range of the text covers, from left to right.
+    /// The closest caret in a row. Two can share a place where the direction changes.
+    /// Then it is that of the letter at `x`.
+    pub(super) fn caret_at(&self, row: usize, x: Pixels) -> Result<usize, usize> {
+        let letters = self.row(row).ok_or(0usize)?;
+        let places = letters.iter().map(|letter| {
+            let beside = x < letter.left || x >= letter.right;
+            (letter.range.start, letter.side(true), beside)
+        });
+        let end = (row + 1 == self.rows.len()).then(|| (self.end, self.caret(self.end).1, true));
+        let closest = places.chain(end).min_by(|a, b| {
+            let far = |place: &(usize, Pixels, bool)| (place.1 - x).abs();
+            far(a).0.total_cmp(&far(b).0).then(a.2.cmp(&b.2))
+        });
+        closest.map(|place| place.0).ok_or(0)
+    }
+
+    /// The parts of the rows that a range of the text covers.
     pub(super) fn spans(&self, range: &Range<usize>) -> Vec<(usize, Range<Pixels>)> {
         let mut spans: Vec<(usize, Range<Pixels>)> = Vec::new();
-        for (number, row) in self.rows.iter().enumerate() {
-            for cluster in &row.clusters {
-                if cluster.range.start >= range.end || cluster.range.end <= range.start {
+        for row in 0..self.rows.len() {
+            for letter in self.row(row).into_iter().flatten() {
+                let (left, right) = letter.sides(range);
+                if left == right {
                     continue;
                 }
-                let (a, b) = (cluster.part(range.start), cluster.part(range.end));
-                let (left, right) = (a.min(b), a.max(b));
                 match spans.last_mut() {
-                    Some((last, span)) if *last == number && span.end == left => span.end = right,
-                    _ => spans.push((number, left..right)),
+                    Some((last, span)) if *last == row && span.end == left => span.end = right,
+                    Some((last, span)) if *last == row && span.start == right => span.start = left,
+                    _ => spans.push((row, left..right)),
                 }
             }
         }
         spans
     }
 
-    pub(super) fn width(&self, row: usize) -> Pixels {
-        self.rows.get(row).map_or(px(0.), Row::width)
+    /// The byte of the text for the index of a glyph.
+    pub(super) fn text_index(&self, index: usize) -> usize {
+        let part = self.parts.partition_point(|part| part.0 <= index);
+        self.parts[part.saturating_sub(1)].1
+    }
+
+    /// Cut the styles of the text so that they follow the glyphs.
+    pub(super) fn sort(&self, runs: &[DecorationRun]) -> Vec<DecorationRun> {
+        let mut ends = Vec::with_capacity(runs.len());
+        for run in runs {
+            ends.push(ends.last().unwrap_or(&0) + run.len as usize);
+        }
+        let mut sorted: Vec<DecorationRun> = Vec::new();
+        let mut last = None;
+        let shown = self.parts.iter().map(|part| part.0).skip(1);
+        for ((start, from), end) in self.parts.iter().zip(shown) {
+            let (mut at, end) = (*from, from + end - start);
+            while at < end {
+                let run = ends.partition_point(|end| *end <= at);
+                let Some(run_end) = ends.get(run) else {
+                    return sorted;
+                };
+                let len = (end.min(*run_end) - at) as u32;
+                match sorted.last_mut() {
+                    Some(same) if last == Some(run) => same.len += len,
+                    _ => sorted.push(DecorationRun {
+                        len,
+                        ..runs[run].clone()
+                    }),
+                }
+                last = Some(run);
+                at += len as usize;
+            }
+        }
+        sorted
     }
 }
+
+#[cfg(test)]
+mod tests;

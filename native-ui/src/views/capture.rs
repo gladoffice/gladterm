@@ -255,7 +255,7 @@ impl Line {
                 }
                 let end = glyphs.peek().map_or(layout.width, |next| next.3.position.x);
                 visit(
-                    offset + glyph.index,
+                    offset + part.text_index(glyph.index),
                     f32::from(glyph.position.x - origin)..f32::from(end - origin),
                     top..top + f32::from(line),
                     font,
@@ -357,7 +357,11 @@ impl Style {
             Ok::<_, anyhow::Error>(lines.remove(0))
         };
         let whole = shape(0..text.len(), Some(wrap))?;
-        let breaks: Vec<usize> = whole.row_starts().collect();
+        let breaks: Vec<usize> = whole
+            .wrap_boundaries()
+            .iter()
+            .map(|w| whole.runs()[w.run_ix].glyphs[w.glyph_ix].index)
+            .collect();
         let split = self.ligatures
             && !whole.has_rtl()
             && splits_operator(&breaks, |at| text.as_bytes().get(at).copied());
@@ -582,7 +586,9 @@ impl Code {
         if *first {
             // Only the first row of a wrapped line shows its indentation.
             let layout = &line.parts[0].1;
-            let stop = layout.row_starts().next().unwrap_or(layout.len());
+            let stop = layout.wrap_boundaries().first().map_or(layout.len(), |w| {
+                layout.runs()[w.run_ix].glyphs[w.glyph_ix].index
+            });
             for index in self.file.guides(text).take_while(|&i| i < stop) {
                 let x = layout.unwrapped_layout.x_for_index(index);
                 let x = ((left + f32::from(x)) * factor).ceil() as u32;

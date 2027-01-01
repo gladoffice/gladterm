@@ -238,7 +238,8 @@ pub struct ShapedGlyph {
     /// The position of this glyph in its containing line.
     pub position: Point<Pixels>,
 
-    /// The index of this glyph in the original text.
+    /// The index of this glyph in the original text. In a wrapped line with letters from
+    /// right to left it counts from the left: see `WrappedLineLayout::text_index`.
     pub index: usize,
 
     /// Whether this glyph is an emoji
@@ -471,6 +472,19 @@ impl LineLayout {
     }
 }
 
+/// How GPUI breaks a line from left to right, for the tests of `bidi`.
+#[cfg(test)]
+pub(super) fn wraps(
+    line: &LineLayout,
+    text: &str,
+    width: Option<Pixels>,
+    max_lines: Option<usize>,
+) -> SmallVec<[WrapBoundary; 1]> {
+    width.map_or_else(SmallVec::new, |width| {
+        line.compute_wrap_boundaries(text, width, max_lines, &mut WrapScratch::default())
+    })
+}
+
 /// A line of text that has been wrapped to fit a given width
 #[derive(Default, Debug)]
 pub struct WrappedLineLayout {
@@ -483,8 +497,8 @@ pub struct WrappedLineLayout {
     /// The width of the line, if it was wrapped
     pub wrap_width: Option<Pixels>,
 
-    /// The rows of a line that has text from right to left
-    pub(crate) places: Option<Box<bidi::Places>>,
+    /// Where the letters of a line are that has some from right to left
+    pub(crate) order: Option<Box<bidi::Order>>,
 }
 
 /// A boundary at which a line was wrapped
@@ -533,29 +547,25 @@ impl WrappedLineLayout {
         &self.wrap_boundaries
     }
 
-    /// Whether the line has text from right to left.
+    /// Whether the line has letters from right to left.
     pub fn has_rtl(&self) -> bool {
-        self.places.is_some()
+        self.order.is_some()
     }
 
-    /// The index at which each row after the first one starts. The first glyph of a
-    /// row can be its last character.
-    pub fn row_starts(&self) -> impl Iterator<Item = usize> {
-        let places = self.places.as_deref();
-        let boundaries = if places.is_some() {
-            &[]
-        } else {
-            self.wrap_boundaries()
-        };
-        (places.into_iter().flat_map(|places| places.starts().skip(1))).chain(
-            (boundaries.iter()).map(|at| self.runs()[at.run_ix].glyphs[at.glyph_ix].index),
-        )
+    /// Whether the line starts at the right.
+    pub fn starts_from_right(&self) -> bool {
+        self.order.as_ref().is_some_and(|order| order.rtl)
     }
 
-    /// The parts of the rows that a range of the text covers, for a line that has text
-    /// from right to left. Each part has its row and its distance from the left end.
+    /// The byte of the text for the index of a glyph.
+    pub fn text_index(&self, index: usize) -> usize {
+        (self.order.as_ref()).map_or(index, |order| order.text_index(index))
+    }
+
+    /// The rows and parts of them that a range of the text covers, for a line that has
+    /// letters from right to left.
     pub fn bidi_spans(&self, range: &Range<usize>) -> Option<Vec<(usize, Range<Pixels>)>> {
-        self.places.as_ref().map(|places| places.spans(range))
+        self.order.as_ref().map(|order| order.spans(range))
     }
 
     /// The font size of this layout
@@ -592,8 +602,8 @@ impl WrappedLineLayout {
         self._index_for_position(position, line_height, true)
     }
 
-    /// The place for the caret at a position: in front of the character there, or in a
-    /// line that has text from right to left the closest one on screen.
+    /// Like `index_for_position`, but in a line with letters from right to left the
+    /// caret that is closest in the row.
     pub fn caret_for_position(
         &self,
         position: Point<Pixels>,
@@ -609,8 +619,12 @@ impl WrappedLineLayout {
         closest: bool,
     ) -> Result<usize, usize> {
         let wrapped_line_ix = (position.y / line_height) as usize;
-        if let Some(places) = &self.places {
-            return places.index(wrapped_line_ix, position.x, closest);
+        if let Some(order) = &self.order {
+            return if closest {
+                order.caret_at(wrapped_line_ix, position.x)
+            } else {
+                order.letter_at(wrapped_line_ix, position.x)
+            };
         }
 
         let wrapped_line_start_index;
@@ -665,8 +679,8 @@ impl WrappedLineLayout {
 
     /// Returns the pixel position for the given byte index.
     pub fn position_for_index(&self, index: usize, line_height: Pixels) -> Option<Point<Pixels>> {
-        if let Some(places) = &self.places {
-            let (row, x) = places.position(index);
+        if let Some(order) = &self.order {
+            let (row, x) = order.caret(index);
             return Some(point(x, row as f32 * line_height));
         }
         let mut line_start_ix = 0;
@@ -881,25 +895,28 @@ impl LineLayoutCache {
             drop(state);
             let text = SharedString::from(text);
             let unwrapped_layout = self.layout_line::<&SharedString>(&text, font_size, runs, None);
-            let arranged = bidi::arrange(&unwrapped_layout, &text, wrap_width, max_lines);
-            let (unwrapped_layout, wrap_boundaries, places) = if let Some(arranged) = arranged {
-                (Arc::new(arranged.0), arranged.1, Some(Box::new(arranged.2)))
-            } else if let Some(wrap_width) = wrap_width {
-                let boundaries = unwrapped_layout.compute_wrap_boundaries(
+            let wrap = |layout: &LineLayout, max_lines| match wrap_width {
+                Some(wrap_width) => layout.compute_wrap_boundaries(
                     text.as_ref(),
                     wrap_width,
                     max_lines,
                     &mut self.wrap_scratch.borrow_mut(),
-                );
-                (unwrapped_layout, boundaries, None)
-            } else {
-                (unwrapped_layout, SmallVec::new(), None)
+                ),
+                None => SmallVec::new(),
             };
+            let (unwrapped_layout, wrap_boundaries, order) =
+                match bidi::arrange(&unwrapped_layout, &text, max_lines, wrap) {
+                    Some((layout, wraps, order)) => (Arc::new(layout), wraps, Some(order.into())),
+                    None => {
+                        let wraps = wrap(&unwrapped_layout, max_lines);
+                        (unwrapped_layout, wraps, None)
+                    }
+                };
             let layout = Arc::new(WrappedLineLayout {
                 unwrapped_layout,
                 wrap_boundaries,
                 wrap_width,
-                places,
+                order,
             });
             let key = Arc::new(CacheKey {
                 text,

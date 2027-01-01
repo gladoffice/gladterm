@@ -163,7 +163,12 @@ pub(super) async fn fetch(
             // Again from its start, so that all of it is from one moment.
             files.read(&path, TEXT, |_| true, progress).await
         });
-        Ok(Got::new(all.await?, encoding))
+        let all = all.await?;
+        // Another file can have taken its place since the first look.
+        if image::is_raster(&all.bytes) && !all.partial {
+            return Ok(Got::picture(all.size, image::from_bytes(&all.bytes)));
+        }
+        Ok(Got::new(all, encoding))
     };
     let all = all.await;
     let _ = steps.unbounded_send(Step::Done(all));

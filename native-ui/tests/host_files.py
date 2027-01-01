@@ -308,6 +308,17 @@ def drawing_follows_its_source(front):
     wait("the picture", lambda: count(PINK) > 5000)
     x("key", "Escape")
     wait("closed again", lambda: count(PINK) == 0)
+    # It can also take that place after the first look at a long drawing.
+    drawing.write_text(BLOCKS + " " * (300 << 10))
+    front.mode = "start"
+    row("drawing.svg").do_action(0)
+    sleep(1)
+    small = Image.new("RGB", (400, 400), PINK)
+    small.save(drawing, "PNG")
+    front.mode = None
+    wait("the small picture", lambda: count(PINK) > 5000)
+    x("key", "Escape")
+    wait("closed once more", lambda: count(PINK) == 0)
 
 
 def press(name, role=BUTTON):

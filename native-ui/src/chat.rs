@@ -703,9 +703,10 @@ impl Profile {
         if trimmed.starts_with(['!', '/']) && (!commands || !text.starts_with(['!', '/'])) {
             return Err("Use F6 to run commands in the original terminal.");
         }
-        // The space would make it a paste that Codex folds, and no command.
+        // Codex folds a longer paste, which is a message then and no command.
         let codex = matches!(self.detector, Detector::Native(Harness::Codex));
-        if codex && text.starts_with('/') && ends_listed(text) && text.chars().count() == 1000 {
+        let length = text.chars().count() + usize::from(opens_list(text, Some(Harness::Codex)));
+        if codex && text.starts_with(['!', '/']) && length > 1000 {
             return Err("Use F6 to run commands in the original terminal.");
         }
         if !multiline && text.contains('\n') {
@@ -2317,18 +2318,24 @@ impl Client {
     }
 }
 
-/// Whether Codex opens a list for the last word, like `$skill` or `@name`. It
-/// has none for a shell command.
-fn ends_listed(text: &str) -> bool {
+/// Whether the program opens a list for the last word, which takes the Enter.
+/// It completes `@name` or `$skill` instead of sending, and Codex runs `/model`
+/// for `/mo`. A shell command has no list.
+fn opens_list(text: &str, program: Option<Harness>) -> bool {
     let last = text.rsplit(char::is_whitespace).next().unwrap_or_default();
-    last.starts_with(['$', '@']) && !text.starts_with('!')
+    match program {
+        Some(Harness::Codex) => {
+            slash_token(text) || last.starts_with(['$', '@']) && !text.starts_with('!')
+        }
+        Some(Harness::OpenCode) => last.starts_with('@'),
+        _ => false,
+    }
 }
 
-/// What writes a message into the prompt of a program and sends it. A list of
-/// Codex would take the Enter. A space keeps it closed, and Codex drops it.
+/// What writes a message into the prompt of a program and sends it. A space
+/// keeps its list closed.
 fn submission(text: &str, program: Option<Harness>) -> Vec<u8> {
-    let listed = program == Some(Harness::Codex) && ends_listed(text);
-    let space = if listed { " " } else { "" };
+    let space = if opens_list(text, program) { " " } else { "" };
     format!("\x1b[200~{text}{space}\x1b[201~\r").into_bytes()
 }
 
@@ -2370,7 +2377,7 @@ pub(crate) mod tests {
     use crate::wire::Run;
 
     #[test]
-    fn the_lists_of_codex_take_no_enter_from_a_message() {
+    fn no_list_of_a_program_takes_the_enter_from_a_message() {
         let write = |text: &str, program| String::from_utf8(submission(text, program)).unwrap();
         for text in [
             "$review",
@@ -2379,6 +2386,7 @@ pub(crate) mod tests {
             "first line\nthen $review",
             "请用 $review。",
             "/plan use $review",
+            "/mo",
         ] {
             let codex = write(text, Some(Harness::Codex));
             assert_eq!(codex, format!("\x1b[200~{text} \x1b[201~\r"));
@@ -2397,6 +2405,15 @@ pub(crate) mod tests {
             let codex = write(text, Some(Harness::Codex));
             assert_eq!(codex, format!("\x1b[200~{text}\x1b[201~\r"));
         }
+        let opencode = Some(Harness::OpenCode);
+        assert_eq!(
+            write("see @a.md", opencode),
+            "\x1b[200~see @a.md \x1b[201~\r"
+        );
+        assert_eq!(
+            write("costs $50", opencode),
+            "\x1b[200~costs $50\x1b[201~\r"
+        );
         // Codex folds a paste of more than 1000 characters.
         let codex = Chat::new("codex", None).unwrap().harness;
         let claude = Chat::new("claude", None).unwrap().harness;
@@ -2405,6 +2422,11 @@ pub(crate) mod tests {
         assert!(codex.message(&long(1000)).is_err() && claude.message(&long(1000)).is_ok());
         assert!(codex.message(&long(999)).is_ok());
         assert!(codex.message(&long(1000)[1..]).is_ok());
+        for start in ["!echo ", "/plan "] {
+            let command = |n: usize| start.to_owned() + &"x".repeat(n - 6);
+            assert!(codex.message(&command(1000)).is_ok());
+            assert!(codex.message(&command(1001)).is_err());
+        }
     }
 
     #[test]

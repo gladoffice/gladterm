@@ -132,12 +132,13 @@ def exercise(api, sid, project, provider, log):
     wait_ready()
 
     # The first message starts the conversation that the TUI then shows.
+    # Its list for the last word does not take the Enter.
     x("type", "Two")
     x("key", "shift+Return")
-    x("type", "colors")
+    x("type", "colors @nowhere")
     x("key", "Return")
-    wait("first message", lambda: provider.prompts == ["Two\ncolors"])
-    wait("recorded", lambda: recorded("Two\ncolors"))
+    wait("first message", lambda: provider.prompts == ["Two\ncolors @nowhere "])
+    wait("recorded", lambda: recorded("Two\ncolors @nowhere "))
     wait("the same conversation in Terminal", lambda: "reply 1" in raw())
     wait_ready()
     copy_last_code("reply 1")

@@ -11,7 +11,7 @@ use super::super::{
 };
 use super::{Buffer, Edit, Load, Page, Parked, Views};
 use crate::{
-    chat_view::{Draft, Folding, TextEdit},
+    chat_view::{Draft, Folding, TextEdit, lasting_folder},
     views::{
         OpenFile, View,
         control::{Place, failed},
@@ -899,6 +899,13 @@ impl Views {
         if !edit.protected(cx) {
             return Ok(false);
         }
+        let path = self.document_path(focus);
+        ensure!(
+            path.is_none_or(|path| lasting_folder(&path, cx).is_none()),
+            failed(
+                "This picture has no lasting place yet. Save it in the editor or use editor save-as."
+            )
+        );
         if self.is_current(focus) {
             self.keep_document(cx);
         }

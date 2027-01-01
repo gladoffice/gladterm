@@ -1090,6 +1090,11 @@ impl Render for Client {
             self.plugin_strip_height = height;
             self.resize(window, cx);
         }
+        if !self.in_chat() {
+            self.conversation.close_pictures(cx);
+        } else {
+            self.conversation.redraw_pictures(cx);
+        }
         let root = if self.in_chat() {
             root.when_some(self.attachments(), |root, items| root.child(items))
                 .child(self.render_chat(menu_focus.as_ref(), cx))

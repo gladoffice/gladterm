@@ -25,7 +25,7 @@ use super::{
 use crate::context_menu::Actions as Menu;
 use crate::tabs::dialog::{Dialog, Outcome, Prompt};
 use crate::{
-    chat_view::Draft,
+    chat_view::{Draft, lasting_folder},
     i18n::{msg, tr},
     platform::input::is_command,
     theme::UiColors,
@@ -459,7 +459,7 @@ impl Views {
 
     pub(crate) fn save(&mut self, w: &Window, cx: &mut Context<Self>) {
         self.keep_document(cx);
-        if self.file.is_none() {
+        if (self.file.as_deref()).is_none_or(|file| lasting_folder(file, cx).is_some()) {
             return self.save_as(w, cx);
         }
         let focus = self.editor_focus.clone();
@@ -581,6 +581,7 @@ impl Views {
     /// Ask where to save a new document or a copy of an edited picture.
     pub(super) fn save_as(&mut self, w: &Window, cx: &mut Context<Self>) {
         let file = self.file.clone();
+        let lasting = file.as_deref().and_then(|file| lasting_folder(file, cx));
         let Some(edit) = self.editor_mut() else {
             return;
         };
@@ -596,7 +597,7 @@ impl Views {
         if let Some(file) = &file
             && let (Some(folder), Some(stem)) = (file.parent(), file.file_stem())
         {
-            root = folder.to_owned();
+            root = lasting.unwrap_or_else(|| folder.to_owned());
             value = format!("{}-edited", stem.to_string_lossy());
             select = value.len();
             if let Some(extension) = file.extension() {
@@ -653,7 +654,7 @@ impl Views {
         } = edit;
         let original = document.original.borrow().clone();
         let mut revision = 0;
-        let picture = matches!(buffer, Buffer::Image(_));
+        let copy = !matches!(buffer, Buffer::Code(_));
         type Write = Box<dyn FnOnce(&Path, &Path) -> Result<Source, String> + Send>;
         let write: Write = match buffer {
             Buffer::Code(code) => {
@@ -673,7 +674,12 @@ impl Views {
                     data::save(folder, path, &Source::blank(), &bytes)
                 })
             }
-            Buffer::Hex(_) => return Ok(Outcome::Done),
+            Buffer::Hex(editor) => {
+                let bytes = editor.read(cx).bytes().to_vec();
+                Box::new(move |folder: &Path, path: &Path| {
+                    data::save(folder, path, &Source::blank(), &bytes)
+                })
+            }
         };
         if document.saving.replace(true) {
             return Ok(Outcome::Done);
@@ -685,8 +691,8 @@ impl Views {
                 .map_err(|e| msg("Cannot save {}. {}", &[&path.display(), &e]))?;
             let path = folder.join(name);
             let source = write(&folder, &path)?;
-            // The copy of a picture opens as a file of its own.
-            let inspection = (!picture).then(|| data::inspection(&source)).flatten();
+            // The copy of a picture or binary file opens as a file of its own.
+            let inspection = (!copy).then(|| data::inspection(&source)).flatten();
             Ok::<_, String>((folder, path, source, inspection.map(Arc::new)))
         });
         let focus = focus.clone();
@@ -703,7 +709,7 @@ impl Views {
                     let saved = path.clone();
                     // Other views borrow this one while they refresh.
                     cx.defer(move |cx| Self::update_saved_entry(&saved, inode, inode, details, cx));
-                    let picture = v.edit_for_focus(&focus).filter(|edit| edit.is_picture());
+                    let picture = v.edit_for_focus(&focus).filter(|_| copy);
                     if let Some(document) = picture.map(|edit| edit.document.clone()) {
                         // The copy has the edits now, so its original drops them.
                         document.emit(shared::Update::Reload(super::View::Code), cx);

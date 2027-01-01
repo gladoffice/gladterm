@@ -5,7 +5,7 @@ pub mod acp;
 mod agent;
 #[path = "../../shared/opencode.rs"]
 mod opencode;
-pub(crate) use agent::{ANSWERS, MAX_TEXT, PLAN, Wanted, calls, notice, summary, tasks};
+pub(crate) use agent::{ANSWERS, MAX_TEXT, PLAN, Pictures, Wanted, calls, notice, summary, tasks};
 #[path = "worker/hooks.rs"]
 mod hooks;
 #[path = "lua.rs"]
@@ -260,6 +260,7 @@ pub struct Worker {
 #[derive(Debug)]
 pub struct Update {
     pub edits: std::collections::HashMap<usize, String>,
+    pub pictures: agent::Pictures,
     pub session: Option<String>,
     pub(crate) tasks: tasks::Tasks,
     pub profile: Option<profile::Profile>,
@@ -387,6 +388,7 @@ impl Worker {
                         let lines=painter.chat(&reply);
                         let update = Update {
                             edits: std::mem::take(&mut agent.edits),
+                            pictures: std::mem::take(&mut agent.shown),
                             session: agent.session.clone(),
                             profile: adapter.as_mut().and_then(|a| a.profile.take()),
                             tasks: agent.tasks.clone(),

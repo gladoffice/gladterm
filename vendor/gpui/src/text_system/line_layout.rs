@@ -602,6 +602,19 @@ impl WrappedLineLayout {
         self._index_for_position(position, line_height, true)
     }
 
+    /// Like `index_for_position`, but on a row with letters from right to left the closest
+    /// caret. Beside it, this is the start or end of the row.
+    pub fn click_for_position(
+        &self,
+        position: Point<Pixels>,
+        line_height: Pixels,
+    ) -> Result<usize, usize> {
+        match self.index_for_position(position, line_height) {
+            Ok(_) if self.has_rtl() => self.caret_for_position(position, line_height),
+            found => found,
+        }
+    }
+
     /// Like `index_for_position`, but in a line with letters from right to left the
     /// caret that is closest in the row.
     pub fn caret_for_position(

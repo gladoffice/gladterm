@@ -641,6 +641,8 @@ impl Flow {
                     .map(|(line, ordered)| (line.cursor(), *ordered))
             })
             .collect();
+        // Arabic numbers and marks are not in order either, but have no such letter.
+        let mixed = (cursors.iter().flatten()).any(|(_, ordered)| !ordered);
         let mut first = 0;
         let mut top = px(0.);
         let mut used = px(0.);
@@ -650,10 +652,7 @@ impl Flow {
             let (mut up, mut down) = (above, self.look.line - above);
             let mut pieces = Vec::new();
             let visible = self.visible_end(range.start, range.end);
-            let sorted = rtl
-                || (self.segments.iter().zip(&cursors).skip(first))
-                    .take_while(|(segment, _)| segment.range.start < range.end)
-                    .any(|(_, cursor)| matches!(cursor, Some((_, false))));
+            let sorted = rtl || mixed && has_rtl_letter(&self.text[range.clone()]);
             let end = if sorted { visible } else { range.end };
             while let Some(segment) = self.segments.get(first) {
                 if segment.range.start >= range.end {
@@ -1504,6 +1503,17 @@ mod tests {
         let laid = flow.lay_out(px(75.), &system());
         let rows: Vec<_> = laid.lines.iter().map(|line| shown(&flow, line)).collect();
         assert_eq!(rows, ["םלוע םולש", "גבא extra"]);
+    }
+
+    /// Arabic digits are no reason to cut the blanks at the end of a line of code.
+    #[test]
+    fn a_line_with_arabic_digits_keeps_its_last_blanks() {
+        let mut flow = flow(&[("x ١٢ ٣٤  ", Class::Text, false)]);
+        flow.wrap = false;
+        let laid = flow.lay_out(px(900.), &system());
+        let line = &laid.lines[0];
+        assert!(line.rtl.is_none());
+        assert_eq!(line.index(px(800.)), flow.text.len());
     }
 
     /// The marks in front of a piece must not show.

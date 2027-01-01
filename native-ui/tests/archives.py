@@ -154,6 +154,23 @@ class Archives(ProjectDesktop):
             wait("nothing left", lambda: tree() == before)
             click(370, 340)
 
+    def test_a_hidden_password_moves_as_it_shows(self):
+        Path("secret.txt").write_text("hidden")
+        seven_zip("a", "-bso0", "-pאב1X2", "-mhe=on", "hebrew.7z", "secret.txt")
+        with self.project_window():
+            extract("hebrew.7z")
+            wait("password dialog", dialog)
+            at_rest()
+            set_clipboard("אב12")
+            keys("ctrl+v")
+            at_rest()
+            keys("Left", "X", "Return")
+            made = Path("hebrew/secret.txt")
+            wait("contents", made.exists)
+            self.assertEqual(made.read_text(), "hidden")
+            closed()
+            click(370, 340)
+
     def test_nothing_leaves_the_folder(self):
         outside = Path("../secret")
         outside.write_text("private")

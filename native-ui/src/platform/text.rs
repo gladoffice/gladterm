@@ -56,11 +56,12 @@ pub fn copied(item: ClipboardItem, cx: &App) -> bool {
 /// the closest one in a line with letters from right to left. The second click selects a
 /// word and needs the letter under the pointer.
 pub fn clicked(layout: &TextLayout, p: Point<Pixels>, clicks: usize) -> usize {
-    match layout.index_for_position(p) {
-        Ok(letter) if clicks == 2 => letter,
-        Ok(_) => layout.caret_for_position(p).unwrap_or_else(|end| end),
-        Err(end) => end,
-    }
+    let found = if clicks == 2 {
+        layout.index_for_position(p)
+    } else {
+        layout.click_for_position(p)
+    };
+    found.unwrap_or_else(|end| end)
 }
 
 struct Desktop(Rc<dyn Platform>);

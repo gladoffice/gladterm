@@ -1244,6 +1244,17 @@ class FileEdit(ProjectDesktop):
             typed(4, 0)
             click(380, 380)
 
+    def test_left_moves_forward_in_a_hebrew_line_only(self):
+        self.source.write_text("שלום\nabcd\n")
+        with self.project_window():
+            self.edit(1, lambda: text_at((611, 137, 807, 165)))
+            click(670, 149)
+            keys("ctrl+Home", "Left", "Left", "X")
+            check_draft("שלXום\nabcd\n")
+            keys("ctrl+End", "Left", "Left", "Y")
+            check_draft("שלXום\nabcYd\n")
+            self.discard()
+
     def test_page_keys_move_the_text_and_the_caret(self):
         lines = ["fn greeting() {}"] + [f"// line {n:03} of 300" for n in range(1, 300)]
         text = "\n".join(lines)

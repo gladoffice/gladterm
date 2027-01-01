@@ -407,6 +407,36 @@ fn both_halves_of_a_letter_belong_to_its_word() {
     assert_eq!(line.caret_for_position(left, HEIGHT), Ok(last + 2));
 }
 
+/// A click finds the closest caret, and beside a row its start or end. In other text it
+/// is the same as ever.
+#[test]
+fn a_click_keeps_the_ends_of_a_row() {
+    let click = |line: &WrappedLine, x| line.click_for_position(point(px(x), px(10.)), HEIGHT);
+    let hebrew = lay_out("שלום", None);
+    let width = f32::from(hebrew.width());
+    let found = [-5., 1., width - 1., width + 5.].map(|x| click(&hebrew, x));
+    assert_eq!(found, [Err(8), Ok(8), Ok(0), Err(0)]);
+    let latin = lay_out(LATIN, Some(px(160.)));
+    for x in -5..170 {
+        let at = point(px(x as f32), px(10.));
+        let found = latin.index_for_position(at, HEIGHT);
+        assert_eq!(click(&latin, x as f32), found, "{x}");
+    }
+}
+
+/// A mark for the direction alone does not change which of two glyphs at one place counts.
+#[test]
+#[cfg(target_os = "linux")]
+fn marks_without_such_letters_keep_their_order() {
+    let text = "\u{200f}ab\u{200e}cd";
+    let line = lay_out(text, None);
+    let glyphs = line.runs().iter().flat_map(|run| &run.glyphs);
+    let c = text.find('c').unwrap();
+    let left = glyphs.clone().find(|g| g.index == c).unwrap().position.x;
+    let at = point(left + px(1.), px(10.));
+    assert_eq!(line.index_for_position(at, HEIGHT), Ok(c - 3));
+}
+
 /// The arrow keys ask for the direction without a layout.
 #[test]
 fn the_direction_of_the_keys_is_that_of_the_layout() {

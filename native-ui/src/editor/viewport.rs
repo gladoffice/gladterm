@@ -400,16 +400,22 @@ impl Draft {
     }
 
     /// The motion of an arrow key. Left goes on in a line that starts at the right, also
-    /// inside its Latin words. Backspace and Delete follow the text instead.
+    /// inside its Latin words. Backspace and Delete follow the text instead. Only a layout
+    /// with such letters is a reason to look for the line. A hidden password has none.
     pub(super) fn arrow(&self, motion: Motion) -> Motion {
+        let shown = match &self.viewport {
+            Some(view) => (view.frames.borrow().iter()).any(|frame| frame.layout.has_rtl()),
+            None => self.layout.as_ref().is_some_and(TextLayout::has_rtl),
+        };
+        if !shown || self.stage.is_some() {
+            return motion;
+        }
         let line = match &self.viewport {
             Some(view) => view.regions.part(&self.buffer, self.buffer.head),
             None => self.buffer.whole_line(self.buffer.head),
         };
-        // The layout asks the same about the same text. There is none after an edit.
-        if self.stage.is_none()
-            && gpui::starts_from_right(&mark_directions(&self.buffer.text.slice(line)))
-        {
+        // The layout asks the same about the same text.
+        if gpui::starts_from_right(&mark_directions(&self.buffer.text.slice(line))) {
             motion.mirrored()
         } else {
             motion

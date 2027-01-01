@@ -932,6 +932,17 @@ impl TextLayout {
         self.find(position, WrappedLineLayout::index_for_position)
     }
 
+    /// Get the byte index for the caret after a click at the pixel position.
+    pub fn click_for_position(&self, position: Point<Pixels>) -> Result<usize, usize> {
+        self.find(position, WrappedLineLayout::click_for_position)
+    }
+
+    /// Whether a line has letters from right to left. Nothing was measured yet: none.
+    pub fn has_rtl(&self) -> bool {
+        let state = self.0.borrow();
+        (state.as_ref()).is_some_and(|state| state.lines.iter().any(|line| line.has_rtl()))
+    }
+
     /// Get the byte index for the caret at the pixel position.
     pub fn caret_for_position(&self, position: Point<Pixels>) -> Result<usize, usize> {
         self.find(position, WrappedLineLayout::caret_for_position)

@@ -285,7 +285,8 @@ impl Client {
         if let Some(chat) = &mut self.chat {
             chat.reset_original();
         }
-        self.stop_form();
+        let lost = self.stop_form(cx);
+        self.unconfirmed |= lost && matches!(self.mode, Mode::Disconnected);
         self.conversation.reset(cx);
         self.grid.reset();
         // A dock can take the keyboard while a paste or folder change is pending.
@@ -307,9 +308,10 @@ impl Client {
         if self.composing(cx) {
             return self.status(COMPOSING, cx);
         }
+        let lost = self.stop_form(cx);
         self.switch(Mode::Terminal, window, cx);
         // The settings can close Chat just when a report did not arrive.
-        if !(self.chat_off(cx) && self.notice == chat::UNCONFIRMED) {
+        if !(lost || self.chat_off(cx) && self.notice == chat::UNCONFIRMED) {
             self.status(self.terminal_help(), cx);
         }
         self.resize(window, cx);

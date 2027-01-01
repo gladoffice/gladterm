@@ -362,8 +362,47 @@ def check_status_line():
     keys("BackSpace")
 
 
+# The desktop reads the session file of Claude Code slowly while `slow` says so.
+SLOW = r"""
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <fcntl.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+int open64(const char *path, int flags, ...) {
+    static int (*real)(const char *, int, ...);
+    if (!real) real = dlsym(RTLD_NEXT, "open64");
+    va_list args;
+    va_start(args, flags);
+    int file = real(path, flags, va_arg(args, int));
+    va_end(args);
+    if (strstr(path, "/.claude/sessions/")) {
+        int wait = 0;
+        FILE *slow = fopen(getenv("SLOW"), "r");
+        if (slow) {
+            if (fscanf(slow, "%d", &wait) != 1) wait = 0;
+            fclose(slow);
+        }
+        usleep(wait * 1000);
+    }
+    return file;
+}
+"""
+
+
 def exercise(api):
     home = Path.home()
+    library, slow = home / "slow.so", home / "slow"
+    sp.run(
+        ["cc", "-shared", "-fPIC", "-x", "c", "-", "-o", library, "-ldl"],
+        input=SLOW,
+        text=True,
+        check=True,
+    )
     work = home / "forms"
     work.mkdir()
     program = home / "claude"
@@ -487,7 +526,8 @@ def exercise(api):
             thread.join()
 
     answers = []
-    with window(cli=[APP, "open", "--cd", work, "--", *BASH]):
+    app = ["env", f"LD_PRELOAD={library}", f"SLOW={slow}", APP]
+    with window(cli=[*app, "open", "--cd", work, "--", *BASH]):
         wait("shell", terminal_active)
         x("type", f"{program} -I {script}")
         x("key", "Return")
@@ -891,12 +931,22 @@ def exercise(api):
         before = len(notes("key"))
         x("mousemove", 879, 678, "mousedown", 1)
 
+        above = (0, 110, 940, 380)
+
         def switch():
             """The same dialog waits in another conversation."""
-            above = (0, 110, 940, 380)
             shown = screen().crop(above).tobytes()
             report("waiting", "input needed", sessionId="b00")
             wait("the other one", lambda: screen().crop(above).tobytes() != shown)
+
+        def back():
+            """End the dialog and go on in the first conversation."""
+            at_rest()
+            shown = screen().crop(above).tobytes()
+            close()
+            wait("the first one", lambda: screen().crop(above).tobytes() != shown)
+            x("key", "ctrl+shift+e")
+            at_rest()
 
         switch()
         at_rest()
@@ -915,6 +965,33 @@ def exercise(api):
         switch()
         wait("form of the other one", form)
         stays("form of the other one", form)
+        assert notes("key")[before:] == ["\x1b[B"]
+        back()
+
+        # It can come while the file that names the conversation is read.
+        ask("one")
+        before = len(notes("key"))
+        page = screen().crop(FORM).tobytes()
+        slow.write_text("600")
+        x("key", "2", "Return")
+        x("sleep", 0.3)
+        assert screen().crop(FORM).tobytes() != page
+        report("waiting", "input needed", sessionId="b00")
+        os.kill(pid, signal.SIGWINCH)
+        stays("no key after a slow check", lambda: notes("key")[before:] == [])
+        slow.unlink()
+        back()
+
+        # The same question again, after a prompt, is another one.
+        ask("stuck")
+        before = len(notes("key"))
+        x("key", "2", "Return")
+        wait("first key", lambda: notes("key")[before:] == ["\x1b[B"])
+        os.kill(pid, signal.SIGUSR2)
+        x("sleep", 0.3)
+        show("stuck", "input needed")
+        wait("form of the next one", form)
+        stays("form of the next one", form)
         assert notes("key")[before:] == ["\x1b[B"]
         close()
 

@@ -9,7 +9,7 @@ use crate::{
     Client, Foreground, Frame, Mode, Projection,
     button::SETTLE,
     chat::{
-        CONVERSATION_CHANGED, Chat, Harness,
+        CONVERSATION_CHANGED, Chat, Harness, PROMPT_CHANGED,
         answer::{self, CHANGED, Goal},
         form::{
             self, Action, Body, Change, Choice, Form, Kind, Own, Records, Request, TextRows, codex,
@@ -27,6 +27,7 @@ use crate::{
     tabs::tip,
     theme::{Theme, UiColors},
     views::{MarkdownEvent, MarkdownPreview},
+    wire::Claim,
     worker::{
         SessionKey,
         profile::{Detector, Profile},
@@ -113,6 +114,28 @@ struct Plan {
     _events: [Subscription; 2],
 }
 
+/// An answer on its way. Without this nothing more of it is written.
+struct Sending {
+    _task: Task<()>,
+    /// The key that was sent last, until its effect is known.
+    write: Option<Claim>,
+    /// The dialog ends with that key.
+    leaves: bool,
+}
+
+impl Sending {
+    /// Take the key back. Returns whether the program can have it already.
+    fn withdraw(&mut self) -> bool {
+        self.write.take().is_some_and(|claim| !claim.take())
+    }
+}
+
+impl Drop for Sending {
+    fn drop(&mut self) {
+        self.withdraw();
+    }
+}
+
 pub(crate) struct FormView {
     /// All pages of a question from OpenCode. No screen has to match them.
     asked: Option<question::Asked>,
@@ -130,7 +153,7 @@ pub(crate) struct FormView {
     details: ScrollHandle,
     plan: Option<Plan>,
     reading: Option<Task<()>>,
-    sending: Option<Task<()>>,
+    sending: Option<Sending>,
     /// The task sends the choices of this page and not only a change of tab.
     confirming: bool,
     /// The original prompt has to be used for this page.
@@ -145,10 +168,6 @@ pub(crate) struct FormView {
     /// Tells pages apart, also those of different forms. A press on one must not
     /// click the next.
     page: usize,
-    /// Tells dialogs apart. No answer goes on after another one was shown.
-    dialog: usize,
-    /// The conversation in Chat when the dialog came.
-    session: Option<SessionKey>,
 }
 
 impl Picks {
@@ -225,8 +244,6 @@ impl FormView {
             entered: None,
             rows,
             page: 0,
-            dialog: 0,
-            session: None,
             form: form.clone(),
         };
         view.show(form, cx);
@@ -525,10 +542,20 @@ impl Client {
         {
             return self.sync_question(w, cx);
         }
-        self.end_form(w, cx);
+        let Some(chat) = &mut self.chat else { return };
+        let session = chat.state.session;
+        // It can become known a little later.
+        let before = std::mem::replace(&mut chat.asked_in, session);
+        if before.is_some() && before != session {
+            self.close_form(CONVERSATION_CHANGED, w, cx);
+        }
         let mut next = self.read_form();
+        let ended = self.form_ended(next.as_ref());
+        if ended && !self.form_answered(cx) {
+            self.close_form(CHANGED, w, cx);
+            next = self.read_form();
+        }
         self.look_up(next.is_some(), w, cx);
-        let gone = next.is_none() && self.form_gone();
         let Some(chat) = self.chat.as_mut() else {
             return;
         };
@@ -541,7 +568,7 @@ impl Client {
             (None, None) => {}
             // The dialog can be drawn in parts between two keys.
             (Some(view), None) if view.sending.is_some() => {}
-            (Some(_), None) if gone => self.close_form(w, cx),
+            (Some(_), None) if ended => self.close_form(CHANGED, w, cx),
             // Another view is open or the dialog cannot be read right now. The
             // choices wait for the same page.
             (Some(view), None) => {
@@ -570,8 +597,7 @@ impl Client {
                 }
             }
             (Some(view), Some(form)) => {
-                if !view.form.same_dialog(&form) {
-                    view.dialog += 1;
+                if ended {
                     view.kept.clear();
                     view.picks.touched = false;
                 }
@@ -584,9 +610,7 @@ impl Client {
                 if !rows.admit(&form) {
                     return;
                 }
-                let mut view = FormView::new(form, rows, cx);
-                view.session = chat.state.session;
-                chat.form = Some(Box::new(view));
+                chat.form = Some(Box::new(FormView::new(form, rows, cx)));
                 self.read_plan(cx);
                 cx.notify();
             }
@@ -595,9 +619,12 @@ impl Client {
 
     /// The dialog that the form shows has ended. While another view is open
     /// only the screen can tell. A screen that cannot be read proves nothing.
-    fn form_gone(&self) -> bool {
-        let Some(chat) = &self.chat else { return true };
-        let Some(view) = &chat.form else { return true };
+    fn form_ended(&self, next: Option<&Form>) -> bool {
+        let Some(chat) = &self.chat else { return false };
+        let Some(view) = &chat.form else { return false };
+        if let Some(next) = next {
+            return !view.form.same_dialog(next);
+        }
         let request = view.form.request.as_ref();
         // Only this one is no request to the program that reports it.
         let plan = request.is_some_and(|request| matches!(request.body, Body::Plan(_)));
@@ -610,27 +637,29 @@ impl Client {
                     .is_some_and(|form| !view.form.same_dialog(&form))
     }
 
-    /// A form belongs to one conversation. In another one the same screen asks
-    /// something else, so nothing of the old form goes over to it.
-    fn end_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(chat) = &mut self.chat else { return };
-        let session = chat.state.session;
-        let Some(view) = &mut chat.form else { return };
-        // It can become known a little later.
-        view.session = view.session.or(session);
-        if view.session == session {
-            return;
-        }
-        let error = match view.sending {
-            Some(_) => crate::chat::UNCONFIRMED,
-            None => CONVERSATION_CHANGED,
+    /// Whether an answer from here ended the dialog. The next one can follow at
+    /// once and keeps the keyboard.
+    fn form_answered(&mut self, cx: &mut Context<Self>) -> bool {
+        let chat = self.chat.as_mut().unwrap();
+        let view = chat.form.as_mut().unwrap();
+        let Some(sending) = &mut view.sending else {
+            return chat.answered.is_some();
         };
-        // The send ends with its form.
-        self.close_form(w, cx);
-        self.status(error, cx);
+        let answered = sending.leaves && sending.withdraw();
+        if answered {
+            view.sending = None;
+            self.await_state(cx);
+        }
+        answered
     }
 
-    fn close_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+    /// The dialog is over or belongs to another conversation, where it can look
+    /// the same. Nothing of its form goes over to the next one.
+    fn close_form(&mut self, reason: &str, w: &mut Window, cx: &mut Context<Self>) {
+        if self.form().is_some_and(|view| view.sending.is_some()) {
+            self.status(reason, cx);
+        }
+        self.stop_form(cx);
         self.blur_form(w, cx);
         if let Some(chat) = self.chat.as_mut() {
             chat.form = None;
@@ -648,13 +677,18 @@ impl Client {
         }
     }
 
-    /// End a send whose page was hidden or moved. Its task belongs to the
-    /// window, and no key may follow while nobody can see the form.
-    pub(crate) fn stop_form(&mut self) {
-        if let Some(view) = self.form() {
-            view.sending = None;
+    /// End a send whose page was hidden, moved or is over. No key may follow
+    /// while nobody can see the form. Returns whether the last one can be written.
+    pub(crate) fn stop_form(&mut self, cx: &mut Context<Self>) -> bool {
+        let sending = self.form().and_then(|view| {
             view.confirming = false;
+            view.sending.take()
+        });
+        let lost = sending.is_some_and(|mut sending| sending.withdraw());
+        if lost {
+            self.status(crate::chat::UNCONFIRMED, cx);
         }
+        lost
     }
 
     /// Load the plan of exactly this session. Without it the original prompt
@@ -821,21 +855,27 @@ impl Client {
         }
         let target = self.native_target().unwrap().clone();
         let source = self.request_source(cx);
+        let session = self.chat.as_ref().unwrap().asked_in;
         let view = self.form().unwrap();
         if view.sending.is_some() {
             return;
         }
-        let shown = (view.form.clone(), view.dialog, view.session);
+        let shown = (view.form.clone(), session);
         let plan = view
             .plan
             .as_ref()
             .filter(|_| goal != Goal::Cancel && view.form.request.is_none())
             .map(|plan| (plan.path.clone(), plan.text.clone()));
         view.confirming = !matches!(goal, Goal::Tab(_));
-        view.sending = Some(cx.spawn_in(w, async move |this, cx| {
+        let task = cx.spawn_in(w, async move |this, cx| {
             let result = deliver(&this, shown, goal, plan, source, target, cx).await;
             let _ = this.update_in(cx, |this, w, cx| this.finish_form(result, w, cx));
-        }));
+        });
+        view.sending = Some(Sending {
+            _task: task,
+            write: None,
+            leaves: false,
+        });
         cx.notify();
     }
 
@@ -853,29 +893,32 @@ impl Client {
             }
         }
         match result {
-            Ok(()) => {
-                // The program reports its new state a little later. Do not show
-                // the original prompt in between.
-                let task = cx.spawn(async move |this, cx| {
-                    async_io::Timer::after(Duration::from_secs(1)).await;
-                    let _ = this.update(cx, |this, cx| {
-                        if let Some(chat) = &mut this.chat {
-                            chat.answered = None;
-                        }
-                        cx.notify();
-                    });
-                });
-                if let Some(chat) = &mut self.chat {
-                    chat.answered = Some(task);
-                }
-            }
+            Ok(()) => self.await_state(cx),
             Err(error) => {
+                self.unconfirmed |= error == crate::chat::UNCONFIRMED;
                 self.blur_form(w, cx);
                 self.status(error, cx)
             }
         }
         self.sync_form(w, cx);
         cx.notify();
+    }
+
+    /// The program reports its new state a little later. Do not show the original
+    /// prompt in between.
+    fn await_state(&mut self, cx: &mut Context<Self>) {
+        let task = cx.spawn(async move |this, cx| {
+            async_io::Timer::after(Duration::from_secs(1)).await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(chat) = &mut this.chat {
+                    chat.answered = None;
+                }
+                cx.notify();
+            });
+        });
+        if let Some(chat) = &mut self.chat {
+            chat.answered = Some(task);
+        }
     }
 
     fn form_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
@@ -1506,7 +1549,7 @@ fn approve_label(hint: &str) -> String {
 /// result stops here. Nothing is ever sent twice.
 async fn deliver(
     this: &WeakEntity<Client>,
-    (mut form, dialog, session): (Form, usize, Option<SessionKey>),
+    (mut form, session): (Form, Option<SessionKey>),
     goal: Goal,
     plan: Option<(PathBuf, String)>,
     source: Option<Source>,
@@ -1517,25 +1560,27 @@ async fn deliver(
     let mut claude = transcript::Pending::default();
     // The screen shows this text with line breaks of its own.
     let mut typed: Option<String> = None;
-    // Another dialog can be on screen between two looks at it.
-    let other = |this: &mut Client| this.form().is_none_or(|view| view.dialog != dialog);
     let mut strayed = 0;
-    // Every option, letter group and tab takes one step.
-    for _ in 0..64 {
-        quiet(this, &form, cx).await?;
+    // Every option, letter group and tab takes one step. A program that draws all
+    // the time can refuse a key for a while.
+    let (mut steps, mut since) = (0, Instant::now());
+    let mut last = (true, since);
+    while steps < 64 && since.elapsed() < 2 * LIMIT {
+        quiet(this, &form, &mut last, cx).await?;
         // The same dialog can belong to another conversation by now. Claude Code
-        // can also be writing the file that tells, so look again.
-        let stale = this.read_with(cx, |this, _| {
-            this.stale(&target, &Review::Viewport(this.frame.seq), session)
+        // can also be writing the file that tells, so look again. All checks and
+        // the write are for this one frame.
+        let look = this.read_with(cx, |this, _| {
+            let seq = this.frame.seq;
+            (seq, this.stale(&target, &Review::Viewport(seq), session))
         });
-        if cx
-            .background_spawn(stale.map_err(|_| GONE.to_owned())?)
-            .await
-        {
+        let (seq, stale) = look.map_err(|_| GONE.to_owned())?;
+        if cx.background_spawn(stale).await {
             strayed += 1;
             if strayed == 4 {
                 return Err(CONVERSATION_CHANGED.into());
             }
+            last = (true, Instant::now());
             continue;
         }
         // The dialog does not show the whole plan or request. Each of them can
@@ -1561,38 +1606,54 @@ async fn deliver(
             {
                 chat.lookup.records = records;
             }
+            if this.frame.seq != seq {
+                return Err(PROMPT_CHANGED.to_owned());
+            }
             let now = this.read_form();
             let now = now.filter(|now| answer::same_state(&form, now));
             let mut now = now.ok_or(CHANGED)?;
             if let (Some(text), Some(own)) = (&typed, now.options.last_mut()) {
                 own.label.clone_from(text);
             }
-            if other(this) || this.native_target() != Some(&target) || this.original_active() {
+            if this.native_target() != Some(&target) || this.original_active() {
                 return Err(CHANGED.to_owned());
             }
             let Some(step) = answer::next(&now, &goal)? else {
                 return Ok(None);
             };
-            let reply = this
-                .view
-                .guarded(step.keys, this.frame.seq, Some(target.clone()))?;
+            let reply = this.view.guarded(step.keys, seq, Some(target.clone()))?;
+            let sending = this.form().and_then(|view| view.sending.as_mut());
+            let sending = sending.ok_or(CHANGED)?;
+            sending.write = Some(reply.claim.clone());
+            sending.leaves = step.then == answer::Then::Leave;
             Ok(Some((now, step.then, reply)))
         });
-        let Some((before, then, reply)) = sent.map_err(|_| GONE.to_owned())?? else {
-            return Ok(());
+        let refused = |reason: &str| crate::chat::refused_before_writing(reason).is_some();
+        let (before, then, reply) = match sent.map_err(|_| GONE.to_owned())? {
+            Ok(Some(sent)) => sent,
+            Ok(None) => return Ok(()),
+            // The dialog was drawn again, and no key reached it.
+            Err(reason) if refused(&reason) => continue,
+            Err(reason) => return Err(reason),
         };
         let written = reply.recv().await;
-        match written.map_err(|_| crate::chat::UNCONFIRMED.to_owned())? {
-            Ok(_) => {}
-            // The dialog was drawn again at this moment, and no key reached it.
-            Err(reason) if crate::chat::refused_before_writing(&reason).is_some() => continue,
+        let written = written.map_err(|_| crate::chat::UNCONFIRMED.to_owned())?;
+        let _ = this.update(cx, |this, _| {
+            if let Some(sending) = this.form().and_then(|view| view.sending.as_mut())
+                && (written.is_err() || !sending.leaves)
+            {
+                sending.write = None;
+            }
+        });
+        match written {
+            Ok(_) => (steps, since) = (steps + 1, Instant::now()),
+            Err(reason) if refused(&reason) => continue,
             Err(reason) => return Err(reason),
         }
         let start = Instant::now();
         loop {
-            let (now, other) = this
-                .update(cx, |this, _| (this.read_form(), other(this)))
-                .map_err(|_| GONE.to_owned())?;
+            let now = this.read_with(cx, |this, _| this.read_form());
+            let now = now.map_err(|_| GONE.to_owned())?;
             if then.reached(&before, now.as_ref()) {
                 match now {
                     _ if then == answer::Then::Leave => return Ok(()),
@@ -1604,10 +1665,8 @@ async fn deliver(
                 {
                     typed = wanted.options.last().map(|own| own.label.clone());
                 }
+                last = (true, Instant::now());
                 break;
-            }
-            if other {
-                return Err(CHANGED.into());
             }
             if start.elapsed() > LIMIT {
                 let name = this.read_with(cx, |this, _| this.program_title());
@@ -1620,14 +1679,15 @@ async fn deliver(
 }
 
 /// Wait until the dialog keeps the state that the next key is for. The program
-/// can draw it again and again meanwhile.
+/// can draw it again and again meanwhile. `last` is what was seen and since when,
+/// so that another try goes on at once.
 async fn quiet(
     this: &WeakEntity<Client>,
     form: &Form,
+    last: &mut (bool, Instant),
     cx: &mut AsyncWindowContext,
 ) -> Result<(), String> {
     let start = Instant::now();
-    let mut last = (true, start);
     while start.elapsed() < LIMIT {
         let same = this.read_with(cx, |this, _| {
             let now = this.read_form();
@@ -1635,11 +1695,31 @@ async fn quiet(
         });
         let same = same.map_err(|_| "Chat was closed.".to_owned())?;
         if last.0 != same {
-            last = (same, Instant::now());
+            *last = (same, Instant::now());
         } else if last.1.elapsed() >= QUIET {
             return if same { Ok(()) } else { Err(CHANGED.into()) };
         }
         async_io::Timer::after(POLL).await;
     }
     Err(CHANGED.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_dropped_answer_takes_its_key_back() {
+        let sending = |write: &Claim| Sending {
+            _task: Task::ready(()),
+            write: Some(write.clone()),
+            leaves: true,
+        };
+        let write = Claim::default();
+        drop(sending(&write));
+        assert!(!write.take(), "the writer got a key that was taken back");
+        // The writer was first, so nobody knows what became of the key.
+        let write = Claim::default();
+        assert!(write.take() && sending(&write).withdraw());
+    }
 }

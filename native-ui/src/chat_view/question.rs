@@ -191,7 +191,7 @@ impl Client {
             }
             // While Terminal is open the choices wait here.
             _ if in_chat && shown.is_some_and(|key| settled(key, chat.live.as_ref())) => {
-                self.close_form(w, cx);
+                self.close_form(answer::CHANGED, w, cx);
             }
             _ => {}
         }

@@ -761,7 +761,10 @@ impl Tabs {
                 self.ensure_views(crate::views::Kind::Editor, window, cx)
                     .update(cx, |views, cx| views.open_picture(path, cx));
             }
-            Action::PlayVideo(path, click) => self.play_video(path, click, window, cx),
+            Action::PlayVideo(path, click) => {
+                self.ensure_views(crate::views::Kind::Editor, window, cx)
+                    .update(cx, |views, cx| views.play_video(path, click, cx));
+            }
             Action::UsePicture(picture, how) => self.use_picture(picture, how, window, cx),
             Action::ForegroundAcp => {
                 let Some((adapter, cwd)) = self

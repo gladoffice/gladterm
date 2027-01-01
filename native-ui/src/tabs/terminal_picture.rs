@@ -9,7 +9,6 @@ use crate::platform::{
     text::copied,
     transcript::picture::Picture,
 };
-use crate::views::{control::settle_within, player};
 use anyhow::{Context as _, Result, bail};
 use gpui::{ClipboardItem, Context, RenderImage, Window, prelude::*};
 use image::{ImageFormat, RgbaImage};
@@ -19,7 +18,7 @@ use std::{
     io::{self, Cursor, Read, Write as _},
     path::{Path, PathBuf},
     sync::Arc,
-    time::{Duration, Instant, SystemTime},
+    time::{Duration, SystemTime},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -263,49 +262,6 @@ impl Tabs {
             });
         })
         .detach();
-    }
-
-    /// Open a video that was pressed in Chat. It plays if it is ready soon and the
-    /// user did nothing else since. Otherwise it waits for its play button.
-    pub(super) fn play_video(
-        &mut self,
-        path: PathBuf,
-        click: Instant,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let wanted = player::wished(cx) == Some(click);
-        let view = self.ensure_views(crate::views::Kind::Editor, w, cx);
-        view.update(cx, |views, cx| views.open_picture(path, cx));
-        if !wanted {
-            return;
-        }
-        // The Editor comes to the front first, which can hide another one.
-        cx.defer_in(w, move |_, w, cx| {
-            player::wish(Some(click), cx);
-            let document = view.read(cx).current_document();
-            cx.spawn_in(w, async move |tabs, cx| {
-                // What loaded can be the version before a change.
-                for check in [true, false] {
-                    let left = player::SOON.saturating_sub(click.elapsed());
-                    if !settle_within(left, &view, |views, _| views.settled(), cx).await? {
-                        return Ok(());
-                    }
-                    if check {
-                        view.update(cx, |views, cx| views.check_document_change(cx));
-                    }
-                }
-                tabs.update_in(cx, |tabs, w, cx| {
-                    let there = w.is_window_active()
-                        && tabs.focused_views(w, cx).as_ref() == Some(&view)
-                        && view.read(cx).check_shown(&document).is_ok();
-                    if player::plays(player::wished(cx), click, Instant::now(), there) {
-                        view.update(cx, |views, cx| views.play_opened(cx));
-                    }
-                })
-            })
-            .detach();
-        });
     }
 
     fn save_picture_as(&mut self, picture: PictureSource, cx: &mut Context<Self>) {

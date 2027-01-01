@@ -6,7 +6,7 @@ use crate::{
     platform::transcript::picture::Picture,
     tabs::{Action, PictureSource, PictureUse},
     theme::Theme,
-    views::{ChatPicture, chat_picture, close_chat_pictures, player, redraw_chat_pictures},
+    views::{ChatPicture, chat_picture, close_chat_pictures, redraw_chat_pictures},
     worker::Pictures,
 };
 use gpui::{
@@ -288,7 +288,6 @@ impl Client {
     /// Show a picture of a message in the Editor. `play` starts a video.
     pub(crate) fn open_picture(&mut self, picture: Picture, play: bool, cx: &mut Context<Self>) {
         let click = (play && picture.is_video()).then(Instant::now);
-        player::wish(click, cx);
         let folder = match &picture {
             Picture::File { .. } => Ok(None),
             Picture::Kept { .. } => opened(cx).map(Some),

@@ -592,7 +592,6 @@ impl Tabs {
                 let which = Which::new(file, false, view)?;
                 self.edit_document(which, Use::Shown, order, w, cx, |v, _, _, cx| {
                     v.sound_length()?;
-                    views::player::wish(None, cx);
                     v.pause_sound(cx);
                     Ok(())
                 })

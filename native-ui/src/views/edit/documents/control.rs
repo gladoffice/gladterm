@@ -191,11 +191,6 @@ impl Views {
         self.documents.check.is_none()
     }
 
-    /// The page is there and has the latest version of its file.
-    pub(crate) fn settled(&self) -> bool {
-        self.picture_ready() && !matches!(self.page, None | Some(Load::Pending { .. }))
-    }
-
     /// All documents in the order of their tabs.
     pub(crate) fn documents_info(&self, place: &Place, cx: &App) -> Vec<DocumentInfo> {
         let (before, after) = self.documents.others.split_at(self.documents.active);
@@ -738,6 +733,7 @@ impl Views {
 
     /// Switch between the preview and the text or bytes, as in the toolbar.
     pub(crate) fn set_preview(&mut self, preview: bool, cx: &mut Context<Self>) -> Result<()> {
+        self.documents.plays = None;
         if !preview {
             self.show_preview = false;
             cx.notify();

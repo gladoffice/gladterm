@@ -1329,7 +1329,7 @@ impl Tabs {
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .child(header);
         let root = self.pane_bar(root, Some(item), None);
-        root.child(self.render_tool(item, rect, cx))
+        root.child(self.render_tool(item, rect, w, cx))
             .when(cx.has_active_drag(), |root| {
                 root.child(self.dock_drop_area(side, item, rect, cx))
             })
@@ -1578,6 +1578,7 @@ impl Tabs {
         &self,
         item: &Item,
         rect: Rect,
+        w: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<Div> {
         let prefs = cx.global::<crate::theme::Preferences>();
@@ -1621,7 +1622,7 @@ impl Tabs {
             Item::Builtin(..) => body.child(
                 self.docks.panes[item]
                     .view
-                    .update(cx, |v, cx| v.render_view(cx)),
+                    .update(cx, |v, cx| v.render_view(w, cx)),
             ),
         };
         let clicked = item.clone();

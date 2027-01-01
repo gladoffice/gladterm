@@ -384,6 +384,7 @@ impl Views {
                             .aria_toggled(selected.into())
                             .on_click(cx.listener(move |v, _, w, cx| {
                                 v.show_preview = preview;
+                                v.documents.plays = None;
                                 w.focus(&v.editor_focus, cx);
                                 cx.notify();
                             })),

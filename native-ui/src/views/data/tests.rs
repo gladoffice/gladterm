@@ -517,7 +517,17 @@ fn a_change_of_too_many_files_says_so() {
         assert!(doc.truncated);
         assert_eq!(doc.rows.len(), 1);
         assert!(doc.rows[0].text.contains("too many changes"));
+        assert!(doc.patch.unwrap().unlisted.is_some());
     }
+    // A message alone can be too long too.
+    let message = format!("Long\n\n{}", "word\n".repeat(BYTES / 4));
+    fs::write(root.join("message"), message).unwrap();
+    run_git(root, &["commit", "--allow-empty", "-qF", "message"]);
+    let history = load_view(root, None, View::History).unwrap();
+    let id = history.rows[0].commit.clone();
+    let doc = load_view(root, None, View::Diff(id)).unwrap();
+    assert!(doc.truncated && doc.rows.is_empty());
+    assert!(doc.patch.unwrap().unlisted.is_none());
 }
 
 #[test]

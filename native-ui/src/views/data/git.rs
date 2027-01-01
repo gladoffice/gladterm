@@ -495,6 +495,8 @@ pub(in crate::views) struct Patch {
     pub split: Vec<SplitLine>,
     pub highlights: Vec<Option<std::ops::Range<usize>>>,
     pub message: Vec<Row>,
+    /// Why the files are missing. Their list alone can exceed the limit.
+    pub unlisted: Option<&'static str>,
     pub files: Vec<Change>,
 }
 
@@ -738,6 +740,8 @@ fn patch(
 fn patch_document(root: &Path, text: &str, truncated: bool, commit: bool) -> Document {
     let mut patch = Patch::default();
     let mut clipped = truncated;
+    // Else a message alone exceeded the limit, and nobody knows the files.
+    let listed = !commit || text.contains('\0');
     let changes = if commit {
         let (message, rest) = text.split_once('\0').unwrap_or((text, ""));
         let (fields, text) = message.split_once("\n\n").unwrap_or((message, ""));
@@ -763,12 +767,11 @@ fn patch_document(root: &Path, text: &str, truncated: bool, commit: bool) -> Doc
     };
     let (raw, body) = match changes.split_once("\0\0") {
         Some(parts) => parts,
-        // The list of files alone was longer than the limit.
-        None if truncated => (
-            "",
-            tr("Git returned too many changes. Use Git in the terminal."),
-        ),
-        None => ("", ""),
+        None => {
+            let text = tr("Git returned too many changes. Use Git in the terminal.");
+            patch.unlisted = (truncated && listed).then_some(text);
+            ("", patch.unlisted.unwrap_or(""))
+        }
     };
     let mut records = raw.split_terminator('\0');
     let mut doc = lines(body, clipped);

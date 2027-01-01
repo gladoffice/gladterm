@@ -128,7 +128,7 @@ In GNOME, unsaved work holds back a logout, restart or shutdown that you start f
 | Desktop | What happens |
 |---|---|
 | GNOME | It asks as above, if GladTerm has an entry in the menu of applications. An AppImage without one is not listed. |
-| KDE Plasma on Wayland | It closes every window first, so GladTerm asks its usual questions. KDE offers to cancel the logout after 10 seconds. Recent versions log out after two more minutes. |
+| KDE Plasma on Wayland | It closes every window first, so GladTerm asks its usual questions. If a window is still open after 10 seconds, KDE offers to cancel the logout. Recent versions log out after two more minutes. |
 | Others, and KDE Plasma on X11 | Do not rely on a question. Save first. |
 
 These rules come from the source code of the desktops. Nobody has tried them in a real session yet. Nothing protects against a crash, a forced shutdown or a loss of power. A logout does not save the layout. Closing the window does, and [running agents](../agents.md#continuing-after-a-restart) save it about every 15 seconds.

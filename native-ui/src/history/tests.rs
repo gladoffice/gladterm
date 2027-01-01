@@ -1136,7 +1136,8 @@ fn index_files(home: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     let entries = fs::read_dir(home.join("index").join(index::VERSION)).unwrap();
     let mut files: Vec<_> = entries
         .map(|entry| entry.unwrap().path())
-        .map(|path| (path.clone(), fs::read(path).unwrap()))
+        // Another search can still write, and its temporary file goes away.
+        .filter_map(|path| Some((path.clone(), fs::read(path).ok()?)))
         .collect();
     files.sort();
     files

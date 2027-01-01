@@ -243,6 +243,7 @@ class FileMoves(ProjectDesktop):
             renamed = Path.cwd() / "src/index.rs"
             wait("file renamed", lambda: renamed.exists() and file_visible(2))
             self.assertFalse(self.source.exists())
+            at_rest()  # The dialog closes after the file has its new name.
             copy_path(1, renamed)
             choose(0, "rename", folder=True)
             keys("ctrl+c")

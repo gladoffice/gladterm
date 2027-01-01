@@ -758,18 +758,19 @@ mod tests {
                 password: PASSWORD,
                 hide_names: true,
             };
-            let (names, output) = (["note".into()], Path::new("packed"));
+            let (names, output) = (["note".into()], format!("packed.{}", format.extension()));
             RUN.take();
-            let made = compress(&from, &names, output, format, Level::Fast, Some(lock), &go);
+            let made = compress(
+                &from,
+                &names,
+                output.as_ref(),
+                format,
+                Level::Fast,
+                Some(lock),
+                &go,
+            );
             assert!(made.is_ok());
-            // 7-Zip adds the extension of the format to a name without one.
-            let packed = fs::read_dir(&from)
-                .unwrap()
-                .map(|entry| entry.unwrap().path());
-            let packed = packed
-                .into_iter()
-                .find(|path| !path.ends_with("note"))
-                .unwrap();
+            let packed = from.join(&output);
             let file = File::open(&packed).unwrap();
             let open =
                 |into: &Path, password| extract(&packed, &file, Kind::Members, into, password, &go);

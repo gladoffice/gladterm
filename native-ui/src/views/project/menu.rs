@@ -192,6 +192,7 @@ impl FolderMenu {
             }
             let path = SharedString::from(short_path(folder, home.as_deref()));
             let row = rows.push("", "", Some(Choice::Folder(folder.clone())));
+            row.target = Some(folder.clone());
             row.full = Some(path.clone());
             row.path = Some(path);
         }

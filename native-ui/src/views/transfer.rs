@@ -660,7 +660,9 @@ impl Views {
                         .iter()
                         .map(|(item, dest)| (item.path.as_path(), dest.as_deref()))
                         .collect::<Vec<_>>();
-                    v.broadcast_moves(&moved, cx);
+                    let items = result.completed.iter().map(|(item, _)| item);
+                    let folders = items.map(|item| (!item.link).then_some(item.is_dir));
+                    v.broadcast_moves(&moved, &folders.collect::<Vec<_>>(), cx);
                 }
                 if transfer {
                     // A command never takes away the way back that is offered.

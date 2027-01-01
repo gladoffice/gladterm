@@ -172,7 +172,9 @@ Para comparar versiones, las CLI sin modificar ejecutaron el mismo script contra
 | Advertencias de Codex | — | Una línea por cada una que Codex añade a su conversación una vez iniciado un turno, como un rechazo de su revisión automática |
 | Compactación | Sí | Sí |
 | Subagentes y tareas en segundo plano | Una línea por cada resultado. Detener un subagente también termina su solicitud. | Inicio de cada agente |
-| Imágenes y salidas largas | Nombre de la llamada. La salida se queda en el programa. | Igual |
+| Imágenes | Vistas previas pequeñas de las imágenes que el programa leyó o envió. Las que pegaste, solo si `claude` se escribió en un shell. | Nombre de la llamada |
+| Salidas largas | Nombre de la llamada. La salida se queda en el programa. | Igual |
+| Saltos de línea en mensajes y respuestas | Se conservan, como en el programa | Igual |
 | Conversación reanudada | Mensajes nuevos. Los anteriores solo si `claude` se escribió en un shell. | Mensajes nuevos |
 | `/compact`, `/init` y `/review` | Sí. Un comando como `/context` solo muestra su salida si `claude` se escribió en un shell. | Sí |
 | Comandos de shell `!` | Solo si `claude` se escribió en un shell | Sí |

@@ -106,6 +106,8 @@ gladterm skill --install claude
 gladterm skill --install codex
 ```
 
+更新GladTerm后，请再次运行该命令，安装新版的说明。它只会替换由GladTerm安装且无人改动过的文件。如果你编辑过自己的文件，请把智能体文件夹（通常是`~/.claude`或`~/.codex`）中的`skills/gladterm/SKILL.md`移到别处，然后重新安装，再把你的改动加到新文件里。
+
 ## 窗口与标签页
 
 ```sh
@@ -220,7 +222,7 @@ gladterm agent show ID --find "cursor offset"
 gladterm agent resume ID
 ```
 
-`--directory`指定的文件夹和`search edits`指定的文件可以是链接，也可以包含`..`。GladTerm会同时按给出的路径和不含链接的路径查找。网络文件夹内的链接不会被跟随。
+`--directory`指定的文件夹和`search edits`指定的文件可以是链接，也可以包含`..`。GladTerm会同时按给出的路径和不含链接的路径查找。网络文件夹有一秒钟时间告知其中的链接指向哪里。
 
 `agent resume`会拒绝在其他程序中仍然打开的对话，因为两个程序可能会损坏同一对话。如果GladTerm无法判断，请先关闭另一程序，再加上`--closed-elsewhere`。OpenCode或Antigravity的对话会通过ACP在对话视图中继续。
 

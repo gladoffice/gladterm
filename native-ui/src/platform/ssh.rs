@@ -41,18 +41,16 @@ impl Forward {
     }
 
     /// The ssh of Windows cannot make a socket file. A random address avoids
-    /// others in use. It keeps nobody out: every user of this computer can list
-    /// and open it, as `docs/windows.md` says.
+    /// others in use, and Windows picks a port that it did not reserve. This keeps
+    /// nobody out: every user of this computer can list and open it, as
+    /// `docs/windows.md` says.
     #[cfg(windows)]
     pub fn new() -> io::Result<Self> {
-        let [a, b, c, d, e] = gladterm_control::random()?;
-        let port = 0xc000 | u16::from_be_bytes([d, e]) & 0x3fff;
+        let [a, b, c] = gladterm_control::random()?;
+        let address = std::net::Ipv4Addr::new(127, a, b, c.clamp(1, 254));
+        let free = std::net::TcpListener::bind((address, 0))?.local_addr()?;
         Ok(Self {
-            path: format!(
-                "{}127.{a}.{b}.{}:{port}",
-                super::local::PORT,
-                c.clamp(1, 254)
-            ),
+            path: format!("{}{free}", super::local::PORT),
             child: Mutex::default(),
         })
     }
@@ -159,5 +157,17 @@ impl Forward {
         let session = Session(cmd.spawn()?);
         super::process::adopt(&session.0)?;
         Ok(session)
+    }
+}
+
+/// Hyper-V, WSL and Docker reserve blocks of ports that nobody else can open. See
+/// `netsh int ipv4 show excludedportrange tcp`.
+#[cfg(windows)]
+#[test]
+fn a_forward_never_gets_a_reserved_port() {
+    for _ in 0..2000 {
+        let forward = Forward::new().unwrap();
+        let address = forward.path().strip_prefix(super::local::PORT).unwrap();
+        std::net::TcpListener::bind(address).unwrap_or_else(|e| panic!("{address}: {e}"));
     }
 }

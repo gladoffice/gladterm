@@ -322,8 +322,13 @@ class FileViews(ProjectDesktop):
             x("mousemove", 120, 500, "mousedown", 1, "mousemove", 110, 480)
             x("mousemove", 200, 420, "mousemove", 60, 200, "mouseup", 1)
             keys("alt+c")
+            left = ["src", "file5.txt"]
+            wait("left column", lambda: clipboard().splitlines() == left)
+            x("mousemove", 120, 500, "mousedown", 1, "mousemove", 130, 480)
+            x("mousemove", 160, 420, "mousemove", 200, 200, "mouseup", 1)
+            keys("alt+c")
             everything = ["src", "file0.txt", "file5.txt", "file10.txt"]
-            wait("lines", lambda: clipboard().splitlines()[:1] == everything[:1])
+            wait("both columns", lambda: clipboard().splitlines() == everything)
             click(370, 340)
 
     def test_pictures_show_previews_and_sort_by_dimensions(self):

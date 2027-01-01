@@ -12,6 +12,15 @@ pub(super) struct Band {
     chosen: Vec<usize>,
 }
 
+impl Band {
+    /// A hand that shakes during a click draws nothing and selects nothing.
+    fn area(&self) -> Option<Bounds<Pixels>> {
+        let (start, end) = (&self.start, &self.end);
+        let area = Bounds::from_corners(start.min(end), start.max(end));
+        (area.size.width + area.size.height > px(4.)).then_some(area)
+    }
+}
+
 impl Views {
     /// The place of the list's contents in the window.
     pub(super) fn list_origin(&self) -> Point<Pixels> {
@@ -81,15 +90,16 @@ impl Views {
         let end = position - self.list_origin();
         let Some(band) = &mut self.band else { return };
         band.end = end;
-        let area = Bounds::from_corners(band.start.min(&end), band.start.max(&end));
         let lane = |x| lane_at(x, self.width.get(), lanes);
-        let columns = lane(area.left())..lane(area.right()) + 1;
-        let first = (area.top() / line).max(0.) as usize;
-        let last = (area.bottom() / line).max(0.) as usize;
-        let chosen: Vec<_> = (first..(last + 1).min(lines))
-            .flat_map(|line| columns.clone().map(move |lane| line * lanes + lane))
-            .filter(|&i| i < self.tree.len())
-            .collect();
+        let chosen = band.area().map_or_else(Vec::new, |area| {
+            let columns = lane(area.left())..lane(area.right()) + 1;
+            let first = (area.top() / line).max(0.) as usize;
+            let last = (area.bottom() / line).max(0.) as usize;
+            (first..(last + 1).min(lines))
+                .flat_map(|line| columns.clone().map(move |lane| line * lanes + lane))
+                .filter(|&i| i < self.tree.len())
+                .collect()
+        });
         cx.notify();
         if chosen == band.chosen {
             return;
@@ -108,10 +118,9 @@ impl Views {
     }
 
     pub(super) fn draw_band(&self, ui: UiColors) -> Option<Div> {
-        let band = self.band.as_ref()?;
-        let area = Bounds::from_corners(band.start.min(&band.end), band.start.max(&band.end));
+        let area = self.band.as_ref()?.area()?;
         let offset = self.tree_scroll.0.borrow().base_handle.offset();
-        (area.size.width + area.size.height > px(4.)).then(|| {
+        Some(
             div()
                 .absolute()
                 .left(area.left() + offset.x)
@@ -123,7 +132,25 @@ impl Views {
                 .bg(gpui::Rgba {
                     a: 0.15,
                     ..rgb(ui.accent)
-                })
-        })
+                }),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::point;
+
+    #[test]
+    fn a_rectangle_begins_after_a_few_pixels() {
+        let band = |x, y| Band {
+            start: point(px(10.), px(10.)),
+            end: point(px(x), px(y)),
+            kept: HashSet::new(),
+            chosen: Vec::new(),
+        };
+        assert!(band(11., 10.).area().is_none() && band(8., 12.).area().is_none());
+        assert_eq!(band(4., 12.).area().unwrap().left(), px(4.));
     }
 }

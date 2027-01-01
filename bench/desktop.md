@@ -157,10 +157,10 @@ The original experiment below used a previous checkout with Reader and its plugi
 
 ### Reproducing the benchmark
 
-From the repository root, follow the [build instructions](../README.md) to create release builds of `gladtermd` and `gladterm-ui`. On Linux you also need GTK 3 bindings and NumPy for the system Python, Xvfb, xauth, dbus-run-session, xdotool, libXtst, and Mesa's `lvp_icd.json`. The driver creates a private Xvfb display, temporary `HOME`, and session bus. It runs each client once by default. Pass client names in the desired order to repeat runs. If your CPU topology differs, choose other cores or omit `taskset`.
+From the repository root, follow the [build instructions](../README.md) to create release builds of `gladtermd` and `gladterm-ui`. On Linux you also need GTK 3 bindings and NumPy for the system Python, Xvfb, xauth, xdotool, libXtst, and Mesa's `lvp_icd.json`. Like all drivers with a window, this one runs inside [run.sh](../native-ui/tests/run.sh), which creates a private Xvfb display and a temporary `HOME`. It runs each client once by default. Pass client names in the desired order to repeat runs. If your CPU topology differs, choose other cores or omit `taskset`.
 
 ```bash
-taskset -c 0,2,4,6 /usr/bin/python3 bench/desktop.py gtk gpui gpui gtk
+taskset -c 0,2,4,6 native-ui/tests/run.sh bench/desktop.py gtk gpui gpui gtk
 ```
 
 The [driver at that commit](https://github.com/gladoffice/gladterm/blob/fae4d21b89de1928aa0c81ed18498dd6f64c340d/bench/desktop.py) repeats the same steps on both uninstrumented clients. Each gets a fresh `gladtermd` using the default engine and one 100×40 PTY on a 1600×1100 Xvfb display. GPUI uses software Vulkan with three llvmpipe threads. The clients differ in font size, padding, and rendering. This compares the overall cost of each client under software rendering. It cannot isolate the effects of framework, language, caching strategy, or widget implementation.
@@ -328,8 +328,8 @@ CPU frequencies were unlocked. During the second round, tests on other cores aff
 ### 100 tabs with GPUI and the default Alacritty daemon
 
 ```sh
-taskset -c 0,2,4,6,8,10 native-ui/tests/run.sh bench/tabs.py --tabs 100
-taskset -c 0,2,4,6,8,10 native-ui/tests/run.sh bench/tabs.py --tabs 100 --styles
+GLADTERM_ENGINE=alacritty taskset -c 0,2,4,6,8,10 native-ui/tests/run.sh bench/tabs.py --tabs 100
+GLADTERM_ENGINE=alacritty taskset -c 0,2,4,6,8,10 native-ui/tests/run.sh bench/tabs.py --tabs 100 --styles
 ```
 
 This test ran on 2026-12-14 on an i7-12700H under Linux with a private Xvfb display and software Vulkan. The daemon build allocated read buffers on demand. The table reports PSS in KiB and FD counts. The plain and styled runs used separate windows. Each styled tab had at least 3,744 runs of alternating colors. In both runs the driver used real keyboard shortcuts to switch tabs, typed a calculation, and verified that Bash returned 77.

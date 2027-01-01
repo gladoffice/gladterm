@@ -2,6 +2,7 @@
 """One private native window, real tabs, PTYs, foreground typing and hidden output."""
 
 import argparse
+import json
 import os
 import sys
 from contextlib import closing
@@ -9,8 +10,9 @@ from pathlib import Path
 from time import monotonic as now
 from time import sleep
 
+import private
 from daemon import Client, cpu_ms, memory, picture, report, resources, wait_until
-from desktop import ROOT, controls, keyboard, process, until, xdo
+from desktop import ROOT, controls, fit, keyboard, process, until, xdo
 from gui import cpu
 
 HOME = Path.home()
@@ -80,6 +82,8 @@ def exercise(api, server, gui, count, win, press, styles):
         )
 
     api.see(1, "ready>")
+    sleep(1)
+    fit(api, 1, win)
     sample("idle", 1)
     if not styles:
         type_keys("one")
@@ -168,7 +172,9 @@ def main():
     sock = HOME / "control"
     config = HOME / ".config/gladterm"
     config.mkdir(parents=True)
-    (config / "settings.json").write_text('{"close_tab":"keep","close_window":"keep"}')
+    engine = os.environ["GLADTERM_ENGINE"]
+    settings = {"close_tab": "keep", "close_window": "keep", "terminal_engine": engine}
+    (config / "settings.json").write_text(json.dumps(settings))
     (config / "startup.lua").write_text("""
 env.PS1 = "ready> "
 argv = {"/bin/bash","--noprofile","--norc","-i"}
@@ -185,7 +191,6 @@ argv = {"/bin/bash","--noprofile","--rcfile",os.getenv("HOME") .. "/init","-i"}
         )
     script = HOME / "paint"
     script.symlink_to(Path(__file__).resolve())
-    engine = os.environ["GLADTERM_ENGINE"]
     report(
         "config",
         daemon=str(args.daemon),
@@ -203,12 +208,14 @@ argv = {"/bin/bash","--noprofile","--rcfile",os.getenv("HOME") .. "/init","-i"}
                 controls() as (win, press, _, _),
             ):
                 exercise(api, server, gui, args.tabs, win, press, args.styles)
+                # Last, because asking starts worker threads in the service.
+                used = {api.engine(s["id"]) for s in api.call(op="list")["sessions"]}
+                assert used == {engine}, used
 
 
 if __name__ == "__main__":
-    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
-        sys.exit("Run via native-ui/tests/run.sh")
     if Path(sys.argv[0]).name == "paint":
         paint()
     else:
+        private.require()
         main()

@@ -1,14 +1,13 @@
 #!/usr/bin/python3
 """Measure a fresh daemon, Bash prompt and first visible prompt on a private X display."""
 
-import os
-import sys
 from contextlib import closing
 from pathlib import Path
 from statistics import median
 from time import monotonic as now
 
 import gi
+import private
 from daemon import Client, report
 from desktop import ROOT, process, until
 
@@ -60,6 +59,5 @@ argv = {"/bin/bash", "--noprofile", "--norc", "-i"}
 
 
 if __name__ == "__main__":
-    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
-        sys.exit("Run via native-ui/tests/run.sh")
+    private.require()
     main()

@@ -6,13 +6,13 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
 import termios
 from contextlib import closing, contextmanager
 from pathlib import Path
 from time import monotonic as now
 from time import sleep
 
+import private
 from daemon import Client, memory, report, wait_until
 
 HERE = Path(__file__).resolve()
@@ -69,13 +69,27 @@ def painter(commands):
             continue
         rate, start, variant = line.split()
         rate = int(rate)
-        stamps = []
+        times = []
         for i in range(rate * DURATION):
             frame = picture(i + 1, i + 1, variant)
             wait_until(float(start) + i / rate)
-            stamps.append(now())
+            times.append(now())
             os.write(1, frame)
-        Path("stamps").write_text(json.dumps(stamps))
+        Path("stamps.new").write_text(json.dumps(times))
+        Path("stamps.new").rename("stamps")
+
+
+def stamps(directory):
+    """Wait for the times of all frames. A busy computer can delay the last ones."""
+    path = directory / "stamps"
+    deadline = now() + 10
+    while not path.exists():
+        if now() > deadline:
+            raise TimeoutError("The producer never finished")
+        sleep(0.01)
+    times = json.loads(path.read_text())
+    path.unlink()
+    return times
 
 
 def calibrate(send):
@@ -139,7 +153,7 @@ def measure(name, rate, processes, send, serial, directory):
     if rate:
         send(f"{rate} {start} {name}")
     wait_until(start)
-    before = {k: cpu(p) for k, p in processes.items()}
+    before, sampled = {k: cpu(p) for k, p in processes.items()}, now()
     metrics = {}
     if rate:
         seen = {}
@@ -156,15 +170,18 @@ def measure(name, rate, processes, send, serial, directory):
                 seen[value] = samples[-1]
                 last = value
             sleep(0.003)
-        stampfile = directory / "stamps"
-        stamps = json.loads(stampfile.read_text())
-        stampfile.unlink()
-        latency = sorted((t - stamps[i - 1]) * 1000 for i, t in seen.items())
-        ages = sorted((t - stamps[i - 1]) * 1000 for i, t in zip(values, samples) if i)
+    else:
+        wait_until(start + DURATION)
+    after, seconds = {k: cpu(p) for k, p in processes.items()}, now() - sampled
+    cpu_pct = {k: round((after[k] - before[k]) * 100 / seconds, 2) for k in processes}
+    if rate:
+        times = stamps(directory)
+        latency = sorted((t - times[i - 1]) * 1000 for i, t in seen.items())
+        ages = sorted((t - times[i - 1]) * 1000 for i, t in zip(values, samples) if i)
         metrics = {
             "visible": len(seen),
             "held_p95_ms": round(ages[int(0.95 * (len(ages) - 1))], 2),
-            "produced": len(stamps),
+            "produced": len(times),
             "age_ms": [
                 round(latency[int((len(latency) - 1) * p)], 2) for p in (0.5, 0.95)
             ],
@@ -172,12 +189,6 @@ def measure(name, rate, processes, send, serial, directory):
                 max(b - a for a, b in itertools.pairwise(samples)) * 1000, 2
             ),
         }
-    else:
-        wait_until(start + DURATION)
-    cpu_pct = {
-        k: round((cpu(p) - before[k]) * 100 / DURATION, 2) for k, p in processes.items()
-    }
-    if rate:
         sleep(0.3)
         if serial() != rate * DURATION:
             raise RuntimeError("last frame missing")
@@ -238,30 +249,6 @@ if __name__ == "__main__":
     if "--paint" in sys.argv:
         with (Path.home() / "paint-input").open() as commands:
             painter(commands)
-    elif "--inside" in sys.argv:
-        run(Path.home())
     else:
-        with tempfile.TemporaryDirectory() as home:
-            subprocess.run(
-                [
-                    "xvfb-run",
-                    "-a",
-                    "-s",
-                    "-screen 0 1600x1100x24",
-                    sys.executable,
-                    str(HERE),
-                    "--inside",
-                    *sys.argv[1:],
-                ],
-                check=True,
-                env={
-                    "HOME": home,
-                    "LANG": "C.UTF-8",
-                    "PATH": os.environ["PATH"],
-                    "GDK_BACKEND": "x11",
-                    "GLADTERM_UPDATE_PORT": "0",
-                    "PIPEWIRE_REMOTE": "none",
-                    "PULSE_SERVER": "unix:/dev/null",
-                    "ALSA_CONFIG_PATH": "/dev/null",
-                },
-            )
+        private.require()
+        run(Path.home())

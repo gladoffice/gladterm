@@ -91,13 +91,16 @@ impl Lists {
         }
     }
 
-    fn follow(&mut self, from: &Path, to: &Path) {
-        let new = |mark: &Bookmark| {
-            let path = relocated(&mark.path, (from, Some(to)));
-            // JSON cannot hold a name that is not UTF-8.
-            path.filter(|path| path.to_str().is_some())
-        };
-        for marks in [&mut self.folders, &mut self.files] {
+    /// `folder` tells what moved, if that is known.
+    fn follow(&mut self, from: &Path, to: &Path, folder: Option<bool>) {
+        for (marks, folders) in [(&mut self.folders, true), (&mut self.files, false)] {
+            let new = |mark: &Bookmark| {
+                // One of the other kind was for something that is gone.
+                let goes = |folder| folder == (folders || mark.path != from);
+                let path = relocated(&mark.path, (from, Some(to)));
+                // JSON cannot hold a name that is not UTF-8.
+                path.filter(|path| folder.is_none_or(goes) && path.to_str().is_some())
+            };
             // A bookmark at the destination was for something that is gone.
             let taken: HashSet<_> = marks.iter().filter_map(new).collect();
             marks.retain(|mark| !taken.contains(&mark.path));
@@ -244,7 +247,9 @@ pub(super) fn relocate(moves: &[Relocation<'_>], cx: &mut Context<Views>) {
     if !moves.is_empty() {
         let follow = move |lists: &mut Lists| {
             for (from, to) in &moves {
-                lists.follow(from, to);
+                // It can have moved on since then.
+                let folder = to.metadata().ok().map(|to| to.is_dir());
+                lists.follow(from, to, folder);
             }
         };
         save(follow, Views::bookmark_failed, cx);
@@ -623,7 +628,7 @@ mod tests {
             folders: vec![mark("old"), mark("other"), mark("old/sub")],
             files: vec![mark("old/a"), mark("older"), mark("new/a")],
         };
-        lists.follow(&root.join("old"), &root.join("new"));
+        lists.follow(&root.join("old"), &root.join("new"), Some(true));
         let root = root.as_path();
         let folders = ["new", "other", "new/sub"].map(|name| root.join(name));
         assert_eq!(paths(&lists.folders), folders);
@@ -632,10 +637,34 @@ mod tests {
         let files = ["new/a", "older"].map(|name| root.join(name));
         assert_eq!(paths(&lists.files), files);
         lists.files.insert(0, mark("last/a"));
-        lists.follow(&root.join("new"), &root.join("last"));
+        lists.follow(&root.join("new"), &root.join("last"), None);
         let files = ["last/a", "older"].map(|name| root.join(name));
         assert_eq!(paths(&lists.files), files);
         assert_eq!(lists.files[0].name.as_deref(), Some("old/a"));
+    }
+
+    #[test]
+    fn only_bookmarks_of_what_moved_go_along() {
+        let root = std::env::temp_dir();
+        let marks = || {
+            let mark = |name| Bookmark {
+                path: root.join(name),
+                name: None,
+            };
+            vec![mark("a"), mark("b"), mark("a/c")]
+        };
+        let lists = Lists {
+            folders: marks(),
+            files: marks(),
+        };
+        let (a, b) = (root.join("a"), root.join("b"));
+        let (mut file, mut folder) = (lists.clone(), lists.clone());
+        file.follow(&a, &b, Some(false));
+        assert_eq!(file.folders, lists.folders);
+        assert_eq!(paths(&file.files), [&b, &a.join("c")]);
+        folder.follow(&a, &b, Some(true));
+        assert_eq!(paths(&folder.folders), [&b, &b.join("c")]);
+        assert_eq!(paths(&folder.files), [&a, &b, &b.join("c")]);
     }
 
     #[test]

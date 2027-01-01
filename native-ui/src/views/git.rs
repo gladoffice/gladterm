@@ -51,14 +51,6 @@ impl Panel {
         self.source.is_some() || self.blame.is_some()
     }
 
-    /// A failed page of the history stays for the way back, but other views work.
-    fn shown_failure(&self, mode: &Mode) -> Option<&String> {
-        let history = *mode == Mode::History && self.blame.is_none();
-        self.failure
-            .as_ref()
-            .filter(|_| history || self.source.is_some())
-    }
-
     pub(super) fn clear(&mut self) {
         *self = Self {
             draft: self.draft.take(),
@@ -73,20 +65,6 @@ impl Panel {
         let message = |patch: &Patch| !patch.message.is_empty();
         self.files || doc.rows.is_empty() && doc.patch.as_deref().is_some_and(message)
     }
-}
-
-#[test]
-fn a_failed_page_of_the_history_is_no_error_of_another_view() {
-    let mut panel = Panel {
-        failure: Some("late".into()),
-        ..Default::default()
-    };
-    assert!(panel.shown_failure(&Mode::Worktree).is_none());
-    assert!(panel.shown_failure(&Mode::Commit("id".into())).is_none());
-    assert!(panel.shown_failure(&Mode::History).is_some());
-    // Staging can fail in Source Control, whatever it covers.
-    panel.source = Some(Default::default());
-    assert!(panel.shown_failure(&Mode::Worktree).is_some());
 }
 
 /// A row that the keyboard can select, with what a screen reader says.
@@ -341,7 +319,7 @@ impl Views {
                         }
                         Err(error) => {
                             history.next = None;
-                            views.git_panel.failure = Some(error);
+                            history.failure = Some(error);
                         }
                     }
                     cx.notify();
@@ -389,7 +367,7 @@ impl Views {
         .flex_1()
         .min_h_0();
         let mut footer = status_bar(ui, cx).text_color(rgb(ui.muted));
-        if let Some(error) = &self.git_panel.failure {
+        if let Some(error) = &history.failure {
             footer = footer
                 .child(
                     button(ui, "Refresh", false).on_click(cx.listener(|views, _, _, cx| {

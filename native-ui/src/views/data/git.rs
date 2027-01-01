@@ -260,6 +260,8 @@ pub(in crate::views) struct History {
     pub graph: Vec<Node>,
     pub columns: usize,
     pub next: Option<Cursor>,
+    /// Why older commits did not load.
+    pub failure: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]

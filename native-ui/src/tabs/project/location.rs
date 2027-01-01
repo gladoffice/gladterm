@@ -7,7 +7,7 @@ use crate::{
     i18n::{shortcut, tr},
     theme::Theme,
     views::{
-        Follow, Views,
+        self, Follow, Views,
         bookmarks::{self, List},
         project::{
             Choice,
@@ -21,12 +21,16 @@ use gpui::{
     App, Context, Div, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, Task, Window, div,
     prelude::*, rgb,
 };
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 #[derive(Default)]
 pub(super) struct Location {
     pub(super) source: Follow,
-    assigned: Option<String>,
+    /// The path that the program put into the field.
+    pub(super) assigned: Option<String>,
     following: Option<Task<()>>,
     picker: Option<Task<()>>,
     pub(super) menu: Option<FolderMenu>,
@@ -46,6 +50,16 @@ impl Location {
     /// Whether the program put this folder in the field.
     pub(super) fn assigned(&self, text: &str) -> bool {
         self.assigned.as_deref() == Some(text)
+    }
+
+    /// What the field says, read like the address of Files.
+    pub(super) fn typed<'a>(&self, text: &'a str) -> &'a Path {
+        views::typed(text, self.assigned.as_deref().unwrap_or_default())
+    }
+
+    /// The folder in the field. Nothing there is relative to another folder.
+    pub(super) fn folder(&self, text: &str) -> PathBuf {
+        views::resolve(Path::new(""), self.typed(text)).unwrap_or_default()
     }
 
     /// Whether the user chose this folder instead of a terminal.
@@ -416,4 +430,26 @@ impl SearchWindow {
             });
         }));
     }
+}
+
+#[test]
+fn a_folder_reads_like_the_address_of_files() {
+    let home = std::env::home_dir().unwrap();
+    let mut place = Location::default();
+    assert_eq!(place.folder("~"), home);
+    assert_eq!(place.folder(" ~/my src\n"), home.join("my src"));
+    #[cfg(windows)]
+    assert_eq!(place.folder(r"~\src"), home.join("src"));
+    assert_eq!(place.folder("\t/work "), Path::new("/work"));
+    for text in ["", " ", "src", "./src", "~backup"] {
+        assert!(!place.folder(text).is_absolute(), "{text}");
+    }
+    // The next search starts with what this one has understood.
+    let typed = place.typed(" /work \n").to_str().unwrap().to_owned();
+    assert_eq!(typed, "/work");
+    place.assigned = Some(typed.clone());
+    assert_eq!(place.folder(&typed), Path::new("/work"));
+    place.assigned = Some("/work ".into());
+    assert_eq!(place.typed("/work "), Path::new("/work "));
+    assert_eq!(place.folder("/work "), Path::new("/work "));
 }

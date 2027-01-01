@@ -150,7 +150,7 @@ impl Navigation {
     }
 }
 
-pub(super) fn resolve(root: &Path, input: &Path) -> Result<PathBuf, String> {
+pub(crate) fn resolve(root: &Path, input: &Path) -> Result<PathBuf, String> {
     if input.as_os_str().is_empty() {
         return Err(tr("Enter a folder path.").into());
     }
@@ -170,7 +170,7 @@ pub(super) struct Folder {
 
 /// The path in an address field. Copied text often has spaces or a line break
 /// around it. A field that nobody changed keeps a name that ends in a space.
-fn typed<'a>(text: &'a str, shown: &str) -> &'a Path {
+pub(crate) fn typed<'a>(text: &'a str, shown: &str) -> &'a Path {
     Path::new(if text == shown { text } else { text.trim() })
 }
 
@@ -956,6 +956,11 @@ mod tests {
         assert_eq!(
             resolve(root, Path::new("~backup")).unwrap(),
             root.join("~backup")
+        );
+        #[cfg(windows)]
+        assert_eq!(
+            resolve(root, Path::new("~\\src")).unwrap(),
+            std::env::home_dir().unwrap().join("src")
         );
         assert_eq!(resolve(root, Path::new("/tmp")).unwrap(), Path::new("/tmp"));
         assert!(resolve(root, Path::new("")).is_err());

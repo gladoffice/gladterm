@@ -95,6 +95,7 @@ impl Search {
         } = &self.location;
         match waiting.as_ref().unwrap_or(source) {
             Follow::Fixed if error.is_none() => Some(text(&self.folder, cx))
+                .map(|text| self.location.typed(&text).display().to_string())
                 .filter(|path| !path.is_empty())
                 .map(Place::Folder),
             Follow::Active => Some(Place::Active),

@@ -505,6 +505,22 @@ def exercise(front, accept, ssh_pid):
             wait("both parts", lambda: clipboard() == PARTS)
             wait("no helper", lambda: helpers() == 0)
 
+            # The list of encodings takes its keys before the tree and the text.
+            row("gbk.txt").do_action(0)
+            wait("GBK", lambda: shown() == GBK.decode("gbk"))
+            choices = lambda: find(Atspi.Role.TOGGLE_BUTTON, "Big5")
+            press("Change Encoding")
+            wait("the list", choices)
+            x("key", "Down", "Up", "Escape")
+            wait("no list", lambda: not choices())
+            assert shown() == GBK.decode("gbk"), "Escape closed the file"
+            press("Change Encoding")
+            wait("the list", choices)
+            # GB18030 comes after GBK, and Big5 after it.
+            x("key", "Down", "Down", "Return")
+            wait("the chosen encoding", lambda: shown() == GBK.decode("big5"))
+            assert not choices() and in_text()
+
             # Another encoding needs nothing from the host.
             row("gbk.txt").do_action(0)
             wait("GBK", lambda: "中文编码" in shown())

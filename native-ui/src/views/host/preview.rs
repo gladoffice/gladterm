@@ -6,6 +6,7 @@ use crate::{
     i18n::{shortcut, tr},
     platform::shortcuts::match_step,
     project_search::pattern,
+    speech::Spoken,
     tabs::{Route, path_end},
     theme::UiColors,
     views::{
@@ -25,10 +26,28 @@ use futures_util::{
 };
 use gladterm_control::files::{MOST, START};
 use gpui::{
-    Context, Div, Entity, FocusHandle, KeyDownEvent, Modifiers, Stateful, Subscription, Task,
-    Window, div, prelude::*, px, relative, rgb,
+    Context, Div, Entity, FocusHandle, KeyDownEvent, Modifiers, ScrollHandle, Stateful,
+    Subscription, Task, Window, div, prelude::*, px, relative, rgb,
 };
 use std::io;
+
+/// The open list of encodings, and the row that Return takes.
+pub(super) struct Encodings {
+    cursor: usize,
+    scroll: ScrollHandle,
+}
+
+/// Text on a host is only read, so a byte order mark is no choice.
+fn encodings() -> impl Iterator<Item = Encoding> {
+    let plain = |encoding: &Encoding| encoding.without_bom() == *encoding;
+    Encoding::ALL.iter().copied().filter(plain)
+}
+
+/// The next row, from the last one to the first and back.
+fn moved(cursor: usize, up: bool) -> usize {
+    let count = encodings().count();
+    (cursor + if up { count - 1 } else { 1 }) % count
+}
 
 /// Of a longer text only the start is shown.
 const TEXT: usize = 4 * 1024 * 1024;
@@ -244,7 +263,7 @@ impl HostView {
             self.file_error = None; // It told about the file that leaves.
             self.viewport = Viewport::default();
             self.drop_find(cx);
-            self.encodings = false;
+            self.encodings = None;
         }
         let as_text = |file: &Shown| file.picture.is_some() && !file.pictured;
         let source = got.text.is_some() && old.as_ref().is_some_and(as_text);
@@ -304,8 +323,55 @@ impl HostView {
         }));
     }
 
+    fn open_encodings(&mut self, now: Encoding) {
+        let cursor = encodings().position(|encoding| encoding == now.without_bom());
+        let scroll = ScrollHandle::new();
+        let cursor = cursor.unwrap_or(0);
+        scroll.scroll_to_item(cursor);
+        self.encodings = Some(Encodings { cursor, scroll });
+    }
+
+    /// The open list takes its keys before the text, the tree and the button.
+    pub(super) fn encoding_key(
+        &mut self,
+        e: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let find = self.find.as_ref();
+        if self.code().is_none()
+            || e.keystroke.modifiers != Modifiers::default()
+            || e.prefer_character_input
+            || find.is_some_and(|find| find.input.read(cx).canceling_composition())
+        {
+            return;
+        }
+        let Some(list) = &mut self.encodings else {
+            return;
+        };
+        let key = e.keystroke.key.as_str();
+        match key {
+            "up" | "down" => {
+                list.cursor = moved(list.cursor, key == "up");
+                list.scroll.scroll_to_item(list.cursor);
+            }
+            // The key that opened the list can still be down.
+            "enter" if e.is_held => {}
+            "enter" => {
+                if let Some(encoding) = encodings().nth(list.cursor) {
+                    self.choose_encoding(encoding, cx);
+                    w.focus(&self.text_focus, cx);
+                }
+            }
+            "escape" => self.encodings = None,
+            _ => return,
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+
     fn choose_encoding(&mut self, encoding: Encoding, cx: &mut Context<Self>) {
-        self.encodings = false;
+        self.encodings = None;
         self.file_error = None;
         cx.notify();
         let Some(file) = &mut self.file else {
@@ -482,10 +548,17 @@ impl HostView {
             .children(failed.map(|text| notice(ui, text)))
     }
 
-    fn encoding_list(&self, now: Encoding, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let plain = |encoding: &&Encoding| encoding.without_bom() == **encoding;
-        let rows = Encoding::ALL.iter().filter(plain).map(|&encoding| {
-            let row = choice(encoding, now.without_bom() == encoding, cx);
+    fn encoding_list(
+        &self,
+        list: &Encodings,
+        now: Encoding,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let scroll = &list.scroll;
+        let rows = encodings().enumerate().map(|(at, encoding)| {
+            let marked = at == list.cursor;
+            let row = choice(encoding, now.without_bom() == encoding, marked, cx);
+            let row = row.said_when(marked, encoding.label());
             row.on_click(cx.listener(move |view, _, w, cx| {
                 view.choose_encoding(encoding, cx);
                 w.focus(&view.text_focus, cx);
@@ -495,7 +568,9 @@ impl HostView {
             .id("host-encoding-list")
             .min_h_0()
             .overflow_y_scroll()
-            .children(rows);
+            .track_scroll(scroll)
+            .children(rows)
+            .children(crate::scrollbar::vertical(scroll, cx));
         crate::context_menu::popup(cx)
             .id("host-encodings")
             .occlude()
@@ -506,10 +581,10 @@ impl HostView {
             .w(px(224.))
             .max_w_full()
             .on_mouse_down_out(cx.listener(|view, _, _, cx| {
-                view.encodings = false;
+                view.encodings = None;
                 cx.notify();
             }))
-            .child(crate::scrollbar::Panel(list))
+            .child(list)
     }
 
     pub(super) fn preview(&self, file: &Shown, ui: UiColors, cx: &Context<Self>) -> Div {
@@ -537,7 +612,7 @@ impl HostView {
                         if let Some(file) = &mut view.file {
                             file.pictured = picture;
                         }
-                        view.encodings = false;
+                        view.encodings = None;
                         cx.notify();
                     }))
             };
@@ -547,14 +622,22 @@ impl HostView {
         }
         let mut open = None;
         if let (Some((encoding, _)), Some(_)) = (&file.text, file.code()) {
+            let now = *encoding;
             let choose = tool("Change Encoding", div().child(encoding.label()), ui)
                 .w_auto()
                 .px_1()
-                .aria_expanded(self.encodings)
-                .on_click(cx.listener(|view, _, _, cx| {
-                    view.encodings = !view.encodings;
+                .aria_expanded(self.encodings.is_some());
+            let choose = crate::button::opener(
+                choose,
+                self.encodings.is_some(),
+                cx.listener(move |view, _, _, cx| {
+                    match view.encodings {
+                        Some(_) => view.encodings = None,
+                        None => view.open_encodings(now),
+                    }
                     cx.notify();
-                }));
+                }),
+            );
             let search = crate::icons::search()
                 .size(px(15.))
                 .text_color(rgb(ui.text));
@@ -563,7 +646,10 @@ impl HostView {
             let copy = tool("Copy", crate::icon!("copy", 15.), ui)
                 .on_click(cx.listener(|view, _, _, cx| view.copy_text(cx)));
             bar = bar.child(choose).child(find).child(copy);
-            open = self.encodings.then(|| self.encoding_list(*encoding, cx));
+            open = self
+                .encodings
+                .as_ref()
+                .map(|list| self.encoding_list(list, now, cx));
         }
         let close = tool("Close", crate::icon!("x", 15.), ui);
         let bar = bar.child(close.on_click(cx.listener(|view, _, _, cx| {
@@ -607,6 +693,14 @@ mod tests {
     use super::*;
     use async_io::{Timer, block_on};
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn the_arrows_go_round_the_encodings() {
+        let last = encodings().count() - 1;
+        assert!(last > 1);
+        assert_eq!([moved(0, false), moved(last, false)], [1, 0]);
+        assert_eq!([moved(1, true), moved(0, true)], [0, last]);
+    }
 
     #[test]
     fn a_file_waits_for_a_place_until_another_ends() {

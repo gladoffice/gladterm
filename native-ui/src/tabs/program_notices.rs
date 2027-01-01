@@ -6,7 +6,7 @@ use crate::wire;
 use gladterm_control::{commands::notification::Urgency, permission::Caller};
 use gpui::{Context, Entity, Task, Window};
 use serde::Deserialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 #[derive(Deserialize)]
 #[serde(tag = "name", rename_all = "lowercase")]
@@ -50,7 +50,7 @@ impl Service {
     }
 }
 
-struct Shown {
+pub(super) struct Shown {
     service: Service,
     session: u64,
     /// As the service counts.
@@ -77,6 +77,16 @@ impl ProgramNotices {
     fn connected(&mut self, service: &Service) {
         self.shown
             .retain(|s| s.service.path != service.path || s.service == *service);
+    }
+
+    /// These messages go to another window, which answers their programs.
+    pub(super) fn release(&mut self, messages: &[u64]) -> Vec<Shown> {
+        let goes = |s: &mut Shown| messages.contains(&s.message);
+        self.shown.extract_if(.., goes).collect()
+    }
+
+    pub(super) fn receive(&mut self, shown: Vec<Shown>) {
+        self.shown.extend(shown);
     }
 
     pub(super) fn messages_of(&self, terminals: &[(Service, u64)]) -> Vec<u64> {
@@ -235,21 +245,6 @@ impl Tabs {
         }
     }
 
-    /// These terminals go to another window, which does not know their messages.
-    pub(super) fn dismiss_program_notices(&mut self, panes: &HashSet<u64>, cx: &mut Context<Self>) {
-        let pages = self.pages.iter().filter(|(key, _)| panes.contains(key));
-        let terminals: Vec<_> = pages
-            .map(|(_, page)| (Service::of(page.read(cx)), page.read(cx).view.id))
-            .collect();
-        let messages = self.program_notices.messages_of(&terminals);
-        for message in &messages {
-            self.take_back_notification(*message, cx);
-        }
-        self.clear_notifications(&messages, cx);
-        // Now, while this window can still tell the service.
-        self.close_program_notices(cx);
-    }
-
     /// The user opened a message. It can belong to a program.
     pub(super) fn program_notice_opened(&mut self, message: u64, cx: &Context<Self>) {
         let shown = &mut self.program_notices.shown;
@@ -342,6 +337,17 @@ mod tests {
         notices.connected(&service("a", "new"));
         assert_eq!(notices.shown.len(), 1);
         assert!(notices.take(&b, 1, 1).is_some());
+
+        // In another window the program can still take its notification back.
+        let mut old = ProgramNotices {
+            shown: vec![shown("a", 1), shown("a", 2)],
+            ..Default::default()
+        };
+        let mut new = ProgramNotices::default();
+        new.receive(old.release(&[11, 99]));
+        let a = service("a", "old");
+        assert!(old.take(&a, 1, 1).is_none() && old.take(&a, 2, 1).is_some());
+        assert_eq!(new.take(&a, 1, 1).unwrap().message, 11);
     }
 }
 

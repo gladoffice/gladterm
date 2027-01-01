@@ -130,7 +130,7 @@ GladTerm创建设置文件夹时会添加简短的`AGENTS.md`和`CLAUDE.md`，�
 - 在[外观](../theme.md)中分别选择**颜色模式**（Alt+4）、**配色方案**（Alt+1）、**终端主题**（Alt+7）和**编辑器主题**（Alt+6）。**始终使用配色方案背景**使终端和编辑器窗格都使用窗口背景。[离线比较配色组合](../color-study.html)。**编辑颜色**（Alt+8）可[导入和导出](../theme.md#save-and-exchange-colors)VS Code、Zed、iTerm2、Ghostty等应用的主题。**文件图标主题**可更改文件和编辑器中的图标，并[导入VS Code图标扩展](../theme.md#file-icon-themes)。**背景不透明度**和**背景模糊**（Alt+5）可以让桌面透过窗口显示。
 - **搜索**（Ctrl+0）让你[管理本地文件索引](index.md)、排除文件夹和启用自动更新。**重置**（Alt+R）清除搜索窗口[上次输入的内容和筛选条件](terminal.md#what-search-remembers)。更改立即生效。
 - **工具与通知**提供[弹窗、提示音和应用图标上的通知计数](workspace.md#desktop-notifications-and-sound)设置。下方可以设置[截图](terminal.md#save-a-screenshot)的保存文件夹。
-- **关于与更新**显示安装的版本，并提供主页、文档和GitHub仓库的链接。选中版本号即可在浏览器中打开发行页面。**检查更新**控制是否[每日检查新版本](README.md#update-notices)，点击**立即检查**可立即查询。JSON键为`check_updates`（布尔值，默认开启）。**重启窗口**和**重启服务**用于[启动已安装的版本](README.md#restart-after-an-update)。正在运行的服务与已安装的版本不同时，会显示提示。
+- **关于与更新**显示安装的版本，并提供主页、文档和GitHub仓库的链接。选中版本号即可在浏览器中打开发行页面。**NOTICE.md**列出随附的第三方软件，**FFmpeg**打开随附FFmpeg的许可证。**检查更新**控制是否[每日检查新版本](README.md#update-notices)，点击**立即检查**可立即查询。JSON键为`check_updates`（布尔值，默认开启）。**重启窗口**和**重启服务**用于[启动已安装的版本](README.md#restart-after-an-update)。正在运行的服务与已安装的版本不同时，会显示提示。
 - 在**终端**（Ctrl+3）中调整**滚轮行数**，也可以启用**右键复制或粘贴**。**Shift+right-click**可打开菜单。
 - 终端页面中的**插件条高度**设置终端下方留给[插件](../worker.md#plugins-in-folders-experimental)的空间。JSON键是`plugin_strip_height`（24至96像素，默认48）。
 - 在终端页面选择**光标形状**。使用**实心方块**时，光标下方的字符会以终端背景色绘制。使用**空心方块**和**竖线**时，字符本身不变。程序可以覆盖光标形状或隐藏光标。**总是闪烁**默认关闭，只影响有焦点的终端。对应的JSON键为`cursor_shape`（`solid_block`、`hollow_block`或`vertical_bar`）和`always_blink`（布尔值）。
@@ -143,7 +143,7 @@ GladTerm创建设置文件夹时会添加简短的`AGENTS.md`和`CLAUDE.md`，�
 
 选择设置侧栏底部的**重置全部**或按**Alt+Shift+R**。确认后会恢复所有偏好设置和快捷键，丢弃未保存的编辑，但保留主机、修改过和自定义的智能体、已安装的插件及会话。[文件夹插件](../worker.md#plugins-in-folders-experimental)会被关闭，之后可以重新开启。对话框默认选中**取消**。按**Esc**取消，或按**Tab**后再按**回车**确认。
 
-按**Ctrl+F**并在侧栏输入文字，可以按标签、描述或关键词筛选所有页面。可以使用英语或当前界面语言。按**回车**或点击放大镜即可跳到最匹配的结果。清除查询可返回分组布局。信息按钮可显示说明。
+按**Ctrl+F**并在侧栏输入文字，可以按标签、描述或关键词筛选所有页面。可以使用英语或当前界面语言。按**回车**或点击放大镜即可跳到最匹配的结果。清除查询可返回分组布局。信息按钮（**Alt+I**）可显示说明。它旁边的按钮（**Alt+S**）打开当前页面的JSON文件，在**插件**页面则打开文件夹。**搜索**页面没有这个按钮。
 
 ### 编辑settings.json
 

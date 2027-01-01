@@ -30,13 +30,30 @@ L’hôte doit être sous Linux ou macOS. L’application de bureau peut fonctio
 Les onglets locaux et distants peuvent partager une fenêtre. Vérifiez la destination SSH dans le titre de l’onglet avant de saisir du texte. **Ctrl+Shift+T** ouvre un shell sur l’hôte actif. **Ctrl+Shift+O** répertorie les sessions de cet hôte. Pour revenir, ouvrez Hôtes et choisissez **Sessions** à côté de **Cet ordinateur** ou de **Socket de démarrage**.
 
 - En mode observation, le contrôleur fixe la taille de grille et la position de défilement. Vous pouvez copier du texte. Demandez au contrôleur de choisir **Libérer**, puis sélectionnez **Contrôler**. Un changement de contrôleur peut redimensionner et redessiner une TUI. Un onglet d’observation ne modifie pas les autres sessions ni les nouveaux shells.
-- Les shells utilisent les chemins de l’hôte. Fichiers, l’éditeur, Git et les brouillons de chat non envoyés restent sur l’ordinateur client. Pour travailler avec des fichiers distants, [montez un projet sur l’ordinateur client](#open-a-mounted-remote-folder). Pour le [chat structuré](../remote.md#pick-up-a-running-claude-code-or-codex-session), démarrez une session Claude Code ou Codex gérée sur l’hôte et utilisez le sélecteur d’hôtes de l’application de bureau.
+- Les shells utilisent les chemins de l’hôte. Fichiers, l’éditeur, Git et les brouillons de chat non envoyés restent sur l’ordinateur client. Pour lire un fichier de l’hôte, [consultez-le sur place](#look-at-files-on-the-host). Pour travailler avec des fichiers distants, [montez un projet sur l’ordinateur client](#open-a-mounted-remote-folder). Pour le [chat structuré](../remote.md#pick-up-a-running-claude-code-or-codex-session), démarrez une session Claude Code ou Codex gérée sur l’hôte et utilisez le sélecteur d’hôtes de l’application de bureau.
 - Une fenêtre partage sa connexion SSH entre les onglets qui utilisent cette destination. Détacher le dernier onglet libère le tunnel, sauf si **Sessions** affiche encore cet hôte. Fermez Sessions ou passez à un autre hôte. Après une coupure, utilisez **F5** ou **Reconnecter** dans le volet déconnecté. Examinez l’écran avant de reprendre. Les saisies mises en file d’attente ne sont jamais rejouées.
 - `hosts.json` dans le [répertoire de configuration de l’application de bureau](configuration.md) stocke les destinations et chemins de sockets. OpenSSH gère les clés et la confiance. **Oublier** retire le profil et laisse les connexions actives tourner. Déconnectez cet hôte dans toutes les fenêtres avant de changer son socket.
 
+## Consulter les fichiers de l’hôte
+
+**Fichiers sur l’hôte** affiche le projet d’un terminal SSH sans montage. Il est en lecture seule. Choisissez-le dans le menu de l’onglet du terminal ou dans la palette de commandes (**Ctrl+Shift+P**). Son titre nomme l’hôte.
+
+- Sélectionnez un dossier pour l’ouvrir, ou un fichier pour le lire. Dans la liste, **Ctrl+C** copie le chemin sur l’hôte.
+- Un texte de 4 MiB au plus est affiché en entier. Son début apparaît d’abord, et la barre du bas indique quelle part du reste est arrivée. D’un texte plus long, vous voyez les premiers 256 KiB, signalés comme aperçu partiel.
+- Les images de 8 MiB au plus s’ouvrent avec les mêmes commandes de zoom que dans l’éditeur. Pour un dessin SVG, les boutons **Texte** et **Image** passent de son code source à l’image. Les fichiers de cet ordinateur qu’un dessin désigne ne sont pas chargés. Les autres fichiers n’ont pas d’aperçu.
+- Le texte a les couleurs, les numéros de ligne et le repli comme dans l’éditeur, mais rien ne le modifie : la saisie, le collage et la coupe le laissent intact. **Tab** fait entrer le clavier dans le texte et l’en fait sortir. **Ctrl+C** copie ce que vous avez sélectionné. **Ctrl+F** recherche du texte et **F3** va à la correspondance suivante. Si les caractères sont faux, choisissez un autre encodage au-dessus du texte. **F5** revient à l’encodage détecté.
+- **Esc** arrête d’abord ce qui se charge encore, puis ferme la barre de recherche, quitte le texte et le ferme.
+- Un fichier qui arrive par une liaison lente peut retarder un peu les caractères saisis. **Esc** ou la fermeture de la vue l’arrête.
+- **Dossier parent** ou **Backspace** sort du projet. Les liens sont affichés mais jamais suivis, afin que rien ne mène hors du dossier ouvert à votre insu.
+- La liste ne suit pas les changements. Appuyez sur **F5** pour la relire. Une vue masquée ne charge rien et relit quand vous y revenez. Après une coupure, ce que vous avez lu reste, et **F5** rétablit aussi la connexion.
+- Si un autre dossier prend la place de celui qui est ouvert, la vue indique que le dossier n’existe plus. **F5** ouvre le nouveau.
+- Un dossier affiche au plus 10 000 noms, et la vue signale s’il en manque. Si le disque de l’hôte ne répond pas dans les dix secondes, la vue le dit. Les terminaux continuent de fonctionner.
+- L’hôte a besoin d’un GladTerm doté de cette fonction, et son service doit avoir démarré avec lui. Sinon, la vue vous demande de mettre à jour. Les hôtes Windows ne sont pas encore pris en charge.
+- Une fenêtre a une seule vue de ce type par hôte et ne la restaure pas. La fermeture du dernier terminal de l’hôte laisse la vue en place, et la vue conserve la connexion SSH. Les téléphones et les [appareils appairés](../remote.md#pair-without-ssh) ne peuvent pas lire de fichiers.
+
 ## Ouvrir un dossier distant monté
 
-Fichiers peut ouvrir un montage **SSHFS** existant ou un dossier **GVfs SFTP** exposé sous forme de chemin Linux. Votre environnement de bureau gère l’authentification et l’accès. Ouvrir seulement un terminal distant n’accorde aucun accès aux fichiers via Fichiers. L’ordinateur distant doit disposer d’un serveur SFTP et peut fonctionner sans GladTerm.
+Fichiers peut ouvrir un montage **SSHFS** existant ou un dossier **GVfs SFTP** exposé sous forme de chemin Linux. Votre environnement de bureau gère l’authentification et l’accès. Le montage est distinct de [Fichiers sur l’hôte](#look-at-files-on-the-host), qui n’en a pas besoin. L’ordinateur distant doit disposer d’un serveur SFTP et peut fonctionner sans GladTerm.
 
 1. Dans Fichiers de GNOME, connectez-vous à `sftp://myhost/` et ouvrez votre projet. Ou, si SSHFS est installé, montez un projet de confiance dans un dossier local vide. Remplacez l’alias et le chemin distant. Cet exemple démarre en lecture seule.
 

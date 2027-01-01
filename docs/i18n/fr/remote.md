@@ -69,7 +69,7 @@ Lorsque vous fermez la fenêtre, GladTerm n’enregistre la disposition des ongl
 
 **Hôtes enregistrés.** `$XDG_CONFIG_HOME/gladterm/hosts.json` (par défaut `~/.config/gladterm/hosts.json`) enregistre uniquement les destinations SSH et les chemins de sockets. Les réglages OpenSSH locaux gèrent les ports, les clés privées et la confiance accordée aux hôtes. **Oublier** supprime un hôte enregistré et laisse les onglets ouverts connectés. Utilisez **Modifier** pour changer l’hôte sélectionné. GladTerm enregistre les entrées par destination SSH. Détachez les onglets existants de cette destination avant de changer son socket. Les noms d’hôtes doivent commencer par une lettre ou un chiffre ASCII et peuvent contenir des lettres et chiffres ASCII, des points, des traits de soulignement et des traits d’union. Les chemins acceptent aussi les barres obliques.
 
-**Outils locaux et distants.** Le shell s’exécute sur l’hôte. **Fichiers** et **Git** affichent les projets sur B, que ce soit dans un volet ou un panneau fixe. Les lanceurs de chat qui dépendent d’événements locaux ne sont disponibles que dans les onglets locaux.
+**Outils locaux et distants.** Le shell s’exécute sur l’hôte. **Fichiers** et **Git** affichent les projets sur B, que ce soit dans un volet ou un panneau fixe. [**Fichiers sur l’hôte**](guide/remote.md#look-at-files-on-the-host) affiche un projet sur A et ne fait que lire. Les lanceurs de chat qui dépendent d’événements locaux ne sont disponibles que dans les onglets locaux.
 
 ## Reprendre une session Claude Code ou Codex en cours
 

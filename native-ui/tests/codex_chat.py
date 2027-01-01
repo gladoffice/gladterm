@@ -350,6 +350,31 @@ def exercise(api):
         wait("Chat restored", ready)
         if "--hooks" in sys.argv:
             exercise_hooks(log, raw)
+        # Codex opens its list for the last word. It does not take the Enter, and
+        # the message arrives as it was written.
+        for text in ("Check the boat with $review", "First line\nthen ask @review"):
+            done = log.read_text().count('"turn/completed"')
+            sp.run(
+                ["xclip", "-selection", "clipboard", "-i"],
+                input=text.encode(),
+                check=True,
+            )
+            x("key", "ctrl+v", "Return")
+            wait(
+                f"turn of {text!r}",
+                lambda done=done: log.read_text().count('"turn/completed"') > done,
+            )
+            assert repr(text) in inputs[-1], inputs[-1][-600:]
+            wait("ready after a skill", ready)
+        done = log.read_text().count('"turn/completed"')
+        text = "Check the harbor with $review"
+        sp.run([CLI[0], "agent", "message", text, "--session", "2"], check=True)
+        wait(
+            "turn from the command line",
+            lambda: log.read_text().count('"turn/completed"') > done,
+        )
+        assert repr(text) in inputs[-1], inputs[-1][-600:]
+        wait("ready after the command line", ready)
         # Codex journals a local shell command as its own turn.
         before = log.read_text().count('"turn/completed"')
         sp.run(
@@ -431,6 +456,9 @@ if __name__ == "__main__":
     server = ThreadingHTTPServer(("127.0.0.1", 0), Responses)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     env, project = environment(home, server.server_port, sys.argv[1])
+    skill = home / ".codex/skills/review/SKILL.md"
+    skill.parent.mkdir(parents=True)
+    skill.write_text("---\nname: review\ndescription: Look twice\n---\nLook twice.\n")
     if "--no-color" in sys.argv:
         env["NO_COLOR"] = "1"
     os.environ["PATH"] = f"{env['PATH']}:{os.environ['PATH']}"

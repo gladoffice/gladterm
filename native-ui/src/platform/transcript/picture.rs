@@ -112,6 +112,13 @@ impl Picture {
         }
     }
 
+    /// What to call a file of it, without an extension.
+    pub fn stem(&self) -> String {
+        let name = self.name().replace(['[', ']', '#'], "");
+        let stem = Path::new(&name).file_stem().unwrap_or_default();
+        stem.display().to_string()
+    }
+
     /// The file as Claude Code got it. None for a file of its own.
     pub fn bytes(&self) -> Option<Vec<u8>> {
         let Self::Kept {

@@ -8,7 +8,7 @@ use crate::{
         input::types_with_alt_gr,
         shortcuts::{key_name, matches},
     },
-    tabs::PictureUse,
+    tabs::{PictureSource, PictureUse},
     theme::{Color, Theme},
 };
 use gpui::{
@@ -105,7 +105,7 @@ type Entry<C> = (&'static str, &'static str, Option<C>);
 pub(crate) struct Menu {
     selection: String,
     /// The clicked picture. It can scroll away or change under the menu.
-    picture: Option<Arc<RenderImage>>,
+    picture: Option<PictureSource>,
     actions: Actions<Command>,
 }
 
@@ -286,7 +286,7 @@ impl Client {
     fn open_menu(
         &mut self,
         selection: String,
-        picture: Option<Arc<RenderImage>>,
+        picture: Option<(PictureSource, &[PictureUse])>,
         items: Vec<Entry<Command>>,
         at: Point<Pixels>,
         w: &mut Window,
@@ -298,18 +298,11 @@ impl Client {
             return self.status(crate::COMPOSING, cx);
         }
         let mut actions = Actions::new(at, vec![]);
-        if picture.is_some() {
-            actions.group(
-                [
-                    ("Open in Editor", PictureUse::Open),
-                    ("Open with default app", PictureUse::OpenDefault),
-                    ("Copy image", PictureUse::CopyImage),
-                    ("Copy path", PictureUse::CopyPath),
-                    ("Save image as…", PictureUse::Save),
-                ]
-                .map(|(label, how)| (label, "", Some(Command::Picture(how)))),
-            );
-        }
+        let picture = picture.map(|(picture, uses)| {
+            let entry = |how: &PictureUse| (how.label(), "", Some(Command::Picture(*how)));
+            actions.group(uses.iter().map(entry));
+            picture
+        });
         actions.group(items);
         self.menu = Some(Box::new(Menu {
             selection,
@@ -337,6 +330,7 @@ impl Client {
             items.push(("Paste", "Ctrl+Shift+V", Some(Command::Paste)));
         }
         let selected = selected.unwrap_or_default();
+        let picture = picture.map(|image| (PictureSource::Shown(image), PictureUse::ALL));
         self.open_menu(selected, picture, items, e.position, w, cx);
     }
 
@@ -346,23 +340,27 @@ impl Client {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.selection_menu(e.position, w, cx);
+        self.selection_menu(None, e.position, w, cx);
     }
 
-    /// The menu of the text that is selected in Chat.
+    /// The menu of a picture and of the text that is selected in Chat.
     pub(crate) fn selection_menu(
         &mut self,
+        picture: Option<(PictureSource, &[PictureUse])>,
         at: Point<Pixels>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let text = self.selected_chat_text();
+        let mut items = vec![];
         if !text.is_empty() {
-            let mut items = vec![("Copy", "Ctrl+C", Some(Command::Copy))];
+            items.push(("Copy", "Ctrl+C", Some(Command::Copy)));
             if self.conversation.editable_text(cx).is_ok() {
                 items.push(("Quote", "", Some(Command::Quote)));
             }
-            self.open_menu(text, None, items, at, w, cx);
+        }
+        if picture.is_some() || !items.is_empty() {
+            self.open_menu(text, picture, items, at, w, cx);
         }
     }
 
@@ -402,11 +400,16 @@ impl Client {
                     self.paste(item, window, cx);
                 }
             }
-            Some(Command::Picture(how)) => {
-                if let Some(picture) = menu.picture {
+            Some(Command::Picture(how)) => match (menu.picture, how) {
+                // The same as a click.
+                (Some(PictureSource::Chat(picture)), PictureUse::Open) => {
+                    self.open_picture(picture, cx);
+                }
+                (Some(picture), how) => {
                     cx.emit(crate::tabs::Action::UsePicture(picture, how));
                 }
-            }
+                (None, _) => {}
+            },
             _ => {}
         }
     }

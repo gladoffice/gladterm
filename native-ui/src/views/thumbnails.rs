@@ -8,6 +8,7 @@ use super::{
 };
 use crate::platform::{files, transcript::picture::Picture};
 use ::image::{Frame, RgbaImage};
+use anyhow::Context as _;
 use gpui::{App, Context, RenderImage};
 use md5::{Digest, Md5};
 use std::{
@@ -57,6 +58,26 @@ pub(crate) fn chat<V: 'static>(picture: &Picture, side: u32, cx: &mut Context<V>
         Picture::File { path, modified } => Thumbnails::get(path, *modified, side, cx),
         Picture::Kept { .. } => loader::get(Kept(picture.clone(), side.clamp(16, 512)), cx),
     }
+}
+
+/// All pixels of a picture of a message.
+pub(crate) fn whole_chat(picture: &Picture) -> anyhow::Result<Arc<RenderImage>> {
+    let shown = match picture {
+        Picture::File { path, .. } => {
+            let mut file = files::open_no_follow(&path.canonicalize()?)?;
+            let bytes = image::read_small(&file)?;
+            file.rewind()?;
+            match inspection::mime(&bytes).and_then(|mime| media::still(&file, mime)) {
+                Some(photo) => photo.map_err(anyhow::Error::msg)?,
+                None => image::from_bytes(&bytes),
+            }
+        }
+        Picture::Kept { .. } => {
+            let bytes = picture.bytes().context("Invalid picture")?;
+            image::from_bytes(&bytes)
+        }
+    };
+    shown.still().context("Invalid picture")
 }
 
 /// Call this before the rows of a redraw ask for their pictures.

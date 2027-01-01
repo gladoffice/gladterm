@@ -49,7 +49,7 @@ use board::{MessagePlace, SessionPlace};
 use docks::Docks;
 use gladterm_control::commands::tab::TabColor;
 use layout::{Axis, Group};
-use std::{path::PathBuf, rc::Rc, sync::Arc};
+use std::{path::PathBuf, rc::Rc};
 use surface::{Drag, Geometry};
 pub(crate) use titles::{session_name, session_title};
 pub(crate) use toolbar::{menu_tip, path_end, plugin_tip, tip};
@@ -73,7 +73,7 @@ pub(crate) use reload::watch_settings;
 pub(super) use remote::Route;
 pub(crate) use restart::Handover;
 pub(crate) use resume::Memory;
-pub(crate) use terminal_picture::PictureUse;
+pub(crate) use terminal_picture::{PictureSource, PictureUse};
 pub(crate) use workspace::SavedWindow;
 
 #[derive(Clone)]
@@ -85,8 +85,8 @@ pub enum Action {
     OpenPicture(PathBuf),
     /// A picture that was checked, or whose reason not to show Editor tells.
     ShowPicture(PathBuf),
-    /// A picture of the terminal, as it was under the pointer.
-    UsePicture(Arc<gpui::RenderImage>, PictureUse),
+    /// A picture of the terminal or of Chat from its menu.
+    UsePicture(PictureSource, PictureUse),
     ChatPath(PathBuf, usize, usize),
     ChatArchive(PathBuf),
     Launch(Option<String>, Option<(Axis, bool)>),
@@ -759,7 +759,7 @@ impl Tabs {
                 self.ensure_views(crate::views::Kind::Editor, window, cx)
                     .update(cx, |views, cx| views.open_picture(path, cx));
             }
-            Action::UsePicture(image, how) => self.use_picture(image, how, window, cx),
+            Action::UsePicture(picture, how) => self.use_picture(picture, how, window, cx),
             Action::ForegroundAcp => {
                 let Some((adapter, cwd)) = self
                     .active_page()

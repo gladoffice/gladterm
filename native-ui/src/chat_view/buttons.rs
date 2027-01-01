@@ -655,7 +655,16 @@ impl Client {
             let y = b.bottom().max(view.top()).min(view.bottom());
             point(b.left(), y)
         });
-        self.selection_menu(at, w, cx);
+        if let Some(Cursor {
+            row,
+            control: Some(Control::Picture(number)),
+        }) = reader.cursor
+        {
+            self.picture_menu(row, number, at, w, cx);
+        }
+        if self.menu.is_none() {
+            self.selection_menu(None, at, w, cx);
+        }
     }
 
     fn reveal_button(&mut self, tries: u8, w: &mut Window, cx: &mut Context<Self>) {
@@ -802,9 +811,9 @@ impl Client {
                 self.status("Copied visible text to clipboard.", cx);
             }
             (Control::Picture(number), _) => {
-                // The program runs here, so its files are here too.
-                if self.local_terminal(cx) && !self.view.watching() {
-                    self.open_picture(source, row, number, cx);
+                let picture = reader.row_pictures(row)[number].clone();
+                if self.has_pictures(cx) {
+                    self.open_picture(picture, cx);
                 }
             }
             (Control::Open(start), _) => {

@@ -6,10 +6,14 @@ import json
 import os
 import re
 import shutil
+import subprocess as sp
+from contextlib import ExitStack
 from pathlib import Path
+from unittest.mock import patch
 
 from automation import APP, BASH
 from chat_recovery import ordinary_service
+from cli_screenshot import portal
 from crash import window
 from editor import clipboard, set_clipboard
 from flow import (
@@ -25,6 +29,7 @@ from flow import (
     x,
 )
 from long_chat import PTY
+from picture_menu import DEFAULT, FILES, IMAGE, PATH, SAVE
 from PIL import Image
 
 CHAT = (20, 110, 922, 690)
@@ -57,6 +62,23 @@ def middle(color, bounds):
         if image.getpixel((i, j)) == color
     ]
     return found[len(found) // 2]
+
+
+def choose(entry):
+    """Choose an entry of the open menu with the keyboard."""
+    at_rest()
+    x("key", *["Down"] * (entry + 1), "Return")
+
+
+def picture_menu(color, entry, bounds=BESIDE):
+    x("mousemove", *middle(color, bounds), "click", 3, "mousemove", 1200, 980)
+    choose(entry)
+
+
+def copied_path():
+    path = Path(wait("copied path", lambda: clipboard() != "before" and clipboard()))
+    set_clipboard("before")
+    return path
 
 
 def select(start, end):
@@ -179,7 +201,15 @@ def exercise(api):
         target = api.call("foreground", id=1).get("target")
         return target and target["program"] == "claude" and target["group"]
 
-    with window(cli=[APP, "open", "--cd", work, "--", *BASH]):
+    tools = home / "tools"
+    tools.mkdir()
+    (tools / "gio").write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/opened"\n')
+    (tools / "gio").chmod(0o755)
+    path = f"{tools}:{os.environ['PATH']}"
+    with (
+        patch.dict(os.environ, PATH=path),
+        window(cli=[APP, "open", "--cd", work, "--", *BASH]),
+    ):
         x("type", "exec ~/claude -I agent.py")
         x("key", "Return")
         pid = wait("the program", foreground)
@@ -203,6 +233,15 @@ def exercise(api):
         wait("pasted picture", lambda: shown(PINK) > 1500)
         at_rest(CHAT)
         capture("chat-pictures-pasted")
+        # The picture beside it cannot be read, so it has no menu.
+        x("mousemove", 1200, 980)
+        at_rest()
+        before = screen().crop(CHAT).tobytes()
+        left, top = middle(PINK, CHAT)
+        x("mousemove", left + 176, top, "click", 3, "mousemove", 1200, 980)
+        x("sleep", 0.5)
+        at_rest()
+        assert screen().crop(CHAT).tobytes() == before, "Menu without a picture"
         # The caption and the paths are text of the message.
         copied = select((530, 181), (400, 538))
         assert "[Image #4]和[Image #5]\n能做吗？" in copied, copied
@@ -277,13 +316,67 @@ def exercise(api):
         x("key", "ctrl+shift+e", "sleep", 0.5, "key", "Up", "Up", "sleep", 0.3)
         x("key", "Tab", "Tab", "Tab", "Tab", "sleep", 0.5)
         capture("chat-pictures-keys")
+        # The Menu key opens the menu of this picture. It is the one that the
+        # program saw, and nothing is written before the choice.
+        set_clipboard("before")
+        x("key", "Menu")
+        at_rest()
+        capture("chat-pictures-menu")
+        assert not FILES.exists(), "Nothing is written before the choice"
+        choose(PATH)
+        seen = copied_path()
+        assert seen.parent == FILES and seen.stat().st_mode & 0o777 == 0o600, seen
+        with Image.open(seen) as image:
+            assert (image.size, image.getpixel((9, 9))[:3]) == ((1280, 800), PURPLE)
         x("key", "Return")
         wait("picture by keyboard", lambda: shown(PURPLE, EDITOR) > 60000)
+        at_rest()
+
+        # A file that Claude sent is used itself, a pasted picture gets a file.
+        x("mousemove", 700, 400, "click", "--repeat", 20, 5)
+        wait(
+            "sent and pasted",
+            lambda: min(shown(c, BESIDE) for c in (ORANGE, GREEN)) > 999,
+        )
+        at_rest()
+        picture_menu(ORANGE, PATH)
+        assert copied_path() == work / "article.png"
+        picture_menu(ORANGE, DEFAULT)
+        opened = home / "opened"
+        wait("default app", opened.exists)
+        assert opened.read_text().splitlines() == ["open", str(work / "article.png")]
+        assert list(FILES.iterdir()) == [seen]
+        picture_menu(GREEN, PATH)
+        pasted = copied_path()
+        assert set(FILES.iterdir()) == {seen, pasted}
+        picture_menu(ORANGE, IMAGE)
+        png = ["xclip", "-selection", "clipboard", "-t", "image/png", "-o"]
+
+        def image():
+            data = sp.run(png, capture_output=True, timeout=4, check=False).stdout
+            return data.startswith(b"\x89PNG") and data
+
+        with Image.open(io.BytesIO(wait("copied image", image))) as copied:
+            assert (copied.size, copied.getpixel((9, 9))[:3]) == ((1280, 800), ORANGE)
+
+        # Save as offers the name of each picture.
+        saved, calls = home / "portal/mine.png", home / "portal/calls"
+        for color, name in [(ORANGE, "article.png"), (GREEN, "Image 4.png")]:
+            picture_menu(color, SAVE)
+            wait(
+                f"saved {name}",
+                lambda n=name: calls.exists() and n in calls.read_text(),
+            )
+            wait(f"picture of {name}", lambda: saved.exists() and saved.read_bytes())
+            with Image.open(saved) as image:
+                assert image.getpixel((9, 9))[:3] == color, name
+            saved.unlink()
     print("Chat showed the files of Claude and the pictures of the user.")
 
 
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
-    with ordinary_service() as api:
+    with ordinary_service() as api, ExitStack() as programs, patch.dict(os.environ):
+        portal(Path.home() / "portal", programs)
         exercise(api)

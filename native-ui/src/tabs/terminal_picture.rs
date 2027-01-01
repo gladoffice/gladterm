@@ -1,5 +1,5 @@
-//! What the menu of a picture in the terminal does. The program sent only the
-//! pixels, so another program gets a file that GladTerm writes.
+//! What the menu of a picture in the terminal or in Chat does. Most of them have
+//! no file, so another program gets one that GladTerm writes.
 use super::{
     Tabs,
     notice::{Notice, png_item},
@@ -7,6 +7,7 @@ use super::{
 use crate::platform::{
     files::{self, NewPicture, Place},
     text::copied,
+    transcript::picture::Picture,
 };
 use anyhow::{Context as _, Result, bail};
 use gpui::{ClipboardItem, Context, RenderImage, Window, prelude::*};
@@ -14,19 +15,79 @@ use image::{ImageFormat, RgbaImage};
 use sha2::Digest as _;
 use std::{
     fs,
-    io::{self, Cursor, Write as _},
+    io::{self, Cursor, Read, Write as _},
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, SystemTime},
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum PictureUse {
     Open,
     OpenDefault,
     CopyImage,
     CopyPath,
     Save,
+}
+
+impl PictureUse {
+    pub const ALL: &[Self] = &[
+        Self::Open,
+        Self::OpenDefault,
+        Self::CopyImage,
+        Self::CopyPath,
+        Self::Save,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Open => "Open in Editor",
+            Self::OpenDefault => "Open with default app",
+            Self::CopyImage => "Copy image",
+            Self::CopyPath => "Copy path",
+            Self::Save => "Save image as…",
+        }
+    }
+}
+
+/// The picture of a menu.
+#[derive(Clone)]
+pub(crate) enum PictureSource {
+    /// Of the terminal, as it was under the pointer.
+    Shown(Arc<RenderImage>),
+    /// Of a message in Chat.
+    Chat(Picture),
+}
+
+impl PictureSource {
+    fn png(&self) -> Result<Vec<u8>> {
+        match self {
+            Self::Shown(image) => png(image),
+            Self::Chat(picture) => png(&*crate::views::whole_chat_picture(picture)?),
+        }
+    }
+
+    /// The file that the agent named. Its name can lead to something else than a
+    /// picture now.
+    fn file(&self) -> io::Result<Option<&Path>> {
+        let Self::Chat(Picture::File { path, .. }) = self else {
+            return Ok(None);
+        };
+        let real = path.canonicalize()?;
+        if !real.is_file() || !crate::views::is_picture(&real) {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        Ok(Some(path))
+    }
+
+    /// The name that Save as offers.
+    fn name(&self) -> String {
+        match self {
+            Self::Shown(_) => name() + ".png",
+            Self::Chat(picture @ Picture::File { .. }) => picture.name(),
+            Self::Chat(picture) => picture.stem() + ".png",
+        }
+    }
 }
 
 const PREFIX: &str = "terminal-picture-";
@@ -132,22 +193,25 @@ fn store(png: &[u8], dir: &Path, room: u64) -> io::Result<PathBuf> {
 impl Tabs {
     pub(super) fn use_picture(
         &mut self,
-        image: Arc<RenderImage>,
+        picture: PictureSource,
         how: PictureUse,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
         match how {
             PictureUse::CopyImage => {
-                let item = cx.background_spawn(async move { Ok(png_item(png(&image)?)) });
+                let item = cx.background_spawn(async move { Ok(png_item(picture.png()?)) });
                 return self.copy_item(item, cx);
             }
-            PictureUse::Save => return self.save_terminal_picture(image, cx),
+            PictureUse::Save => return self.save_picture_as(picture, cx),
             _ => {}
         }
         let file = cx.background_spawn(async move {
+            if let Some(path) = picture.file()? {
+                return Ok(path.to_owned());
+            }
             let dir = files::cache_dir()?.join("terminal-pictures");
-            Ok::<_, anyhow::Error>(store(&png(&image)?, &dir, ROOM)?)
+            Ok::<_, anyhow::Error>(store(&picture.png()?, &dir, ROOM)?)
         });
         let number = matches!(how, PictureUse::CopyPath).then(crate::grid::begin_copy);
         cx.spawn_in(w, async move |tabs, cx| {
@@ -174,7 +238,7 @@ impl Tabs {
         .detach();
     }
 
-    fn save_terminal_picture(&mut self, image: Arc<RenderImage>, cx: &mut Context<Self>) {
+    fn save_picture_as(&mut self, picture: PictureSource, cx: &mut Context<Self>) {
         let folder = cx.background_spawn(async {
             files::pictures()
                 .or_else(std::env::home_dir)
@@ -182,7 +246,7 @@ impl Tabs {
         });
         cx.spawn(async move |tabs, cx| {
             let folder = folder.await;
-            let name = name() + ".png";
+            let name = picture.name();
             let Ok(picker) = tabs.update(cx, |_, cx| cx.prompt_for_new_path(&folder, Some(&name)))
             else {
                 return;
@@ -191,7 +255,10 @@ impl Tabs {
                 let Some(path) = picker.await.ok().transpose()?.flatten() else {
                     return Ok(None);
                 };
-                let picture = png(&image)?;
+                let mut from: Box<dyn Read> = match picture.file()? {
+                    Some(file) => Box::new(fs::File::open(file)?),
+                    None => Box::new(Cursor::new(picture.png()?)),
+                };
                 // Right before the save, as another program can take the name.
                 if !files::dialog_confirmed(&path) && path.symlink_metadata().is_ok() {
                     bail!(crate::i18n::tr(
@@ -204,7 +271,7 @@ impl Tabs {
                     replace: true,
                 };
                 let mut new = NewPicture::create(&place)?;
-                new.file.write_all(&picture)?;
+                io::copy(&mut from, &mut new.file)?;
                 new.save().map(Some)
             });
             let saved = saved.await;
@@ -301,6 +368,33 @@ mod tests {
             "terminal-picture-holiday-0123456789abcdef.png",
         ] {
             assert_eq!(stored(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn a_picture_of_chat_uses_its_own_file_only_while_that_is_a_picture() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("list.png");
+        let source = PictureSource::Chat(Picture::File {
+            path: path.clone(),
+            modified: SystemTime::now(),
+        });
+        assert!(source.file().is_err());
+        fs::write(&path, png(&picture(&[[1, 2, 3, 255]])).unwrap()).unwrap();
+        assert_eq!(source.file().unwrap(), Some(&*path));
+        assert_eq!(source.name(), "list.png");
+        let image = image::load_from_memory(&source.png().unwrap()).unwrap();
+        assert_eq!(image.into_rgba8().as_raw(), &[3, 2, 1, 255]);
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        assert!(source.file().is_err());
+        #[cfg(unix)]
+        {
+            fs::remove_dir(&path).unwrap();
+            let program = root.path().join("program.sh");
+            fs::write(&program, "").unwrap();
+            std::os::unix::fs::symlink(&program, &path).unwrap();
+            assert!(source.file().is_err());
         }
     }
 }

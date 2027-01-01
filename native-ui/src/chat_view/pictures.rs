@@ -1,16 +1,17 @@
 //! Small previews below the text of a message. Each has a place of one size, so
 //! nothing moves when its picture arrives.
-use super::{ChatView, Client, Control, Layout, Row, buttons::is_work, tr};
+use super::{ChatView, Client, Control, Row, buttons::is_work, tr};
 use crate::{
     i18n::msg,
     platform::transcript::picture::Picture,
-    tabs::Action,
+    tabs::{Action, PictureSource, PictureUse},
     theme::Theme,
     views::{ChatPicture, chat_picture, close_chat_pictures, redraw_chat_pictures},
     worker::Pictures,
 };
 use gpui::{
-    AnyElement, App, Context, Div, ObjectFit, Pixels, Window, div, img, prelude::*, px, rgb,
+    AnyElement, App, Context, Div, MouseButton, ObjectFit, Pixels, Point, Window, div, img,
+    prelude::*, px, rgb,
 };
 use std::{
     fs, io,
@@ -83,17 +84,20 @@ impl ChatView {
         if pictures.is_empty() {
             return Vec::new();
         }
+        let tiles = pictures.iter().map(|p| self.preview(p, w, cx)).collect();
+        self.pictures_open = true;
+        tiles
+    }
+
+    fn preview(&self, picture: &Picture, w: &Window, cx: &mut Context<Client>) -> ChatPicture {
         let side = (WIDTH * w.scale_factor()) as u32;
-        let tile = |picture: &Picture| match picture {
+        match picture {
             Picture::File { path, .. } if let Some(&modified) = self.newer.get(path) => {
                 let path = path.clone();
                 chat_picture(&Picture::File { path, modified }, side, cx)
             }
             picture => chat_picture(picture, side, cx),
-        };
-        let tiles = pictures.iter().map(tile).collect();
-        self.pictures_open = true;
-        tiles
+        }
     }
 
     /// Forget what the last redraw showed, also if this one has no pictures.
@@ -143,6 +147,7 @@ impl ChatView {
                     .into_any_element(),
             };
             let source = self.layout.clone();
+            let clicked = source.clone();
             let control = Control::Picture(n);
             let tile = div()
                 .id(("picture", n))
@@ -161,7 +166,16 @@ impl ChatView {
                 .hover(|s| s.border_color(rgb(ui.accent)))
                 .tooltip(crate::tabs::tip(name))
                 .child(inner)
-                .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
+                .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+                // Without entries of its own, the one of Chat opens.
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |client, e: &gpui::MouseDownEvent, w, cx| {
+                        if Rc::ptr_eq(&clicked, &client.conversation.layout) {
+                            client.picture_menu(row, n, e.position, w, cx);
+                        }
+                    }),
+                )
                 .on_click(cx.listener(move |client, _, w, cx| {
                     client.press_control(&source, row, control, w, cx);
                 }));
@@ -186,8 +200,7 @@ fn unpack(folder: &tempfile::TempDir, picture: &Picture) -> io::Result<PathBuf> 
     picture.hash(&mut hasher);
     let folder = folder.path().join(format!("{:x}", hasher.finish()));
     fs::create_dir_all(&folder)?;
-    let name = picture.name().replace(['[', ']', '#'], "");
-    let name = Path::new(&name).file_stem().unwrap_or_default().display();
+    let name = picture.stem();
     let path = folder.join(format!("{name}.{}", format.extensions_str()[0]));
     if !path.exists() {
         fs::write(&path, bytes)?;
@@ -195,19 +208,47 @@ fn unpack(folder: &tempfile::TempDir, picture: &Picture) -> io::Result<PathBuf> 
     Ok(path)
 }
 
+/// What the menu offers. A picture of a transcript without a preview cannot be
+/// read. A file without one can still be too large or new.
+fn uses(picture: &Picture, preview: bool) -> &'static [PictureUse] {
+    use PictureUse::*;
+    match picture {
+        _ if preview => PictureUse::ALL,
+        Picture::File { .. } => &[Open, OpenDefault, CopyPath, Save],
+        Picture::Kept { .. } => &[],
+    }
+}
+
 impl Client {
-    /// Show a picture of a message in the Editor.
-    pub(super) fn open_picture(
+    /// Whether the program runs here, so that its files are here too.
+    pub(super) fn has_pictures(&self, cx: &App) -> bool {
+        self.local_terminal(cx) && !self.view.watching()
+    }
+
+    /// Open the menu of a picture of a message, unless it has no entries.
+    pub(super) fn picture_menu(
         &mut self,
-        source: &Rc<Layout>,
         row: usize,
         number: usize,
+        at: Point<Pixels>,
+        w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        debug_assert!(Rc::ptr_eq(source, &self.conversation.layout));
-        let Some(picture) = self.conversation.row_pictures(row).get(number).cloned() else {
+        let reader = &self.conversation;
+        let Some(picture) = reader.row_pictures(row).get(number).cloned() else {
             return;
         };
+        let preview = !matches!(reader.preview(&picture, w, cx), ChatPicture::None);
+        // Asking for one preview drops the others until the next redraw.
+        cx.notify();
+        let uses = uses(&picture, preview);
+        if !uses.is_empty() && self.has_pictures(cx) {
+            self.selection_menu(Some((PictureSource::Chat(picture), uses)), at, w, cx);
+        }
+    }
+
+    /// Show a picture of a message in the Editor.
+    pub(crate) fn open_picture(&mut self, picture: Picture, cx: &mut Context<Self>) {
         let folder = match &picture {
             Picture::File { .. } => Ok(None),
             Picture::Kept { .. } => opened(cx).map(Some),
@@ -260,4 +301,31 @@ fn opened(cx: &mut App) -> io::Result<Arc<tempfile::TempDir>> {
     })
     .detach();
     Ok(folder)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_menu_offers_only_what_can_work() {
+        let modified = std::time::SystemTime::UNIX_EPOCH;
+        let file = Picture::File {
+            path: "a.png".into(),
+            modified,
+        };
+        let kept = Picture::Kept {
+            log: Arc::from(Path::new("log")),
+            row: 0..9,
+            call: None,
+            index: 0,
+            name: "[Image #4]".into(),
+        };
+        for picture in [&file, &kept] {
+            assert_eq!(uses(picture, true), PictureUse::ALL);
+        }
+        assert!(!uses(&file, false).contains(&PictureUse::CopyImage));
+        assert!(uses(&kept, false).is_empty());
+        assert_eq!(kept.stem(), "Image 4");
+    }
 }

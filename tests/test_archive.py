@@ -157,9 +157,11 @@ class Install(unittest.TestCase):
     def forget(self):
         """Leave no record, as 1.0.0-alpha.1, whose notices the script knows."""
         record = self.installed / "installed.sha256"
-        notice = next(x for x in record.read_text().split("\n") if "NOTICE.md" in x)
+        newer = ("NOTICE.md", "gladterm-chat.sh")
+        lines = record.read_text().splitlines()
+        changed = "\n".join(line for line in lines if line.endswith(newer))
         script = self.archive / "scripts/install.sh"
-        text = script.read_text().replace("unrecorded='", f"unrecorded='{notice}\n")
+        text = script.read_text().replace("unrecorded='", f"unrecorded='{changed}\n")
         script.write_text(text)
         record.unlink()
 

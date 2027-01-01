@@ -65,6 +65,7 @@
   "Always allowed": "常に許可済み",
   "Always blink": "常に点滅",
   "Always use scheme background": "常に配色の背景色を使う",
+  "An incomplete file stays under this name. {}": "この名前で不完全なファイルが残っています。{}",
   "An agent asks for permission": "エージェントが許可を求めています",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "別のClaude Codeがここにイベントを送っています。端末に切り替えるか、新しいタブでClaude Codeを開始してください。",
   "Another screenshot is in progress. Finish or cancel it first.": "別のスクリーンショットを実行中です。先に完了するかキャンセルしてください。",

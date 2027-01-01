@@ -65,6 +65,7 @@
   "Always allowed": "อนุญาตไว้เสมอ",
   "Always blink": "กะพริบเสมอ",
   "Always use scheme background": "ใช้พื้นหลังของชุดสีเสมอ",
+  "An incomplete file stays under this name. {}": "ยังมีไฟล์ที่ไม่สมบูรณ์อยู่ในชื่อนี้ {}",
   "An agent asks for permission": "เอเจนต์ขออนุญาต",
   "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.": "Claude Code อีกตัวกำลังส่งเหตุการณ์มาที่นี่ ใช้เทอร์มินัลหรือเริ่ม Claude Code ในแท็บใหม่",
   "Another screenshot is in progress. Finish or cancel it first.": "กำลังจับภาพหน้าจออื่นอยู่ ดำเนินการให้เสร็จหรือยกเลิกก่อน",

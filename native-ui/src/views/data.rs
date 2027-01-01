@@ -803,27 +803,23 @@ pub fn save(root: &Path, path: &Path, original: &Source, bytes: &[u8]) -> Result
     )
 }
 
-/// Write a new file under its own name. A failed one goes, unless another program
-/// put its own there.
+/// Write a new file under its own name. A failed one stays, because another
+/// program could put its own there just before a removal.
 fn create_directly(
     target: &Path,
     write: impl FnOnce(&mut fs::File) -> io::Result<()>,
 ) -> io::Result<fs::File> {
     let mut file = fs::File::create_new(target)?;
-    if let Err(error) = write(&mut file) {
-        if let (Ok(made), Ok(found)) = (file.info(), files::link_info(target))
-            && (made.dev(), made.ino()) == (found.dev(), found.ino())
-        {
-            let _ = fs::remove_file(target);
-        }
-        return Err(error);
-    }
+    write(&mut file).map_err(|error| {
+        let text = msg("An incomplete file stays under this name. {}", &[&error]);
+        io::Error::new(error.kind(), text)
+    })?;
     Ok(file)
 }
 
 #[cfg(test)]
 #[test]
-fn a_new_file_that_cannot_be_written_leaves_nothing_behind() -> io::Result<()> {
+fn a_new_file_that_cannot_be_written_stays_and_is_named() -> io::Result<()> {
     let folder = tempfile::tempdir()?;
     let path = folder.path().join("new");
     let full = |file: &mut fs::File| {
@@ -832,21 +828,12 @@ fn a_new_file_that_cannot_be_written_leaves_nothing_behind() -> io::Result<()> {
     };
     let error = create_directly(&path, full).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::StorageFull);
-    assert!(!path.exists());
-    // Another program replaces it meanwhile. Windows refuses that.
-    #[cfg(unix)]
-    {
-        let other = folder.path().join("other");
-        fs::write(&other, "other")?;
-        let replaced = |_: &mut fs::File| {
-            fs::rename(&other, &path)?;
-            Err(io::ErrorKind::StorageFull.into())
-        };
-        create_directly(&path, replaced).unwrap_err();
-        assert_eq!(fs::read(&path)?, b"other");
-        create_directly(&path, |_| Ok(())).unwrap_err();
-        assert_eq!(fs::read(&path)?, b"other");
-    }
+    assert!(error.to_string().contains("incomplete file"));
+    assert_eq!(fs::read(&path)?, b"half");
+    // The name is taken now, and nothing replaces what is there.
+    let error = create_directly(&path, |_| Ok(())).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+    assert_eq!(fs::read(&path)?, b"half");
     Ok(())
 }
 

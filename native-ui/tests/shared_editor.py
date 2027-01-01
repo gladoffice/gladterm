@@ -107,6 +107,9 @@ class SharedEditor(ProjectDesktop):
             x("sleep", 0.5)
             focus(wid)
             keys("Tab", "Return", "Escape")
+            # The open question kept the other document out. Only this one reloads.
+            click(700, 176)
+            check_draft(original)
             open_row(58, 2)
             wait("other document", lambda: text_at((640, 166, 733, 188)))
             click(700, 176)

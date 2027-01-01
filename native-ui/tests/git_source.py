@@ -22,12 +22,14 @@ from builtin_views import (
 from cli import Cli
 from crash import window
 from editor import check_draft, check_kept_draft, clipboard, keys
+from file_browser import dialog_error
 from file_edit import paste
 from flow import (
     capture,
     child_window,
     click,
     count,
+    hold_reader,
     screen,
     wait,
     x,
@@ -53,8 +55,8 @@ def held_git():
         Path(".git/next").replace(exclude)
 
     def release():
-        plain.replace(exclude)
-        os.close(os.open(held, os.O_WRONLY | os.O_NONBLOCK))
+        with hold_reader(held):
+            plain.replace(exclude)
 
     return hold, release
 
@@ -473,13 +475,15 @@ class SourceControl(ProjectDesktop):
             other = Path("other.txt").resolve()
             other.write_text("a\n")
             hold()
-            click(918, 817)  # Stage
-            wait("Git runs", lambda: view()["loading"])
-            commands.json("file", "open", other, "--keep")
-            commands.json("editor", "insert", "b\n", "--end", "--file", other)
-            commands.json("editor", "save", other)
-            self.assertTrue(view()["loading"] and view()["visible"])
-            release()
+            try:
+                click(918, 817)  # Stage
+                wait("Git runs", lambda: view()["loading"])
+                commands.json("file", "open", other, "--keep")
+                commands.json("editor", "insert", "b\n", "--end", "--file", other)
+                commands.json("editor", "save", other)
+                self.assertTrue(view()["loading"] and view()["visible"])
+            finally:
+                release()
 
             def loaded():
                 now = view()
@@ -505,17 +509,22 @@ class SourceControl(ProjectDesktop):
             hold()
             commands = Cli(None, wid)
             with sp.Popen([APP, "git", "refresh"], stdout=sp.DEVNULL) as refresh:
-                wait(
-                    "refresh runs",
-                    lambda: commands.json("git", "views")["views"][0]["loading"],
-                )
-                x("key", "Tab", "Return", "sleep", 0.5)
-                asked = text_at((311, 394, 612, 477))
-                release()
+                try:
+                    wait(
+                        "refresh runs",
+                        lambda: commands.json("git", "views")["views"][0]["loading"],
+                    )
+                    self.assertFalse(dialog_error())
+                    x("key", "Tab", "Return")
+                    wait("reason in the question", dialog_error)
+                finally:
+                    release()
                 refresh.wait(20)
-            self.assertTrue(asked, "the question is still open")
             self.assertEqual(git("log", "-1", "--format=%s"), "base\n")
             x("key", "Escape")
+            wait("question closed", lambda: not dialog_error())
+            click(75, 756)
+            check_draft("Keep this")
             click(380, 380)
 
     def test_preview_unstage_and_commit(self):

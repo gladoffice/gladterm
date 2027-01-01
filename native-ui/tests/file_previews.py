@@ -144,7 +144,10 @@ class FilePreviews(ProjectDesktop):
             click(380, 380)
 
     @unittest.skipUnless(
-        shutil.which("soffice") and shutil.which("pdftoppm"), "LibreOffice"
+        (shutil.which("soffice") or shutil.which("libreoffice"))
+        and shutil.which("pdftoppm")
+        and shutil.which("pdfinfo"),
+        "LibreOffice and Poppler",
     )
     def test_pages_of_an_office_document(self):
         document = self.source.with_name("a.bin")  # No useful extension

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import classic
 from crash import serve, window
-from editor import check_draft, keys
+from editor import check_kept_draft, keys
 from flow import CLI, ROOT, screen, wait
 from harness import plugin, ready
 from tab_titles import paste
@@ -25,7 +25,7 @@ def width(sample):
             )
 
         end = wait("insertion point after the pasted text", caret)
-        check_draft(sample)
+        check_kept_draft(sample)
         keys("End")
         assert api.call("poll", id=1, after=0, wait=0)["exit"] is None
         return end

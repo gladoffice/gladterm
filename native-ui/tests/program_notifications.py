@@ -13,6 +13,7 @@ from cli_notification import DESKTOP, SHOWN, WITHDRAWN, desktop, nothing_shown
 from flow import (
     ROOT,
     capture,
+    hold_reader,
     notifications_closed,
     open_notifications,
     return_to_main,
@@ -55,7 +56,8 @@ def exercise(cli):
 
     def send(*commands):
         text = "".join(f"\x1b]99;{command}\x1b\\" for command in commands)
-        (HOME / "commands").write_bytes(text.encode())
+        with hold_reader(HOME / "commands") as pipe:
+            pipe.write(text)
 
     def replies(*texts):
         expected = "".join(f"\x1b]99;{text}\x1b\\" for text in texts).encode()
@@ -98,10 +100,9 @@ def exercise(cli):
     # A newer one replaces the older one, and the program can take it back.
     cli.text("cli", "activate-pane", "--pane-id", first)
     send("i=2;10%")
-    wait("10%", lambda: texts()[0] == ("10%", None))
+    wait("10%", lambda: texts() == [("10%", None)])
     send("i=2:c=1;20%")
-    wait("20%", lambda: texts()[0] == ("20%", None))
-    assert len(texts()) == 1
+    wait("20%", lambda: texts() == [("20%", None)])
 
     # Going to the terminal reads it. The window shows it for the rest of its time.
     cli.text("cli", "activate-pane", "--pane-id", pane)

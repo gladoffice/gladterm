@@ -1,5 +1,5 @@
 //! Select icons with a rectangle, drawn from an empty place.
-use super::{Mode, UiColors, Views};
+use super::{Mode, UiColors, Views, explorer::lane_at};
 use gpui::{Bounds, Context, Div, MouseDownEvent, Pixels, Point, Window, div, prelude::*, px, rgb};
 use std::{collections::HashSet, path::PathBuf};
 
@@ -60,7 +60,7 @@ impl Views {
         }
         let lanes = self.lanes();
         let lines = self.lines;
-        let (view, line) = {
+        let line = {
             let scroll = self.tree_scroll.0.borrow();
             let handle = &scroll.base_handle;
             let view = handle.bounds();
@@ -76,21 +76,17 @@ impl Views {
             let Some(size) = scroll.last_item_size else {
                 return;
             };
-            (view, size.contents.height / lines.max(1) as f32)
+            size.contents.height / lines.max(1) as f32
         };
         let end = position - self.list_origin();
         let Some(band) = &mut self.band else { return };
         band.end = end;
         let area = Bounds::from_corners(band.start.min(&end), band.start.max(&end));
-        // The margin beside the first icon is part of its lane.
-        let width = view.size.width / lanes as f32;
-        let span = |from: Pixels, to: Pixels, size: Pixels, count: usize| {
-            let first = (from / size).max(0.) as usize;
-            let last = (to / size).max(0.) as usize;
-            first..(last + 1).min(count)
-        };
-        let columns = span(area.left(), area.right(), width, lanes);
-        let chosen: Vec<_> = span(area.top(), area.bottom(), line, lines)
+        let lane = |x| lane_at(x, self.width.get(), lanes);
+        let columns = lane(area.left())..lane(area.right()) + 1;
+        let first = (area.top() / line).max(0.) as usize;
+        let last = (area.bottom() / line).max(0.) as usize;
+        let chosen: Vec<_> = (first..(last + 1).min(lines))
             .flat_map(|line| columns.clone().map(move |lane| line * lanes + lane))
             .filter(|&i| i < self.tree.len())
             .collect();

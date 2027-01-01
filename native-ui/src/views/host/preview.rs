@@ -28,8 +28,8 @@ use futures_util::{
 };
 use gladterm_control::files::{MOST, START};
 use gpui::{
-    Context, Div, Entity, FocusHandle, KeyDownEvent, Modifiers, Stateful, Subscription, Window,
-    div, prelude::*, px, relative, rgb,
+    Context, Div, Entity, FocusHandle, KeyDownEvent, Modifiers, Stateful, Subscription, Task,
+    Window, div, prelude::*, px, relative, rgb,
 };
 use std::io;
 
@@ -79,8 +79,7 @@ impl Got {
         }
     }
 
-    /// The user can choose another encoding while the bytes are on their way. A drawing
-    /// stays as it is, because this runs in the interface.
+    /// The user can choose another encoding while the bytes are on their way.
     fn follow(mut self, chosen: Option<Encoding>) -> Self {
         // A picture comes without its bytes.
         if self.chosen != chosen && !self.start.bytes.is_empty() {
@@ -179,6 +178,8 @@ pub(super) struct Shown {
     /// The encoding that the user chose for this file, until F5.
     pub chosen: Option<Encoding>,
     picture: Option<Picture>,
+    /// Draws the picture again after another choice.
+    drawing: Option<Task<()>>,
     /// Whether the picture is on screen and not its source.
     pictured: bool,
 }
@@ -222,7 +223,10 @@ impl HostView {
     /// The same file stays where it was.
     pub(super) fn show(&mut self, path: HostPath, got: Got, cx: &mut Context<Self>) {
         let chosen = self.chosen(&path);
+        let decoded = got.chosen;
         let got = got.follow(chosen);
+        let again = got.text.as_ref().filter(|_| got.chosen != decoded);
+        let again = again.map(|(_, text)| text.clone());
         let old = self.file.take();
         if let Some(old) = &old {
             old.release(cx);
@@ -235,7 +239,8 @@ impl HostView {
             self.encodings = false;
         }
         let as_text = |file: &Shown| file.picture.is_some() && !file.pictured;
-        let pictured = got.picture.is_some() && !old.as_ref().is_some_and(as_text);
+        let source = got.text.is_some() && old.as_ref().is_some_and(as_text);
+        let pictured = got.picture.is_some() && !source;
         let old = old.and_then(|file| file.text);
         let text = got.text.map(|(encoding, text)| {
             let code = match old {
@@ -263,10 +268,32 @@ impl HostView {
             text,
             chosen,
             picture: got.picture,
+            drawing: None,
             pictured,
         });
+        if let Some(text) = again {
+            self.draw_again(text, cx);
+        }
         self.mark_found(cx);
         cx.notify();
+    }
+
+    /// A drawing follows the encoding of its source.
+    fn draw_again(&mut self, text: Rope, cx: &mut Context<Self>) {
+        let Some(file) = self.file.as_mut().filter(|file| file.picture.is_some()) else {
+            return;
+        };
+        let drawn = cx.background_spawn(async move { image::from_svg(&text) });
+        file.drawing = Some(cx.spawn(async move |this, cx| {
+            let picture = drawn.await;
+            let _ = this.update(cx, |view, cx| {
+                if let Some(file) = &mut view.file {
+                    file.release(cx);
+                    file.picture = Some(picture);
+                    cx.notify();
+                }
+            });
+        }));
     }
 
     fn choose_encoding(&mut self, encoding: Encoding, cx: &mut Context<Self>) {
@@ -283,7 +310,9 @@ impl HostView {
             Some((encoding, text)) => {
                 file.chosen = Some(encoding.without_bom());
                 *now = encoding;
-                code.update(cx, |code, cx| code.show_version(Rope::from(text), cx));
+                let text = Rope::from(text);
+                code.update(cx, |code, cx| code.show_version(text.clone(), cx));
+                self.draw_again(text, cx);
             }
             None => self.file_error = Some(data::decode_error(encoding).to_string()),
         }

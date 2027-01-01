@@ -54,6 +54,10 @@ DRAWING = f"""<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
 <image x="100" width="100" height="100" href="{SHOP}/secret.png"/>
 </svg>
 """
+BLOCKS = """<svg xmlns="http://www.w3.org/2000/svg" width="400" height="100">
+<text y="70" font-family="DejaVu Sans" font-size="50" fill="#00c85a">████████</text>
+</svg>
+"""
 GBK = ("中文编码的文本\n" * 20).encode("gbk")
 OTHER = ("文本的编码\n" * 20).encode("gbk")
 # By name, xdotool adds a modifier.
@@ -270,6 +274,42 @@ def pictures(wid):
     wait("closed", lambda: count(GREEN) == 0)
 
 
+def drawing_follows_its_source(front):
+    """A drawing has the encoding of its text, also if that changes meanwhile."""
+    drawing = HOST / "drawing.svg"
+    drawing.write_text(BLOCKS)
+    row("drawing.svg").do_action(0)
+    wait("eight blocks", lambda: count(GREEN) > 3000)
+    blocks = count(GREEN)
+    press("Text", Atspi.Role.TOGGLE_BUTTON)
+    wait("its source", lambda: shown() == BLOCKS)
+    front.mode = "first"
+    x("key", F5)
+    wait("a waiting helper", lambda: helpers() == 1)
+    press("Change Encoding")
+    press("GBK", Atspi.Role.TOGGLE_BUTTON)
+    wrong = BLOCKS.encode().decode("gbk")
+    wait("the chosen encoding", lambda: shown() == wrong)
+    front.mode = None
+    wait("no helper", lambda: helpers() == 0)
+    assert shown() == wrong
+    press("Image", Atspi.Role.TOGGLE_BUTTON)
+    wait("other characters", lambda: 0 < count(GREEN) < blocks / 2)
+    press("Text", Atspi.Role.TOGGLE_BUTTON)
+    press("Change Encoding")
+    press("UTF-8", Atspi.Role.TOGGLE_BUTTON)
+    press("Image", Atspi.Role.TOGGLE_BUTTON)
+    wait("eight blocks again", lambda: count(GREEN) == blocks)
+    # A picture without a text takes its place.
+    press("Text", Atspi.Role.TOGGLE_BUTTON)
+    wait("its source again", lambda: shown() == BLOCKS)
+    drawing.write_bytes((HOST / "photo.png").read_bytes())
+    x("key", F5)
+    wait("the picture", lambda: count(PINK) > 5000)
+    x("key", "Escape")
+    wait("closed again", lambda: count(PINK) == 0)
+
+
 def press(name, role=BUTTON):
     assert wait(name, lambda: find(role, name)).do_action(0), name
 
@@ -430,6 +470,7 @@ def exercise(front, accept, ssh_pid):
             wait("GBK again", lambda: "中文编码" in shown())
 
             pictures(wid)
+            drawing_follows_its_source(front)
             # Nothing runs on the host while nobody asks.
             wait("no helper", lambda: helpers() == 0)
 

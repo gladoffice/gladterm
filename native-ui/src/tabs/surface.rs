@@ -439,7 +439,14 @@ impl Tabs {
         cx.notify();
     }
 
-    fn pointer(&mut self, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+    /// `drawn` has the panes of the frame that the click hits.
+    fn pointer(
+        &mut self,
+        drawn: &[(u64, Rect)],
+        e: &MouseDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.stop_typing(w, cx);
         self.click_beside_bars(w, cx);
         if self.dialog.is_some()
@@ -449,44 +456,50 @@ impl Tabs {
         {
             return;
         }
-        let Some((id, rect)) = self
-            .geometry
-            .panes
-            .iter()
-            .find(|(_, rect)| rect.contains(e.position))
-        else {
-            return;
+        let hit = |panes: &[(u64, Rect)]| {
+            let pane = panes.iter().find(|(_, rect)| rect.contains(e.position));
+            pane.copied()
         };
-        if e.position.y < px(self.content_area(*id, *rect).y) {
+        let now = hit(&self.geometry.panes);
+        if now.is_some_and(|(id, rect)| e.position.y < px(self.content_area(id, rect).y)) {
             return;
         }
-        if let Some(page) = self.terminal_in(*id) {
+        // Another pane has come here since the last frame, for example by a split.
+        // The old one must not get the click, as it would take the keyboard too.
+        if now.map(|pane| pane.0) != hit(drawn).map(|pane| pane.0) {
+            w.prevent_default();
+            return cx.stop_propagation();
+        }
+        let Some((id, rect)) = now else {
+            return;
+        };
+        if let Some(page) = self.terminal_in(id) {
             let height = page.read(cx).plugin_strip_height;
             let bottom = rect.y + rect.h - cx.global::<crate::theme::Preferences>().bar_height();
             if e.position.y >= px(bottom - height) && e.position.y < px(bottom) {
                 return;
             }
         }
-        let current = *id == self.groups[self.group].selected;
+        let current = id == self.groups[self.group].selected;
         let Some((_, source)) = self.active_page() else {
             if !current {
                 if self.tool_composing(cx) {
                     w.prevent_default();
                     cx.stop_propagation();
                 } else {
-                    self.select_view(*id, w, cx);
+                    self.select_view(id, w, cx);
                 }
             }
             return;
         };
         // A footer button targets its own pane without first focusing it.
-        let footer = !self.tools.contains_key(id)
+        let footer = !self.tools.contains_key(&id)
             && e.position.y
                 >= px(rect.y + rect.h - cx.global::<crate::theme::Preferences>().bar_height());
         if current && !footer {
             // A dock can own keyboard focus while this tab stays selected.
             if !source.read(cx).focus.contains_focused(w, cx) {
-                self.select_view(*id, w, cx);
+                self.select_view(id, w, cx);
             }
             return;
         }
@@ -507,10 +520,10 @@ impl Tabs {
             w.prevent_default();
             cx.stop_propagation();
             source.update(cx, |p, cx| {
-                p.request(crate::Handoff::Tab(Action::Select(*id)), w, cx)
+                p.request(crate::Handoff::Tab(Action::Select(id)), w, cx)
             });
         } else {
-            self.select_view(*id, w, cx);
+            self.select_view(id, w, cx);
         }
     }
 
@@ -630,6 +643,7 @@ impl Render for Tabs {
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::end_drag));
         let root = self.with_input_menu(root, cx);
         let toolbar = self.toolbar(window, cx);
+        let drawn = self.geometry.panes.clone();
         let mut root = root
             .when(
                 self.panel.is_none() && (self.active_page().is_none() || self.search.typing()),
@@ -674,7 +688,9 @@ impl Render for Tabs {
                     cx.stop_propagation();
                 }
             }))
-            .capture_any_mouse_down(cx.listener(Self::pointer));
+            .capture_any_mouse_down(
+                cx.listener(move |tabs, e, w, cx| tabs.pointer(&drawn, e, w, cx)),
+            );
         for &(side, key, rect) in &self.geometry.docks {
             root = root.child(self.render_dock(side, key, rect, window, cx));
         }

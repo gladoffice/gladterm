@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2027-01-01 · Clicks in the frame after a pane changed
+
+| | |
+|---|---|
+| Change | The commit "Drop a click on the picture of a pane that is gone". After a split, a click before the next frame gave the keyboard to a pane that was not selected, and all keys were lost until the next click. |
+| Models | Claude Opus 5.6 found it through a test that failed now and then, and wrote the repair. Codex (`gpt-6.3-astra`) read two versions. |
+| Findings | The first version, a rule in each pane, missed Chat and panes that move to another window. One rule for the whole window replaced it. In the second, Codex found a possible crash of a Files dock that has just left its window, which was repaired and not read again. |
+| Run on Linux | On one processor, `end_tab.py` failed 6 times in 25 runs before. After it, 42 runs pass, 28 of them on one processor. 30 groups of window tests and the unit tests of the desktop pass. All ran before the repair of the Files dock, which only passed Clippy. |
+| Known | For one frame, a click can still reach old content of Chat below a new row of tabs, a new footer or a dialog that is not drawn yet. |
+
 ### 2027-01-01 · Bookmarks
 
 | | |

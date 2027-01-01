@@ -1594,8 +1594,11 @@ impl Tabs {
             )
             .capture_any_mouse_down(cx.listener(move |tabs, _, w, cx| {
                 tabs.activate_tool(&clicked, cx);
-                if let Item::Builtin(Kind::Files, _) = clicked {
-                    w.focus(&tabs.docks.panes[&clicked].focus, cx);
+                // It can have left this window since the frame that the click hits.
+                if let Item::Builtin(Kind::Files, _) = clicked
+                    && let Some(pane) = tabs.docks.panes.get(&clicked)
+                {
+                    w.focus(&pane.focus, cx);
                 }
             }))
             .when(matches!(item, Item::Host(..)), |root| {

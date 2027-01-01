@@ -31,7 +31,7 @@ Run the tests as an ordinary user. Local package transactions require unprivileg
 
 A manual run keeps the files under Actions for seven days. Run it on `main` to test attestation and verification without publishing a release. For these builds, verify with `--source-ref refs/heads/main` and `--source-digest` followed by the full commit ID from the run.
 
-Before publishing, confirm the minimum glibc version on the binaries from the workflow, not on a local build. Extract the archive for each architecture and run the following command inside it. Update the [glibc requirement](linux-release.md#install-a-preview-archive) if the highest version is not 2.39.
+Before publishing, confirm the minimum glibc version on the binaries from the workflow, not on a local build. Extract the archive for each architecture and run the following command inside it. Update `glibc` in [install-web.sh](../scripts/install-web.sh) and the [glibc requirement](linux-release.md#install-a-preview-archive) if the highest version is not 2.39. A test compares the guides with the script.
 
 ```bash
 objdump -T target/release/* native-ui/target/release/gladterm-ui |

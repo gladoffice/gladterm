@@ -198,6 +198,33 @@ def test_path(package):
     set_path(TOOLS)
 
 
+def test_foreign_files(package):
+    """An own menu entry and an own folder with the names of ours stay."""
+    menus = [rf"Software\Classes\{kind}\shell\GladTerm" for kind in KINDS]
+    for task in ("!folder", "folder", "!folder", "folder"):
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, rf"{menus[0]}\command") as key:
+            winreg.SetValueEx(key, None, 0, winreg.REG_SZ, "mine")
+        package.install(f"/MERGETASKS={task},!path")
+        assert value(rf"{menus[0]}\command") == ("mine", winreg.REG_SZ)
+        assert value(menus[0]) is None and value(menus[0], "Icon") is None
+        for menu in menus[1:]:
+            assert (value(rf"{menu}\command") is None) == (task == "!folder"), menu
+    assert package.uninstall() == 0
+    wait("the uninstaller", lambda: not APP.exists())
+    assert value(rf"{menus[0]}\command") == ("mine", winreg.REG_SZ)
+    assert all(value(rf"{menu}\command") is None for menu in menus[1:])
+    winreg.DeleteKey(winreg.HKEY_CURRENT_USER, rf"{menus[0]}\command")
+    winreg.DeleteKey(winreg.HKEY_CURRENT_USER, menus[0])
+
+    folder = Path(tempfile.mkdtemp())
+    mine = folder / "licenses/LICENSE"
+    mine.parent.mkdir()
+    mine.write_text("mine")
+    package.install(f"/DIR={folder}", codes=(7,))
+    assert [*folder.rglob("*")] == [mine.parent, mine] and mine.read_text() == "mine"
+    assert entry() is None and not SHORTCUT.exists()
+
+
 def test_failed_update(package):
     """An update that stops puts back the running programs."""
     folder = Path(tempfile.mkdtemp()) / "tools.old-backup/GladTerm"
@@ -722,7 +749,7 @@ if __name__ == "__main__":
         tests.insert(-1, test_administrator)
     if DESKTOP:
         tests.insert(1, test_desktop)
-    tests[1:1] = [test_path]
+    tests[1:1] = [test_path, test_foreign_files]
     tests.append(test_window)
     try:
         for test in tests:

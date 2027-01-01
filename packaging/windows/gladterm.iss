@@ -92,10 +92,11 @@ Root: HKCU; Subkey: "{#App}\shell\open\command"; ValueType: string; ValueData: "
 #define I
 #sub FolderEntry
   #define Key "Software\Classes\" + Kinds[I] + "\shell\GladTerm"
-Root: HKCU; Subkey: "{#Key}"; ValueType: none; Flags: deletekey; Tasks: not folder
-Root: HKCU; Subkey: "{#Key}"; ValueType: string; ValueData: "{cm:OpenFolder}"; Flags: uninsdeletekey; Tasks: folder
-Root: HKCU; Subkey: "{#Key}"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\gladterm-start.exe"; Tasks: folder
-Root: HKCU; Subkey: "{#Key}\command"; ValueType: string; ValueData: """{app}\gladterm-start.exe"" open --cd ""%V\."""; Tasks: folder
+  #define Free "not HasMenu('" + Key + "') or IsOurMenu('" + Key + "')"
+Root: HKCU; Subkey: "{#Key}"; ValueType: none; Flags: deletekey; Tasks: not folder; Check: IsOurMenu('{#Key}')
+Root: HKCU; Subkey: "{#Key}"; ValueType: string; ValueData: "{cm:OpenFolder}"; Flags: uninsdeletekey; Tasks: folder; Check: {#Free}
+Root: HKCU; Subkey: "{#Key}"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\gladterm-start.exe"; Tasks: folder; Check: {#Free}
+Root: HKCU; Subkey: "{#Key}\command"; ValueType: string; ValueData: """{app}\gladterm-start.exe"" open --cd ""%V\."""; Tasks: folder; Check: {#Free}
 #endsub
 #for {I = 0; I < 3; I++} FolderEntry
 
@@ -138,6 +139,8 @@ var
   Moved, Aside: TStringList;
   Programs, Recorded: TStringList;
   AddedToPath, FfmpegSum, SevenZipSums: String;
+  { The folder of the installed version, or an empty text. }
+  Installed: String;
 
 { Windows lets nobody write to a program that runs, but it can be renamed. }
 function InUse(Name: String): Boolean;
@@ -217,6 +220,25 @@ begin
     FfmpegSum := '';
   if not RegQueryStringValue(HKCU, UninstallKey, SevenZipValue, SevenZipSums) then
     SevenZipSums := FirstSevenZip;
+  if not RegQueryStringValue(HKCU, UninstallKey, 'InstallLocation', Installed) then
+    Installed := '';
+end;
+
+function HasMenu(Key: String): Boolean;
+begin
+  Result := RegKeyExists(HKCU, Key + '\command');
+end;
+
+{ Whether setup made this entry in the menu of folders, now or in the installed
+  version. Its user can have another one with this name, which stays. }
+function IsOurMenu(Key: String): Boolean;
+var
+  Command, Rest: String;
+begin
+  Rest := 'gladterm-start.exe" open --cd "%V\."';
+  Result := RegQueryStringValue(HKCU, Key + '\command', '', Command) and
+    ((CompareText(Command, ExpandConstant('"{app}\') + Rest) = 0) or
+    (CompareText(Command, '"' + AddBackslash(Installed) + Rest) = 0));
 end;
 
 { Deletes what earlier updates moved aside. Programs that still run stay. }
@@ -402,18 +424,18 @@ end;
 { Without a window, a script or WinGet chose the version. }
 function MayReplace: Boolean;
 var
-  Folder, Installed: String;
+  Version: String;
   Old, New: Int64;
 begin
   Result := True;
   if WizardSilent or not StrToVersion('{#Numbers}', New) or
-    not RegQueryStringValue(HKCU, UninstallKey, 'InstallLocation', Folder) or
-    not RegQueryStringValue(HKCU, UninstallKey, 'DisplayVersion', Installed) or
+    (Installed = '') or
+    not RegQueryStringValue(HKCU, UninstallKey, 'DisplayVersion', Version) or
     { Its last number is the build, which grows with every version. }
-    not GetPackedVersion(AddBackslash(Folder) + 'gladterm.exe', Old) then
+    not GetPackedVersion(AddBackslash(Installed) + 'gladterm.exe', Old) then
     Exit;
   if ComparePackedVersion(Old, New) > 0 then
-    Result := MsgBox(FmtMessage(CustomMessage('Older'), [Installed, '{#Version}']), mbConfirmation,
+    Result := MsgBox(FmtMessage(CustomMessage('Older'), [Version, '{#Version}']), mbConfirmation,
       MB_YESNO or MB_DEFBUTTON2) = IDYES;
 end;
 
@@ -450,6 +472,14 @@ var
   Folder: String;
 begin
   Folder := ExpandConstant('{app}');
+  { Only GladTerm names programs like this, but anybody can have this folder. A
+    portable copy and an installation that lost a program may be replaced. }
+  if DirExists(Folder + '\licenses') and not FileExists(Folder + '\' + Service) and
+    (CompareText(AddBackslash(Folder), AddBackslash(Installed)) <> 0) then begin
+    Result := FmtMessage(CustomMessage('FolderTaken'), [Folder + '\licenses']);
+    Log(Result);
+    Exit;
+  end;
   if not Running(Folder, False) then
     Exit;
   if WizardSilent and (SessionsParameter = 'cancel') then
@@ -578,6 +608,9 @@ begin
     if Remove then begin
       DelTree(ExpandConstant('{userappdata}\GladTerm'), True, True, True);
       DelTree(ExpandConstant('{localappdata}\GladTerm'), True, True, True);
+      if not UninstallSilent and (DirExists(ExpandConstant('{userappdata}\GladTerm')) or
+        DirExists(ExpandConstant('{localappdata}\GladTerm'))) then
+        MsgBox(FmtMessage(SetupMessage(msgUninstalledMost), ['GladTerm']), mbError, MB_OK);
     end;
   end;
 end;

@@ -60,10 +60,14 @@ fn decode(bytes: &[u8], partial: bool, encoding: Option<Encoding>) -> Option<(En
     chosen.or_else(|| Encoding::detect(bytes, partial))
 }
 
+fn text_of(start: &Start, chosen: Option<Encoding>) -> Option<(Encoding, Rope)> {
+    let (encoding, text) = decode(&start.bytes, start.partial, chosen)?;
+    Some((encoding, Rope::from(text)))
+}
+
 impl Got {
     fn new(start: Start, chosen: Option<Encoding>) -> Self {
-        let text = decode(&start.bytes, start.partial, chosen);
-        let text = text.map(|(encoding, text)| (encoding, Rope::from(text)));
+        let text = text_of(&start, chosen);
         let drawing = text.as_ref().map(|(_, text)| text);
         let drawing = drawing.filter(|text| !start.partial && image::holds_svg(text));
         let picture = drawing.map(image::from_svg);
@@ -75,13 +79,15 @@ impl Got {
         }
     }
 
-    /// The user can choose another encoding while the bytes are on their way.
-    fn follow(self, chosen: Option<Encoding>) -> Self {
+    /// The user can choose another encoding while the bytes are on their way. A drawing
+    /// stays as it is, because this runs in the interface.
+    fn follow(mut self, chosen: Option<Encoding>) -> Self {
         // A picture comes without its bytes.
-        if self.chosen == chosen || self.start.bytes.is_empty() {
-            return self;
+        if self.chosen != chosen && !self.start.bytes.is_empty() {
+            self.text = text_of(&self.start, chosen);
+            self.chosen = chosen;
         }
-        Self::new(self.start, chosen)
+        self
     }
 
     fn picture(size: u64, picture: Picture) -> Self {
@@ -223,6 +229,7 @@ impl HostView {
         }
         let old = old.filter(|file| file.path == path);
         if old.is_none() {
+            self.file_error = None; // It told about the file that leaves.
             self.viewport = Viewport::default();
             self.drop_find(cx);
             self.encodings = false;

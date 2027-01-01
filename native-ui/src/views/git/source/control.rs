@@ -80,7 +80,7 @@ impl Views {
     /// Why the view shows nothing.
     fn git_error(&self) -> Option<String> {
         let panel = &self.git_panel;
-        if let Some(error) = &panel.failure {
+        if let Some(error) = panel.shown_failure(&self.git) {
             return Some(error.clone());
         }
         if let Some(blame) = &panel.blame {

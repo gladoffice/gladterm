@@ -477,7 +477,11 @@ impl Client {
                 ),
             });
         });
-        self.switch(Mode::Sending { _reply: reply }, w, cx);
+        let sending = Mode::Sending {
+            _reply: reply,
+            message: None,
+        };
+        self.switch(sending, w, cx);
     }
 }
 

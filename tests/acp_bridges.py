@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path.cwd() / "native-ui/tests"))
 import claude_chat
 import codex_chat
 from crash import window
-from flow import CLI, wait, x
+from flow import CLI, chat_in_rows, wait, x
 
 from tests.opencode_acp import copy_last_code, ready
 
@@ -63,6 +63,8 @@ def main(name):
     prompt = "Check my ACP bridge"
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as model:
         inputs, expected = configure(name, project, model.server_port)
+        if name == "codex":
+            chat_in_rows()  # copy_last looks for the buttons at a fixed place.
         threading.Thread(target=model.serve_forever, daemon=True).start()
         with sp.Popen([CLI[0], "serve"], cwd=home) as daemon:
             try:

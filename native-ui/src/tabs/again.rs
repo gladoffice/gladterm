@@ -84,6 +84,8 @@ pub(super) struct Closed {
     place: Place,
     /// It comes from another window, where the keys meant other panes.
     moved: bool,
+    /// It could not open, so it stays behind the others.
+    postponed: bool,
     /// Closes once it is known what the agents showed at the end.
     looked: Option<async_channel::Receiver<()>>,
 }
@@ -98,6 +100,7 @@ impl Closed {
             parts,
             place,
             moved: false,
+            postponed: false,
             looked: None,
         }
     }
@@ -187,9 +190,9 @@ impl ClosedTabs {
     /// Add those of another window by the time they closed. The ones that could
     /// not open stay behind the others.
     pub fn merge(&mut self, closed: Vec<Closed>, open: &HashSet<Item>) {
-        let late = self.0.windows(2).rposition(|two| two[0].id > two[1].id);
         self.0.extend(closed);
-        self.0[late.map_or(0, |i| i + 1)..].sort_by_key(|tab| tab.id);
+        self.0
+            .sort_by_key(|tab| if tab.postponed { 0 } else { tab.id });
         self.shown(open);
         self.add(vec![]);
     }
@@ -206,7 +209,8 @@ impl ClosedTabs {
     }
 
     /// A tab that could not open must not stand in front of the others.
-    fn postpone(&mut self, tab: Closed) {
+    fn postpone(&mut self, mut tab: Closed) {
+        tab.postponed = true;
         if self.0.len() < LIMIT {
             self.0.insert(0, tab);
         }
@@ -671,12 +675,10 @@ impl Tabs {
                 let size = dock.size;
                 self.set_dock_size(side, size, w);
             }
-            let sessions = matches!(item, Item::Sessions(_)) && self.sessions.view.is_none();
-            self.open_tool(item, w, cx);
-            if sessions {
-                // The terminal in front can be on another host.
-                self.refresh_sessions(self.primary.clone(), None, true, w, cx);
+            if matches!(item, Item::Sessions(_)) {
+                self.sessions.reopened = Some(self.primary.clone());
             }
+            self.open_tool(item, w, cx);
         }
         Ok(())
     }
@@ -946,6 +948,9 @@ impl Tabs {
                     if let Some(saved) = saved {
                         self.docks.reopen_view(&item, saved);
                     }
+                    if matches!(item, Item::Sessions(_)) {
+                        self.sessions.reopened = Some(self.primary.clone());
+                    }
                     self.tools.insert(key, item);
                 }
                 Ready::Terminal {
@@ -1089,6 +1094,7 @@ mod tests {
             parts: ids.iter().map(part).collect(),
             place: Place::Tab,
             moved: false,
+            postponed: false,
             looked: None,
         }
     }
@@ -1155,6 +1161,13 @@ mod tests {
         closed.merge(vec![tab(&[3])], &open);
         let order: Vec<_> = closed.0.iter().map(|tab| tab.id).collect();
         assert_eq!(order, [2, 1, 3]);
+        // So does one that could not open in the other window.
+        let mut other = ClosedTabs::default();
+        other.add(vec![tab(&[4])]);
+        other.postpone(tab(&[5]));
+        closed.merge(other.take(), &open);
+        let order: Vec<_> = closed.0.iter().map(|tab| tab.id).collect();
+        assert_eq!(order, [2, 5, 1, 3, 4]);
     }
 
     #[test]

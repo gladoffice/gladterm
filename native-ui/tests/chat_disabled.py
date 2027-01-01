@@ -13,6 +13,7 @@ from time import monotonic, sleep
 from accessibility import Atspi, accessibility_bus
 from cli import HOME, main
 from cli_agent import BIN, CONTROL, install, paste, start
+from cli_pane import slow_service
 from editor import check_kept_draft, keys
 from flow import ROOT, screen, wait, x
 from screen_reader import drain, heard, recording
@@ -31,6 +32,12 @@ def service_pid():
         client.connect(str(CONTROL))
         credentials = client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
     return struct.unpack("3i", credentials)[0]
+
+
+def disable_in_file():
+    """The command line needs the service, but the window reads the file."""
+    settings = json.loads(SETTINGS.read_text())
+    SETTINGS.write_text(json.dumps(settings | {"chat_disabled": True}))
 
 
 def composing():
@@ -146,9 +153,7 @@ def exercise(cli):
             os.kill(int(agent.dir.name), signal.SIGWINCH)
             x("key", "Return")
             sleep(0.3)
-            # The command line needs the service, but the window reads the file.
-            settings = json.loads(SETTINGS.read_text())
-            SETTINGS.write_text(json.dumps(settings | {"chat_disabled": True}))
+            disable_in_file()
             sleep(1)
         finally:
             os.kill(service, signal.SIGCONT)
@@ -160,6 +165,27 @@ def exercise(cli):
         x("key", "ctrl+r", "ctrl+s")
         check_kept_draft("refused")
         x("key", "ctrl+a", "BackSpace")
+
+        # Nothing changed on the screen for these, but they still waited in the window.
+        for text in ("queued", "/compact"):
+            x("type", text)
+            x("sleep", 0.5, "key", "Escape")
+            os.kill(service, signal.SIGSTOP)
+            try:
+                x("key", "Return")
+                sleep(0.3)
+                disable_in_file()
+                sleep(1)
+            finally:
+                os.kill(service, signal.SIGCONT)
+            wait("the terminal at once", lambda: view() == "terminal")
+            sleep(1)
+            assert agent.received() == written, f"{text} sent after Chat was disabled"
+            disable(cli, "false")
+            chat()
+            x("key", "ctrl+r", "ctrl+s")
+            check_kept_draft(text)
+            x("key", "ctrl+a", "BackSpace")
 
         # A composition also holds Chat, and its text is in the draft.
         x("type", "caf")
@@ -178,7 +204,38 @@ def exercise(cli):
         check_kept_draft("caf\u00e9")
         drain()
     assert agent.received() == written
+    while_writing(cli, project)
     print("Chat closed after a report, a time limit, F6, a refusal and a composition.")
+
+
+def while_writing(cli, project):
+    """F6 comes before the service says that it wrote the message."""
+    with slow_service() as relay, recording("object:announcement") as events:
+        agent = start(cli, "start", "claude", "--cwd", project, "--focus")
+        wait("agent reads its input", (agent.dir / "received").exists)
+        assert cli.json(*agent.on("view", "chat", "--focus"))["view"] == "chat"
+        sleep(0.7)
+        x("type", "held")
+        sleep(0.5)
+        relay.hold = "chat_input"
+        x("key", "Return")
+        assert relay.asked.wait(10), "no message"
+        disable_in_file()
+        sleep(1)
+        events.clear()
+        x("key", "F6")
+        heard(events, UNKNOWN)
+        assert agent.received() == b""
+        relay.go.set()
+        wait("the message", lambda: agent.received() == paste("held"))
+        cli.text(*agent.on("wait", "--timeout", 20))
+        disable(cli, "false")
+        assert cli.json(*agent.on("view", "chat", "--focus"))["view"] == "chat"
+        sleep(0.7)
+        x("key", "ctrl+r", "ctrl+s")
+        check_kept_draft("held")
+        drain()
+    assert agent.received() == paste("held")
 
 
 if __name__ == "__main__":

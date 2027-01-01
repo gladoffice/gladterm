@@ -162,7 +162,7 @@ def long_labels():
         # The title of the preview does not cover the SVG field.
         (
             "ru",
-            "4",
+            "5",
             "SVG field beside the preview",
             lambda: count(classic.UI["input"], (485, 375, 550, 440)) > 3000,
         ),

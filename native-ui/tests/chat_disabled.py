@@ -65,18 +65,22 @@ def exercise(cli):
         sleep(0.7)
 
     with recording("object:announcement") as events:
-        # Who leaves an enabled Chat right after sending finds no draft later.
+        # Who leaves an enabled Chat before the report keeps the text, with a warning.
         chat()
         x("type", "late")
         x("sleep", 0.5, "key", "Return")
         wait("the first message", lambda: agent.received() == paste("late"))
+        events.clear()
         x("key", "F6")
         wait("the terminal at once", lambda: view() == "terminal")
+        heard(events, UNKNOWN)
         # Its report comes after six seconds.
         sleep(8)
         x("key", "F6")
         wait("Chat again", lambda: view() == "chat")
         sleep(0.7)
+        check_kept_draft("late")
+        x("key", "ctrl+a", "BackSpace")
         x("type", "next")
         check_kept_draft("next")
         # A draft that was never sent stays.

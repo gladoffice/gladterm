@@ -23,6 +23,7 @@ PENCIL = (776, 842)
 SELECT = (625, 151)
 RECTANGLE, TEXT, CROP, TURN_RIGHT = ((x, 151) for x in (675, 725, 752, 827))
 
+PICKER = (748, 185)
 FONT = (780, 185)
 ZOOM_IN = (832, 842)
 
@@ -81,6 +82,39 @@ class ImageEdit(ProjectDesktop):
 
     def closed(self):
         return count(RED, (586, 170, 612, 200)) == 0
+
+    def test_the_keyboard_picks_a_color_in_one_step(self):
+        def spectrum():
+            colors = screen().crop((590, 215, 740, 345)).getcolors(30000)
+            return len(colors) > 2000
+
+        with self.project_window():
+            open_row(58, 1)
+            self.edit()
+            self.draw_rectangle()
+            click(*PICKER)
+            wait("color picker", spectrum)
+            keys("Escape")
+            wait("closed color picker", lambda: not spectrum())
+            self.assertGreater(count(RED, PANE), 300)
+            click(*PICKER)
+            wait("color picker again", spectrum)
+            # From red to green, and darker.
+            keys(*["alt+Right"] * 7, *["Down"] * 4)
+            capture_view("image-edit-picker")
+            keys("Return")
+            wait("closed color picker", lambda: not spectrum())
+            wait("another color", lambda: count(RED, PANE) == 0)
+            keys("ctrl+z")
+            wait("red again in one step", lambda: count(RED, PANE) > 300)
+            keys("ctrl+shift+z")
+            wait("the new color again", lambda: count(RED, PANE) == 0)
+            keys("ctrl+s")
+            wait("saved", lambda: self.file.read_bytes() != self.original)
+            wait("preview of the saved picture", lambda: self.closed() and bounds())
+            r, g, b = Image.open(self.file).convert("RGB").getpixel((70, 20))
+            self.assertTrue(r < 80 and 180 < g < 230 and b < 100, (r, g, b))
+            click(380, 380)
 
     def test_draw_a_rectangle_and_chinese_text_undo_redo_and_save(self):
         with self.project_window():

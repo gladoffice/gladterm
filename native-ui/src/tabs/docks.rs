@@ -536,6 +536,10 @@ impl Docks {
         }
     }
     pub(super) fn check_reset(&self, cx: &gpui::App) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            !self.hosts.values().any(|view| view.read(cx).protected(cx)),
+            tr("Save or discard your edits first.")
+        );
         for pane in self.panes.values() {
             let views = pane.view.read(cx);
             anyhow::ensure!(
@@ -1134,7 +1138,9 @@ impl Tabs {
 
     pub(super) fn tool_composing(&self, cx: &gpui::App) -> bool {
         let mut panes = self.docks.panes.values();
-        self.sessions.composing(cx) || panes.any(|p| p.view.read(cx).composing(cx))
+        self.sessions.composing(cx)
+            || panes.any(|p| p.view.read(cx).composing(cx))
+            || (self.docks.hosts.values()).any(|view| view.read(cx).composing(cx))
     }
 
     pub(super) fn default_sidebar(&mut self) {

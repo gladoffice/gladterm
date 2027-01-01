@@ -43,7 +43,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 ## After alpha
 
-- [ ] Try the index of conversations with real transcripts on macOS and Windows, and with more than 100 GB on Linux. A [benchmark](bench/conversations.md) with made-up transcripts is ready for the last one.
+- [ ] Try the index of conversations with real transcripts on macOS and Windows, and with more than 100 GB on Linux. With 105 GiB of made-up transcripts on Linux, a [benchmark](bench/conversations.md) passed, but the index reached its limit and most searches took minutes.
 - [ ] Verify LAN pairing, revocation and a user-provided Cloudflare Tunnel on separate physical devices. The [test with network namespaces](mobile/README.md#run-the-tests) covers separate hosts on one computer.
 - [ ] Finish the macOS port on Intel and Apple silicon and test it on real Macs, including macOS 11 and Apple silicon. Sign and notarize the DMG. The [Homebrew Cask](docs/packaging.md#homebrew) already offers the unsigned one.
 - [ ] Verify that an installed alpha.1 reports the next published release and shows the right update steps for each package format.
@@ -94,7 +94,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 ## After beta
 
-- [ ] Let Files, Editor, Search and Git read the project of an SSH session on its host without a mount. Start read-only, then add saving that checks for conflicts.
+- [x] Let Files, Editor, Search and Git read the project of an SSH session on its host without a mount, and save texts there with a check for conflicts.
 - [x] Measure what stays of a shell prompt when the window is resized. After ten changes of the width, only Bash 5.0 and 5.1 left copies, of a one-line prompt wider than the window. [The guide](docs/guide/troubleshooting.md#bash-leaves-text-behind-after-resizing) says so. Bash 5.2 and 5.3 and Zsh 5.8 to 5.9 left none, with both engines and with or without prompt marks.
 
 ## Before the first stable release

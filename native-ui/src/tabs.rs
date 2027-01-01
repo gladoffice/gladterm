@@ -5,6 +5,7 @@ mod board;
 mod child_window;
 pub(crate) mod dialog;
 pub(crate) mod input_menu;
+pub(crate) use bars::swallow_held;
 pub(crate) use board::status as activity_badge;
 mod close;
 mod commands;
@@ -30,11 +31,11 @@ mod reload;
 mod restart;
 mod scroll_shot;
 mod search_window;
-#[cfg(any(target_os = "macos", windows))]
 mod session_end;
 mod session_line;
 mod settings_window;
 mod surface;
+mod terminal_picture;
 mod titles;
 mod toolbar;
 pub(crate) use toolbar::edge_width;
@@ -48,7 +49,7 @@ use board::{MessagePlace, SessionPlace};
 use docks::Docks;
 use gladterm_control::commands::tab::TabColor;
 use layout::{Axis, Group};
-use std::{path::PathBuf, rc::Rc};
+use std::{path::PathBuf, rc::Rc, sync::Arc};
 use surface::{Drag, Geometry};
 pub(crate) use titles::{session_name, session_title};
 pub(crate) use toolbar::{menu_tip, path_end, plugin_tip, tip};
@@ -72,6 +73,7 @@ pub(crate) use reload::watch_settings;
 pub(super) use remote::Route;
 pub(crate) use restart::Handover;
 pub(crate) use resume::Memory;
+pub(crate) use terminal_picture::PictureUse;
 pub(crate) use workspace::SavedWindow;
 
 #[derive(Clone)]
@@ -81,6 +83,10 @@ pub enum Action {
     ConnectionLog(u64),
     OpenLocation(PathBuf, usize, usize),
     OpenPicture(PathBuf),
+    /// A picture that was checked, or whose reason not to show Editor tells.
+    ShowPicture(PathBuf),
+    /// A picture of the terminal, as it was under the pointer.
+    UsePicture(Arc<gpui::RenderImage>, PictureUse),
     ChatPath(PathBuf, usize, usize),
     ChatArchive(PathBuf),
     Launch(Option<String>, Option<(Axis, bool)>),
@@ -105,6 +111,8 @@ pub enum Action {
     Unpin(docks::Side),
     MoveDock(docks::Side, docks::Side),
     Close(Close),
+    /// A place in a file on the host of an SSH terminal.
+    HostLocation(crate::views::host::Location),
 }
 
 #[derive(Clone, Copy)]
@@ -743,13 +751,15 @@ impl Tabs {
                         });
                 }
             }
+            Action::HostLocation(place) => self.location_on_host(place, window, cx),
             Action::OpenPicture(path) if !crate::views::fits(&path) => {
                 self.open_tall_picture(path, cx);
             }
-            Action::OpenPicture(path) => {
+            Action::OpenPicture(path) | Action::ShowPicture(path) => {
                 self.ensure_views(crate::views::Kind::Editor, window, cx)
                     .update(cx, |views, cx| views.open_picture(path, cx));
             }
+            Action::UsePicture(image, how) => self.use_picture(image, how, window, cx),
             Action::ForegroundAcp => {
                 let Some((adapter, cwd)) = self
                     .active_page()
@@ -1030,7 +1040,7 @@ impl Tabs {
         let access = client.view.access;
         let route = client.route.clone();
         let instance = client.view.instance.clone();
-        let secret = client.view.secret;
+        let secret = client.view.secret.clone();
         self.present(Panel::Busy, window, cx);
         let join = cx.background_spawn(async move {
             route.ensure().await?;
@@ -1086,7 +1096,8 @@ impl Tabs {
             // Letting go only fails without a connection.
             Access::Watch => Panel::Error(reason, true),
         };
-        let reply = match view.change_access(next) {
+        let client = self.terminal().1.clone();
+        let reply = match client.update(cx, |page, _| page.view.change_access(next)) {
             Ok(reply) => reply,
             Err(e) => return self.present(failed(e), window, cx),
         };
@@ -1465,6 +1476,7 @@ impl Client {
             },
             handoff: None,
             swallow_held: false,
+            question_seen: Default::default(),
             ime_check: None,
             unconfirmed: false,
             grid: Grid::new(settings.metrics),

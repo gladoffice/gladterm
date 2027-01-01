@@ -401,7 +401,9 @@ fn first_frame(file: &File, demuxers: &str, side: u32) -> Result<(PathBuf, Vec<u
     args.extend(["-filter_threads", "1"]);
     args.extend(video::input(demuxers));
     args.extend(["-map", "0:V:0", "-frames:v", "1", "-vf", &scale]);
-    args.extend(["-c:v", "bmp", "-f", "rawvideo", "pipe:1"]);
+    // With transparency, BMP would take a fourth byte for each pixel.
+    args.extend(["-pix_fmt", "bgr24", "-c:v", "bmp"]);
+    args.extend(["-f", "rawvideo", "pipe:1"]);
     frame(file, &args, MAX_FRAME)
 }
 
@@ -483,6 +485,25 @@ mod tests {
         fs::write(&list, "ffconcat version 1.0\nfile movie.mp4\n").unwrap();
         let list = File::open(list).unwrap();
         assert!(player(&list, "video/mp4").unwrap().is_err());
+    }
+
+    #[test]
+    fn a_square_video_with_transparency_fits_the_limit_of_a_frame() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("square.mov");
+        let source = format!("color=red@0.5:s={SIDE}x{SIDE}:r=1:d=1,format=argb");
+        let status = Command::new("ffmpeg")
+            .args(["-loglevel", "error", "-f", "lavfi", "-i", &source])
+            .args(["-c:v", "qtrle"])
+            .arg(&path)
+            .status();
+        if matches!(&status, Err(e) if e.kind() == ErrorKind::NotFound) {
+            return;
+        }
+        assert!(status.unwrap().success());
+        let (_, frame) = first_frame(&File::open(&path).unwrap(), "mov", SIDE).unwrap();
+        let frame = ::image::load_from_memory(&frame).unwrap();
+        assert_eq!((frame.width(), frame.height()), (SIDE, SIDE));
     }
 
     #[test]

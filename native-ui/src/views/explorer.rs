@@ -35,6 +35,18 @@ pub(super) struct Space {
 
 pub(super) const TILE_GAP: f32 = 4.;
 
+/// The width of an icon with its name, in a list of this width.
+fn tile_width(list: Pixels, lanes: usize) -> Pixels {
+    (list - px(2. * TILE_GAP)) / lanes as f32
+}
+
+/// The column at this distance from the left edge of the list. The margins
+/// belong to the columns beside them.
+pub(super) fn lane_at(x: Pixels, list: Pixels, lanes: usize) -> usize {
+    let lane = (x - px(TILE_GAP)) / tile_width(list, lanes);
+    (lane.max(0.) as usize).min(lanes - 1)
+}
+
 pub(super) fn row_height(cx: &gpui::App) -> Pixels {
     pane_text(cx).max(px(17.)) + px(4.)
 }
@@ -454,7 +466,7 @@ impl Views {
             }
             Mode::Icons => {
                 let lanes = self.lanes();
-                let width = (self.width.get() - px(2. * TILE_GAP)) / lanes as f32;
+                let width = tile_width(self.width.get(), lanes);
                 range
                     .map(|line| {
                         let start = line * lanes;
@@ -894,5 +906,20 @@ impl Views {
 
     pub(crate) fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
         self.change_look(|look| look.mode = mode, cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn columns_begin_after_the_margin() {
+        let lane = |x| lane_at(px(x), px(408.), 4);
+        assert_eq!(
+            [0., 103., 105., 203., 205., 407.].map(lane),
+            [0, 0, 1, 1, 2, 3]
+        );
+        assert_eq!((lane(-20.), lane(900.)), (0, 3));
     }
 }

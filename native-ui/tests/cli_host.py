@@ -249,8 +249,9 @@ def connections(cli, remote):
     SLOW.touch()
     attach = ("host", "open", "lab", "--attach", str(shell), "--focus")
     with sp.Popen([APP, *attach], stdout=sp.PIPE) as opening:
-        wait("question for the list", LISTS.read_bytes)
-        assert b'"agents":false,"folders":false' in LISTS.read_bytes()
+        # Sessions can ask for its own list at the same time.
+        brief = b'"agents":false,"folders":false'
+        wait("question for the list", lambda: brief in LISTS.read_bytes())
         assert "still running" in cli.fails(FAILED, "host", "disconnect", "lab")
         SLOW.unlink()
         assert opening.wait(30) == 0
@@ -273,11 +274,13 @@ def connections(cli, remote):
     x("key", "ctrl+shift+o")
     sleep(2)
     with sp.Popen(["xev"], stdout=sp.DEVNULL) as other_app:
-        shown = x("search", "--sync", "--onlyvisible", "--name", "Event Tester")
-        x("windowfocus", "--sync", shown.splitlines()[0], "sleep", 0.5)
-        SLOW.unlink()
-        assert SHOWN.get(timeout=10)["title"].endswith(f" · {noisy}")
-        other_app.terminate()
+        try:
+            shown = x("search", "--sync", "--onlyvisible", "--name", "Event Tester")
+            x("windowfocus", "--sync", shown.splitlines()[0], "sleep", 0.5)
+            SLOW.unlink()
+            assert SHOWN.get(timeout=10)["title"].endswith(f" · {noisy}")
+        finally:
+            other_app.terminate()
     x("windowfocus", "--sync", cli.wid)
     cli.text("host", "connect", "lab")
     cli.text("notification", "clear")

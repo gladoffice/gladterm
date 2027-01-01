@@ -21,6 +21,7 @@ from tempfile import TemporaryDirectory
 from threading import Condition, Event, Thread
 from time import monotonic, sleep
 
+from bench.daemon import percentiles, stop
 from tests.ssh_tunnel import isolated_server
 from tests.test_daemon import visible
 from ui.wire import Connection
@@ -69,6 +70,15 @@ class Line:
                 return
 
 
+def until(what, check, seconds=30):
+    deadline = monotonic() + seconds
+    while not (value := check()):
+        if monotonic() > deadline:
+            raise TimeoutError(what)
+        sleep(0.05)
+    return value
+
+
 def relay(listener, port, rate, delay):
     client = listener.accept()[0]
     server = socket.create_connection(("127.0.0.1", port))
@@ -98,31 +108,35 @@ def read(path, folder, name, ahead):
     assert size == SIZE
 
 
+def count(frames, session, after, wanted=lambda _: True):
+    """The number of characters on the first screen where it is as wanted."""
+    deadline = monotonic() + 60
+    while monotonic() < deadline:
+        frame = frames.call("poll", id=session, after=after, delta=True, wait=1000)
+        after = frame["seq"]
+        if "lines" in frame and wanted(number := visible(frame).count("x")):
+            return after, number
+    raise TimeoutError("The terminal never showed what was typed")
+
+
+def clear(terminal, frames, session):
+    """Empty the line, so that every trial starts alike."""
+    terminal.call("input", id=session, data=[0x15])
+    count(frames, session, 0, lambda number: number == 0)
+
+
 def echo(terminal, frames, session, done=None):
     """Milliseconds until each of some characters is on the screen."""
     times = []
-    after = 0
-
-    def shown(until):
-        nonlocal after
-        while True:
-            frame = frames.call("poll", id=session, after=after, delta=True, wait=1000)
-            after = frame["seq"]
-            if "lines" in frame and until(count := visible(frame).count("x")):
-                return count
-
-    old = shown(lambda _: True)
+    after, old = count(frames, session, 0)
     for i in range(KEYS):
         if done and done.is_set():
             break
-        if old > 60:
-            terminal.call("input", id=session, data=[0x15])
-            old = shown(lambda count: count == 0)
         start = monotonic()
         # The answer comes while the other connection waits for the screen.
         key = {"op": "input", "id": session, "data": [ord("x")]}
         terminal.socket.sendall(json.dumps(key).encode() + b"\n")
-        old = shown(lambda count, old=old: count > old)
+        after, old = count(frames, session, after, lambda number, old=old: number > old)
         times.append((monotonic() - start) * 1000)
         assert "error" not in json.loads(terminal.reader.readline())
         sleep(0.05 + i % 7 / 50)
@@ -130,9 +144,11 @@ def echo(terminal, frames, session, done=None):
 
 
 def report(label, times):
-    times.sort()
-    middle, late = statistics.median(times), times[int(len(times) * 0.95) - 1]
-    print(f"  {label:28}{middle:7.0f}{late:7.0f}{times[-1]:7.0f}  ({len(times)} keys)")
+    if not times:
+        return print(f"  {label:28}arrived before the first key")
+    _, late, _, worst = percentiles(times)
+    middle = statistics.median(times)
+    print(f"  {label:28}{middle:7.0f}{late:7.0f}{worst:7.0f}  ({len(times)} keys)")
 
 
 def measure(remote, folder, session, megabits, trip, ahead):
@@ -143,6 +159,7 @@ def measure(remote, folder, session, megabits, trip, ahead):
         port = re.search(r"Port (\d+)", text)[1]
         listener.bind(("127.0.0.1", 0))
         listener.listen(1)
+        listener.settimeout(30)
         new = str(listener.getsockname()[1])
         config.write_text(text.replace(port, new))
         known = config.parent / "known"
@@ -154,8 +171,7 @@ def measure(remote, folder, session, megabits, trip, ahead):
         try:
             relay(listener, int(port), rate, delay)
             with accept():
-                while not local.exists():
-                    sleep(0.05)
+                until("tunnel", local.exists)
                 line = f"{megabits} Mbit/s, {trip} ms, parts asked for at once: {ahead}"
                 print(f"{line}: echo in ms, median, 95 %, worst")
                 terminal = Connection(str(local))
@@ -163,6 +179,7 @@ def measure(remote, folder, session, megabits, trip, ahead):
                 for connection in (terminal, frames):
                     connection.socket.settimeout(60)
                 terminal.call("claim", id=session)
+                clear(terminal, frames, session)
                 report("no file", echo(terminal, frames, session))
                 for name in ("text", "random"):
                     done, took = Event(), []
@@ -173,6 +190,7 @@ def measure(remote, folder, session, megabits, trip, ahead):
                         took.append(monotonic() - start)
                         done.set()
 
+                    clear(terminal, frames, session)
                     thread = Thread(target=take)
                     thread.start()
                     times = echo(terminal, frames, session, done)
@@ -181,8 +199,7 @@ def measure(remote, folder, session, megabits, trip, ahead):
                 terminal.close()
                 frames.close()
         finally:
-            ssh.terminate()
-            ssh.wait()
+            stop(ssh)
 
 
 def main():
@@ -198,8 +215,7 @@ def main():
         env = {"HOME": name, "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
         service = sp.Popen([programs / "gladtermd", remote], env=env, cwd=name)
         try:
-            while not remote.exists():
-                sleep(0.05)
+            until("service", remote.exists)
             api = Connection(str(remote))
             argv = ["/bin/bash", "--norc", "--noprofile"]
             session = api.call("spawn", argv=argv, cwd=name, cols=80, rows=24)["id"]
@@ -208,8 +224,7 @@ def main():
                 for ahead in (1, 4):
                     measure(remote, folder, session, megabits, trip, ahead)
         finally:
-            service.terminate()
-            service.wait()
+            stop(service)
 
 
 if __name__ == "__main__":

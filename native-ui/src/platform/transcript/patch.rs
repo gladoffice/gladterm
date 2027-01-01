@@ -23,7 +23,7 @@ pub(crate) fn read(group: Option<u32>, session: &str, id: &str) -> Result<Patch,
 fn find(log: &Path, id: &str) -> Result<Patch, &'static str> {
     let mut found = None;
     let mut offset = None;
-    tail(log, &mut offset, "tool_result", |row| {
+    tail(log, &mut offset, "tool_result", |row, _| {
         if row["type"] != "user" || row["isSidechain"] == true || row["isMeta"] == true {
             return;
         }

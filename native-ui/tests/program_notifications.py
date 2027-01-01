@@ -13,10 +13,12 @@ from cli_notification import DESKTOP, SHOWN, WITHDRAWN, desktop, nothing_shown
 from flow import (
     ROOT,
     capture,
+    hold_reader,
     notifications_closed,
     open_notifications,
     return_to_main,
     settings_window,
+    visible_windows,
     wait,
     x,
 )
@@ -55,7 +57,8 @@ def exercise(cli):
 
     def send(*commands):
         text = "".join(f"\x1b]99;{command}\x1b\\" for command in commands)
-        (HOME / "commands").write_bytes(text.encode())
+        with hold_reader(HOME / "commands") as pipe:
+            pipe.write(text)
 
     def replies(*texts):
         expected = "".join(f"\x1b]99;{text}\x1b\\" for text in texts).encode()
@@ -98,10 +101,9 @@ def exercise(cli):
     # A newer one replaces the older one, and the program can take it back.
     cli.text("cli", "activate-pane", "--pane-id", first)
     send("i=2;10%")
-    wait("10%", lambda: texts()[0] == ("10%", None))
+    wait("10%", lambda: texts() == [("10%", None)])
     send("i=2:c=1;20%")
-    wait("20%", lambda: texts()[0] == ("20%", None))
-    assert len(texts()) == 1
+    wait("20%", lambda: texts() == [("20%", None)])
 
     # Going to the terminal reads it. The window shows it for the rest of its time.
     cli.text("cli", "activate-pane", "--pane-id", pane)
@@ -150,12 +152,26 @@ def exercise(cli):
         send("i=8;In front")
         assert events.next("notification.added")["text"] == "In front"
     assert texts() == []
+
+    # The service forgets it with the card, even if the program wants no report.
+    def alive():
+        send("i=q:p=alive;")
+        wait("an answer", lambda: received.read_bytes().endswith(b"\x1b\\"))
+        answer = received.read_bytes()
+        received.write_bytes(b"")
+        head = b"\x1b]99;i=q:p=alive;"
+        assert answer.startswith(head) and answer.count(b"\x1b]") == 1, answer
+        return answer[len(head) : -2]
+
+    assert alive() == b"8"
+    wait("none is alive", lambda: alive() == b"")
     cli.text("cli", "activate-pane", "--pane-id", first)
 
     cli.text("notification", "clear")
     sessions_on_the_desktop(cli, entries)
     sounds(cli, send, first, pane)
     settings_page(cli)
+    another_window(cli, send, replies, tab)
 
 
 class Agent:
@@ -360,6 +376,44 @@ def settings_page(cli):
     x("windowfocus", "--sync", child, "key", "ctrl+s")
     return_to_main(cli.wid)
     assert json.loads(SETTINGS.read_text())["notification_sound"] == "chime"
+
+
+def another_window(cli, send, replies, tab):
+    """Messages go along when their tab moves, and still lead to it."""
+    pane, session = tab["pane"], tab["session"]
+
+    def titles(window):
+        entries = cli.json("notification", "list", "--window", window)["notifications"]
+        return [(entry["title"], entry["pane"]) for entry in entries]
+
+    def active():
+        shown = cli.json("pane", "list", "--window", other)["panes"]
+        return next(entry["pane"] for entry in shown if entry["active"])
+
+    cli.text("notification", "clear")
+    cli.text("notification", "show", "Stays")
+    cli.text("notification", "show", "Of a script", "--pane", pane)
+    # A critical one stays in the list until the user opens it.
+    send("i=20:a=report:c=1:u=2;Of a program")
+    wait("the message", lambda: ("Of a program", pane) in titles(cli.window))
+
+    # The other window already watches the same terminal.
+    other = cli.json("window", "new", "--window", cli.window)["window"]
+    attach = ("tab", "new", "--window", other, "--attach", session)
+    watcher = cli.json(*attach, "--watch")["pane"]
+    move = ("pane", "move", "--window", cli.window, "--pane", pane)
+    moved = cli.json(*move, "--to-window", other)["pane"]
+    assert moved != watcher
+    assert [title for title, _ in titles(cli.window)] == ["Stays"]
+    assert titles(other) == [("Of a program", moved), ("Of a script", moved)]
+    cli.text("pane", "focus", "--window", other, "--pane", watcher)
+    wait("the watcher", lambda: active() == watcher)
+    child = next(w for w in visible_windows(cli.wid) if w != cli.wid)
+    x("windowfocus", "--sync", child, "sleep", 0.5)
+    x("key", "ctrl+shift+m", "sleep", 0.5, "key", "Return")
+    wait("only the other one", lambda: titles(other) == [("Of a script", moved)])
+    wait("the terminal of the message", lambda: active() == moved)
+    replies("i=20;", "i=20:p=close;")
 
 
 if __name__ == "__main__":

@@ -106,6 +106,8 @@ gladterm skill --install claude
 gladterm skill --install codex
 ```
 
+After an update of GladTerm, run the command again to install its current text. It replaces only a file that GladTerm installed and nobody changed. If you edited yours, move `skills/gladterm/SKILL.md` in the folder of the agent, normally `~/.claude` or `~/.codex`, to another place. Then install again and add your changes to the new file.
+
 ## Windows and tabs
 
 ```sh
@@ -220,7 +222,7 @@ gladterm agent show ID --find "cursor offset"
 gladterm agent resume ID
 ```
 
-The folder of `--directory` and the file of `search edits` can be links or contain `..`. GladTerm looks for the path as given and for the one without links. Links inside network folders are not followed.
+The folder of `--directory` and the file of `search edits` can be links or contain `..`. GladTerm looks for the path as given and for the one without links. A network folder has one second to say where its links lead.
 
 `agent resume` refuses a conversation that is open in another program, because two programs can damage it. If GladTerm cannot tell, close the other program and add `--closed-elsewhere`. A conversation of OpenCode or Antigravity continues in Chat over ACP.
 

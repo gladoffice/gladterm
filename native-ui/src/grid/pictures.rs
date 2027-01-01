@@ -1,4 +1,4 @@
-use super::{Bounds, Frame, Grid, Pixels, Window, point, px, size};
+use super::{Bounds, Frame, Grid, Pixels, Point, Window, point, px, size};
 use crate::{
     sixel::{self, MAX_PIXELS, MAX_SIDE, WORK},
     terminal::{Animation, Placement, SIXEL, Step, Terminal},
@@ -359,6 +359,15 @@ pub(super) fn behind(frame: &Frame, row: usize, start: usize, width: usize) -> b
     })
 }
 
+/// Where each picture was painted and with which frame, from the lowest on.
+pub(super) type Painted = Vec<(Bounds<Pixels>, Arc<RenderImage>)>;
+
+/// The whole picture at this point of the window, as the user saw it.
+pub(super) fn uppermost(painted: &Painted, at: Point<Pixels>) -> Option<Arc<RenderImage>> {
+    let (_, image) = painted.iter().rfind(|(area, _)| area.contains(&at))?;
+    Some(image.clone())
+}
+
 impl Grid {
     /// Returns when a visible animation shows its next frame.
     pub(super) fn paint_pictures(
@@ -391,6 +400,7 @@ impl Grid {
                 continue;
             }
             let (data, next) = picture.frame(still);
+            self.painted.borrow_mut().push((shown, data.clone()));
             wake = [wake, next].into_iter().flatten().min();
             let [left, top, w_part, h_part] = view.part;
             let whole = view.part == [0., 0., p.width as f32, p.height as f32];
@@ -538,6 +548,26 @@ mod tests {
         assert!(Arc::ptr_eq(&again[0].1, picture));
         assert!(unused(&moving, &again).is_empty());
         assert_eq!(unused(&moving, &Vec::new()).len(), 3);
+    }
+
+    #[test]
+    fn a_click_gives_the_uppermost_picture_that_was_painted_there() {
+        let area = |x, y, w, h| Bounds::new(point(px(x), px(y)), size(px(w), px(h)));
+        let image = || render(RgbaImage::new(5, 3));
+        let painted = vec![
+            (area(0., 0., 20., 20.), image()),
+            // Only half of a cell.
+            (area(8., 0., 4., 18.), image()),
+        ];
+        let at = |x, y| {
+            let found = uppermost(&painted, point(px(x), px(y)))?;
+            painted.iter().position(|(_, p)| Arc::ptr_eq(p, &found))
+        };
+        assert_eq!(
+            (at(7., 1.), at(9., 1.), at(13., 1.)),
+            (Some(0), Some(1), Some(0))
+        );
+        assert_eq!((at(9., 19.), at(21., 1.)), (Some(0), None));
     }
 
     #[test]

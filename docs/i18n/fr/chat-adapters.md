@@ -172,7 +172,9 @@ Pour comparer les versions, les CLI non modifiées ont exécuté le même script
 | Avertissements de Codex | — | Une ligne pour chacun de ceux que Codex ajoute à sa conversation après le début d’un tour, comme un refus de sa vérification automatique |
 | Compaction | Oui | Oui |
 | Sous-agents et tâches en arrière-plan | Une ligne par résultat. Arrêter un sous-agent met aussi fin à sa demande. | Démarrage de chaque agent |
-| Images et longues sorties | Nom de l’appel. La sortie reste dans le programme. | Idem |
+| Images | Petits aperçus des images que le programme a lues ou envoyées. Celles que vous avez collées, seulement si `claude` a été saisi dans un shell. | Nom de l’appel |
+| Longues sorties | Nom de l’appel. La sortie reste dans le programme. | Idem |
+| Retours à la ligne dans les messages et les réponses | Conservés, comme dans le programme | Idem |
 | Conversation reprise | Nouveaux messages. Les précédents seulement si `claude` a été saisi dans un shell. | Nouveaux messages |
 | `/compact`, `/init` et `/review` | Oui. Une commande comme `/context` n’affiche sa sortie que si `claude` a été saisi dans un shell. | Oui |
 | Commandes shell `!` | Seulement si `claude` a été saisi dans un shell | Oui |

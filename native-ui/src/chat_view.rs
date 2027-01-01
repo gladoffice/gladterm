@@ -11,9 +11,12 @@ mod original;
 pub(crate) use adapter::PermissionKeys;
 pub(crate) use form::{FormView, Lookup};
 pub(crate) use original::OriginalPrompt;
+pub(crate) use pictures::lasting_folder;
 mod paint;
 mod patches;
+mod pictures;
 mod sections;
+pub(crate) mod unread;
 use crate::speech::Spoken;
 use buttons::{Control, Cursor, opens};
 use gladterm_plugin::{Composer, Section, SectionKind};
@@ -580,6 +583,11 @@ impl Unread {
 pub struct ChatView {
     unread: Unread,
     patches: patches::Patches,
+    pictures: crate::worker::Pictures,
+    /// Files that were newer when the user opened them.
+    newer: std::collections::HashMap<std::path::PathBuf, std::time::SystemTime>,
+    /// The loader has previews of this view.
+    pictures_open: bool,
     blocks: Vec<Block>,
     layout: Rc<Layout>,
     /// Changes when a row can mean another message than before.
@@ -649,6 +657,9 @@ impl ChatView {
     pub fn new(cx: &mut App) -> Self {
         Self {
             unread: Unread::default(),
+            pictures: Default::default(),
+            newer: Default::default(),
+            pictures_open: false,
             patches: patches::Patches::default(),
             blocks: vec![],
             layout: Rc::default(),
@@ -1023,6 +1034,9 @@ impl ChatView {
         self.previous_from = None;
         self.unread = Unread::default();
         self.patches = patches::Patches::default();
+        self.pictures.clear();
+        self.newer.clear();
+        self.close_pictures(cx);
         self.blocks = Vec::new();
         self.layout = Rc::default();
         self.document += 1;
@@ -1368,7 +1382,7 @@ impl ChatView {
                     .map(|b| b.text.as_str())
                     .collect::<Vec<_>>()
                     .join("\n");
-                format!("{}: {text}", self.speaker(s, speaker))
+                crate::speech::reply(self.speaker(s, speaker), &text)
             })
             .collect::<Vec<_>>();
         (
@@ -1396,7 +1410,7 @@ impl ChatView {
     /// `speaking` is the row at the top while assistive technology is active.
     fn render_row(
         &self,
-        row: usize,
+        (row, tiles): (usize, pictures::Tiles),
         speaking: Option<usize>,
         chat: Option<&crate::chat::Profile>,
         bubbles: &chat::Widths,
@@ -1405,7 +1419,11 @@ impl ChatView {
     ) -> gpui::AnyElement {
         let (index, section) = match self.layout.row(row) {
             Row::Header(i) => {
-                return self.message_header(row, i, chat.unwrap(), bubbles, window, cx);
+                let header = self.message_header(row, i, chat.unwrap(), bubbles, window, cx);
+                if tiles.is_empty() {
+                    return header;
+                }
+                return self.picture_strip(row, header, tiles, cx).into_any();
             }
             Row::Text { block, section } => (block, section),
         };
@@ -1519,6 +1537,15 @@ impl ChatView {
                 .pt_2()
                 .child(self.code_header(row, index, line, cx));
         }
+        // A row with changes is a button, so the pictures are below all of it.
+        let (tiles, below) = if self.patches.control(index).is_some() {
+            (Vec::new(), tiles)
+        } else {
+            (tiles, Vec::new())
+        };
+        if !tiles.is_empty() {
+            line = self.picture_strip(row, line, tiles, cx);
+        }
         if let Some(section) = section.filter(|_| chat.is_some()) {
             line = self.bubble(row, section, line, bubbles, window, cx);
         }
@@ -1535,7 +1562,11 @@ impl ChatView {
                     s.spoken(block.text.clone())
                         .when_some(speaker, |s, name| s.aria_description(name.to_owned()))
                 });
-        self.edit_row(row, index, line, cx)
+        let line = self.edit_row(row, index, line, cx);
+        if below.is_empty() {
+            return line;
+        }
+        self.picture_strip(row, line, below, cx).into_any()
     }
 
     /// `speaking` while assistive technology is active, `menu` if an open menu
@@ -1584,10 +1615,11 @@ impl ChatView {
                 list(
                     self.rows.clone(),
                     cx.processor(move |client, row, window: &mut Window, cx| {
+                        let tiles = client.conversation.tiles(row, window, cx);
                         let chat = client.in_chat().then(|| client.chat.as_ref().unwrap());
                         let line = crate::button::out_of_reach(|| {
                             client.conversation.render_row(
-                                row,
+                                (row, tiles),
                                 window.is_a11y_active().then_some(top),
                                 chat.map(|chat| &chat.harness),
                                 &bubbles,

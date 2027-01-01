@@ -25,6 +25,8 @@ pub(super) enum Control {
     CopyLink(usize),
     CopyCode,
     Patch,
+    /// The number is its place below the text.
+    Picture(usize),
 }
 
 /// The current message, or one of its buttons. A message is at its header.
@@ -201,12 +203,18 @@ impl ChatView {
     /// The buttons of a row in the order in which they are drawn.
     fn controls(&self, row: usize) -> Vec<Control> {
         let (index, section) = match self.layout.row(row) {
-            Row::Header(i) => return self.header_controls(i),
+            Row::Header(i) => {
+                let mut controls = self.header_controls(i);
+                controls.extend((0..self.row_pictures(row).len()).map(Control::Picture));
+                return controls;
+            }
             Row::Text { block, section } => (block, section),
         };
         let block = self.layout.visible(&self.blocks, row).unwrap();
         if let Some(control) = self.patches.control(index) {
-            return vec![control];
+            let mut controls = vec![control];
+            controls.extend((0..self.row_pictures(row).len()).map(Control::Picture));
+            return controls;
         }
         let mut controls = vec![];
         for range in self.links(row) {
@@ -219,6 +227,7 @@ impl ChatView {
         if block.style == "label" && gutter.is_none() && self.layout.code_below(index) > 0 {
             controls.push(Control::CopyCode);
         }
+        controls.extend((0..self.row_pictures(row).len()).map(Control::Picture));
         controls
     }
 
@@ -791,6 +800,12 @@ impl Client {
             (Control::CopyLink(start), _) => {
                 cx.write_to_clipboard(ClipboardItem::new_string(link(start)));
                 self.status("Copied visible text to clipboard.", cx);
+            }
+            (Control::Picture(number), _) => {
+                // The program runs here, so its files are here too.
+                if self.local_terminal(cx) && !self.view.watching() {
+                    self.open_picture(source, row, number, cx);
+                }
             }
             (Control::Open(start), _) => {
                 let text = link(start);

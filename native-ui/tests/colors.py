@@ -26,9 +26,17 @@ def exercise(wid):
     settings(wid)
     click(608, 332)
     wait("open the spectrum from the swatch", spectrum)
+    # The button of an open menu closes it, and it stays closed.
+    click(608, 332)
+    x("sleep", 0.5)
+    assert not spectrum()
+    click(608, 332)
+    wait("open the spectrum again", spectrum)
     screen().save(ROOT / "native-ui/target/settings-picker.png")
     x("key", "alt+Right", "Down")
     wait("keyboard preview", lambda: not shown(classic.ACCENT))
+    # An open spectrum still knows the color from before.
+    x("key", "alt+3", "sleep", 0.3)
     x("key", "Escape")
     wait(
         "restore the original accent", lambda: shown(classic.ACCENT) and not spectrum()

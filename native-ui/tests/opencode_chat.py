@@ -3,16 +3,17 @@
 import json
 import os
 import shutil
+import signal
 import subprocess as sp
 import sys
 import threading
-from contextlib import closing
+from contextlib import closing, contextmanager, suppress
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from classic import ACCENT
 from crash import window
-from flow import CLI, ROOT, chat_active, screen, terminal_active, wait, x
+from flow import CLI, ROOT, at_rest, chat_active, screen, terminal_active, wait, x
 from workspace import send
 
 from tests import opencode_acp
@@ -23,6 +24,27 @@ from ui.wire import Connection
 
 ALLOW = (250, 193, 138)
 SETTINGS = '{\n  // Mine\n  "plugins": ["-opencode.notifications",],\n}\n'
+
+
+@contextmanager
+def frozen():
+    """Let OpenCode take nothing for a while. Others on this computer go on."""
+    home = f"HOME={Path.home()}".encode()
+    pids = []
+    for process in Path("/proc").glob("[0-9]*"):
+        with suppress(OSError):
+            program = os.readlink(process / "exe").rpartition("/")[2]
+            variables = (process / "environ").read_bytes().split(b"\0")
+            if "opencode" in program and home in variables:
+                pids.append(int(process.name))
+    assert pids, "OpenCode is not running"
+    try:
+        for pid in pids:
+            os.kill(pid, signal.SIGSTOP)
+        yield
+    finally:
+        for pid in pids:
+            os.kill(pid, signal.SIGCONT)
 
 
 class Provider(opencode_acp.Provider):
@@ -37,17 +59,22 @@ class Provider(opencode_acp.Provider):
         text = last["content"]
         if isinstance(text, list):
             text = "".join(part.get("text", "") for part in text)
+        tools = [
+            str(m["content"]) for m in body["messages"][-2:] if m["role"] == "tool"
+        ]
         reason = "stop"
         if not body.get("tools"):
             self.chunk({"content": "Colors"})  # OpenCode names the session.
         elif last["role"] == "tool":
-            self.server.results.append(text)
+            self.server.results.append("\n".join(tools))
             self.chunk({"content": f"```text\nresult {len(self.server.results)}\n```"})
         else:
             self.server.prompts.append(text)
             if text == "slow":
                 self.chunk({"content": "Wait"})
                 self.server.go.wait(30)
+            sizes = [{"label": name, "description": ""} for name in ("Small", "Large")]
+            size = {"question": "Which size?", "header": "Size", "options": sizes}
             calls = {
                 "approve": ("shell", {"command": "printf authorized > approve.txt"}),
                 "ask": (
@@ -66,16 +93,20 @@ class Provider(opencode_acp.Provider):
                     },
                 ),
             }
+            color = calls["ask"][1]["questions"][0]
+            calls["ask two"] = ("question", {"questions": [color, size]})
+            calls["ask both"] = (*calls["ask"], "question", {"questions": [size]})
             if text in calls:
-                name, arguments = calls[text]
-                function = {"name": name, "arguments": json.dumps(arguments)}
-                call = {
-                    "index": 0,
-                    "id": f"call_{text}",
-                    "type": "function",
-                    "function": function,
-                }
-                self.chunk({"tool_calls": [call]})
+                both = calls[text]
+                for index, name in enumerate(both[::2]):
+                    arguments = json.dumps(both[2 * index + 1])
+                    call = {
+                        "index": index,
+                        "id": f"call_{text.replace(' ', '_')}_{index}",
+                        "type": "function",
+                        "function": {"name": name, "arguments": arguments},
+                    }
+                    self.chunk({"tool_calls": [call]})
                 reason = "tool_calls"
             else:
                 n = len(self.server.prompts)
@@ -106,6 +137,8 @@ def exercise(api, sid, project, provider, log):
 
     def ask(text, answer):
         done = len(rows("finished"))
+        # Keys right after an answer were meant for it. They go nowhere.
+        x("mousemove", 400, 720, "click", 1, "sleep", 0.3)
         x("type", text)
         x("key", "Return")
         wait("approval", lambda: state() == "approval")
@@ -125,12 +158,13 @@ def exercise(api, sid, project, provider, log):
     wait_ready()
 
     # The first message starts the conversation that the TUI then shows.
+    # Its list for the last word does not take the Enter.
     x("type", "Two")
     x("key", "shift+Return")
-    x("type", "colors")
+    x("type", "colors @nowhere")
     x("key", "Return")
-    wait("first message", lambda: provider.prompts == ["Two\ncolors"])
-    wait("recorded", lambda: recorded("Two\ncolors"))
+    wait("first message", lambda: provider.prompts == ["Two\ncolors @nowhere "])
+    wait("recorded", lambda: recorded("Two\ncolors @nowhere "))
     wait("the same conversation in Terminal", lambda: "reply 1" in raw())
     wait_ready()
     copy_last_code("reply 1")
@@ -151,7 +185,11 @@ def exercise(api, sid, project, provider, log):
     wait_ready()
 
     def allow():
+        # Keys that were on their way do not decide. A click counts.
+        for _ in range(3):
+            x("key", "ctrl+alt+g", "Right", "Return")
         button = wait("permission", lambda: action(ALLOW, 490, 750))
+        x("sleep", 1)
         assert not (project / "approve.txt").exists()
         x("mousemove", *button, "click", 1)
 
@@ -161,10 +199,46 @@ def exercise(api, sid, project, provider, log):
     def choose():
         # The keys must not arrive before the question does.
         wait("question", lambda: action(ACCENT, 490, 690))
-        x("key", "Tab", "2", "Return")
+        x("key", "Tab", "sleep", 0.8, "key", "2", "Return")
 
     ask("ask", choose)
     assert "Blue" in provider.results[-1] and "Red" not in provider.results[-1]
+
+    def choose_pages():
+        # While the answers are on their way no choice and no page changes.
+        wait("question", lambda: action(ACCENT, 490, 690))
+        x("key", "Tab", "sleep", 0.8, "key", "2", "Return")
+        x("sleep", 0.5, "key", "2", "Return", "sleep", 0.5)
+        with frozen():
+            x("key", "Return", "sleep", 0.5)
+            at_rest()
+            sent = screen().tobytes()
+            x("key", "Left", "1", "Return", "sleep", 0.5)
+            at_rest()
+            assert screen().tobytes() == sent, "changed during the delivery"
+            screen().save(ROOT / "native-ui/target/chat-opencode-sending.png")
+
+    ask("ask two", choose_pages)
+    names = ("Red", "Blue", "Small", "Large")
+    found = [name for name in names if name in provider.results[-1]]
+    assert found == ["Blue", "Large"], provider.results[-1]
+
+    def choose_both():
+        # Another question waits behind the first and keeps the keyboard. Keys
+        # on their way do not answer it.
+        wait("first question", lambda: action(ACCENT, 490, 690))
+        x("key", "Tab", "sleep", 0.8, "key", "2")
+        at_rest()
+        first = screen().tobytes()
+        x("key", "Return")
+        wait("second question", lambda: screen().tobytes() != first)
+        at_rest()
+        wait("its form", lambda: action(ACCENT, 490, 690))
+        x("sleep", 0.8, "key", "2", "Return")
+
+    ask("ask both", choose_both)
+    found = [name for name in names if name in provider.results[-1]]
+    assert found == ["Blue", "Large"], provider.results[-1]
 
     # Chat follows /new. The next message belongs to the new conversation.
     x("key", "F6")

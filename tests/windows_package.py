@@ -671,9 +671,12 @@ def test_desktop(package):
         '{"close_window":"keep","check_updates":false,"notification_sound":"off"}'
     )
     package.install()
-    os.startfile(SHORTCUT)
-    wait("a window from the Start menu", desktops, 60)
+    # Explorer starts the ZIP in its own folder, where nobody has projects.
+    os.startfile(APP / "gladterm-start.exe", cwd=APP)
+    wait("a window from its folder", desktops, 60)
     wait("a session", lambda: services() and cli("list"))
+    (first,) = json.loads(cli("list", "--json"))["sessions"]
+    assert Path(first["directory"]).samefile(Path.home()), first
     time.sleep(8)
     picture(PICTURES, "desktop")
     session = cli("list").split()[0]
@@ -692,7 +695,7 @@ def test_desktop(package):
     close_desktop()
     assert cli("list").split()[0] == session
     os.startfile(SHORTCUT)
-    wait("a new window", desktops, 60)
+    wait("a window from the Start menu", desktops, 60)
     time.sleep(8)
     picture(PICTURES, "desktop-reopened")
     close_desktop()

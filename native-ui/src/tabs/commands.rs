@@ -402,6 +402,9 @@ impl Tabs {
         let n = self.groups.len();
         match cmd {
             NewTab => self.connect(None, Placement::Tab, w, cx),
+            FileSearch if let Some(view) = self.focused_host(w, cx) => {
+                view.update(cx, |view, cx| view.open_search(w, cx));
+            }
             Search | FileSearch | HistorySearch | Palette | Help => {
                 self.open_search(Request::Section(cmd), w, cx)
             }

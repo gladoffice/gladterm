@@ -28,6 +28,7 @@
 3 native-ui/tests/run.sh native-ui/tests/chat_links.py
 2 native-ui/tests/run.sh native-ui/tests/chat_table.py
 12 native-ui/tests/run.sh native-ui/tests/chat_bubbles.py
+12 native-ui/tests/run.sh native-ui/tests/chat_pictures.py
 20 native-ui/tests/run.sh native-ui/tests/chat_disabled.py
 7 native-ui/tests/run.sh native-ui/tests/ime_paste.py
 4 native-ui/tests/run.sh native-ui/tests/pressure.py
@@ -93,6 +94,7 @@
 1 native-ui/tests/run.sh native-ui/tests/session_order.py
 7 native-ui/tests/run.sh native-ui/tests/sessions.py
 2 native-ui/tests/run.sh native-ui/tests/session_end.py
+10 native-ui/tests/run.sh native-ui/tests/logout.py
 5 native-ui/tests/run.sh native-ui/tests/end_all.py
 6 native-ui/tests/run.sh native-ui/tests/launcher.py
 9 native-ui/tests/run.sh native-ui/tests/startup.py
@@ -157,6 +159,7 @@
 1 native-ui/tests/run.sh native-ui/tests/symlink_project.py
 8 native-ui/tests/run.sh native-ui/tests/protocols.py
 15 native-ui/tests/run.sh native-ui/tests/pictures.py
+17 native-ui/tests/run.sh native-ui/tests/picture_menu.py
 12 native-ui/tests/run.sh native-ui/tests/resting.py
 8 native-ui/tests/run.sh native-ui/tests/acp_tui.py
 9 native-ui/tests/run.sh native-ui/tests/custom_acp.py
@@ -184,6 +187,9 @@
 12 native-ui/tests/run.sh native-ui/tests/full_disk.py
 8 native-ui/tests/run.sh native-ui/tests/hosts.py
 100 native-ui/tests/run.sh native-ui/tests/host_files.py
+60 native-ui/tests/run.sh native-ui/tests/host_save.py
+15 native-ui/tests/run.sh native-ui/tests/host_search.py
+12 native-ui/tests/run.sh native-ui/tests/host_locations.py
 15 native-ui/tests/run.sh native-ui/tests/remote.py
 20 native-ui/tests/run.sh native-ui/tests/remote_slow.py
 2 native-ui/tests/run.sh native-ui/tests/hosts.py --unknown-host

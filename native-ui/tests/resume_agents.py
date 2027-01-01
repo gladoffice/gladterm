@@ -313,6 +313,7 @@ def restart(project, missing):
         reached([first, second, third, fourth, lost])
         title(wid, "Resume Claude Code · project")
         capture("resume-failed")
+        SAVED.unlink()  # What was saved before must not pass for the last save.
         close_window(wid)
         wait(
             "detached",
@@ -440,6 +441,7 @@ def reported(project):
         assert fresh != token
         assert not (project / "wrong").exists()
         wait("reported again", lambda: api.call("programs")["programs"])
+        SAVED.unlink()
         close_window(wid)
         wait("saved again", lambda: agents() == [expected])
 
@@ -502,6 +504,7 @@ def other_reports(project):
                 wait("resumed Pi", calls)
                 assert calls()[0][2] == argv[1:]
                 wait("reported again", lambda: api.call("programs")["programs"])
+            SAVED.unlink()
             close_window(wid)
             wait("saved again", lambda e=expected: agents() == [e])
     OTHER.unlink()

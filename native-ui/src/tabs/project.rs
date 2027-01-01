@@ -683,13 +683,7 @@ impl Search {
         let include_names = scope == Scope::Contents && !self.replace;
         let related = self.related.clone();
         let query = query.clone();
-        self.root = if (folder == "~" || folder.starts_with("~/"))
-            && let Some(home) = std::env::home_dir()
-        {
-            home.join(folder.trim_start_matches('~').trim_start_matches('/'))
-        } else {
-            PathBuf::from(folder)
-        };
+        self.root = self.location.folder(folder);
         let root = self.root.clone();
         if !root.is_absolute() && self.in_folder() {
             self.status = tr("Enter a local folder path.").into();
@@ -955,6 +949,7 @@ impl Search {
         self.current = None;
         self.absent = false;
         self.location = Location::default();
+        self.location.assigned = preset.folder.clone();
         self.flags = Flags {
             case: preset.case,
             word: preset.word,
@@ -1006,6 +1001,8 @@ impl Search {
         });
         let input = search_field("Search", "Search", &saved.query, cx);
         let glob = search_field("File pattern", "File pattern", &saved.glob, cx);
+        let mut location = Location::waiting(waiting.filter(|_| related.is_none()));
+        location.assigned = Some(root.clone());
         let replacement = search_field("Replace", "Replace", &saved.replacement, cx);
         replacement.update(cx, |field, _| field.keep_breaks = true);
         let bar = filters::Bar::new(&saved.filters.session, cx);
@@ -1021,7 +1018,7 @@ impl Search {
         let mut p = Self {
             input,
             folder,
-            location: Location::waiting(waiting.filter(|_| related.is_none())),
+            location,
             row: Default::default(),
             source: cx.focus_handle(),
             current: None,

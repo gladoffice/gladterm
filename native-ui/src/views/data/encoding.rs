@@ -98,7 +98,7 @@ impl Encoding {
         Some(text)
     }
 
-    pub(super) fn encode(self, text: &str) -> Option<Vec<u8>> {
+    pub(in crate::views) fn encode(self, text: &str) -> Option<Vec<u8>> {
         let mut bytes = self.1.to_vec();
         // encoding_rs uses UTF-8 output for UTF-16 encoders.
         if self.0 == UTF_16LE {

@@ -186,11 +186,30 @@ fn unescape(name: &[u8]) -> Cow<'_, [u8]> {
 
 /// The content of one compressed file, in a file without a name.
 pub fn unpack(file: &File, max_bytes: usize) -> io::Result<File> {
-    let program = seven_zip().ok_or(ErrorKind::NotFound)?;
-    let mut out = tempfile::tempfile()?;
+    unpack_with(seven_zip().ok_or(ErrorKind::NotFound)?, file, max_bytes)
+}
+
+fn unpack_with(program: impl AsRef<OsStr>, file: &File, max_bytes: usize) -> io::Result<File> {
+    let (mut out, mut messages) = (tempfile::tempfile()?, Vec::new());
     let args = ["x", "-so", "-bd", preview::STDIN];
-    preview::write(file, program, &args, max_bytes, &mut out)?;
-    Ok(out)
+    let status =
+        preview::write_with_messages(file, program, &args, max_bytes, &mut out, &mut messages)?;
+    if status.success() {
+        return Ok(out);
+    }
+    // 7-Zip has the same exit code for a damaged file and for a full disk.
+    let messages = String::from_utf8_lossy(&messages);
+    let damaged = [
+        "Data Error",
+        "Unexpected end of data",
+        "Cannot open the file as archive",
+    ];
+    let kind = if damaged.iter().any(|text| messages.contains(text)) {
+        ErrorKind::InvalidData
+    } else {
+        ErrorKind::Other
+    };
+    Err(io::Error::new(kind, status.to_string()))
 }
 
 /// The programs of Windows end a line with two characters.
@@ -584,6 +603,8 @@ impl Ended {
 /// Run helpers, each with the output of the one before it, until all have
 /// ended. Ends them if the user cancels or a password is wrong.
 fn run(mut commands: Vec<Command>, input: &[u8], canceled: &AtomicBool) -> io::Result<Ended> {
+    #[cfg(test)]
+    tests::RUN.with_borrow_mut(|run| run.push((format!("{commands:?}"), input.to_vec())));
     let (mut pipe, sink) = io::pipe()?;
     let mut helpers = Helpers(Vec::new());
     for cmd in &mut commands {
@@ -732,6 +753,92 @@ fn bsd_row(line: &str) -> Option<(u64, &str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
+
+    thread_local! {
+        /// The commands that this thread has run, with their environment, and
+        /// what they got through the pipe.
+        pub static RUN: RefCell<Vec<(String, Vec<u8>)>> = const { RefCell::new(vec![]) };
+    }
+
+    #[test]
+    fn a_password_is_in_the_pipe_and_on_no_command_line() {
+        const PASSWORD: &str = "open sesame 7";
+        let go = AtomicBool::new(false);
+        for format in [Format::Zip, Format::SevenZip] {
+            let dir = tempfile::tempdir().unwrap();
+            let [from, into, other] = ["from", "into", "other"].map(|name| {
+                let path = dir.path().join(name);
+                fs::create_dir(&path).unwrap();
+                path
+            });
+            fs::write(from.join("note"), "secret").unwrap();
+            let lock = Lock {
+                password: PASSWORD,
+                hide_names: true,
+            };
+            let (names, output) = (["note".into()], format!("packed.{}", format.extension()));
+            RUN.take();
+            let made = compress(
+                &from,
+                &names,
+                output.as_ref(),
+                format,
+                Level::Fast,
+                Some(lock),
+                &go,
+            );
+            assert!(made.is_ok());
+            let packed = from.join(&output);
+            let file = File::open(&packed).unwrap();
+            let open =
+                |into: &Path, password| extract(&packed, &file, Kind::Members, into, password, &go);
+            assert!(matches!(
+                open(&other, None),
+                Err(Failure::Password { wrong: false })
+            ));
+            assert!(open(&into, Some(PASSWORD)).is_ok());
+            assert_eq!(fs::read(into.join("note")).unwrap(), b"secret");
+            let run = RUN.take();
+            assert_eq!(run.len(), 3);
+            for (commands, _) in &run {
+                assert!(!commands.contains(PASSWORD), "{commands}");
+            }
+            let given = |at: usize| String::from_utf8_lossy(&run[at].1).contains(PASSWORD);
+            assert_eq!([given(0), given(1), given(2)], [true, false, true]);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_what_7_zip_calls_damaged_is_damaged() {
+        use std::{fs, os::unix::fs::PermissionsExt};
+        let home = tempfile::tempdir().unwrap();
+        let program = home.path().join("7zz");
+        let file = tempfile::tempfile().unwrap();
+        for (script, kind) in [
+            (
+                "echo 'ERROR: Data Error : a' >&2; exit 2",
+                ErrorKind::InvalidData,
+            ),
+            (
+                "echo 'errno=28 : No space left' >&2; exit 2",
+                ErrorKind::Other,
+            ),
+            ("kill -9 $$", ErrorKind::Other),
+        ] {
+            fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
+            fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+            // Another test can start a program while this one is still open to write.
+            let error = loop {
+                match unpack_with(&program, &file, 100).unwrap_err() {
+                    e if e.kind() == ErrorKind::ExecutableFileBusy => {}
+                    e => break e,
+                }
+            };
+            assert_eq!(error.kind(), kind, "{script}");
+        }
+    }
 
     #[test]
     fn lines_of_windows_separate_the_records_too() {

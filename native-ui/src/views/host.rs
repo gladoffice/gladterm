@@ -1,22 +1,30 @@
-//! Files on the host of an SSH session: a tree and the start of text files.
+//! Files on the host of an SSH session: a tree, one file to read or edit, and the
+//! changes in Git.
 //! This is not one of the [`Views`](super::Views). They work on local paths, and
 //! one forgotten check would change a local file under the name of a remote one.
 //! Each action has its own connection, so nothing runs on the host in between.
+mod git;
 mod preview;
+mod save;
+mod search;
 
-use super::{chevron, explorer, icons, image::Viewport, note, notice, status_bar, tip};
+use super::{
+    browser::tool, chevron, edit::encoding::Encodings, explorer, icons, image::Viewport, note,
+    notice, status_bar, tip,
+};
 use crate::{
     button::button,
     i18n::{msg, tr},
     tabs::{Route, path_end},
     theme::{Color, UiColors},
     wire::{
-        SessionList,
+        self, SessionList,
         host::{Files, HostFolder, HostPath, LONGEST, Listing, Root},
     },
 };
 use futures_channel::mpsc;
 use futures_util::StreamExt;
+use git::{Git, Mode};
 use gladterm_control::files::{Entry, Kind};
 use gpui::{
     ClipboardItem, Context, Div, FocusHandle, KeyDownEvent, Modifiers, MouseButton, Role,
@@ -24,6 +32,7 @@ use gpui::{
     uniform_list,
 };
 use preview::{Find, Shown, Step};
+pub(crate) use save::Stamp;
 use std::{
     collections::{BTreeSet, HashMap},
     io,
@@ -39,12 +48,25 @@ enum Place {
     /// The project of a session, or else its folder.
     Session(String, u64),
     Folder(HostFolder),
+    /// The folder of a file that this session names, and the file itself.
+    File(String, u64, Location),
+}
+
+/// A place in a file as a program in a terminal writes it.
+#[derive(Clone)]
+pub(crate) struct Location {
+    pub name: String,
+    pub line: usize,
+    /// In bytes.
+    pub column: usize,
 }
 
 /// Another place to go to, and what to select there.
 struct Goal {
     place: Place,
     select: Option<HostPath>,
+    /// The unsaved text that may go for it.
+    given_up: Option<Stamp>,
 }
 
 struct Line {
@@ -178,17 +200,28 @@ pub(crate) struct HostView {
     /// Where a picture is and how large.
     viewport: Viewport,
     find: Option<Find>,
+    search: Option<search::Search>,
+    /// A search that made room for another list.
+    kept: Option<search::Search>,
+    /// Where to go in the file that was asked for.
+    jump: Option<search::Jump>,
     /// The Find field that went away with its file.
     old_field: Option<FocusHandle>,
-    /// Whether the list of encodings is open.
-    encodings: bool,
+    /// The open list of encodings.
+    encodings: Option<Encodings>,
+    git: Git,
     tree_error: Option<String>,
     file_error: Option<String>,
     /// The host could not be reached the last time.
     pub(crate) lost: bool,
 }
 
-type Loaded = (Root, Vec<(HostPath, io::Result<Listing>)>);
+struct Loaded {
+    root: Root,
+    lists: Vec<(HostPath, io::Result<Listing>)>,
+    /// What [`Place::File`] has found.
+    file: Option<HostPath>,
+}
 
 /// Whether the host itself refused, and the connection goes on.
 fn refused(error: &io::Error) -> bool {
@@ -213,6 +246,7 @@ impl Load {
             let failed = |e: io::Error| io::Error::new(io::ErrorKind::NotConnected, e.to_string());
             self.route.ensure().await.map_err(failed)?;
         }
+        let mut file = None;
         let (mut files, root) = match (self.place, &self.known) {
             (Place::Folder(_), Some(known)) if !self.renew => {
                 (open(&self.route, known).await?, known.clone())
@@ -229,6 +263,12 @@ impl Load {
                 let folder = project(&self.route, &instance, id).await?;
                 Files::open(self.route.path(), &folder).await?
             }
+            (Place::File(instance, id, place), known) => {
+                let (files, root, path) =
+                    find(&self.route, known.as_ref(), &instance, id, &place.name).await?;
+                file = Some(path);
+                (files, root)
+            }
         };
         let paths = if self.known.as_ref() == Some(&root) {
             self.paths
@@ -242,7 +282,7 @@ impl Load {
                 list => lists.push((path, list)),
             }
         }
-        Ok((root, lists))
+        Ok(Loaded { root, lists, file })
     }
 }
 
@@ -261,22 +301,75 @@ async fn open(route: &Route, root: &Root) -> io::Result<Files> {
     }
 }
 
-async fn project(route: &Route, instance: &str, id: u64) -> io::Result<HostFolder> {
+async fn session(route: &Route, instance: &str, id: u64) -> io::Result<wire::Entry> {
     let list = SessionList::named(route.path()).await?;
     if list.instance != instance {
         return Err(io::Error::other(
             "Service changed. Reconnect this tab before opening a session.",
         ));
     }
-    let entry = list.entries.iter().find(|entry| entry.id == id);
-    let entry = entry.ok_or_else(|| io::Error::other("Session closed"))?;
-    let folder = entry.project().ok_or_else(|| {
-        io::Error::other(
-            "The folder of this terminal is unknown. Change to another folder there and try again.",
-        )
-    })?;
-    // Only Windows has paths without a slash in front.
-    HostFolder::new(folder).ok_or_else(|| io::Error::other(WINDOWS))
+    let entry = list.entries.into_iter().find(|entry| entry.id == id);
+    entry.ok_or_else(|| io::Error::other("Session closed"))
+}
+
+fn unknown() -> io::Error {
+    io::Error::other(
+        "The folder of this terminal is unknown. Change to another folder there and try again.",
+    )
+}
+
+/// Only Windows has paths without a slash in front.
+fn folder(path: &str) -> io::Result<HostFolder> {
+    HostFolder::new(path).ok_or_else(|| io::Error::other(WINDOWS))
+}
+
+async fn project(route: &Route, instance: &str, id: u64) -> io::Result<HostFolder> {
+    let entry = session(route, instance, id).await?;
+    folder(entry.project().ok_or_else(unknown)?)
+}
+
+/// Open the folder on screen, the project or else the folder of a file, whichever
+/// has the file first. Output chose the name, so no link in it is followed.
+async fn find(
+    route: &Route,
+    known: Option<&Root>,
+    instance: &str,
+    id: u64,
+    name: &str,
+) -> io::Result<(Files, Root, HostPath)> {
+    let entry = session(route, instance, id).await?;
+    let here = entry.current.as_deref().map(folder).transpose()?;
+    let file = HostFolder::named(here.as_ref(), name).ok_or_else(unknown)?;
+    let project = entry.project().map(|path| folder(path)).transpose()?;
+    if let Some(known) = known
+        && let Some(path) = known.folder.place_of(&file)
+    {
+        let (files, found) = Files::open(route.path(), &known.folder).await?;
+        return if found.folder == known.folder {
+            Ok((files, found, path))
+        } else {
+            Err(gone(&known.folder))
+        };
+    }
+    let inside = project.and_then(|root| root.place_of(&file).map(|path| (root, path)));
+    let (folder, path) = inside.or_else(|| file.up()).ok_or_else(unknown)?;
+    let elsewhere = async {
+        let (mut files, root) = Files::open(route.path(), &folder).await?;
+        if root.folder != folder {
+            return Err(io::Error::other("Links are not followed here."));
+        }
+        // The view stays where it is if there is nothing to show.
+        files.read(&path, 0, false, |_| true, |_| ()).await?;
+        Ok((files, root, path))
+    };
+    elsewhere.await.map_err(|error| {
+        if !refused(&error) {
+            return error;
+        }
+        let name = plain_path(&file.text(&HostPath::default()));
+        let why = tr(&plain(&error.to_string())).to_owned();
+        io::Error::other(msg("Cannot preview {}. {}", &[&name, &why]))
+    })
 }
 
 /// Never let a text of the host hide or reorder what stands beside it, or take
@@ -316,8 +409,12 @@ impl HostView {
             text_focus: cx.focus_handle(),
             viewport: Viewport::default(),
             find: None,
+            search: None,
+            kept: None,
+            jump: None,
             old_field: None,
-            encodings: false,
+            encodings: None,
+            git: Git::default(),
             tree_error: None,
             file_error: None,
             lost: false,
@@ -343,11 +440,31 @@ impl HostView {
         self.sync(cx);
     }
 
+    /// Go to a place in a file that the terminal of a session names.
+    pub(crate) fn show_location(
+        &mut self,
+        route: Route,
+        instance: String,
+        id: u64,
+        location: Location,
+        cx: &mut Context<Self>,
+    ) {
+        self.route = route;
+        self.session = (instance.clone(), id);
+        self.goal = Some(Goal {
+            place: Place::File(instance, id, location),
+            select: None,
+            given_up: None,
+        });
+        self.sync(cx);
+    }
+
     fn go_to_session(&mut self) {
         let (instance, id) = self.session.clone();
         self.goal = Some(Goal {
             place: Place::Session(instance, id),
             select: None,
+            given_up: None,
         });
     }
 
@@ -363,8 +480,29 @@ impl HostView {
         } else {
             self.anew = false;
             self.reading = None;
+            self.git.loading = None;
+            self.forget_location();
+            self.stop_search();
         }
         self.sync(cx);
+    }
+
+    /// A later click or look goes elsewhere. The path would also mean another file
+    /// once the terminal is in another folder.
+    fn forget_location(&mut self) {
+        let waits = |goal: &Goal| matches!(goal.place, Place::File(..));
+        if self.goal.as_ref().is_some_and(waits) {
+            self.goal = None;
+            self.loading = None;
+        }
+    }
+
+    fn drop_location(&mut self, cx: &mut Context<Self>) {
+        let waited = self.loading.is_some();
+        self.forget_location();
+        if waited && self.loading.is_none() {
+            self.sync(cx);
+        }
     }
 
     /// All that is on screen comes from the host again.
@@ -380,23 +518,30 @@ impl HostView {
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.forget_location();
         self.look_again();
         self.anew = true;
-        if let Some(file) = &mut self.file {
+        let protected = self.protected(cx);
+        if let Some(file) = &mut self.file
+            && !protected
+        {
             file.chosen = None;
         }
         self.sync(cx);
     }
 
-    fn up(&mut self, cx: &mut Context<Self>) {
-        let folder = self.tree.as_ref().map(|tree| &tree.root.folder);
-        if let Some((above, name)) = folder.and_then(HostFolder::up) {
-            self.goal = Some(Goal {
-                place: Place::Folder(above),
-                select: Some(name),
-            });
-            self.sync(cx);
-        }
+    fn up(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.leave(w, cx, |view, given_up, cx| {
+            let folder = view.tree.as_ref().map(|tree| &tree.root.folder);
+            if let Some((above, name)) = folder.and_then(HostFolder::up) {
+                view.goal = Some(Goal {
+                    place: Place::Folder(above),
+                    select: Some(name),
+                    given_up,
+                });
+                view.sync(cx);
+            }
+        });
     }
 
     /// Load what is missing now, instead of what still loads.
@@ -437,11 +582,12 @@ impl HostView {
         self.loading = None;
         self.anew = false;
         let goal = self.goal.take();
-        let again = std::mem::take(&mut self.stale) || goal.is_some();
+        let stale = std::mem::take(&mut self.stale);
+        let again = stale || goal.is_some();
         self.reached(result.as_ref().err());
         self.tree_error = None;
         cx.notify();
-        let (root, lists) = match result {
+        let Loaded { root, lists, file } = match result {
             Ok(loaded) => loaded,
             Err(error) => {
                 self.tree_error = Some(self.explain(&error));
@@ -451,26 +597,62 @@ impl HostView {
                 return;
             }
         };
+        let given_up = goal.as_ref().and_then(|goal| goal.given_up.as_ref());
+        let keeps = self.keeps(given_up, cx);
+        if let Some(tree) = self.tree.as_mut().filter(|tree| keeps && tree.root != root) {
+            self.tree_error = Some(save::first());
+            tree.settle();
+            return;
+        }
+        let placed = self.position().is_some();
         let tree = match self.tree.take() {
             Some(tree) if tree.root == root => tree,
             _ => {
                 self.selected = None;
                 self.scroll = Default::default();
                 self.close_file(cx);
+                self.git.forget();
+                // Its rows name files of the other folder.
+                self.close_search(cx);
                 Tree::new(root)
             }
         };
         let tree = self.tree.insert(tree);
+        if let Some(file) = &file {
+            tree.open.extend(file.above());
+        }
         if let Some((path, error)) = tree.accept(lists) {
             let (label, error) = (self.label(&path), self.explain(&error));
             self.tree_error = Some(msg("Cannot list {}. {}", &[&label, &error]));
         }
-        if let Some(select) = goal.and_then(|goal| goal.select) {
+        let (place, select) = goal.map_or((None, None), |goal| (Some(goal.place), goal.select));
+        if let Some(select) = select.or_else(|| file.clone()) {
             self.selected = Some(select);
             self.reveal();
+        } else if !placed {
+            // The folder of a selected file has just arrived.
+            self.reveal();
         }
-        if again && let Some(path) = self.asked.clone() {
-            self.read(path, cx);
+        if again {
+            self.list_git(cx);
+        }
+        if let (Some(path), Some(Place::File(_, _, place))) = (file, place) {
+            let jump = search::Jump {
+                path,
+                line: place.line,
+                column: place.column,
+                text: None,
+            };
+            if self.saving() && self.shows(&jump.path) {
+                self.move_to(jump, cx);
+            } else {
+                self.read_at(jump, None, cx);
+            }
+        } else if again {
+            self.preview_again(cx);
+        }
+        if stale {
+            self.search_again(cx);
         }
         // Folders that were opened meanwhile.
         if self.tree.as_ref().is_some_and(|t| !t.missing().is_empty()) {
@@ -478,15 +660,24 @@ impl HostView {
         }
     }
 
-    /// Note whether the last attempt got to the host.
+    /// Note whether the last attempt got to the host. Without a connection all that
+    /// is on screen can be old, and each part says so until it has loaded again.
     fn reached(&mut self, error: Option<&io::Error>) {
         let silent = |e: &io::Error| e.kind() == io::ErrorKind::TimedOut;
         let lost = error.is_some_and(|e| !refused(e) && !silent(e));
-        if self.lost && !lost {
-            self.tree_error = None;
-            self.file_error = None;
-        }
         self.lost = lost;
+        let Some(text) = error.filter(|_| lost).map(|error| self.explain(error)) else {
+            return;
+        };
+        if self.tree.is_some() {
+            self.tree_error = Some(text.clone());
+        }
+        if self.git.has_list() {
+            self.git.error = Some(text.clone());
+        }
+        if self.file.is_some() || self.git.patch.is_some() {
+            self.file_error = Some(text);
+        }
     }
 
     fn explain(&self, error: &io::Error) -> String {
@@ -500,13 +691,18 @@ impl HostView {
         if !refused(error) {
             return tr("Disconnected. Restore the connection and press F5 to reconnect.").into();
         }
-        if text.starts_with("unknown variant `files`") {
-            return msg(
-                "GladTerm on {} is too old to show files. Update it there and restart its service when your terminals allow it.",
-                &[&self.host],
-            );
+        // A new service can also find an old helper.
+        if text.starts_with("unknown variant `") {
+            return self.too_old();
         }
         tr(&plain(&text)).to_owned()
+    }
+
+    fn too_old(&self) -> String {
+        msg(
+            "GladTerm on {} is too old for this. Update it there and restart its service when your terminals allow it.",
+            &[&self.host],
+        )
     }
 
     fn lines(&self) -> &[Line] {
@@ -560,57 +756,117 @@ impl HostView {
         }
     }
 
-    fn choose(&mut self, at: usize, cx: &mut Context<Self>) {
+    fn choose(&mut self, at: usize, w: &mut Window, cx: &mut Context<Self>) {
         self.select(at, cx);
+        self.drop_location(cx);
         let Some(Line { path, entry, .. }) = self.lines().get(at) else {
             return;
         };
         let (path, kind) = (path.clone(), entry.kind);
         match kind {
             Kind::Folder => self.fold(path.clone(), !self.is_open(&path), cx),
+            Kind::File => self.leave_for(path, None, w, cx),
             // The host says why it does not open a link or a pipe.
-            _ => self.read(path, cx),
+            _ => self.read_text(path, None, cx),
         }
     }
 
-    /// What is on screen stays until the new text is here.
-    fn read(&mut self, path: HostPath, cx: &mut Context<Self>) {
+    /// What is on screen stays until the new text is here. Unsaved text stays
+    /// even then, unless it is what the user has `given_up`.
+    fn read(&mut self, path: HostPath, given_up: Option<Stamp>, cx: &mut Context<Self>) {
         let Some(tree) = &self.tree else {
             return;
         };
+        // The end of a save says what the file is.
+        if self.saving() {
+            return;
+        }
         let (send, mut steps) = mpsc::unbounded();
         let (route, root) = (self.route.clone(), tree.root.clone());
-        let work = preview::fetch(route, root, path.clone(), self.chosen(&path), send);
+        // Unsaved text is only compared with the file.
+        let here = self.file.as_ref().is_some_and(|file| file.path == path);
+        let check = here && given_up.is_none() && self.protected(cx);
+        // While a save could still come, the old text must not look like its result.
+        let settled = check || here && self.unknown();
+        let chosen = self.chosen(&path);
+        let work = preview::fetch(route, root, path.clone(), check, settled, chosen, send);
         let work = cx.background_spawn(work);
         self.asked = Some(path.clone());
-        self.file_error = None;
+        // Changes still has a say about a file that it has opened.
+        let other = |asked: &mut git::Subject| *asked != git::Subject::File(path.clone());
+        self.git.asked.take_if(other);
         self.percent = None;
+        self.jump = None;
         self.reading = Some(cx.spawn(async move |this, cx| {
             // Dropping it closes the connection.
             let _work = work;
-            while let Some(step) = steps.next().await {
-                let _ = this.update(cx, |view, cx| view.step(&path, step, cx));
+            while let Some(mut step) = steps.next().await {
+                // The user can choose another encoding while the bytes are on their
+                // way, and also while they are decoded.
+                while let Ok(chosen) = this.update(cx, |view, _| view.chosen(&path))
+                    && !step.follows(chosen)
+                {
+                    step = cx
+                        .background_spawn(async move { step.follow(chosen) })
+                        .await;
+                }
+                let _ = this.update(cx, |view, cx| view.step(&path, step, given_up.as_ref(), cx));
             }
         }));
         cx.notify();
     }
 
-    fn step(&mut self, path: &HostPath, step: Step, cx: &mut Context<Self>) {
+    fn step(
+        &mut self,
+        path: &HostPath,
+        step: Step,
+        given_up: Option<&Stamp>,
+        cx: &mut Context<Self>,
+    ) {
         cx.notify();
+        let here = self.file.as_ref().is_some_and(|file| file.path == *path);
         let done = match step {
             Step::Percent(percent) => {
                 self.percent = Some(percent);
                 return;
             }
             // Do not shrink a text that is here in full.
-            Step::Start(_) if self.file.as_ref().is_some_and(|f| f.path == *path) => return,
-            Step::Start(got) => return self.show(path.clone(), got, cx),
+            Step::Start(got) if here => {
+                let file = self.file.as_ref();
+                if file.is_some_and(|file| file.begins_with(&got)) {
+                    self.follow_jump(false, cx);
+                }
+                return;
+            }
+            Step::Start(got) if !self.keeps(given_up, cx) => {
+                self.show(path.clone(), got, cx);
+                return self.follow_jump(false, cx);
+            }
+            Step::Start(got) => Ok(got),
             Step::Done(done) => done,
         };
         self.reading = None;
         self.reached(done.as_ref().err());
         match done {
-            Ok(got) => self.show(path.clone(), got, cx),
+            Ok(got) if self.keeps(given_up, cx) => {
+                self.file_error = None;
+                if here {
+                    self.compare(got);
+                    self.follow_jump(true, cx);
+                } else {
+                    // The user has typed while the other file was loading.
+                    self.ask_for_shown();
+                    self.jump = None;
+                    self.file_error = Some(save::first());
+                }
+            }
+            Ok(got) => {
+                self.file_error = None;
+                if self.protected(cx) || !self.has(path, &got) {
+                    self.show(path.clone(), got, cx);
+                }
+                self.follow_jump(true, cx);
+            }
             Err(error) => {
                 let text = self.explain(&error);
                 self.file_error = Some(if refused(&error) {
@@ -622,21 +878,40 @@ impl HostView {
         }
     }
 
+    /// Stop what loads and forget that it was asked for.
+    fn ask_for_shown(&mut self) {
+        self.reading = None;
+        let shown = self.file.as_ref().map(|file| file.path.clone());
+        let asked = std::mem::replace(&mut self.asked, shown);
+        self.git.ask_for_shown(asked.as_ref(), self.asked.as_ref());
+    }
+
+    fn shows(&self, path: &HostPath) -> bool {
+        self.file.as_ref().is_some_and(|file| file.path == *path)
+    }
+
+    /// Read a file that was not chosen in Changes, so Git has no say about it.
+    fn read_text(&mut self, path: HostPath, given_up: Option<Stamp>, cx: &mut Context<Self>) {
+        self.git.asked = None;
+        self.read(path, given_up, cx);
+    }
+
     fn close_file(&mut self, cx: &mut gpui::App) {
         self.asked = None;
         self.reading = None;
+        self.jump = None;
         if let Some(file) = self.file.take() {
             file.release(cx);
         }
+        self.git.asked = None;
+        self.git.patch = None;
         self.file_error = None;
         self.drop_find(cx);
-        self.encodings = false;
+        self.encodings = None;
     }
 
     fn copy_path(&self, cx: &mut Context<Self>) {
-        let path = self.selected.clone().unwrap_or_default();
-        if let Some(tree) = &self.tree {
-            let text = tree.root.folder.text(&path);
+        if let Some(text) = self.chosen_path() {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
     }
@@ -650,20 +925,23 @@ impl HostView {
 
     /// Stop what loads, or else leave the text, or else close it.
     fn escape(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.loading.is_some() || self.reading.is_some() {
+        if self.busy() {
             self.loading = None;
-            self.reading = None;
+            self.git.loading = None;
             self.goal = None;
+            self.jump = None;
             self.stale = false;
             self.anew = false;
-            self.asked = self.file.as_ref().map(|file| file.path.clone());
+            self.ask_for_shown();
             if let Some(tree) = &mut self.tree {
                 tree.settle();
             }
         } else if self.text_focus.is_focused(w) {
             w.focus(&self.focus, cx);
-        } else if self.file.is_some() || self.file_error.is_some() {
-            self.close_file(cx);
+        } else if self.file.is_some() || self.git.patch.is_some() || self.file_error.is_some() {
+            self.leave_file(w, cx);
+        } else if self.search.is_some() {
+            self.close_search(cx);
         } else {
             return false;
         }
@@ -671,11 +949,23 @@ impl HostView {
         true
     }
 
-    /// The text takes Tab for itself.
-    fn tab(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+    fn busy(&self) -> bool {
+        self.loading.is_some() || self.reading.is_some() || self.git.loading.is_some()
+    }
+
+    /// The text takes Tab for itself, and the field for a search the arrows.
+    fn capture_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        if self.search_key(e, w, cx) {
+            cx.stop_propagation();
+            w.prevent_default();
+            return;
+        }
         let mods = e.keystroke.modifiers;
         if e.keystroke.key != "tab" || !mods.is_subset_of(&Modifiers::shift()) {
             return;
+        }
+        if self.editable() && self.text_focus.is_focused(w) {
+            return; // It goes into the text, and Escape leads out of it.
         }
         if !self.focus.is_focused(w) {
             w.focus(&self.focus, cx);
@@ -697,6 +987,11 @@ impl HostView {
             || if mods == Modifiers::secondary_key(cx) && key == "c" && !in_text {
                 self.copy_path(cx);
                 true
+            } else if crate::context_menu::matches_shortcut(e, "Ctrl+S") && self.editable() {
+                if !e.is_held {
+                    self.save(cx);
+                }
+                true
             } else if mods != Modifiers::default() {
                 false
             } else {
@@ -706,7 +1001,9 @@ impl HostView {
                         self.refresh(cx);
                         true
                     }
-                    _ => !in_text && self.tree_key(key, e.is_held, cx),
+                    _ if in_text => false,
+                    _ if self.git.mode != Mode::Files => self.git_key(key, e.is_held, w, cx),
+                    _ => self.tree_key(key, e.is_held, w, cx),
                 }
             };
         if used {
@@ -714,7 +1011,7 @@ impl HostView {
         }
     }
 
-    fn tree_key(&mut self, key: &str, held: bool, cx: &mut Context<Self>) -> bool {
+    fn tree_key(&mut self, key: &str, held: bool, w: &mut Window, cx: &mut Context<Self>) -> bool {
         let lines = self.lines();
         let last = lines.len().saturating_sub(1);
         let page = || explorer::page_lines(&self.scroll, lines.len());
@@ -728,11 +1025,11 @@ impl HostView {
             ("home", _) => 0,
             ("end", _) => last,
             ("backspace", _) if !held => {
-                self.up(cx);
+                self.up(w, cx);
                 return true;
             }
             ("enter", Some(at)) if !held => {
-                self.choose(at, cx);
+                self.choose(at, w, cx);
                 return true;
             }
             ("left" | "right", Some(at)) => {
@@ -761,8 +1058,10 @@ impl HostView {
         let selected = self.selected.as_ref() == Some(&line.path);
         let name = plain(&line.entry.name);
         let path = line.path.clone();
+        // Another folder can have the same path in it.
+        let root = self.tree.as_ref().map(|tree| &tree.root.folder);
         div()
-            .id(("host-entry", at))
+            .id(format!("host-entry {root:?} {path:?}"))
             .role(Role::TreeItem)
             .aria_label(name.clone())
             .aria_level(line.depth)
@@ -783,11 +1082,11 @@ impl HostView {
                     .text_color(rgb(ui.link))
                     .child(explorer::selection_bar(ui))
             })
-            .on_click(cx.listener(move |view, _, _, cx| {
+            .on_click(cx.listener(move |view, _, w, cx| {
                 // The rows can have moved since they were drawn.
                 let at = view.lines().iter().position(|line| line.path == path);
                 if let Some(at) = at {
-                    view.choose(at, cx);
+                    view.choose(at, w, cx);
                 }
             }))
             .child(
@@ -817,7 +1116,7 @@ impl HostView {
         hint: String,
         ui: UiColors,
         cx: &Context<Self>,
-        run: fn(&mut Self, &mut Context<Self>),
+        run: fn(&mut Self, &mut Window, &mut Context<Self>),
     ) -> Stateful<Div> {
         button(id, hint.clone())
             .flex_none()
@@ -830,7 +1129,7 @@ impl HostView {
             .hover(move |s| s.bg(rgb(ui.hover)))
             .tooltip(tip(hint))
             .child(icon)
-            .on_click(cx.listener(move |view, _, _, cx| run(view, cx)))
+            .on_click(cx.listener(move |view, _, w, cx| run(view, w, cx)))
     }
 
     fn bar(&self, ui: UiColors, cx: &Context<Self>) -> Div {
@@ -843,6 +1142,8 @@ impl HostView {
         div()
             .flex_none()
             .flex()
+            // In a narrow dock the modes get a row of their own.
+            .flex_wrap()
             .items_center()
             .gap_1()
             .px_2()
@@ -853,7 +1154,7 @@ impl HostView {
                 div()
                     .id("host-folder")
                     .flex_1()
-                    .min_w_0()
+                    .min_w(px(100.))
                     .tooltip(tip(label.clone()))
                     .child(path_end(label)),
             )
@@ -861,22 +1162,37 @@ impl HostView {
                 let hint = tr("Parent folder").into();
                 bar.child(Self::tool("host-up", up, hint, ui, cx, Self::up))
             })
+            .children(folder.is_some().then(|| {
+                let search = crate::icons::search().size(px(15.));
+                tool(
+                    "Search files",
+                    div().child(search.text_color(rgb(ui.muted))),
+                    ui,
+                )
+                .on_click(cx.listener(|view, _, w, cx| view.open_search(w, cx)))
+            }))
             .child(Self::tool(
                 "host-refresh",
                 again,
                 format!("{}    F5", tr("Refresh")),
                 ui,
                 cx,
-                Self::refresh,
+                |view, _, cx| view.refresh(cx),
             ))
-            .child(Self::tool(
-                "host-copy",
-                copy,
-                tr("Copy path").into(),
-                ui,
-                cx,
-                |view, cx| view.copy_path(cx),
-            ))
+            .child(
+                Self::tool(
+                    "host-copy",
+                    copy,
+                    tr("Copy path").into(),
+                    ui,
+                    cx,
+                    |view, _, cx| view.copy_path(cx),
+                )
+                .when(self.chosen_path().is_none(), |copy| {
+                    crate::button::disabled(copy).opacity(0.35)
+                }),
+            )
+            .child(self.modes(cx))
     }
 
     fn tree(&self, ui: UiColors, cx: &Context<Self>) -> Div {
@@ -923,25 +1239,31 @@ impl Render for HostView {
         let ui = prefs.colors().ui();
         let lists = self.tree.iter().flat_map(|tree| tree.lists.values());
         let left_out = lists.fold(false, |some, list| some | list.left_out);
-        let mut errors = vec![&self.tree_error, &self.file_error];
-        // Without a connection both say the same.
+        let undecoded = self.file.as_ref().map_or(&None, |file| &file.undecoded);
+        let errors = [
+            &self.tree_error,
+            &self.git.error,
+            &self.file_error,
+            undecoded,
+        ];
+        let mut errors: Vec<_> = errors.into_iter().flatten().collect();
+        // Without a connection all say the same.
         errors.dedup();
-        let errors = errors.into_iter().flatten().map(|text| notice(ui, text));
-        let partial = self.file.as_ref().is_some_and(Shown::is_partial);
-        let partial = if partial {
+        let errors = errors.into_iter().map(|text| notice(ui, text));
+        let partial = if self.is_partial() {
             tr("Partial preview  ·  ")
         } else {
             ""
         };
-        let state = format!("{partial}{}", tr("Read only"));
+        let state = self.mode(cx).map(|mode| format!("{partial}{mode}"));
         let percent = self.percent.filter(|_| self.reading.is_some());
-        let busy = self.loading.is_some() || self.reading.is_some();
         div()
             .id("host-files")
             .track_focus(&self.focus)
             .role(Role::Group)
             .aria_label(self.label(&HostPath::default()))
-            .capture_key_down(cx.listener(Self::tab))
+            .capture_key_down(cx.listener(Self::encoding_key))
+            .capture_key_down(cx.listener(Self::capture_key))
             .on_key_down(cx.listener(Self::key))
             .on_mouse_down(
                 MouseButton::Left,
@@ -960,15 +1282,22 @@ impl Render for HostView {
             .text_color(rgb(ui.text))
             .child(self.bar(ui, cx))
             .children(errors)
-            .child(self.tree(ui, cx))
-            .children(left_out.then(|| notice(ui, tr("Some names are not shown."))))
+            .map(|pane| match (&self.search, self.git.mode) {
+                (Some(search), _) => pane.child(self.results(search, ui, cx)),
+                (None, Mode::Files) => pane
+                    .child(self.tree(ui, cx))
+                    .children(left_out.then(|| notice(ui, tr("Some names are not shown.")))),
+                (None, Mode::Changes | Mode::History) => pane.child(self.git_list(ui, cx)),
+            })
+            .children(self.git.patch.as_ref().map(|p| self.patch(p, ui, cx)))
             .children(self.file.as_ref().map(|file| self.preview(file, ui, cx)))
             .child(
                 status_bar(ui, cx)
                     .justify_between()
-                    .child(crate::speech::text(state))
-                    .children(busy.then(|| tr("Loading…")))
-                    .children(percent.map(|percent| format!("{percent}%"))),
+                    .child(div().children(state.map(crate::speech::text)))
+                    .children(self.busy().then(|| tr("Loading…")))
+                    .children(percent.map(|percent| format!("{percent}%")))
+                    .children(self.save_buttons(ui, cx)),
             )
     }
 }

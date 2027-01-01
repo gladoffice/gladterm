@@ -106,6 +106,8 @@ gladterm skill --install claude
 gladterm skill --install codex
 ```
 
+Après une mise à jour de GladTerm, exécutez de nouveau la commande pour installer le texte actuel. Elle ne remplace qu’un fichier que GladTerm a installé et que personne n’a modifié. Si vous avez modifié le vôtre, déplacez ailleurs `skills/gladterm/SKILL.md`, qui se trouve dans le dossier de l’agent, normalement `~/.claude` ou `~/.codex`. Réinstallez ensuite et ajoutez vos modifications au nouveau fichier.
+
 ## Fenêtres et onglets
 
 ```sh
@@ -220,7 +222,7 @@ gladterm agent show ID --find "cursor offset"
 gladterm agent resume ID
 ```
 
-Le dossier de `--directory` et le fichier de `search edits` peuvent être des liens ou contenir `..`. GladTerm cherche le chemin tel qu’il est donné et celui sans liens. Les liens à l’intérieur de dossiers réseau ne sont pas suivis.
+Le dossier de `--directory` et le fichier de `search edits` peuvent être des liens ou contenir `..`. GladTerm cherche le chemin tel qu’il est donné et celui sans liens. Un dossier réseau a une seconde pour dire où mènent ses liens.
 
 `agent resume` refuse de reprendre une conversation ouverte dans un autre programme : deux programmes pourraient l’endommager. Si GladTerm n’arrive pas à déterminer si elle est ouverte ailleurs, fermez l’autre programme et ajoutez `--closed-elsewhere`. Une conversation OpenCode ou Antigravity reprend dans le chat via ACP.
 

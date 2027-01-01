@@ -35,10 +35,14 @@ pub(crate) struct LinuxDispatcher {
 }
 
 const MIN_THREADS: usize = 2;
-/// Added threads count too. macOS has a similar limit.
-const MAX_THREADS: usize = 64;
-/// How often to look whether threads take any of the waiting work.
+/// Enough for long work, and macOS has a similar limit. Added threads count too. More
+/// than these start only if all of them hang.
+const MANY_THREADS: usize = 64;
+const MAX_THREADS: usize = 512;
+/// How long no thread takes any of the waiting work before one more starts.
 const STALL: Duration = Duration::from_millis(100);
+/// The same with many threads. Long work of the processor would mostly end earlier.
+const LONG_STALL: Duration = Duration::from_secs(2);
 
 /// Added by GladTerm. The threads for background work. A call can hang for as long
 /// as a network folder does not answer. When that holds all threads, the terminals
@@ -111,17 +115,22 @@ fn start<T: Send + 'static>(
     Ok(())
 }
 
-/// Sleep until work finds no free thread. Then look every `STALL` until it does.
+/// Sleep until work finds no free thread. Then look at each stall until it does.
 /// A new thread takes work itself, so the next one starts after two looks.
 fn watch<T: Send + 'static>(receiver: &PriorityQueueReceiver<T>, load: &Arc<Load>, run: fn(T)) {
     loop {
         thread::park();
         while load.free.load(Relaxed) < 0 {
             let taken = load.taken.load(Relaxed);
-            thread::sleep(STALL);
+            let threads = load.threads.load(Relaxed);
+            thread::sleep(if threads < MANY_THREADS {
+                STALL
+            } else {
+                LONG_STALL
+            });
             if load.free.load(Relaxed) < 0
                 && load.taken.load(Relaxed) == taken
-                && load.threads.load(Relaxed) < MAX_THREADS
+                && threads < MAX_THREADS
             {
                 start(receiver, load, run).log_err();
             }
@@ -132,7 +141,7 @@ fn watch<T: Send + 'static>(receiver: &PriorityQueueReceiver<T>, load: &Arc<Load
 impl LinuxDispatcher {
     pub fn new(main_sender: PriorityQueueCalloopSender<RunnableVariant>) -> Self {
         let thread_count = std::thread::available_parallelism()
-            .map_or(MIN_THREADS, |i| i.get().clamp(MIN_THREADS, MAX_THREADS));
+            .map_or(MIN_THREADS, |i| i.get().clamp(MIN_THREADS, MANY_THREADS));
         let background = Pool::new(thread_count, |runnable: RunnableVariant| {
             let location = runnable.metadata().location;
             let spawned = runnable.metadata().spawned;
@@ -455,12 +464,12 @@ mod tests {
     }
 
     #[test]
-    fn hanging_work_stops_at_the_limit_and_loses_nothing() {
+    fn work_goes_on_beside_many_hanging_calls_and_nothing_is_lost() {
         let pool = Pool::new(2, |work: Work| work());
         let done = Arc::new(AtomicUsize::new(0));
         let (answer, hang) = std::sync::mpsc::channel::<()>();
         let hang = Arc::new(std::sync::Mutex::new(hang));
-        for _ in 0..MAX_THREADS + 6 {
+        for _ in 0..MANY_THREADS + 2 {
             let (hang, done) = (hang.clone(), done.clone());
             let work = move || {
                 let _ = hang.lock().unwrap().recv();
@@ -468,14 +477,19 @@ mod tests {
             };
             pool.send(Priority::Medium, Box::new(work));
         }
-        wait("all threads", || {
-            pool.load.threads.load(Relaxed) == MAX_THREADS
-        });
+        let threads = || pool.load.threads.load(Relaxed);
+        wait("many threads", || threads() == MANY_THREADS);
+        // From here on they start slowly.
         thread::sleep(3 * STALL);
-        assert_eq!(pool.load.threads.load(Relaxed), MAX_THREADS);
+        assert_eq!(threads(), MANY_THREADS);
         assert_eq!(done.load(Relaxed), 0);
+        let (send, typed) = std::sync::mpsc::channel();
+        pool.send(Priority::Medium, Box::new(move || send.send(()).unwrap()));
+        typed
+            .recv_timeout(Duration::from_secs(40))
+            .expect("work beside many hanging calls");
         drop(answer);
-        wait("all work", || done.load(Relaxed) == MAX_THREADS + 6);
+        wait("all work", || done.load(Relaxed) == MANY_THREADS + 2);
 
         // Closing the pool ends its workers. The watcher stays asleep.
         let load = pool.load.clone();

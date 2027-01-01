@@ -162,6 +162,8 @@ pub(crate) struct FormView {
     present: bool,
     /// When the user could first see this dialog.
     since: Instant,
+    /// The page that the program opened. The user can turn to others from it.
+    opened: usize,
     /// When Tab came here from a draft.
     entered: Option<Instant>,
     rows: TextRows,
@@ -209,10 +211,16 @@ impl FormView {
         let text = cx.new(|cx| Draft::field(tr("Type your answer"), "", cx));
         let typing = cx.observe(&text, |client, text, cx| {
             let text = text.read(cx).text().to_owned();
+            let unread = client.unread();
             if let Some(view) = client.form()
                 && view.picks.text != text
                 && let Some(row) = view.form.text_row()
             {
+                // The answer on its way already has its text. Composed text and
+                // the menu of the field do not come through `drops_key`.
+                if view.busy() || unread {
+                    return view.fill(cx);
+                }
                 view.picks.text = text;
                 view.picks.touched = true;
                 view.row = row;
@@ -241,6 +249,7 @@ impl FormView {
             failed: false,
             present: true,
             since: Instant::now(),
+            opened: 0,
             entered: None,
             rows,
             page: 0,
@@ -274,8 +283,22 @@ impl FormView {
         self.choices = ScrollHandle::new();
         self.details = ScrollHandle::new();
         self.page = PAGES.fetch_add(1, Ordering::Relaxed);
+        self.opened = self.page;
         self.tabs.scroll_to_item(self.form.tab);
         self.fill(cx);
+    }
+
+    /// An answer is on its way. Until it arrives or fails nothing here changes.
+    fn busy(&self) -> bool {
+        self.confirming || self.sending.is_some()
+    }
+
+    pub(super) fn opened(&self) -> usize {
+        self.opened
+    }
+
+    pub(super) fn has_keys(&self, w: &Window, cx: &App) -> bool {
+        self.focus.contains_focused(w, cx)
     }
 
     /// Mark a row for the keyboard and keep it in sight.
@@ -537,6 +560,7 @@ impl Client {
 
     /// Follow the dialog after a new frame or a new state of the session.
     pub(crate) fn sync_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.forget_question();
         self.sync_permission(w, cx);
         if self
             .chat
@@ -604,7 +628,8 @@ impl Client {
                     view.kept.clear();
                     view.picks.touched = false;
                 }
-                view.show(form, cx);
+                self.leave_field(w, cx);
+                self.form().unwrap().show(form, cx);
                 self.read_plan(cx);
                 cx.notify();
             }
@@ -656,6 +681,13 @@ impl Client {
         answered
     }
 
+    /// The program did not take the answer, so it can be changed again.
+    pub(crate) fn thaw_form(&mut self) {
+        if let Some(view) = self.form() {
+            view.confirming = false;
+        }
+    }
+
     /// The dialog is over or belongs to another conversation, where it can look
     /// the same. Nothing of its form goes over to the next one.
     fn close_form(&mut self, reason: &str, w: &mut Window, cx: &mut Context<Self>) {
@@ -671,6 +703,16 @@ impl Client {
         cx.notify();
     }
 
+    /// Another page takes the place of this one. They share the text field, and
+    /// nobody chose it on the new page, so the choices get its keyboard.
+    fn leave_field(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(view) = self.form()
+            && view.text.read(cx).focus.is_focused(w)
+        {
+            w.focus(&view.focus.clone(), cx);
+        }
+    }
+
     /// Keys still on their way were meant for the form, not for a draft.
     fn blur_form(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(view) = self.form()
@@ -684,7 +726,8 @@ impl Client {
     /// while nobody can see the form. Returns whether the last one can be written.
     pub(crate) fn stop_form(&mut self, cx: &mut Context<Self>) -> bool {
         let sending = self.form().and_then(|view| {
-            view.confirming = false;
+            // The service of OpenCode still has its answer.
+            view.confirming &= view.asked.is_some();
             view.sending.take()
         });
         let lost = sending.is_some_and(|mut sending| sending.withdraw());
@@ -787,9 +830,14 @@ impl Client {
         }
     }
 
+    /// The form for every choice, other page and answer.
+    fn free_form(&mut self) -> Option<&mut FormView> {
+        self.form().filter(|view| !view.busy())
+    }
+
     fn pick_answer(&mut self, row: usize, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(view) = self.form() else { return };
-        if view.sending.is_some() || view.form.kind == Kind::Submit {
+        let Some(view) = self.free_form() else { return };
+        if view.form.kind == Kind::Submit {
             return;
         }
         let own = view.form.text_row() == Some(row);
@@ -834,7 +882,7 @@ impl Client {
 
     /// Every write starts here, after a click or key of the user.
     fn answer_form(&mut self, goal: Goal, w: &mut Window, cx: &mut Context<Self>) {
-        if !self.form_visible() {
+        if !self.form_visible() || self.free_form().is_none() {
             return;
         }
         if self.composing(cx) {
@@ -857,9 +905,6 @@ impl Client {
         let source = self.request_source(cx);
         let session = self.chat.as_ref().unwrap().asked_in;
         let view = self.form().unwrap();
-        if view.sending.is_some() {
-            return;
-        }
         let shown = (view.form.clone(), session);
         let plan = view
             .plan
@@ -998,7 +1043,7 @@ impl Client {
             Kind::Permission => permission_colors(theme.ui()),
             _ => theme.ui(),
         };
-        let sending = view.sending.is_some();
+        let sending = view.busy();
         let room = self.area.unwrap().h;
         let agy = matches!(
             self.chat.as_ref().unwrap().harness.detector,

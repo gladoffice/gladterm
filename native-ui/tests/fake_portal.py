@@ -13,6 +13,7 @@ from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib
 
 SCREENSHOT = "org.freedesktop.portal.Screenshot"
+CHOOSER = "org.freedesktop.portal.FileChooser"
 
 
 class Request(dbus.service.Object):
@@ -59,6 +60,13 @@ class Portal(dbus.service.Object):
     def PickColor(self, parent, options, sender=None):
         color = dbus.Struct((0.2, 0.4, 0.8), signature="ddd")
         return self.reply("PickColor", parent, options, sender, {"color": color})
+
+    @dbus.service.method(
+        CHOOSER, in_signature="ssa{sv}", out_signature="o", sender_keyword="sender"
+    )
+    def SaveFile(self, parent, _title, options, sender=None):
+        uris = dbus.Array([(self.folder / "mine.png").as_uri()], signature="s")
+        return self.reply("SaveFile", parent, options, sender, {"uris": uris})
 
 
 if __name__ == "__main__":

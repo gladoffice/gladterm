@@ -10,7 +10,9 @@ from acp_fixture import chat, desktop, typing
 from cli import APP, FAILED, HOME, Cli, main
 from closing import click_end, review_ready
 from editor import check_kept_draft, keys
+from file_edit import question
 from flow import (
+    at_rest,
     return_to_main,
     screen,
     settings_window,
@@ -64,12 +66,11 @@ def another_document(cli):
     cli.json("editor", "show", a, "--focus", *here)
     keys("ctrl+shift+w")
     title(cli.wid, "Unsaved changes")
+    asked = wait("question", question)
     cli.json("editor", "show", b, *here)
     keys("Return")
     wait("the file in the question saved", lambda: a.read_text() == "new\n")
-    x("sleep", 0.3)
-    # Now it asks about the other one.
-    title(cli.wid, "Unsaved changes")
+    wait("question about the other one", lambda: question() not in (False, asked))
     assert b.read_text() == "old\n"
     keys("Escape")
     assert cli.json("editor", "show", b, *here)["unsaved"]
@@ -90,10 +91,10 @@ def closed_document(cli):
     title(cli.wid, "Unsaved changes")
     cli.json("editor", "save", a, *here)
     cli.text("editor", "close", a, *here)
+    at_rest((200, 376, 690, 420))  # The question no longer has its file.
+    asked = wait("question", question)
     keys("Return")
-    x("sleep", 0.5)
-    # Now it asks about the other one.
-    title(cli.wid, "Unsaved changes")
+    wait("question about the other one", lambda: question() not in (False, asked))
     assert b.read_text() == "old\n"
     keys("Escape")
     assert cli.json("editor", "show", b, *here)["unsaved"]

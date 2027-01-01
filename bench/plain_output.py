@@ -7,6 +7,7 @@ bench/plain_output.py BEFORE AFTER...
 import statistics
 import sys
 from contextlib import ExitStack
+from pathlib import Path
 
 import daemon as bench
 from engines import readers, server, urls, write_and_wait
@@ -29,7 +30,8 @@ def main():
     with ExitStack() as stack:
         servers = []
         for binary in binaries:
-            c, pid, home = stack.enter_context(server(binary, "alacritty"))
+            # The service starts in a folder of its own.
+            c, pid, home = stack.enter_context(server(Path(binary).resolve(), "alacritty"))
             sessions = bench.spawn(c, pid, 1, idle=False)
             readers(c, sessions, home)
             servers.append((c, pid, home, sessions))

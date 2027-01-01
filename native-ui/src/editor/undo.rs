@@ -157,10 +157,16 @@ impl Draft {
         self.reveal = reveal;
     }
 
-    /// Only for reading, from now on.
+    /// Only for reading, and not in an Editor.
     pub(crate) fn fixed(mut self) -> Self {
         self.fixed = Some(Box::new(self.buffer.copy()));
+        self.alone = true;
         self
+    }
+
+    /// The user can edit it from now on.
+    pub(crate) fn release(&mut self) {
+        self.fixed = None;
     }
 
     /// Show another version of a file that is only for reading. The selection,

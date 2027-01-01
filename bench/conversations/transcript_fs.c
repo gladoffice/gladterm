@@ -10,7 +10,8 @@
 // first block of the pool is the first one of every file, and its first
 // "00000000-0000-0000-0000-000000000000" becomes the end of the file's name.
 // Blocks 1 to OVERSIZED of a file are one record. COUNTER receives the number
-// of bytes that the kernel asked for, which is what a disk would have read.
+// of bytes that the kernel asked for, with its readahead and without what it
+// still had in memory.
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -185,7 +186,7 @@ static void serve(void) {
         }
         case FUSE_LOOKUP: {
             struct file key;
-            snprintf(key.name, sizeof key.name, "%s", (char *)body);
+            snprintf(key.name, sizeof key.name, "%.127s", (char *)body);
             struct file *found = bsearch(&key, files, count, sizeof key, by_name);
             if (!found || in->nodeid != FUSE_ROOT_ID) {
                 reply(in->unique, ENOENT, NULL, 0);

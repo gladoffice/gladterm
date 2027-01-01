@@ -1428,6 +1428,8 @@ struct PolySpriteVarying {
     @location(0) tile_position: vec2<f32>,
     @location(1) @interpolate(flat) sprite_id: u32,
     @location(2) @interpolate(flat) opacity: f32,
+    // GladTerm: the centers of the first and the last pixel of the tile.
+    @location(3) @interpolate(flat) tile_centers: vec4<f32>,
 }
 
 @vertex
@@ -1439,6 +1441,11 @@ fn vs_poly_sprite(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
     let clipped = clip_to_mask(unit_vertex, sprite.bounds, sprite.content_mask);
     out.position = to_device_position_impl(clipped.position);
     out.tile_position = to_tile_position(clipped.unit_vertex, sprite.tile);
+    let half_pixel = 0.5 / vec2<f32>(sprite.tile.bounds.size);
+    out.tile_centers = vec4<f32>(
+        to_tile_position(half_pixel, sprite.tile),
+        to_tile_position(1.0 - half_pixel, sprite.tile),
+    );
     let simple = !has_rounded_corners(sprite.corner_radii) && sprite.grayscale == 0u;
     out.sprite_id = instance_id | select(0u, SIMPLE_PRIMITIVE_FLAG, simple);
     out.opacity = sprite.opacity;
@@ -1447,7 +1454,9 @@ fn vs_poly_sprite(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
 
 @fragment
 fn fs_poly_sprite(input: PolySpriteVarying) -> @location(0) vec4<f32> {
-    var color = textureSample(t_sprite, s_sprite, input.tile_position);
+    // GladTerm: an enlarged picture must not blend with its neighbors in the atlas.
+    let tile_position = clamp(input.tile_position, input.tile_centers.xy, input.tile_centers.zw);
+    var color = textureSample(t_sprite, s_sprite, tile_position);
     if ((input.sprite_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
         return blend_color(color, input.opacity);
     }

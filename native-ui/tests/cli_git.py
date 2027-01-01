@@ -65,9 +65,13 @@ def exercise(cli):
     view = cli.json("git", "status")
     assert view["shows"] == "status" and view["branch"] == "main"
     assert {f["group"] for f in view["files"]} == {"staged", "changes"}
-    for option in ("--staged", "--unstaged"):
-        view = cli.json("git", "diff", a, option)
+    for option, line in (("--staged", "+three"), ("--unstaged", "+four")):
+        view = cli.json("git", "diff", a, option, "--focus")
         assert view["shows"] == "diff" and view["file"] == str(a), view
+        set_clipboard("-")
+        keys("End", "Return")
+        wait(f"{line} in {option}", lambda line=line: clipboard() == line)
+    cli.text("pane", "focus", "--pane", before)
     cli.fails(MISSING, "git", "diff", b, "--staged")
     view = cli.json("git", "diff")
     assert view["shows"] == "worktree"

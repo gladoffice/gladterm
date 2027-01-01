@@ -193,7 +193,8 @@ pub(super) fn visit(
 }
 
 /// The version of a transcript that an index belongs to.
-struct Stamp {
+#[derive(PartialEq)]
+pub(super) struct Stamp {
     length: u64,
     file: u64,
     time: u64,
@@ -201,16 +202,17 @@ struct Stamp {
 
 impl Stamp {
     fn of(log: &Log) -> io::Result<Self> {
-        let file = match log {
-            Log::Lines(file) | Log::Packed(file, _) => file,
-            Log::Session(session) => {
-                return Ok(Self {
-                    length: session.end(),
-                    file: 0,
-                    time: session.digest(u64::MAX),
-                });
-            }
-        };
+        match log {
+            Log::Lines(file) | Log::Packed(file, _) => Self::of_file(file),
+            Log::Session(session) => Ok(Self {
+                length: session.end(),
+                file: 0,
+                time: session.digest(u64::MAX),
+            }),
+        }
+    }
+
+    pub fn of_file(file: &fs::File) -> io::Result<Self> {
         let info = file.info()?;
         let time = (
             info.mtime(),
@@ -575,22 +577,29 @@ impl Builder {
 struct Work {
     running: bool,
     sources: Vec<Source>,
+    stops: usize,
 }
 
 static WORK: Mutex<Work> = Mutex::new(Work {
     running: false,
     sources: vec![],
+    stops: 0,
 });
 
 /// Index these transcripts with low priority, the first one first. A newer
 /// search replaces those that have not started. The current one is always
-/// finished, so a large transcript gets its index while the user types.
-pub(super) fn build_later(dir: PathBuf, mut sources: Vec<Source>) {
+/// finished, so a large transcript gets its index while the user types. Nothing
+/// starts if `stops` has changed since the search began: closing its window also
+/// cancels the search, which comes here only later.
+pub(super) fn build_later(dir: PathBuf, mut sources: Vec<Source>, stops: usize) {
     if sources.is_empty() {
         return;
     }
     sources.reverse();
     let mut work = WORK.lock().unwrap();
+    if work.stops != stops {
+        return;
+    }
     work.sources = sources;
     if work.running {
         return;
@@ -623,7 +632,14 @@ pub(super) fn build_later(dir: PathBuf, mut sources: Vec<Source>) {
 
 /// Leave out everything that has not started.
 pub fn stop_indexing() {
-    WORK.lock().unwrap().sources.clear();
+    let mut work = WORK.lock().unwrap();
+    work.sources.clear();
+    work.stops += 1;
+}
+
+/// How often that happened.
+pub(super) fn stops() -> usize {
+    WORK.lock().unwrap().stops
 }
 
 /// Whether GladTerm made this file. Nothing else here may be removed.

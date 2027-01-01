@@ -106,6 +106,8 @@ gladterm skill --install claude
 gladterm skill --install codex
 ```
 
+GladTermを更新した後は、もう一度コマンドを実行して、新しい内容のテキストをインストールしてください。置き換えるのは、GladTermがインストールし、誰も変更していないファイルだけです。自分で編集した場合は、エージェントのフォルダー（通常は`~/.claude`か`~/.codex`）にある`skills/gladterm/SKILL.md`を別の場所に移してください。その後でもう一度インストールし、自分の変更を新しいファイルに加えます。
+
 ## ウィンドウとタブ
 
 ```sh
@@ -220,7 +222,7 @@ gladterm agent show ID --find "cursor offset"
 gladterm agent resume ID
 ```
 
-`--directory`のフォルダーと`search edits`のファイルには、リンクや`..`を含むパスも指定できます。GladTermは指定されたパスと、リンクを含まないパスの両方を探します。ネットワークフォルダー内のリンクはたどりません。
+`--directory`のフォルダーと`search edits`のファイルには、リンクや`..`を含むパスも指定できます。GladTermは指定されたパスと、リンクを含まないパスの両方を探します。ネットワークフォルダーがリンクの行き先を答えるまでの時間は1秒です。
 
 別のプログラムで開かれている会話については、2つのプログラムで同時に開くと破損するおそれがあるため、`agent resume`は拒否します。GladTermが判断できない場合は、ほかのプログラムを閉じてから`--closed-elsewhere`を付けてください。OpenCodeやAntigravityの会話はACP経由のチャットで続きます。
 

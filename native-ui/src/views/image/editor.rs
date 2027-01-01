@@ -166,7 +166,6 @@ pub(in crate::views) struct ImageEditor {
     text: f32,
     pub(super) font: SharedString,
     pub(super) font_menu: Option<FontMenu>,
-    pub(super) over_font_button: bool,
     panel: Option<Panel>,
     picker: Option<Picker>,
     typing: Option<Typing>,
@@ -202,7 +201,6 @@ impl ImageEditor {
             viewport,
             font: typefaces.family.clone(),
             font_menu: None,
-            over_font_button: false,
             typefaces,
             base: image.clone(),
             shown: history.now().clone(),
@@ -659,8 +657,7 @@ impl ImageEditor {
 
     /// Leave the innermost thing in progress.
     fn cancel(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.picker.take().is_some() {
-        } else if let Some(drag) = self.drag.take() {
+        if let Some(drag) = self.drag.take() {
             self.live = None;
             if let Drag::NewCrop(_, area) | Drag::MoveCrop(_, area) | Drag::FitCrop(_, area) = drag
             {
@@ -918,6 +915,28 @@ impl ImageEditor {
             let since = picker.since.clone();
             self.recolor(spectrum.color(), Some(since), cx);
         }
+    }
+
+    /// The open picker takes its keys before a text that is typed.
+    fn pick_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        if self.composing(cx) {
+            return;
+        }
+        let Some(picker) = &self.picker else {
+            return;
+        };
+        let (key, mods) = (e.keystroke.key.as_str(), e.keystroke.modifiers);
+        let mut spectrum = picker.spectrum;
+        if spectrum.step(key, mods) {
+            self.pick(spectrum, w, cx);
+        } else if matches!(key, "escape" | "enter" | "space" | "tab") {
+            self.picker = None;
+            cx.notify();
+        } else {
+            return;
+        }
+        w.prevent_default();
+        cx.stop_propagation();
     }
 
     fn picture(
@@ -1287,24 +1306,24 @@ impl ImageEditor {
             div()
                 .relative()
                 .flex_none()
-                .child(
-                    swatch("custom-ink", "Pick a color", color.0, custom)
-                        .child(
-                            crate::icon!("palette", 12.)
-                                .absolute()
-                                .top(px(2.))
-                                .left(px(2.))
-                                .text_color(rgb(color.ink(0xffffff))),
-                        )
-                        .on_click(cx.listener(move |editor, _, w, cx| {
-                            w.focus(&editor.focus, cx);
-                            editor.picker = Some(Picker {
-                                spectrum: Spectrum::new(color),
-                                since: editor.history.now().clone(),
-                            });
-                            cx.notify();
-                        })),
-                )
+                .child(crate::button::opener(
+                    swatch("custom-ink", "Pick a color", color.0, custom).child(
+                        crate::icon!("palette", 12.)
+                            .absolute()
+                            .top(px(2.))
+                            .left(px(2.))
+                            .text_color(rgb(color.ink(0xffffff))),
+                    ),
+                    self.picker.is_some(),
+                    cx.listener(move |editor, _, w, cx| {
+                        w.focus(&editor.focus, cx);
+                        editor.picker = Some(Picker {
+                            spectrum: Spectrum::new(color),
+                            since: editor.history.now().clone(),
+                        });
+                        cx.notify();
+                    }),
+                ))
                 .children(self.picker.as_ref().map(|picker| picker.render(ui, cx))),
         )
         .when(text, |row| row.child(self.font_button(ui, cx)))
@@ -1539,6 +1558,7 @@ impl Render for ImageEditor {
             .aria_label(tr("Image"))
             // Open text has this focus.
             .when(self.typing.is_none(), |pane| pane.track_focus(&self.focus))
+            .capture_key_down(cx.listener(Self::pick_key))
             .on_key_down(cx.listener(Self::key))
             .size_full()
             .min_h_0()

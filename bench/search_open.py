@@ -4,7 +4,6 @@ The same script measures builds that drew Search as a panel in the main window.
 """
 
 import ctypes as c
-import os
 import sys
 from pathlib import Path
 from time import monotonic as now
@@ -14,6 +13,7 @@ import gi
 
 gi.require_version("Gdk", "3.0")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "native-ui/tests"))
+import private
 from crash import serve, shell, window
 from flow import terminal_active, wait
 from gi.repository import Gdk
@@ -73,8 +73,7 @@ def exercise():
 
 
 if __name__ == "__main__":
-    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
-        sys.exit("Run via native-ui/tests/run.sh on a private display.")
+    private.require()
     with serve() as (_, api):
         shell(api)
         with window(1):

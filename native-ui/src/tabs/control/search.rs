@@ -233,6 +233,19 @@ async fn read_terminals(places: Vec<Place>, ask: Terminals) -> Result<TerminalHi
     Ok(found)
 }
 
+/// The session with this number in a pane. A pane can still show a terminal of a
+/// service that ended, and the new one uses the same path and numbers.
+fn local_place<'a>(
+    places: &'a [Place],
+    number: u64,
+    path: &str,
+    instance: Option<&str>,
+) -> Option<&'a Place> {
+    places.iter().find(|place| {
+        place.id.1 == number && place.path == path && instance.is_none_or(|own| place.id.0 == own)
+    })
+}
+
 /// Add sessions without a pane in this window.
 async fn add_sessions(
     places: &mut Vec<Place>,
@@ -718,7 +731,7 @@ impl Tabs {
         // Prefer the panes of this window for sessions of this computer.
         let mut numbers = ask.sessions.clone();
         numbers.retain(|number| {
-            let place = known.iter().find(|p| p.id.1 == *number && p.path == local);
+            let place = local_place(&known, *number, &local, order.instance.as_deref());
             wanted.extend(place.map(|p| p.id.clone()));
             place.is_none()
         });
@@ -1072,6 +1085,21 @@ mod tests {
             lines: lines.iter().map(|line| (0, (*line).into())).collect(),
             wraps: vec![],
         }
+    }
+
+    #[test]
+    fn a_number_means_the_session_of_the_running_service() {
+        let of = |instance: &str, pane| Place {
+            id: (instance.into(), 1),
+            pane: Some(pane),
+            ..place()
+        };
+        let places = [of("ended", 2), of("running", 3)];
+        let pane = |places, own| local_place(places, 1, "", own).and_then(|p| p.pane);
+        assert_eq!(pane(&places, Some("running")), Some(3));
+        // No pane has it, so the running service is asked.
+        assert_eq!(pane(&places[..1], Some("running")), None);
+        assert_eq!(pane(&places, None), Some(2));
     }
 
     #[test]

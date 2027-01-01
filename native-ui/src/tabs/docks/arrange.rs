@@ -466,6 +466,10 @@ impl Tabs {
             "Save or discard the unsaved changes in the Editor first."
         );
         ensure!(
+            self.unsaved_hosts(items, cx).is_empty(),
+            "Save or discard the unsaved changes in Files on the host first."
+        );
+        ensure!(
             self.commit_messages(items, cx).is_none(),
             "Commit or clear the message in Git first."
         );

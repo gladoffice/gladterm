@@ -1,11 +1,19 @@
-//! Lists folders and reads files for a window on another computer. The service
+//! Lists folders, reads and saves files for a window on another computer. The service
 //! starts this for one connection and stays out of it, so that a disk that does
 //! not answer stops only this process. See [`gladterm_control::files`].
-use super::Result;
+#[path = "host_files/save.rs"]
+mod save;
+#[path = "host_search.rs"]
+mod search;
+use super::{Result, host_git};
 use gladterm_control::files::{
-    Entry, File as Found, Kind, MOST, Opened, PAGE, PART, Page, Part, Request, SHOWN,
+    Entry, File as Found, Kind, LONGEST_REQUEST, MOST, Opened, PAGE, PART, Page, Part, Request,
+    SHOWN, Written,
 };
-use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags, Stat, fstat, openat, statat};
+use rustix::{
+    fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags, Stat, fstat, openat, statat},
+    process::Signal,
+};
 use serde::Serialize;
 use std::{
     fs::File,
@@ -21,7 +29,6 @@ use std::{
 };
 
 const LONGEST_PATH: usize = 4096;
-const LONGEST_REQUEST: u64 = 64 * 1024;
 /// Names that one listing reads and sorts at most.
 const READ: usize = 100_000;
 /// A window asks again much sooner, sends spaces while an answer arrives slowly or
@@ -144,49 +151,78 @@ impl Listing {
     }
 }
 
+fn look(folder: &OwnedFd, name: &str) -> io::Result<Stat> {
+    Ok(statat(folder, name, AtFlags::SYMLINK_NOFOLLOW)?)
+}
+
+/// Open a file to read it, but nothing else.
+fn regular(folder: &OwnedFd, name: &str) -> io::Result<(File, Stat)> {
+    // Opening a device can already do something.
+    match FileType::from_raw_mode(look(folder, name)?.st_mode as _) {
+        FileType::RegularFile => {}
+        FileType::Symlink => return Err(io::Error::other(LINK)),
+        _ => return Err(io::Error::other(IRREGULAR)),
+    }
+    let file = File::from(step(folder, name, FILE)?);
+    let found = fstat(&file)?;
+    if !FileType::from_raw_mode(found.st_mode as _).is_file() {
+        return Err(io::Error::other(IRREGULAR));
+    }
+    Ok((file, found))
+}
+
+fn id(found: &Stat) -> [u64; 2] {
+    [found.st_dev as _, found.st_ino as _]
+}
+
 /// An editor writes to the file or puts another one in its place.
 fn unchanged(before: &Stat, now: &Stat) -> bool {
     let state = |s: &Stat| (s.st_dev, s.st_ino, s.st_size, s.st_mtime, s.st_mtime_nsec);
     state(before) == state(now)
 }
 
+/// The folder that the window shows. It stays open, so that nobody can put another
+/// one in its place.
+struct Root {
+    path: String,
+    folder: OwnedFd,
+}
+
 /// What is left of the start of a file.
 struct Reading(Cursor<Vec<u8>>);
 
 impl Reading {
-    /// Also returns the size of the file.
-    fn new(folder: &OwnedFd, name: &str, most: usize) -> io::Result<(u64, Self)> {
-        let look = || statat(folder, name, AtFlags::SYMLINK_NOFOLLOW);
-        // Opening a device can already do something.
-        match FileType::from_raw_mode(look()?.st_mode as _) {
-            FileType::RegularFile => {}
-            FileType::Symlink => return Err(io::Error::other(LINK)),
-            _ => return Err(io::Error::other(IRREGULAR)),
-        }
-        let file = File::from(step(folder, name, FILE)?);
-        let start = fstat(&file)?;
-        if !FileType::from_raw_mode(start.st_mode as _).is_file() {
-            return Err(io::Error::other(IRREGULAR));
+    fn new(folder: &OwnedFd, name: &str, most: usize, settled: bool) -> io::Result<(Found, Self)> {
+        let (file, start) = regular(folder, name)?;
+        if settled {
+            // Before the bytes, and the check below finds a save that ended just now.
+            save::settled(&file)?;
         }
         let mut bytes = Vec::new();
         file.take(most.min(MOST) as u64).read_to_end(&mut bytes)?;
-        if !look().is_ok_and(|now| unchanged(&start, &now)) {
+        if !look(folder, name).is_ok_and(|now| unchanged(&start, &now)) {
             return Err(io::Error::other(CHANGED));
         }
-        Ok((start.st_size as u64, Self(Cursor::new(bytes))))
+        let found = Found {
+            size: start.st_size as u64,
+            id: save::allowed(&start).then(|| id(&start)),
+        };
+        Ok((found, Self(Cursor::new(bytes))))
     }
 }
 
-/// The folder stays open, so that nobody can put another one in its place.
 #[derive(Default)]
 struct Host {
-    root: Option<OwnedFd>,
+    root: Option<Root>,
     listing: Option<Listing>,
     reading: Option<Reading>,
+    writing: Option<save::Writing>,
+    search: Option<search::Running>,
 }
 
 impl Host {
-    fn answer(&mut self, request: Request) -> io::Result<Vec<u8>> {
+    /// Only a `Put` comes with `bytes`.
+    fn answer(&mut self, request: Request, bytes: Vec<u8>) -> io::Result<Vec<u8>> {
         let early = || io::Error::other("Nothing is open.");
         if let Request::Open { folder } = request {
             if self.root.is_some() {
@@ -200,10 +236,14 @@ impl Host {
             let real = real.map_err(|_| io::Error::other("Use a folder with a UTF-8 path."))?;
             let folder = root(&real)?;
             let found = fstat(&folder)?;
-            self.root = Some(folder);
+            self.root = Some(Root {
+                path: real.clone(),
+                folder,
+            });
             return line(&Opened {
                 root: real,
-                id: [found.st_dev as _, found.st_ino as _],
+                id: id(&found),
+                saves: true,
             });
         }
         let root = self.root.as_ref().ok_or_else(early)?;
@@ -216,19 +256,24 @@ impl Host {
                     names(&path)?
                 };
                 self.listing = None;
-                let mut listing = Listing::read(descend(root, &names)?)?;
+                let mut listing = Listing::read(descend(&root.folder, &names)?)?;
                 let page = listing.page();
                 self.listing = Some(listing);
                 line(&page)
             }
             Request::More => line(&self.listing.as_mut().ok_or_else(early)?.page()),
-            Request::Read { path, most } => {
+            Request::Read {
+                path,
+                most,
+                settled,
+            } => {
                 let names = names(&path)?;
                 self.reading = None;
                 let (name, folders) = names.split_last().unwrap();
-                let (size, reading) = Reading::new(&descend(root, folders)?, name, most)?;
+                let folder = descend(&root.folder, folders)?;
+                let (found, reading) = Reading::new(&folder, name, most, settled)?;
                 self.reading = Some(reading);
-                line(&Found { size })
+                line(&found)
             }
             Request::Next => {
                 let mut reading = self.reading.take().ok_or_else(early)?;
@@ -242,6 +287,49 @@ impl Host {
                 reply.extend(part);
                 Ok(reply)
             }
+            Request::Write {
+                path,
+                expected,
+                size,
+            } => {
+                self.writing = None;
+                let writing = save::Writing::new(root, path, expected, size)?;
+                let reply = writing.as_ref().map_or(Written::Changed, |_| Written::More);
+                self.writing = writing;
+                line(&reply)
+            }
+            Request::Put { .. } => {
+                let mut writing = self.writing.take().ok_or_else(early)?;
+                let reply = writing.put(root, bytes)?;
+                if reply == Written::More {
+                    self.writing = Some(writing);
+                }
+                line(&reply)
+            }
+            Request::GitStatus
+            | Request::GitHistory { .. }
+            | Request::GitChange { .. }
+            | Request::GitCommit { .. } => {
+                if let Request::GitChange { path } = &request {
+                    names(path)?;
+                }
+                self.reading = None;
+                let (said, bytes) =
+                    host_git::answer(&root.folder, Path::new(&root.path), &request)?;
+                self.reading = Some(Reading(Cursor::new(bytes)));
+                line(&said)
+            }
+            Request::Search(what) => {
+                if self.search.is_some() {
+                    return Err(io::Error::other("A search is already running."));
+                }
+                let mut running =
+                    search::Running::start(&root.folder, &root.path, what, search::TIME)?;
+                let matches = running.matches();
+                self.search = Some(running);
+                line(&matches)
+            }
+            Request::Matches => line(&self.search.as_mut().ok_or_else(early)?.matches()),
         }
     }
 }
@@ -252,16 +340,33 @@ fn line(reply: &impl Serialize) -> io::Result<Vec<u8>> {
     Ok(line)
 }
 
+/// A request and the bytes after its line.
+type Received = (io::Result<Request>, Vec<u8>);
+
 /// Hand on each request until the window leaves, says nothing for too long or
 /// does not wait for its answers.
-fn receive(socket: UnixStream, requests: SyncSender<Vec<u8>>) {
+fn receive(socket: UnixStream, requests: SyncSender<Received>) {
     let mut socket = BufReader::new(socket);
     loop {
         let mut request = Vec::new();
         let read = (&mut socket)
             .take(LONGEST_REQUEST)
             .read_until(b'\n', &mut request);
-        if read.is_err() || !request.ends_with(b"\n") || requests.try_send(request).is_err() {
+        if read.is_err() || !request.ends_with(b"\n") {
+            return;
+        }
+        let request = serde_json::from_slice(&request).map_err(io::Error::from);
+        let mut bytes = Vec::new();
+        if let Ok(Request::Put { bytes: count }) = request {
+            if count > PART {
+                return;
+            }
+            bytes.resize(count, 0);
+            if socket.read_exact(&mut bytes).is_err() {
+                return;
+            }
+        }
+        if requests.try_send((request, bytes)).is_err() {
             return;
         }
     }
@@ -280,19 +385,25 @@ fn serve(mut socket: UnixStream, leave: fn()) -> io::Result<()> {
     });
     socket.write_all(b"{\"ok\":true}\n")?;
     let mut host = Host::default();
-    for request in requests {
-        let reply = serde_json::from_slice(&request)
-            .map_err(io::Error::from)
-            .and_then(|request| host.answer(request))
+    for (request, bytes) in requests {
+        let reply = request
+            .and_then(|request| host.answer(request, bytes))
             .or_else(|error| line(&serde_json::json!({"error": error.to_string()})))?;
         socket.write_all(&reply)?;
     }
     Ok(())
 }
 
+/// End now, also a Git that still works for this process.
+fn leave() {
+    let _ = rustix::process::kill_current_process_group(Signal::KILL);
+}
+
 /// `service` is the process that started this one.
 pub(super) fn run(service: &str) -> Result<()> {
     let service: u32 = service.parse()?;
+    // Without a group of its own, `leave` would end the service too.
+    rustix::process::setpgid(None, None)?;
     // A killed service says nothing, but this process gets another parent. A pipe
     // from the service would stay open in any child of it that cannot start yet,
     // and Linux binds its signal for this to a thread that does not stay.
@@ -300,11 +411,11 @@ pub(super) fn run(service: &str) -> Result<()> {
         while parent_id() == service {
             thread::sleep(Duration::from_secs(1));
         }
-        std::process::exit(0);
+        save::leave();
     });
     let socket = io::stdout().as_fd().try_clone_to_owned()?;
     // Also ends a listing or a read that still waits for the disk.
-    Ok(serve(socket.into(), || std::process::exit(0))?)
+    Ok(serve(socket.into(), save::leave)?)
 }
 
 #[cfg(test)]
@@ -313,11 +424,11 @@ mod tests {
     use serde_json::{Value, json};
     use std::{fs, os::unix::fs::symlink};
 
-    struct Window(BufReader<UnixStream>, tempfile::TempDir);
+    pub(super) struct Window(BufReader<UnixStream>, pub tempfile::TempDir);
 
     impl Window {
         /// A window that has opened `project` in a new folder.
-        fn new() -> Self {
+        pub fn new() -> Self {
             let mut window = Self::connect();
             fs::create_dir(window.1.path().join("project")).unwrap();
             let project = window.1.path().canonicalize().unwrap().join("project");
@@ -326,7 +437,7 @@ mod tests {
             window
         }
 
-        fn connect() -> Self {
+        pub fn connect() -> Self {
             let (ours, theirs) = UnixStream::pair().unwrap();
             thread::spawn(move || serve(theirs, || ()));
             let mut window = Self(BufReader::new(ours), tempfile::tempdir().unwrap());
@@ -334,27 +445,48 @@ mod tests {
             window
         }
 
-        fn project(&self) -> std::path::PathBuf {
+        /// Another connection to the same project.
+        pub fn again(self) -> Self {
+            let project = self.project();
+            let mut window = Self::connect();
+            window.1 = self.1;
+            window.ask(json!({"op":"open", "folder":project}));
+            window
+        }
+
+        pub fn project(&self) -> std::path::PathBuf {
             self.1.path().join("project")
         }
 
-        fn reply(&mut self) -> Value {
+        pub(super) fn reply(&mut self) -> Value {
             let mut line = String::new();
             self.0.read_line(&mut line).unwrap();
             serde_json::from_str(&line).unwrap()
         }
 
-        fn ask(&mut self, request: Value) -> Value {
+        pub fn ask(&mut self, request: Value) -> Value {
             writeln!(self.0.get_mut(), "{request}").unwrap();
             self.reply()
         }
 
-        fn refused(&mut self, request: Value) -> String {
+        pub fn refused(&mut self, request: Value) -> String {
             let reply = self.ask(request);
             reply["error"]
                 .as_str()
                 .unwrap_or_else(|| panic!("{reply}"))
                 .into()
+        }
+
+        pub(super) fn send(&mut self, request: Value, bytes: &[u8]) {
+            let request = [format!("{request}\n").as_bytes(), bytes].concat();
+            self.0.get_mut().write_all(&request).unwrap();
+        }
+
+        pub(super) fn refused_put(&mut self, part: &[u8]) -> String {
+            self.send(json!({"op":"put", "bytes":part.len()}), part);
+            let reply = self.reply();
+            let error = reply["error"].as_str();
+            error.unwrap_or_else(|| panic!("{reply}")).into()
         }
 
         fn next(&mut self) -> (Value, Vec<u8>) {
@@ -642,6 +774,8 @@ mod tests {
         drop(start(b""));
         wait();
         let _open = start(&vec![b' '; LONGEST_REQUEST as usize + 1]);
+        wait();
+        let _open = start(format!("{}\n", json!({"op":"put", "bytes":PART + 1})).as_bytes());
         wait();
     }
 }

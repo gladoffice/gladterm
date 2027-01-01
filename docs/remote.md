@@ -63,13 +63,13 @@ Unlike LAN mode, the helper binds only to IPv4 loopback on port 7676. Traffic on
 4. **Sessions** lists the sessions on the selected host. Select a row and press **Enter** to attach or **W** to watch in read-only mode. If someone already controls the session, it opens read-only by default. **New shell** starts a session on that host. On the first connection, GladTerm won't install software on the host or restart the daemon.
 5. You can keep local and SSH tabs in the same window. Remote tabs and the window title show the SSH destination. Press **Ctrl+Alt+P** to search by destination while **All** is checked, **Ctrl+Shift+T** to open a tab on the current host, or **Ctrl+Shift+O** to list its sessions, in a dock or a tab. If you then switch to a tab on another computer, the list stays and offers **Show** with the name of that computer. To return to the local list, open **Hosts** and click **Sessions** next to **This computer**. If you launched GladTerm with `--socket`, this row points to the original socket and is labeled **Startup socket**.
 
-**Reconnecting.** Tabs for the same SSH destination share a tunnel within each window. A Sessions pane browsing that host also keeps the tunnel open. Close the host’s tabs and dismiss its Sessions pane to disconnect. The sessions keep running on A. After a disconnect, press **F5** or click **Reconnect**. GladTerm waits for the old SSH process to exit, which can take a while after a network outage. It then rebuilds the tunnel, which you can cancel with **Esc**, and tries to reattach only to the tab's original daemon instance and session. Your tab takes its own control back even if the host still counts the lost connection, as after a change of network. Check the screen and follow the instructions in the footer to resume typing. GladTerm never replays keystrokes. If the connection dropped during a Chat send or a reviewed paste, the footer shows **Delivery unknown. Check the terminal before continuing.**
+**Reconnecting.** Tabs for the same SSH destination share a tunnel within each window. A Sessions pane browsing that host also keeps the tunnel open. Close the host’s tabs and dismiss its Sessions pane to disconnect. The sessions keep running on A. After a disconnect, press **F5** or click **Reconnect**. GladTerm waits for the old SSH process to exit, which can take a while after a network outage. It then rebuilds the tunnel, which you can cancel with **Esc**, and tries to reattach only to the tab's original daemon instance and session. Your tab takes its own control back even if the host still counts the lost connection, as after a change of network. If you closed the tab instead, open the session from Sessions with **Watch**, then click **Take control**. This works until you quit GladTerm. Check the screen and follow the instructions in the footer to resume typing. GladTerm never replays keystrokes. If the connection dropped during a Chat send or a reviewed paste, the footer shows **Delivery unknown. Check the terminal before continuing.**
 
 When you close the window, GladTerm saves the tab layout only for the daemon it connected to at startup. Connect to SSH hosts again the next time you open the window.
 
 **Saved hosts.** `$XDG_CONFIG_HOME/gladterm/hosts.json` (by default `~/.config/gladterm/hosts.json`) stores only SSH destinations and socket paths. Local OpenSSH settings manage ports, private keys, and host trust. **Forget** removes a saved host and leaves open tabs connected. Use **Edit** to change the selected host. GladTerm saves entries by SSH destination. Detach existing tabs for that destination before changing its socket. Hostnames must start with an ASCII letter or digit and may contain ASCII letters, digits, periods, underscores, and hyphens. Paths also allow slashes.
 
-**Local and remote tools.** The shell runs on the host. **Files** and **Git** show projects on B, whether in a pane or a dock. [**Files on the host**](guide/remote.md#look-at-files-on-the-host) shows a project on A and only reads. Chat launchers that depend on local events are available only in local tabs.
+**Local and remote tools.** The shell runs on the host. **Files** and **Git** show projects on B, whether in a pane or a dock. [**Files on the host**](guide/remote.md#look-at-files-on-the-host) shows a project and its Git history on A, searches it there and saves edited text files. Git only reads there. **Ctrl+click** on a path with a line number in an SSH terminal opens it there. Chat launchers that depend on local events are available only in local tabs.
 
 ## Pick up a running Claude Code or Codex session
 
@@ -105,7 +105,7 @@ On B, start [local Unix socket forwarding with OpenSSH](https://man.openbsd.org/
 ```bash
 local_dir=$(mktemp -d)
 printf '%s\n' "$local_dir/host"
-ssh -NTC -L "$local_dir/host:/tmp/host-dir/control" user@host
+ssh -NTC -oClearAllForwardings=no -L "$local_dir/host:/tmp/host-dir/control" user@host
 ```
 
 Open another terminal on B and set `sock` to the path printed on B. Run `list` first to check that the tunnel reaches the daemon. A local socket can exist even if the remote end is unreachable. The server must allow [StreamLocal forwarding](https://man.openbsd.org/sshd_config.5#AllowStreamLocalForwarding). If the server blocks it, contact the host administrator.
@@ -131,7 +131,7 @@ After a pause, GladTerm sends the first input event on its own. It can group ord
 
 Detaching a tab closes its input queue immediately. If a timeout and a late reply arrive together, the timeout wins. Neither action can recall bytes already sent. After reconnecting, inspect the prompt and clear any partial command before continuing.
 
-If the service stops responding and the input queue overflows, GladTerm pauses input and waits for you to resume it. The start of the command may already have reached the service. Check the screen and clear any incomplete command.
+If the service stops responding and the input queue overflows, GladTerm pauses input and waits for you to resume it. Movement of the mouse never fills the queue: GladTerm drops it while much input is waiting. The start of the command may already have reached the service. Check the screen and clear any incomplete command.
 
 ## Hand off control between machines
 

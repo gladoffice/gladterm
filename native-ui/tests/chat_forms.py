@@ -36,6 +36,9 @@ from flow import (
 # Where a form can be above the composer.
 FORM = (20, 120, 920, 700)
 
+# A new page takes no keys before this many seconds.
+READ = 0.8
+
 HEADER = (240, 55, 925, 98)
 INK, FRAME = (200, 100, 40), (40, 160, 100)
 SHADES = "░░░░▒▒▒▒▓▓▓▓████"
@@ -465,7 +468,7 @@ def exercise(api):
     def ask(name, waiting="input needed"):
         show(name, waiting)
         wait(f"form of {name}", form)
-        x("key", "Tab")
+        x("key", "Tab", "sleep", READ)
 
     def stays(what, test):
         """A wrong form or key can also come late."""
@@ -496,6 +499,7 @@ def exercise(api):
         wait("next page", lambda: form() and screen().crop(FORM).tobytes() != page)
         # The form takes no keys while it checks the last one.
         at_rest(FORM)
+        sleep(READ)
 
     def done(answer):
         count_before = len(answers)
@@ -594,7 +598,7 @@ def exercise(api):
         # Enter chooses the marked row first and confirms it the second time.
         ask("one")
         x("key", "Down", "Return")
-        assert notes("key")[before:] == []
+        stays("no key after the first Enter", lambda: notes("key")[before:] == [])
         x("key", "Return")
         done(["Rice"])
         assert notes("key")[before:] == ["\x1b[B", "\r"]
@@ -620,13 +624,24 @@ def exercise(api):
         x("key", "BackSpace", "Tab", "Return")
         done(["Rice"])
 
+        def hurry(*presses):
+            """Keys that were on their way when the next page appeared."""
+            x("key", *presses, *["1", "Return"] * 16)
+
+        def takes_keys():
+            """The last answer has arrived, and the page was there long enough."""
+            x("sleep", 1)
+            button = (850, 600, 920, 700)
+            wait("no answer on its way", lambda: count(classic.ACCENT, button) > 500)
+            sleep(READ)
+
         # A choice waits while Terminal shows the same dialog.
         ask("one")
         x("key", "2", "F6")
         wait("Terminal", terminal_active)
         x("key", "F6")
         wait("the form again", form)
-        x("key", "Tab", "Return")
+        x("key", "Tab", "sleep", READ, "key", "Return")
         done(["Rice"])
 
         # Digits only change the form. Typed text checks its own box.
@@ -672,11 +687,38 @@ def exercise(api):
         x("key", "Return")
         done(["Rice", "编辑器, 终端"])
 
+        # The next page does not start in the text field of the one before, also
+        # when it has none. An equal dialog that follows at once is another one.
+        (work / "next").write_text("")
+        ask("tabs")
+        x("key", "3")
+        x("type", "Soup")
+        before = len(notes("key"))
+        hurry("Return")
+        takes_keys()
+        assert notes("key")[before:] == ["\x1b[B", "\x1b[B", "Soup", "\r"]
+        step("\r", "2", "Return")
+        step("\x1b[D", "Left")
+        x("key", "4")
+        x("type", "ink")
+        step("\r", "Return")
+        before = len(notes("key"))
+        hurry("Return")
+        wait("first dialog", lambda: len(notes("done")) > len(answers))
+        answers.append(["Soup", "编辑器, ink"])
+        takes_keys()
+        assert form() and notes("key")[before:] == ["\r"]
+        (work / "count").unlink()
+        step("\r", "1", "Return")
+        step("\r", "1", "Return")
+        x("key", "Return")
+        done(["Noodles", "搜索"])
+
         # The keyboard starts below the choice that drops all prompts.
         ask("plan", "permission prompt")
         before = len(notes("key"))
         x("key", "Return")
-        assert len(notes("key")) == before
+        stays("no key after the first Enter", lambda: len(notes("key")) == before)
         x("key", "Return")
         done(["Yes, manually approve edits"])
         assert notes("key")[before:] == ["\x1b[B", "\r"]
@@ -742,7 +784,7 @@ def exercise(api):
         assert count(classic.PERMISSION, FORM) > 30000
         before = len(notes("key"))
         x("key", "Return")
-        assert len(notes("key")) == before
+        stays("no key after the first Enter", lambda: len(notes("key")) == before)
         x("key", "Return")
         done(["Yes"])
         assert notes("key")[before:] == ["\r"]
@@ -792,7 +834,7 @@ def exercise(api):
                 capture("chat-form-narrow")
                 fit(940)
                 wait("form with the place", form)
-                x("key", "Tab")
+                x("sleep", READ, "key", "Tab")
                 # An equal request of another agent does not clear it either.
                 add({**row, "message": {"content": [{**call, "id": "twin"}]}})
             x("key", "Return")
@@ -851,7 +893,7 @@ def exercise(api):
         ask("run", "permission prompt")
         before = len(notes("key"))
         page = screen().crop(FORM).tobytes()
-        x("key", "Return", "Return")
+        hurry("Return", "Return")
         wait("first answer", lambda: len(notes("done")) > len(answers))
         answers.append(["Yes"])
         # Longer than an answer without an effect takes to fail.
@@ -860,7 +902,38 @@ def exercise(api):
         x("key", "3", "Return")
         done(["No"])
         assert notes("key")[before:] == ["\r", "\x1b[B", "\x1b[B", "\r"]
+        # The next request gets none of the keys on their way, also after typed
+        # text. Later it does.
+        (work / "count").write_text("1 of 2")
+        (work / "next").write_text("2 of 2")
+        ask("run", "permission prompt")
+        x("key", "3")
+        x("type", "Use blue")
+        hurry("Return")
+        wait("typed answer", lambda: len(notes("done")) > len(answers))
+        answers.append(["Use blue"])
+        stays("form after the typed answer", form)
+        assert notes("done") == answers
+        x("key", "1", "Return")
+        done(["Yes"])
         (work / "count").unlink()
+        # In the original prompt a held Enter answers only the first of two, also
+        # when the second has no form, as without a place.
+        for second in ("2 of 2", ""):
+            (work / "count").write_text("1 of 2")
+            (work / "next").write_text(second)
+            show("run", "permission prompt")
+            wait("form of two requests", form)
+            click(820, 75)
+            wait("original prompt", lambda: not form())
+            x("sleep", READ)
+            before = len(notes("key"))
+            x("keydown", "Return", "sleep", 2.5, "keyup", "Return")
+            assert notes("key")[before:] == ["\r"]
+            answers.append(["Yes"])
+            x("key", "Return")
+            done(["Yes"])
+            (work / "count").unlink()
         # Without a place nothing tells the two equal requests apart.
         no_form("run", "permission prompt")
         close()

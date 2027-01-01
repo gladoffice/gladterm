@@ -106,6 +106,8 @@ gladterm skill --install claude
 gladterm skill --install codex
 ```
 
+GladTerm을 업데이트한 후에는 명령을 다시 실행해 현재 버전의 텍스트를 설치하세요. GladTerm이 설치했고 아무도 바꾸지 않은 파일만 교체합니다. 직접 편집했다면 에이전트의 폴더(보통 `~/.claude` 또는 `~/.codex`)에 있는 `skills/gladterm/SKILL.md`를 다른 곳으로 옮기세요. 그런 다음 다시 설치하고 변경한 내용을 새 파일에 추가하세요.
+
 ## 창과 탭
 
 ```sh
@@ -220,7 +222,7 @@ gladterm agent show ID --find "cursor offset"
 gladterm agent resume ID
 ```
 
-`--directory`의 폴더와 `search edits`의 파일은 링크이거나 `..`를 포함할 수 있습니다. GladTerm은 입력한 경로와 링크를 뺀 경로를 모두 찾습니다. 네트워크 폴더 안의 링크는 따라가지 않습니다.
+`--directory`의 폴더와 `search edits`의 파일은 링크이거나 `..`를 포함할 수 있습니다. GladTerm은 입력한 경로와 링크를 뺀 경로를 모두 찾습니다. 네트워크 폴더는 링크가 어디로 이어지는지 1초 안에 알려야 합니다.
 
 `agent resume`은 다른 프로그램에서 열려 있는 대화의 재개를 거부합니다. 두 프로그램이 대화를 손상시킬 수 있기 때문입니다. GladTerm에서 확인할 수 없으면 다른 프로그램을 닫고 `--closed-elsewhere`를 추가하세요. OpenCode나 Antigravity 대화는 ACP를 통해 채팅에서 이어집니다.
 

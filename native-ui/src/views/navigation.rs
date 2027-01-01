@@ -150,7 +150,7 @@ impl Navigation {
     }
 }
 
-pub(super) fn resolve(root: &Path, input: &Path) -> Result<PathBuf, String> {
+pub(crate) fn resolve(root: &Path, input: &Path) -> Result<PathBuf, String> {
     if input.as_os_str().is_empty() {
         return Err(tr("Enter a folder path.").into());
     }
@@ -170,7 +170,7 @@ pub(super) struct Folder {
 
 /// The path in an address field. Copied text often has spaces or a line break
 /// around it. A field that nobody changed keeps a name that ends in a space.
-fn typed<'a>(text: &'a str, shown: &str) -> &'a Path {
+pub(crate) fn typed<'a>(text: &'a str, shown: &str) -> &'a Path {
     Path::new(if text == shown { text } else { text.trim() })
 }
 
@@ -516,12 +516,13 @@ impl Views {
                 let item = &entries[0];
                 let change = match operation {
                     Operation::Rename => {
-                        let path = named_path(item.path.parent().unwrap(), &input.unwrap())
-                            .map_err(anyhow::Error::msg)?;
-                        if path == item.path {
+                        let input = input.unwrap();
+                        // The field cannot show every name exactly. Nobody changed this one.
+                        if *input == *item.path.file_name().unwrap().to_string_lossy() {
                             return Ok(Outcome::Done);
                         }
-                        Change::Rename(path)
+                        let path = named_path(item.path.parent().unwrap(), &input);
+                        Change::Rename(path.map_err(anyhow::Error::msg)?)
                     }
                     Operation::Move => Change::Transfer(
                         Transfer::Move,
@@ -534,9 +535,9 @@ impl Views {
                     // The name or the folder was typed. Only a standard folder
                     // needs another question.
                     if !matches!(change, Change::Trash)
-                        && super::transfer::standard_warning(&entries).is_some()
+                        && let Some(warning) = super::transfer::standard_warning(&entries)
                     {
-                        v.review_change(entries.clone(), change, true, w, cx);
+                        v.confirm_first(entries.clone(), change, true, Some(warning), w, cx);
                         return Ok(Outcome::Done);
                     }
                     v.confirm_change(entries.clone(), change, dialog, cx)
@@ -955,6 +956,11 @@ mod tests {
         assert_eq!(
             resolve(root, Path::new("~backup")).unwrap(),
             root.join("~backup")
+        );
+        #[cfg(windows)]
+        assert_eq!(
+            resolve(root, Path::new("~\\src")).unwrap(),
+            std::env::home_dir().unwrap().join("src")
         );
         assert_eq!(resolve(root, Path::new("/tmp")).unwrap(), Path::new("/tmp"));
         assert!(resolve(root, Path::new("")).is_err());

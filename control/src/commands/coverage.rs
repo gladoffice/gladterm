@@ -129,9 +129,9 @@ fn every_menu_is_in_the_list() {
     visit(&src, &mut found);
     assert!(found.len() >= 5, "{found:?}");
     for name in found {
-        // Handoff wraps the tab actions. C is the menu itself.
+        // Handoff wraps the tab actions. C is the menu itself, _ a test's.
         assert!(
-            matches!(name.as_str(), "C" | "Handoff")
+            matches!(name.as_str(), "C" | "_" | "Handoff")
                 || MENUS.iter().any(|(.., menu)| *menu == name),
             "Add the menu of {name} to MENUS"
         );

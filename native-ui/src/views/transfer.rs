@@ -120,7 +120,11 @@ impl Moved {
         Some(Self {
             text: msg(
                 "Moved {} from {} to {}.",
-                &[&names(&old), &parents(&old), &display_path(folder)],
+                &[
+                    &names(&old),
+                    &parents(old.iter().map(|item| &item.path)),
+                    &display_path(folder),
+                ],
             ),
             entries,
         })
@@ -145,8 +149,8 @@ pub(super) fn names(entries: &[Entry]) -> String {
     }
 }
 
-fn parents(entries: &[Entry]) -> String {
-    let mut folders: Vec<_> = entries.iter().filter_map(|e| e.path.parent()).collect();
+fn parents<'a>(paths: impl Iterator<Item = &'a PathBuf>) -> String {
+    let mut folders: Vec<_> = paths.filter_map(|path| path.parent()).collect();
     folders.sort_unstable();
     folders.dedup();
     some(folders.into_iter().map(display_path).collect())
@@ -409,7 +413,8 @@ impl Change {
 
 impl Views {
     /// Ask first if the caller wants it or a standard folder would change. The
-    /// dialog starts at Cancel. Other changes start at once.
+    /// dialog starts at Cancel. Other changes start at once. Finding the standard
+    /// folders reads files, so the pane is busy until then.
     pub(super) fn review_change(
         &mut self,
         entries: Vec<Entry>,
@@ -418,15 +423,61 @@ impl Views {
         w: &Window,
         cx: &mut Context<Self>,
     ) {
-        let warning = (!change.copies())
-            .then(|| standard_warning(&entries))
-            .flatten();
+        if change.copies() {
+            return self.change_entries(entries, change, None, cx);
+        }
+        if self.updating() {
+            return;
+        }
+        let items = entries.clone();
+        let warning = cx.background_spawn(async move { standard_warning(&items) });
+        let task = cx.spawn_in(w, async move |this, cx| {
+            let warning = warning.await;
+            let _ = this.update_in(cx, |v, w, cx| {
+                v.changing = None;
+                cx.notify();
+                if (ask || warning.is_some()) && Dialog::is_open(w, cx) {
+                    // The user went on. The question would replace what they typed.
+                    let text = "Finish the current operation in the main window first.";
+                    v.notice = Some(tr(text).into());
+                    return;
+                }
+                v.confirm_first(entries, change, ask, warning, w, cx);
+            });
+        });
+        self.changing = Some(Running {
+            _task: task,
+            copy: None,
+            moving: Vec::new(),
+            report: None,
+        });
+        cx.notify();
+    }
+
+    /// The question of `review_change`, if it needs one.
+    pub(super) fn confirm_first(
+        &mut self,
+        entries: Vec<Entry>,
+        change: Change,
+        ask: bool,
+        warning: Option<String>,
+        w: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let from = parents(entries.iter().map(|item| &item.path));
         let (action, question) = match &change {
             Change::Transfer(Transfer::Move, folder) if ask || warning.is_some() => (
                 tr("Move"),
                 msg(
                     "Move {} from {} to {}?",
-                    &[&names(&entries), &parents(&entries), &display_path(folder)],
+                    &[&names(&entries), &from, &display_path(folder)],
+                ),
+            ),
+            Change::Back(old) if warning.is_some() => (
+                tr("Move"),
+                msg(
+                    "Move {} from {} to {}?",
+                    &[&names(&entries), &from, &parents(old.values())],
                 ),
             ),
             Change::Rename(path) if warning.is_some() => (
@@ -477,19 +528,20 @@ impl Views {
         })
     }
 
-    fn undo_move(&mut self, cx: &mut Context<Self>) {
+    fn undo_move(&mut self, w: &Window, cx: &mut Context<Self>) {
         let Some(moved) = &self.moved else { return };
         let entries = moved.entries.iter().map(|(item, _)| item.clone());
         let old = moved.entries.iter();
         let old = old.map(|(item, old)| (item.path.clone(), old.clone()));
         let (entries, back) = (entries.collect(), Change::Back(old.collect()));
-        self.change_entries(entries, back, None, cx);
+        self.review_change(entries, back, false, w, cx);
     }
 
     /// What the last move did, with a way back.
     pub(super) fn last_move(&self, ui: UiColors, cx: &Context<Self>) -> Option<Div> {
         let moved = self.moved.as_ref().filter(|_| !self.updating())?;
-        let undo = button(ui, "Undo", false).on_click(cx.listener(|v, _, _, cx| v.undo_move(cx)));
+        let undo =
+            button(ui, "Undo", false).on_click(cx.listener(|v, _, w, cx| v.undo_move(w, cx)));
         let close = super::browser::tool("Close", crate::icon!("x", 14.), ui).on_click(
             cx.listener(|v, _, _, cx| {
                 v.moved = None;
@@ -660,7 +712,9 @@ impl Views {
                         .iter()
                         .map(|(item, dest)| (item.path.as_path(), dest.as_deref()))
                         .collect::<Vec<_>>();
-                    v.broadcast_moves(&moved, cx);
+                    let items = result.completed.iter().map(|(item, _)| item);
+                    let folders = items.map(|item| (!item.link).then_some(item.is_dir));
+                    v.broadcast_moves(&moved, &folders.collect::<Vec<_>>(), cx);
                 }
                 if transfer {
                     // A command never takes away the way back that is offered.

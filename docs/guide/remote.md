@@ -36,20 +36,32 @@ Local and remote tabs can share a window. Check the SSH destination in the tab t
 
 ## Look at files on the host
 
-**Files on the host** shows the project of an SSH terminal without a mount. It is read-only. Choose it in the menu of the terminal's tab or in the command palette (**Ctrl+Shift+P**). Its title names the host.
+**Files on the host** shows the project of an SSH terminal without a mount and can edit its text files. Choose it in the menu of the terminal's tab or in the command palette (**Ctrl+Shift+P**). Its title names the host.
 
 - Select a folder to open it, or a file to read it. In the list, **Ctrl+C** copies the path on the host.
 - A text up to 4 MiB is shown in full. Its start appears first, and the bar at the bottom says how much of the rest is here. Of a longer text you see the first 256 KiB, marked as a partial preview.
 - Pictures up to 8 MiB open with the same zoom controls as in Editor. For an SVG drawing, the buttons **Text** and **Image** switch between its source and the picture. Files on this computer that a drawing names are not loaded. Other files have no preview.
-- The text has colors, line numbers and folding like in Editor, but nothing changes it: typing, pasting and cutting leave it alone. **Tab** moves the keyboard into the text and back. **Ctrl+C** copies what you selected. **Ctrl+F** finds text and **F3** goes to the next match. If the characters are wrong, choose another encoding above the text. **F5** goes back to the detected one.
+- The text has colors, line numbers and folding like in Editor. **Tab** moves the keyboard into the text, and **Esc** leads back. **Ctrl+C** copies what you selected. **Ctrl+F** finds text and **F3** goes to the next match. If the characters are wrong, choose another encoding above the text. **F5** goes back to the detected one.
+- You can edit a text that is shown in full. **Ctrl+S** or **Save** writes it back with its line endings and encoding, and **Discard** reads the file again. The bar at the bottom says **Read only** for everything else: a partial preview, a picture, a text whose encoding cannot give the same bytes again, and a file that is not yours, is write-protected or has hard links.
+- The magnifying glass or the key for **Search files** (**Ctrl+Alt+F**, while this view has the keyboard) looks for a text in the files of the open folder. The host does the search and sends only the lines that match. The arrow keys choose a line and **Enter** or a click opens its file there. If that file is already open, this finds the line in the text on screen, with your edits. The buttons below the field are the same as in the local search: only the names of files and folders, case, whole words, regular expressions, hidden files and ignored files. Links and other file systems are left out. The rules in `.gitignore`, `.ignore` and `.git/info/exclude` count if they are in the open folder. Rule files above it, links to rule files and the global rules of Git do not. If a rule file cannot be read, the search goes on without it and counts it as skipped.
+- A search shows at most 2,000 matches and ends after 60 seconds. The view says if matches can be missing. **F5** and coming back to the view search again. Typing something else, **Esc** and hiding the view end it on the host too. It reads the files as they are on the disk, without an index, and cannot replace text.
+- **Ctrl+click** a place such as `src/main.rs:12:4` or `/srv/shop/main.rs:12` in the SSH terminal to open that file of the host at the line. A relative path starts in the current folder of the shell, not of a program that runs in it. For a file outside the project, the view moves to the folder of the file. Links are not followed, and paths with `~` are not recognized. Neither is the end of a path that has brackets or quotes in it, such as `src/[id]/page.tsx:3`. GladTerm asks the host only when you click.
 - **Esc** first stops what still loads, then closes the Find bar, leaves the text and closes it.
 - A file that arrives over a slow line can delay typed characters a little. **Esc** or closing the view stops it.
+- **Changes** and **History** above the list show Git of the open folder on the host. Choose a file for what changed in it since the last commit, staged or not, or a commit for its patch. A new file opens as text. A patch longer than 256 KiB is marked as a partial preview. The history shows up to 10,000 commits. Times are in the time zone of the host.
+- Git only reads here, while text files can be edited. It needs version 2.26 or later and runs on the host without the programs, hooks and filters that a repository can name, and without a network. To stage, commit or switch branches, use Git in the terminal. A repository with its own filters shows only its history.
 - **Parent folder** or **Backspace** leaves the project. Links are shown but never followed, so that nothing leads out of the open folder unnoticed.
 - The list does not follow changes. Press **F5** to read it again. A hidden view loads nothing and reads again when you return to it. After a drop, what you have read stays, and **F5** also connects again.
 - If another folder takes the place of the open one, the view says that the folder no longer exists. **F5** opens the new one.
 - A folder shows at most 10,000 names, and the view says if some are missing. If the disk of the host does not answer within ten seconds, the view says so. Terminals keep working.
 - The host needs a GladTerm that has this feature, and its service must have started with it. Otherwise the view asks you to update. Windows hosts are not supported yet.
 - A window has one such view for each host and does not restore it. Closing the last terminal of the host leaves the view, and the view keeps the SSH connection. Phones and [paired devices](../remote.md#pair-without-ssh) cannot read files.
+
+**Unsaved text stays until you decide.** Another file, **Parent folder**, closing the view or the window and a restart ask first. Hiding the view keeps the text, and so does a drop. Nothing that arrives from the host takes its place.
+
+**If the file changed on the host,** saving writes nothing. The same goes if another file or folder took its place, even with the same text. Your text stays. **Copy** puts all of it in the clipboard, and **Reload** shows the file of the host instead. As with Editor, another program can still write or move a folder in the moment between the last check and the replacement.
+
+**If the connection ends while saving,** the file has either the old text or all of the new one. If the view cannot tell which, it says so. Press **F5** to connect again and check. While the host could still save the text, the view asks you to try again in a moment. GladTerm never saves a second time by itself.
 
 ## Open a mounted remote folder
 
@@ -71,7 +83,7 @@ Files can open an existing **SSHFS** mount or a **GVfs SFTP** folder exposed as 
    fusermount3 -u "$HOME/work-project"
    ```
 
-While the server does not answer, everything that needs the folder waits, and continues when the server answers again. Terminals and local files keep working. On Linux, each waiting action can hold a background thread, and there are at most 64. If all of them wait, terminals stop too until the server answers. Threads that GladTerm adds during such a wait or long work stay idle until you quit it.
+While the server does not answer, everything that needs the folder waits, and continues when the server answers again. Terminals and local files keep working. On Linux, each waiting action can hold a background thread, and GladTerm adds more as needed. After 64 waiting actions, each further one can hold up terminals for a few seconds. A terminal that gets no answer for four seconds disconnects. Its program keeps running, and **F5** connects again. Threads that GladTerm adds during such a wait or long work stay idle until you quit it.
 
 Content search reads files over the mount. Narrow the folder and use a file pattern to reduce transfers. Many small files can be especially slow on high-latency connections. A [filename index](index.md) can speed up repeated name searches but does not cache file contents.
 
@@ -85,7 +97,7 @@ On the desktop substitute the actual host socket and SSH alias. Keep this comman
 local_dir=$(mktemp -d)
 printf '%s\n' "$local_dir/host"
 remote=/run/user/1000/gladterm-1000/control
-ssh -NTC -L "$local_dir/host:$remote" myhost
+ssh -NTC -oClearAllForwardings=no -L "$local_dir/host:$remote" myhost
 ```
 
 In a second desktop terminal, set `sock` to the printed **local** path. Verify the connection with `list`. The final command reopens the last window for that service or starts a shell on the host. Use `attach ID` to connect to a specific session. If you use `open --cd`, supply an absolute host directory.

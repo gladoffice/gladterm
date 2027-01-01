@@ -5,13 +5,20 @@ mod conversation;
 #[cfg(any(windows, test))]
 pub mod crash_log;
 pub mod files;
+pub mod git;
 pub mod json;
+#[cfg(unix)]
+pub mod no_locks;
 pub mod permission;
 #[cfg_attr(target_os = "macos", path = "platform/macos.rs")]
 #[cfg_attr(windows, path = "platform/windows.rs")]
 #[cfg_attr(not(any(target_os = "macos", windows)), path = "platform/linux.rs")]
 mod platform;
 pub mod readable;
+#[cfg(unix)]
+pub mod save;
+#[cfg(feature = "search")]
+pub mod search;
 #[cfg(unix)]
 #[path = "platform/unix.rs"]
 mod unix;
@@ -162,7 +169,7 @@ catalog! {
         FilesDetails "files.details" "Files as a table" "Show columns for sizes, dates and more in Files." [];
         FilesHidden "files.hidden" "Toggle hidden files" "Show or hide files whose names start with a dot." [];
         FilesIgnored "files.ignored" "Toggle ignored files" "Show or hide files that Git ignores." [];
-        HostFiles "view.host_files" "Files on the host" "Browse the project of this SSH terminal on its host. Read only." [];
+        HostFiles "view.host_files" "Files on the host" "Browse the project of this SSH terminal on its host and edit its text files." [];
         Editor "view.editor" "Editor" "Edit text or binary files." ["ctrl-shift-k"];
         Git "view.git" "Git" "Browse commits and review changes." ["ctrl-shift-g"];
         ChooseProject "project.choose" "Choose project…" "Choose a recent folder or the folder of a session for Files and Git." [];

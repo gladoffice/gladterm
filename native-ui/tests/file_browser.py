@@ -48,10 +48,10 @@ from tests.test_daemon import visible
 
 
 def dialog_error():
+    """Pink text in a dialog. The blended edges of a yellow warning have less blue."""
     area = screen().crop((240, 380, 700, 545))
     return (
-        sum(n for n, (r, g, b) in area.getcolors(100000) if r - g > 60 and r - b > 40)
-        > 20
+        sum(n for n, (r, g, b) in area.getcolors(100000) if r - g > 60 and b > g) > 20
     )
 
 
@@ -340,13 +340,19 @@ class FileBrowser(ProjectDesktop):
             menu()
             click(172, 228)
             check_draft("new")
+            put("clipboard", "unchanged")
             menu()
             keys("Home", "Return")
             wait("cut selected text", lambda: clipboard() == "new")
             put("clipboard", "clean")
+            keys("End")  # Text that Cut left would stay before the next one.
             menu()
             keys("Down", "Return")
-            check_draft("clean")
+            wait(
+                "address menu closed",
+                lambda: screen().getpixel((152, 153)) != classic.TOOLBAR,
+            )
+            check_kept_draft("clean")
             keys("Escape")
             choose(1, "rename")
             keys("ctrl+a")
@@ -464,9 +470,8 @@ class FileBrowser(ProjectDesktop):
         target = self.source.parent / "notes"
         with self.project_window():
             keys("ctrl+shift+n")
-            paste("notes")
-            keys("ctrl+a", "ctrl+c")
-            wait("copy from the name field", lambda: clipboard() == "notes")
+            x("type", "notes")
+            check_kept_draft("notes")
             keys("Return")
             wait("new folder shown", lambda: target.is_dir() and file_visible(3))
             click(74, file_row(1))

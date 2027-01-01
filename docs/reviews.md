@@ -26,6 +26,102 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2027-01-01 · The joined changes of beta.2
+
+| | |
+|---|---|
+| Code read | The merges of about 25 branches up to `7f8e24cd`, compared with both of their parents, in three parts: files on a host, Chat, and everything else |
+| Models | Codex (`gpt-6.3-astra`) read them. Claude Opus 5.6 wrote the repairs. |
+| Findings | None in Chat. Six elsewhere, each from two branches that met. The most serious: unsaved text of a file on a host did not hold back a logout of GNOME, and a held Enter that chose an encoding could replace selected text. |
+| Outcome | All six were repaired. Window tests cover both of these. Codex read the repairs again and named seven smaller points, none of which loses text. Four were repaired. Three rare ones are left: a match chosen while an unknown save is being checked, the patch of a file deleted after an unknown save, and a held key that belongs to another window. |
+
+### 2027-01-01 · The whole code, second complete reading
+
+| | |
+|---|---|
+| Code read | `1616f09b`, in 17 areas: service, grid, control crate, command line, both halves of Chat, tabs, pages, plugins, Editor, viewers, Files, Git, remote access, platform code, phones, and packaging with the scripts |
+| Models | Claude Opus 5.6 at medium effort read each area completely and tried to refute every finding in the code. Other agents of the same model wrote the repairs, in nine branches. Codex (`gpt-6.3-astra`) read each branch, most of them twice. |
+| Found | About 40 findings, all from reading, none a crash in normal use. Examples: Backspace after a character of several bytes left part of it in programs that read whole lines. A service started with an ignored hangup passed this on, so programs could outlive a closed terminal. One reset connection could end the service on Windows. Files on volumes without file locks could not be saved. |
+| Outcome | Nearly all were repaired. What matters for programs in every terminal went into beta.1, the rest into beta.2. The rounds of Codex after the repairs found mistakes in several of them, such as a rule for clicks that missed two cases. Third rounds took only serious points. |
+| Run | 1,531 unit tests of the desktop and its lint for Linux and Windows pass on the merged state `21a0d10a`. |
+| Known and left | Some network drives are known under two names, and a click compares only the name. An older service and a program that stops reading can still disconnect after much mouse movement. An edit made while the check before a branch switch runs stays in Editor and shows a conflict. On drives without locks, an upload to a host can hold up other saves for some seconds. |
+| Not tried | The questions before a logout of GNOME and KDE by a person, real phones, real network drives |
+
+### 2027-01-01 · Search and source locations on an SSH host
+
+| | |
+|---|---|
+| Change | The commits from "Search the files of a host from Files on the host" to "Open the first clicked place of a host and refresh old results" |
+| Models | Claude Opus 5.6 wrote them. Codex (`gpt-6.3-astra`) read them twice, 12 and then 6 findings. A last small round was read by the agent that merged it. |
+| Outcome | Repaired, except that rule files above the open folder and the global rules of Git do not count. The guide says so. |
+
+### 2027-01-01 · Pictures of a terminal from their menu
+
+| | |
+|---|---|
+| Change | The commits from "Use a picture of the terminal from its context menu" to "Save terminal pictures on drives without exclusive renames" |
+| Models | Claude Opus 5.6 wrote them. Codex (`gpt-6.3-astra`) read them twice, 7 and then 5 findings. |
+| Outcome | The first round changed which picture is used when a program replaces it, and keeps edited files out of the cleanup. Of the second, two were repaired. |
+| Known and left | macOS 15 and later can refuse to replace a picture that has one dot in its name. On X11, a picture of more than 16 MB says that it was copied, but other programs cannot paste it. |
+
+### 2027-01-01 · Benchmarks, tests, packages and website
+
+| | |
+|---|---|
+| Change | The benchmark scripts with their published numbers, the newer tests, the packaging workflows and the website |
+| Models | Codex (`gpt-6.3-astra`) read them. Claude Opus 5.6 wrote the repairs, and Codex read those of the benchmarks, packages and website again. |
+| Findings | Most were about checks that could pass without testing what they name, and about published numbers that claimed more than was measured. |
+| Outcome | Repaired. The numbers that could not be confirmed were measured again or taken out. The search of 105 GiB of conversations was run again with checks of every match. It showed that closing the search window did not stop the index, which is repaired. |
+
+### 2027-01-01 · Editing and saving a text on an SSH host
+
+| | |
+|---|---|
+| Change | The commits from "Share how a saved file replaces the old one" to "Wait for an unknown save before its text is discarded", and the merge with Git on the host after them |
+| Models | Claude Opus 5.6 wrote them. Codex (`gpt-6.3-astra`) read them twice, 9 and then 5 findings. The agent that merged the last two repairs read those. |
+| Outcome | All were repaired. A file that changed on the host is never replaced, a save with an unknown end is never repeated, and its text stays until that save can no longer arrive. |
+| Run on Linux | 43 tests of the helper, 39 of the view, and the window tests over a real SSH server |
+| Known and left | No system call compares and replaces a file at once, so another program can still write in that moment, as with Editor. After a save with an unknown end, someone who gives up the text, opens another file and comes back can see the old text while the save may still arrive. |
+| Not tried | Hosts with macOS, real drives without file locks |
+
+### 2027-01-01 · Pictures and sent files in Chat
+
+| | |
+|---|---|
+| Change | The commits from "Show pictures, sent files and review findings in Chat" to "Describe saving a pasted picture" |
+| Models | Claude Opus 5.6 wrote them. Codex (`gpt-6.3-astra`) read the first version, 8 findings. The agent that merged the repairs read those that save and open files. |
+| Outcome | Seven were repaired. The most serious one: a pasted picture that was edited and saved went away when GladTerm quit. Save now asks for a place. |
+| Run on Linux | All 1,533 unit tests of the desktop, and the window tests for pictures and bubbles in Chat. Saving such a picture from the hex editor and the refusal on the command line were not tried. |
+| Known and left | If a program rewrites a conversation file and another picture takes exactly the same place, Chat shows that one. |
+
+### 2027-01-01 · Questions, drafts and answers in Chat
+
+| | |
+|---|---|
+| Change | The commits from "Keep the keyboard when a question changes its page" to "Keep the warning about an unconfirmed message when F6 opens Terminal" |
+| Models | Claude Opus 5.6 wrote them. Codex (`gpt-6.3-astra`) read them twice, 6 findings each time. The agent that merged the last repairs read those. |
+| Outcome | New questions take no keys for half a second, wherever Chat shows them. The text of an answer or a message stays until it is confirmed. |
+| Run on Linux | 274 unit tests for Chat, and the window tests for forms, Codex and OpenCode. `chat_forms.py` failed once in 3 runs on a very busy computer, where two keys were ignored too long. The cause is not proven. |
+| Known and left | Two dialogs without a form that follow each other at once count as one. |
+
+### 2027-01-01 · Git on an SSH host
+
+| | |
+|---|---|
+| Change | The commits from "Share the protected Git commands with the command line" to "Name the version of Git that a host needs" |
+| Models | Claude Opus 5.6 wrote them. Codex (`gpt-6.3-astra`) read them twice, 7 and then 6 findings. |
+| Outcome | The first seven were repaired before the merge. Five of the second six are repaired after it. |
+| Known and left | F5 in Changes or History also prepares the hidden list of files again, which takes a moment with very large open folders. |
+
+### 2027-01-01 · Rare cases left from earlier reviews
+
+| | |
+|---|---|
+| Change | The commits from "Keep remote tabs connected during a long paste over a slow line" to "Leave the secret of a closed view to the tab that takes control" |
+| Models | Claude Opus 5.6 wrote them. Codex (`gpt-6.3-astra`) read them twice, 8 and then 3 findings. The agent that merged the last repair read it. |
+| Outcome | Repaired except for two. The limit for a paste over a slow line went back to the old one, because a longer wait could have let an old Return through late. |
+| Known and left | A very long paste over a slow line can still disconnect a remote tab. Edits of a checkout that was deleted are not found through a link that still points to it. **Ctrl+Shift+Up** can stop one row above a prompt that follows a full row. More than 64 calls to a network folder that does not answer delay terminals. |
+
 ### 2027-01-01 · Build downloads after a dropped connection
 
 | | |
@@ -34,6 +130,17 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Models | Claude Opus 5.6 wrote it. Codex (`gpt-6.3-astra`) read it. |
 | Findings | None. |
 | Run on Linux | A local server that drops its first answer: curl failed before and completes the file after. The builds themselves were not run again on this computer. |
+
+### 2027-01-01 · Last repairs of beta.1
+
+| | |
+|---|---|
+| Change | `809acd8c` erases whole characters in programs that read lines. `49708511` and `61b4dfd8` start programs with default signals. `3ece8e37`, `d0bf740c` and `6b62ceb4` ignore clicks and drops on panes and views that are gone. `ef79f6ac` sends a message to Codex that ends with a skill or a name. `a679c965` stops the website installer where no release can start. |
+| Models | Claude Opus 5.6 wrote them. Codex (`gpt-6.3-astra`) read each area after the first version. |
+| Findings | P1: a click on an old header of a dock could end the window, and a hangup could reach a new program before it had its own session. Both were repaired. The others were P2. |
+| Second check | Codex read the last repair of each area, too. It found one older gap: Codex can take a slash command of more than 1,000 characters as plain text. |
+| Run on GitHub | The checks for Linux, Windows (x64 and ARM64) and macOS (Apple silicon and Intel), and the packages, pass on `157bf5c0` or on `ef79f6ac`, which differs in one comment of a test. |
+| Known | The installer check stopped at a style rule of ShellCheck until `f95b1d76`, so it ran only on that commit. |
 
 ### 2027-01-01 · Clicks in the frame after a pane changed
 

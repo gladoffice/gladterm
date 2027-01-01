@@ -41,6 +41,7 @@ mod multi;
 pub(crate) use drop::offered;
 pub(crate) use multi::Batch;
 mod navigation;
+pub(crate) use navigation::{resolve, typed};
 mod order;
 mod outline;
 mod place;
@@ -51,6 +52,10 @@ pub(crate) mod recent_files;
 mod stats;
 mod summary;
 mod thumbnails;
+pub(crate) use thumbnails::{
+    Thumb as ChatPicture, chat as chat_picture, close_chat as close_chat_pictures, is_picture,
+    redraw_chat as redraw_chat_pictures,
+};
 mod transfer;
 pub(crate) use transfer::relocated;
 

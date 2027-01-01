@@ -293,17 +293,21 @@ class Controller(private val scope: CoroutineScope, context: Context) {
     fun press(current: Page.Terminal, key: TerminalKey) =
         write(current) { press(key, current.screen.revision) }
 
-    private fun write(current: Page.Terminal, refused: () -> Unit = {}, input: Mobile.() -> Unit) = action {
+    private fun write(current: Page.Terminal, refused: () -> Unit = {}, input: Mobile.() -> Unit) {
+        if (busy) return
+        // From the tap on, because the input can wait here for the answer to a poll.
         writing = true
-        try {
-            remote(input)
-        } catch (e: MobileException.Rejected) {
+        action {
+            try {
+                remote(input)
+            } catch (e: MobileException.Rejected) {
+                writing = false
+                refused()
+                throw e
+            }
             writing = false
-            refused()
-            throw e
+            update(current)
         }
-        writing = false
-        update(current)
     }
 
     // Let a running request finish, so that its result is known. A host that does not

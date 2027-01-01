@@ -1030,7 +1030,7 @@ impl Tabs {
         let access = client.view.access;
         let route = client.route.clone();
         let instance = client.view.instance.clone();
-        let secret = client.view.secret;
+        let secret = client.view.secret.clone();
         self.present(Panel::Busy, window, cx);
         let join = cx.background_spawn(async move {
             route.ensure().await?;

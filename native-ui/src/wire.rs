@@ -16,6 +16,7 @@ use gladterm_control::{
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
+    collections::BTreeMap,
     io,
     path::{Path, PathBuf},
     sync::{
@@ -781,6 +782,20 @@ pub fn set_engine(engine: crate::theme::TerminalEngine) {
 /// it can replace a lost one that still has control. Never show or log it.
 pub type Secret = [u8; 16];
 
+/// The secrets of closed views that had control. SSH can hold the dead connection
+/// of such a view for hours, and a new view must be able to replace that one, too.
+static LEFT: Mutex<BTreeMap<(String, u64), Arc<Secret>>> = Mutex::new(BTreeMap::new());
+
+/// The secret for a claim. An open view keeps its own to itself.
+fn secret_for(instance: Option<&str>, id: u64) -> io::Result<Arc<Secret>> {
+    let left = instance.and_then(|instance| {
+        let left = LEFT.lock().unwrap();
+        let secret = left.get(&(instance.to_owned(), id))?;
+        (Arc::strong_count(secret) == 1).then(|| secret.clone())
+    });
+    left.map_or_else(|| gladterm_control::random().map(Arc::new), Ok)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Access {
@@ -812,7 +827,7 @@ pub struct Session {
     /// The agent whose original program this window started here.
     pub launched: Option<crate::agents::Launch>,
     pub access: Access,
-    secret: Secret,
+    secret: Arc<Secret>,
     /// What the claim sent, or older ones.
     colors: Option<Colors>,
     frame: Frame,
@@ -1439,7 +1454,7 @@ pub struct View {
     pub access: Access,
     pub id: u64,
     pub instance: String,
-    pub secret: Secret,
+    pub secret: Arc<Secret>,
     /// Where the session started, or a later folder once somebody looked.
     pub folder: LastFolder,
     /// The colors that the service got from here.
@@ -1500,7 +1515,8 @@ impl Session {
     // controller taking over since the picker opened prevents the close.
     pub async fn end_detached(path: &str, instance: &str, id: u64, mode: End) -> io::Result<()> {
         let mut control = Connection::open(path).await?;
-        let claim = Access::Control.command(id, Some(instance), None);
+        let secret = secret_for(Some(instance), id)?;
+        let claim = Access::Control.command(id, Some(instance), Some(*secret));
         control.command(&claim).await?;
         control.close_session(id, mode).await
     }
@@ -1532,7 +1548,7 @@ impl Session {
         id: u64,
         access: Access,
         instance: &str,
-        secret: Secret,
+        secret: Arc<Secret>,
     ) -> io::Result<Session> {
         let control = Connection::open(path).await?;
         Self::attach(path, id, control, access, Some(instance), Some(secret)).await
@@ -1544,12 +1560,12 @@ impl Session {
         mut control: Connection,
         access: Access,
         expected: Option<&str>,
-        secret: Option<Secret>,
+        secret: Option<Arc<Secret>>,
     ) -> io::Result<Session> {
-        let secret = secret.map_or_else(gladterm_control::random, Ok)?;
+        let secret = secret.map_or_else(|| secret_for(expected, id), Ok)?;
         // Before the claim reads them, so that no change is lost.
         let colors = colors();
-        let claim = access.command(id, expected, Some(secret));
+        let claim = access.command(id, expected, Some(*secret));
         let response: Answer = serde_json::from_slice(&control.call(&claim).await?)?;
         if response.ok != Some(true) {
             return Err(io::Error::other(
@@ -1654,6 +1670,15 @@ impl Session {
     }
 }
 
+impl Drop for View {
+    fn drop(&mut self) {
+        if self.access == Access::Control {
+            let session = (self.instance.clone(), self.id);
+            LEFT.lock().unwrap().insert(session, self.secret.clone());
+        }
+    }
+}
+
 impl View {
     pub fn detach(&self) {
         // A rendered frame can still hold the page after the tab is gone.
@@ -1695,7 +1720,7 @@ impl View {
         })
     }
     pub fn change_access(&self, next: Access) -> Result<Waiting, String> {
-        self.request(next.command(self.id, Some(&self.instance), Some(self.secret)))
+        self.request(next.command(self.id, Some(&self.instance), Some(*self.secret)))
     }
     /// Find the folder before a local session ends, so that its tab can open again.
     pub fn note_folder(&self) {
@@ -1742,7 +1767,7 @@ impl View {
             access,
             id: 1,
             instance: "a".into(),
-            secret: [0; 16],
+            secret: Arc::default(),
             folder: Default::default(),
             colors: None,
             commands,
@@ -2418,6 +2443,47 @@ mod tests {
                 assert_eq!(last["op"], "foreground");
             }
         }
+    }
+
+    #[test]
+    fn a_session_opened_again_replaces_only_the_connection_of_a_closed_view() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("control");
+        let listener = gladterm_control::UnixListener::bind(&path).unwrap();
+        let path = path.to_str().unwrap();
+        // The secret that a new view sends. The service refuses it.
+        let claimed = |instance: &str| {
+            let connect = Session::connect(path, 1, Access::Control, Some(instance));
+            let (session, claim) = std::thread::scope(|threads| {
+                let session = threads.spawn(|| async_io::block_on(connect).is_ok());
+                let mut peer = std::io::BufReader::new(listener.accept().unwrap().0);
+                let mut claim = String::new();
+                std::io::BufRead::read_line(&mut peer, &mut claim).unwrap();
+                std::io::Write::write_all(peer.get_mut(), b"{\"error\":\"no\"}\n").unwrap();
+                (session.join().unwrap(), claim)
+            });
+            assert!(!session);
+            let claim: Value = serde_json::from_str(&claim).unwrap();
+            serde_json::from_value::<Secret>(claim["secret"].clone()).unwrap()
+        };
+        let view = |access, secret: Arc<Secret>| {
+            let (mut view, _) = View::unconnected(access);
+            (view.instance, view.secret) = ("closed".into(), secret);
+            view
+        };
+        let secret = Arc::new([7; 16]);
+        drop(view(Access::Watch, secret.clone()));
+        let open = view(Access::Control, secret);
+        assert_ne!(claimed("closed"), [7; 16]);
+        // After F5 the old view goes, and the new one has the secret.
+        let again = view(Access::Control, open.secret.clone());
+        drop(open);
+        assert_ne!(claimed("closed"), [7; 16]);
+        drop(again);
+        assert_ne!(claimed("other"), [7; 16]);
+        // Also a second time, when the network was still gone at the first.
+        assert_eq!(claimed("closed"), [7; 16]);
+        assert_eq!(claimed("closed"), [7; 16]);
     }
 
     #[test]

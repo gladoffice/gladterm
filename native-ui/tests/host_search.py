@@ -114,6 +114,17 @@ def search(front, wid):
     row("main.rs")
     assert field() is None
 
+    # The list is older than this folder.
+    (HOST / "later").mkdir()
+    (HOST / "later/inside").touch()
+    press("Search files")
+    wait("the field", lambda: focused(field()))
+    press("Search filenames only", TOGGLE)
+    look_for("later")
+    result("later/")
+    x("key", "Return")
+    row("inside")
+
     # F5 also looks again.
     press("Search files")
     wait("the field", lambda: focused(field()))
@@ -152,8 +163,11 @@ def search(front, wid):
     wait("hidden", lambda: field() is None)
     no_helper()
     front.mode = None
+    # Coming back looks again in the files as they are now.
+    new.write_text("one more\n")
     show(wid)
-    shows(STOPPED)
+    result("new.txt:1: one more")
+    new.unlink()
     press("Search files")
     wait("the field", lambda: focused(field()))
     x("key", "Return")
@@ -180,6 +194,8 @@ def search(front, wid):
 def exercise(front, accept, _):
     with window(1, cli=[CLI[0]]) as wid:
         title(wid, "Session 1")
+        # Room for all rows. Those out of view have no place in AT-SPI.
+        x("windowsize", wid, 940, 1060)
         opened = sp.Popen(
             [CLI[0], "host", "open", "workstation", "--attach", "1", "--focus"]
         )

@@ -31,10 +31,10 @@ const ATTRIBUTES: &str = "This file has extended attributes. Use an editor that 
 /// is gone again.
 static SAVING: Mutex<()> = Mutex::new(());
 
-/// End this process, but never in the middle of a save.
-pub(super) fn leave() -> ! {
+/// End this process and its Git, but never in the middle of a save.
+pub(super) fn leave() {
     let _wait = SAVING.lock();
-    std::process::exit(0)
+    super::leave();
 }
 
 /// Another owner, other names or special permissions would not survive a save.

@@ -453,7 +453,9 @@ impl HostView {
 
     /// What the status bar says about the file.
     pub(super) fn mode(&self, cx: &App) -> Option<&'static str> {
-        self.file.as_ref()?;
+        if self.file.is_none() && self.git.patch.is_none() {
+            return None;
+        }
         if !self.editable() {
             return Some(tr("Read only"));
         }

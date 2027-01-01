@@ -90,9 +90,9 @@ The machine was a Core i7-12700H running Ubuntu 26.04.1 with the Alacritty backe
 To exercise the same workloads, build both release binaries and run these commands separately. Use an otherwise idle machine for baseline measurements.
 
 ```sh
-native-ui/tests/run.sh bench/tabs.py --tabs 100
-native-ui/tests/run.sh bench/tabs.py --tabs 50
-native-ui/tests/run.sh bench/launch.py
+GLADTERM_ENGINE=alacritty native-ui/tests/run.sh bench/tabs.py --tabs 100
+GLADTERM_ENGINE=alacritty native-ui/tests/run.sh bench/tabs.py --tabs 50
+GLADTERM_ENGINE=alacritty native-ui/tests/run.sh bench/launch.py
 ```
 
 ## Moving a live tab to another window, December 20, 2026
@@ -146,9 +146,9 @@ For the [startup test](launch.py), each run started a fresh daemon, launched Bas
 Build both release binaries as described in the [README](../README.md). Run each command separately on an otherwise idle machine.
 
 ```sh
-native-ui/tests/run.sh bench/tabs.py --tabs 50
-native-ui/tests/run.sh bench/tabs.py --tabs 100
-native-ui/tests/run.sh bench/launch.py
+GLADTERM_ENGINE=alacritty native-ui/tests/run.sh bench/tabs.py --tabs 50
+GLADTERM_ENGINE=alacritty native-ui/tests/run.sh bench/tabs.py --tabs 100
+GLADTERM_ENGINE=alacritty native-ui/tests/run.sh bench/launch.py
 ```
 
 ## Historical GTK and GPUI comparison
@@ -157,10 +157,10 @@ The original experiment below used a previous checkout with Reader and its plugi
 
 ### Reproducing the benchmark
 
-From the repository root, follow the [build instructions](../README.md) to create release builds of `gladtermd` and `gladterm-ui`. On Linux you also need GTK 3 bindings and NumPy for the system Python, Xvfb, xauth, dbus-run-session, xdotool, libXtst, and Mesa's `lvp_icd.json`. The driver creates a private Xvfb display, temporary `HOME`, and session bus. It runs each client once by default. Pass client names in the desired order to repeat runs. If your CPU topology differs, choose other cores or omit `taskset`.
+From the repository root, follow the [build instructions](../README.md) to create release builds of `gladtermd` and `gladterm-ui`. On Linux you also need GTK 3 bindings and NumPy for the system Python, Xvfb, xauth, xdotool, libXtst, and Mesa's `lvp_icd.json`. Like all drivers with a window, this one runs inside [run.sh](../native-ui/tests/run.sh), which creates a private Xvfb display and a temporary `HOME`. It runs each client once by default. Pass client names in the desired order to repeat runs. If your CPU topology differs, choose other cores or omit `taskset`.
 
 ```bash
-taskset -c 0,2,4,6 /usr/bin/python3 bench/desktop.py gtk gpui gpui gtk
+taskset -c 0,2,4,6 native-ui/tests/run.sh bench/desktop.py gtk gpui gpui gtk
 ```
 
 The [driver at that commit](https://github.com/gladoffice/gladterm/blob/fae4d21b89de1928aa0c81ed18498dd6f64c340d/bench/desktop.py) repeats the same steps on both uninstrumented clients. Each gets a fresh `gladtermd` using the default engine and one 100×40 PTY on a 1600×1100 Xvfb display. GPUI uses software Vulkan with three llvmpipe threads. The clients differ in font size, padding, and rendering. This compares the overall cost of each client under software rendering. It cannot isolate the effects of framework, language, caching strategy, or widget implementation.
@@ -247,7 +247,7 @@ During a separate two-core investigation of occlusion signals, the glyphs failed
 
 ## Everyday typing and repeated redraws
 
-The [keystroke driver](keystroke.py) runs with a temporary `HOME`, private Xvfb display, and software rendering. Run it after building the release binaries. To compare an older build, copy the old client to `target/daily/original` in the repository and pass that relative path as the next argument. Both GladTerm builds use the same `gladtermd` for their PTYs. WezTerm uses its own backend. All test windows have 100×40 cells, though their pixel dimensions and renderers differ.
+The [keystroke driver](keystroke.py) runs with a temporary `HOME`, private Xvfb display, and software rendering. Run it after building the release binaries. To compare an older build, copy the old client to `target/daily/original` in the repository and pass that relative path as the next argument. Both GladTerm builds use the same `gladtermd` for their PTYs. WezTerm uses its own backend. The windows have 100×40 cells, though their pixel dimensions and renderers differ. For the results below, the driver did not check the size in the test with identical redraws. It does now.
 
 ```bash
 taskset -c 0,2,4,6 native-ui/tests/run.sh bench/keystroke.py gpui wezterm
@@ -310,7 +310,7 @@ A separate Alacritty run compared two GUI builds against the same daemon binary.
 | All 20 logical CPUs, previous build first | 180,123 → 193,090 | 179,689 → 191,756 |
 | CPUs 0, 2, 4, 6, revised build first | 181,309 → 193,314 | 182,671 → 188,321 |
 
-Reproduce with `native-ui/tests/run.sh bench/tabs.py --styles --tabs 50 --daemon PATH --ui PATH`. For the second pair prefix the command with `taskset -c 0,2,4,6`. Both runs used Xvfb and software Vulkan on a busy machine. All four windows returned to tab 1 and evaluated the same shell expression. Repeated rows favor sharing. Allocator retention, software rendering and concurrent jobs affect the totals. These samples do not establish savings on ordinary prompts or speedups on changing content.
+Reproduce with `GLADTERM_ENGINE=alacritty native-ui/tests/run.sh bench/tabs.py --styles --tabs 50 --daemon PATH --ui PATH`. For the second pair prefix the command with `taskset -c 0,2,4,6`. Both runs used Xvfb and software Vulkan on a busy machine. All four windows returned to tab 1 and evaluated the same shell expression. Repeated rows favor sharing. Allocator retention, software rendering and concurrent jobs affect the totals. These samples do not establish savings on ordinary prompts or speedups on changing content.
 
 **Typing**
 
@@ -328,8 +328,8 @@ CPU frequencies were unlocked. During the second round, tests on other cores aff
 ### 100 tabs with GPUI and the default Alacritty daemon
 
 ```sh
-taskset -c 0,2,4,6,8,10 native-ui/tests/run.sh bench/tabs.py --tabs 100
-taskset -c 0,2,4,6,8,10 native-ui/tests/run.sh bench/tabs.py --tabs 100 --styles
+GLADTERM_ENGINE=alacritty taskset -c 0,2,4,6,8,10 native-ui/tests/run.sh bench/tabs.py --tabs 100
+GLADTERM_ENGINE=alacritty taskset -c 0,2,4,6,8,10 native-ui/tests/run.sh bench/tabs.py --tabs 100 --styles
 ```
 
 This test ran on 2026-12-14 on an i7-12700H under Linux with a private Xvfb display and software Vulkan. The daemon build allocated read buffers on demand. The table reports PSS in KiB and FD counts. The plain and styled runs used separate windows. Each styled tab had at least 3,744 runs of alternating colors. In both runs the driver used real keyboard shortcuts to switch tabs, typed a calculation, and verified that Bash returned 77.
@@ -357,7 +357,7 @@ To run the same workload from a checkout, point `build` at an extracted preview 
 
 ```sh
 for tabs in 50 100; do
-    native-ui/tests/run.sh bench/tabs.py --tabs "$tabs" \
+    GLADTERM_ENGINE=alacritty native-ui/tests/run.sh bench/tabs.py --tabs "$tabs" \
         --daemon "$build/target/release/gladtermd" \
         --ui "$build/native-ui/target/release/gladterm-ui"
 done

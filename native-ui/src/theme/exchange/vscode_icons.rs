@@ -51,8 +51,6 @@ fn rules(theme: &Value) -> [BTreeMap<String, String>; 4] {
 
 pub fn read(package: &Package, path: &str, name: String) -> Result<Set> {
     let (base, theme) = package.json("", path)?;
-    let dark = rules(&theme);
-    let light = rules(&theme["light"]);
     let mut icons = BTreeMap::new();
     let mut size = 0;
     for (key, icon) in theme["iconDefinitions"].as_object().into_iter().flatten() {
@@ -70,17 +68,17 @@ pub fn read(package: &Package, path: &str, name: String) -> Result<Set> {
             icons.insert(key.clone(), svg.trim_start_matches('\u{feff}').to_owned());
         }
     }
-    let mut lights = light.into_iter();
-    let tables = dark.map(|table| -> Table {
-        let light = lights.next().unwrap();
-        table
-            .into_iter()
-            .map(|(key, icon)| {
-                let bright = light.get(&key).unwrap_or(&icon).clone();
-                (key, [icon, bright])
-            })
-            .collect()
+    let mut tables = rules(&theme).map(|table| -> Table {
+        let pair = |(key, icon): (_, String)| (key, [icon.clone(), icon]);
+        table.into_iter().map(pair).collect()
     });
+    for (table, light) in tables.iter_mut().zip(rules(&theme["light"])) {
+        for (key, bright) in light {
+            // Without a dark icon, only Light has this rule.
+            let pair = table.entry(key).or_default();
+            pair[1] = bright;
+        }
+    }
     let set = Set::build(name, tables, &icons);
     // Set::read refuses a larger file at the next start.
     ensure!(
@@ -106,12 +104,16 @@ pub fn write(set: &Set) -> Result<Vec<u8>> {
                 if bright != dark {
                     light.insert((*default).into(), bright.into());
                 }
-                theme.insert((*default).into(), dark.into());
+                if !dark.is_empty() {
+                    theme.insert((*default).into(), dark.into());
+                }
             } else {
                 if bright != dark {
                     light_names.insert(key.clone(), bright.into());
                 }
-                dark_names.insert(key, dark.into());
+                if !dark.is_empty() {
+                    dark_names.insert(key, dark.into());
+                }
             }
         }
         theme.insert((*section).into(), dark_names.into());
@@ -198,5 +200,70 @@ mod tests {
         assert_eq!(icon("a.txt", false), "<svg id='file'/>");
         assert_eq!(icon("a.c", false), "<svg id='file'/>");
         assert!(!set.text().contains("secret"));
+    }
+
+    #[test]
+    fn rules_only_for_light_mode_change_nothing_in_dark_mode() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut definitions = Map::new();
+        for icon in ["file", "toml", "closed", "open", "light"] {
+            let name = format!("{icon}.svg");
+            std::fs::write(dir.path().join(&name), format!("<svg id='{icon}'/>")).unwrap();
+            definitions.insert(icon.into(), json!({ "iconPath": name }));
+        }
+        let mut theme = json!({
+            "file": "file", "folder": "closed", "folderExpanded": "open",
+            "fileExtensions": {"toml": "toml"}, "fileNames": {".rs": "toml"},
+        });
+        theme["iconDefinitions"] = definitions.into();
+        let manifest = json!({"contributes": {"iconThemes": [{"id": "a", "path": "a.json"}]}});
+        std::fs::write(dir.path().join("package.json"), manifest.to_string()).unwrap();
+        let import = |theme: &Value| {
+            let path = dir.path().join("a.json");
+            std::fs::write(&path, theme.to_string()).unwrap();
+            let package = open(&path).unwrap();
+            let (name, path, _) = package.themes("iconThemes").unwrap().remove(0);
+            read(&package, &path, name).unwrap()
+        };
+        let before = import(&theme);
+        theme["light"] = json!({
+            "fileExtensions": {"rs": "light", "lock.toml": "light", "md": "missing"},
+            "fileNames": {"cargo.toml": "light"},
+            "folderNames": {"src": "light"}, "folderNamesExpanded": {"docs": "light"},
+        });
+        let after = import(&theme);
+        for (path, folder, open, bright) in [
+            ("main.rs", false, false, "light"),
+            ("a.lock.toml", false, false, "light"),
+            ("a.toml", false, false, "toml"),
+            ("Cargo.toml", false, false, "light"),
+            ("a.md", false, false, "file"),
+            ("src", true, false, "light"),
+            ("src", true, true, "light"),
+            ("docs", true, false, "closed"),
+            ("docs", true, true, "light"),
+            ("other", true, true, "open"),
+        ] {
+            let icon = |set: &Set, light| {
+                let icon = set.lookup(path.as_ref(), folder, open, light);
+                icon.unwrap().to_owned()
+            };
+            assert_eq!(icon(&after, true), bright, "{path}");
+            assert_eq!(icon(&after, false), icon(&before, false), "{path}");
+        }
+        // Also when a theme has no icon at all for other files.
+        theme.as_object_mut().unwrap().remove("file");
+        let set = import(&theme);
+        let icon = |light| set.lookup("main.rs".as_ref(), false, false, light);
+        assert_eq!((icon(true), icon(false)), (Some("light"), None));
+        // The file of the theme and an export keep such rules.
+        let file = dir.path().join("a.gladicons");
+        std::fs::write(&file, set.text()).unwrap();
+        assert_eq!(Set::read(&file).unwrap(), set);
+        let file = dir.path().join("a.vsix");
+        std::fs::write(&file, write(&set).unwrap()).unwrap();
+        let package = open(&file).unwrap();
+        let (name, path, _) = package.themes("iconThemes").unwrap().remove(0);
+        assert_eq!(read(&package, &path, name).unwrap(), set);
     }
 }

@@ -1,6 +1,6 @@
 //! Looks for a text in the files of the folder on screen. The host walks and
 //! matches. The results take the place of the tree until the search closes.
-use super::{HostView, open, plain, plain_path, save::Stamp};
+use super::{HostView, git::Mode, open, plain, plain_path, save::Stamp};
 use crate::{
     chat_view::{Column, Draft, TextEdit},
     i18n::{msg, tr},
@@ -262,8 +262,9 @@ impl HostView {
         };
         let path = found.path.clone();
         if found.folder {
-            // Show it in the tree.
-            self.close_search(cx);
+            // Show it in the tree, which can be older than the folder.
+            self.stale = true;
+            self.set_mode(Mode::Files, cx);
             self.selected = Some(path.clone());
             if let Some(tree) = &mut self.tree {
                 tree.open.extend(path.above());
@@ -286,18 +287,19 @@ impl HostView {
     }
 
     /// Ask about unsaved text before another file takes its place.
-    fn leave_for(
+    pub(super) fn leave_for(
         &mut self,
         path: HostPath,
         jump: Option<Jump>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let other = self.file.as_ref().is_some_and(|file| file.path != path);
         let go = move |view: &mut Self, given_up, cx: &mut Context<Self>| match jump {
             Some(jump) => view.read_at(jump, given_up, cx),
             None => view.read(path, given_up, cx),
         };
-        if self.file.as_ref().is_some_and(|file| file.path != path) {
+        if other {
             self.leave(w, cx, go);
         } else {
             go(self, None, cx);

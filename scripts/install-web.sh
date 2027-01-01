@@ -25,8 +25,9 @@
     if [ "$#" -eq 0 ]; then
         found=$(getconf GNU_LIBC_VERSION 2>/dev/null) || found=
         oldest=$(printf 'glibc %s\n' "$glibc" "${found#glibc }" | sort -V | head -n 1)
-        [ -n "$found" ] && [ "$oldest" = "glibc $glibc" ] ||
+        if [ -z "$found" ] || [ "$oldest" != "glibc $glibc" ]; then
             fail "This release needs glibc $glibc or later, as in Ubuntu 24.04. This system has ${found:-no glibc that getconf finds}. Nothing was changed. Build GladTerm on this computer instead: https://github.com/gladoffice/gladterm/blob/main/docs/linux-release.md#install-from-source"
+        fi
     fi
     work=$(mktemp -d "${TMPDIR:-/tmp}/gladterm.XXXXXXXX")
     trap 'rm -rf -- "$work"' EXIT

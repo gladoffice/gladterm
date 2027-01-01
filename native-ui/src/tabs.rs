@@ -1037,7 +1037,7 @@ impl Tabs {
         let access = client.view.access;
         let route = client.route.clone();
         let instance = client.view.instance.clone();
-        let secret = client.view.secret;
+        let secret = client.view.secret.clone();
         self.present(Panel::Busy, window, cx);
         let join = cx.background_spawn(async move {
             route.ensure().await?;
@@ -1093,7 +1093,8 @@ impl Tabs {
             // Letting go only fails without a connection.
             Access::Watch => Panel::Error(reason, true),
         };
-        let reply = match view.change_access(next) {
+        let client = self.terminal().1.clone();
+        let reply = match client.update(cx, |page, _| page.view.change_access(next)) {
             Ok(reply) => reply,
             Err(e) => return self.present(failed(e), window, cx),
         };

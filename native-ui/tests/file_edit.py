@@ -1522,12 +1522,17 @@ class FileEdit(ProjectDesktop):
             self.assertFalse(picker(), "the button of an open list closes it")
             click(873, 852)
             wait("encoding picker again", picker)
+            keys("Down", "Escape")
+            wait("Escape closes the list", lambda: not picker())
+            check_draft(original.decode())
+            click(873, 852)
+            wait("encoding picker after Escape", picker)
             click(876, 465)  # Convert
             wait(
                 "conversion options",
                 lambda: count(classic.SELECTED, (826, 357, 927, 381)) > 500,
             )
-            click(777, 433)  # UTF-8 BOM
+            keys("Down", "Return")  # From UTF-8 to UTF-8 BOM
             wait("encoding change is pending", lambda: toolbar() != self.clean)
             self.assertEqual(self.source.read_bytes(), original)
             keys("ctrl+s")

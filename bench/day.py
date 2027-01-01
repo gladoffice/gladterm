@@ -8,6 +8,7 @@ same state. The last record has the growth per hour after the first quarter.
 import argparse
 import os
 import random
+import stat
 import subprocess as sp
 import sys
 from collections import Counter
@@ -20,6 +21,7 @@ sys.path.insert(0, str(ROOT / "native-ui/tests"))
 sys.path.insert(0, str(ROOT / "bench"))
 
 import cli_agent
+import private
 from cli import BASH, HOME, main
 from daemon import memory, report
 from flow import focused, screen, wait, x
@@ -99,8 +101,9 @@ def tree(folder):
             info = path.lstat()
         except FileNotFoundError:
             continue
-        count += 1
-        size += info.st_size if path.is_file() else 0
+        if stat.S_ISREG(info.st_mode):
+            count += 1
+            size += info.st_size
     return count, size
 
 
@@ -136,7 +139,14 @@ class Day:
         programs += [["/usr/bin/python3", HOME / "logger.py", n] for n in range(3)]
         for argv in programs + [BASH] * (SESSIONS - 3 - len(programs)):
             self.cli.json("tab", "new", "--directory", WORK, "--", *argv)
+        # All but the agents, which the rounds replace.
+        self.lasting = self.live()
+        assert len(self.lasting) == SESSIONS - 2, self.lasting
         self.agents = [self.agent() for _ in range(2)]
+
+    def live(self):
+        rows = self.cli.api.call("list")["sessions"]
+        return {row["id"]: row["pid"] for row in rows if row["exit"] is None}
 
     def agent(self):
         agent = cli_agent.start(self.cli, "start", "claude", "--cwd", WORK, "--message", "hello")
@@ -298,7 +308,10 @@ class Day:
                 ),
                 f"{name}_cpu_pct": round((b - a) / seconds * 100, 2),
             }
-        record["sessions"] = len(self.cli.api.call("list")["sessions"])
+        live = self.live()
+        record["sessions"] = len(live)
+        agents = {agent.session: live.get(agent.session) for agent in self.agents}
+        record["wrong_sessions"] = len((self.lasting | agents).items() ^ live.items())
         record["tabs"] = len(self.cli.json("tab", "list")["tabs"])
         record["temp_files"], record["temp_bytes"] = tree(Path(os.environ["TMPDIR"]))
         record["state_files"], record["state_bytes"] = tree(HOME / ".local/state")
@@ -311,9 +324,11 @@ class Day:
     def growth(self):
         """The slope of each number by least squares, without the first quarter."""
         last = self.samples[len(self.samples) // 4 :]
+        if len(last) < 2:
+            return {}
         times = [s["minutes"] / 60 for s in last]
         middle = sum(times) / len(times)
-        spread = sum((t - middle) ** 2 for t in times) or 1
+        spread = sum((t - middle) ** 2 for t in times)
         return {
             key: round(sum((t - middle) * s[key] for t, s in zip(times, last)) / spread, 1)
             for key in last[0]
@@ -331,12 +346,13 @@ def exercise(cli, args):
             day.round()
         day.sample()
     report("growth_per_hour", problems=Counter(day.problems), **day.growth())
-    assert {s["sessions"] for s in day.samples} == {SESSIONS}, "A session is gone or left over"
+    alive = {(s["sessions"], s["wrong_sessions"]) for s in day.samples}
+    assert alive == {(SESSIONS, 0)}, "A session is gone, replaced or left over"
+    assert not day.problems, "Steps failed, see the problem records"
 
 
 if __name__ == "__main__":
-    if os.getenv("GLADTERM_NATIVE_TEST") != "1":
-        sys.exit("Run via native-ui/tests/run.sh on a private display.")
+    private.require()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--minutes", type=float, default=75)
     parser.add_argument("--every", type=float, default=4, help="minutes between samples")

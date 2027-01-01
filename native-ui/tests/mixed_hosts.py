@@ -343,7 +343,8 @@ def promote(first, second, east):
     second.show("east", "Watching 1")
     x("key", "F5")
     # Without a connection, Reconnect is there in another color.
-    wait("Take control", lambda: pixels((255, 214, 154), (690, 16, 800, 37)) > 10)
+    # Most pixels of the thin letters are blended, so few have the exact color.
+    wait("Take control", lambda: pixels((255, 214, 154), (690, 16, 800, 37)))
     assert not east.controlled(1), "an observer took control by itself"
     take_control()
     title(second.wid, "Session 1 · east")

@@ -16,6 +16,7 @@ use gladterm_control::{
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
+    collections::BTreeMap,
     io,
     path::{Path, PathBuf},
     sync::{
@@ -649,6 +650,7 @@ impl Prompt {
                 data: self.data,
             },
             Review::Transcript(_) | Review::Viewport(_) | Review::Thread(_) => Command::Input {
+                movement: false,
                 id: self.id,
                 errors: 0,
                 expected: Some(latest.seq),
@@ -729,6 +731,26 @@ pub fn set_engine(engine: crate::theme::TerminalEngine) {
 /// it can replace a lost one that still has control. Never show or log it.
 pub type Secret = [u8; 16];
 
+/// The secrets of closed views that had control. SSH can hold the dead connection
+/// of such a view for hours, and a new view must be able to replace that one, too.
+static LEFT: Mutex<BTreeMap<(String, u64), Arc<Secret>>> = Mutex::new(BTreeMap::new());
+
+/// The secret of a closed view. An open view keeps its own to itself.
+fn left(instance: &str, id: u64) -> Option<Arc<Secret>> {
+    let left = LEFT.lock().unwrap();
+    let secret = left.get(&(instance.to_owned(), id))?;
+    (Arc::strong_count(secret) == 1).then(|| secret.clone())
+}
+
+/// The secret of a new view. One that only watches leaves that of a closed view
+/// to others until it asks for control.
+fn secret_for(access: Access, instance: Option<&str>, id: u64) -> io::Result<Arc<Secret>> {
+    let left = instance
+        .filter(|_| access == Access::Control)
+        .and_then(|instance| left(instance, id));
+    left.map_or_else(|| gladterm_control::random().map(Arc::new), Ok)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Access {
@@ -760,7 +782,7 @@ pub struct Session {
     /// The agent whose original program this window started here.
     pub launched: Option<crate::agents::Launch>,
     pub access: Access,
-    secret: Secret,
+    secret: Arc<Secret>,
     /// What the claim sent, or older ones.
     colors: Option<Colors>,
     frame: Frame,
@@ -1325,6 +1347,10 @@ enum Command {
         /// How many errors the window had shown when the user typed this.
         #[serde(skip)]
         errors: u64,
+        /// Only reports of a moved mouse, which the service may drop. An older
+        /// service ignores this.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        movement: bool,
     },
     ClearScrollback {
         id: u64,
@@ -1377,6 +1403,12 @@ impl Answer {
     }
 }
 
+/// The most bytes in one input.
+pub const MAX_INPUT: usize = 128 * 1024;
+pub const TOO_LONG: &str = "Paste in chunks smaller than 128 KiB.";
+/// How many requests can wait for the service.
+const WAITING: usize = 128;
+
 type Accepted = Result<(), String>;
 pub(crate) type Response = Result<Answer, String>;
 /// The user can know an error after this time.
@@ -1387,7 +1419,7 @@ pub struct View {
     pub access: Access,
     pub id: u64,
     pub instance: String,
-    pub secret: Secret,
+    pub secret: Arc<Secret>,
     /// Where the session started, or a later folder once somebody looked.
     pub folder: LastFolder,
     /// The colors that the service got from here.
@@ -1448,7 +1480,8 @@ impl Session {
     // controller taking over since the picker opened prevents the close.
     pub async fn end_detached(path: &str, instance: &str, id: u64, mode: End) -> io::Result<()> {
         let mut control = Connection::open(path).await?;
-        let claim = Access::Control.command(id, Some(instance), None);
+        let secret = secret_for(Access::Control, Some(instance), id)?;
+        let claim = Access::Control.command(id, Some(instance), Some(*secret));
         control.command(&claim).await?;
         control.close_session(id, mode).await
     }
@@ -1480,7 +1513,7 @@ impl Session {
         id: u64,
         access: Access,
         instance: &str,
-        secret: Secret,
+        secret: Arc<Secret>,
     ) -> io::Result<Session> {
         let control = Connection::open(path).await?;
         Self::attach(path, id, control, access, Some(instance), Some(secret)).await
@@ -1492,12 +1525,12 @@ impl Session {
         mut control: Connection,
         access: Access,
         expected: Option<&str>,
-        secret: Option<Secret>,
+        secret: Option<Arc<Secret>>,
     ) -> io::Result<Session> {
-        let secret = secret.map_or_else(gladterm_control::random, Ok)?;
+        let secret = secret.map_or_else(|| secret_for(access, expected, id), Ok)?;
         // Before the claim reads them, so that no change is lost.
         let colors = colors();
-        let claim = access.command(id, expected, Some(secret));
+        let claim = access.command(id, expected, Some(*secret));
         let response: Answer = serde_json::from_slice(&control.call(&claim).await?)?;
         if response.ok != Some(true) {
             return Err(io::Error::other(
@@ -1560,7 +1593,7 @@ impl Session {
             mut control,
             frames,
         } = self;
-        let (commands, queue) = async_channel::bounded(128);
+        let (commands, queue) = async_channel::bounded(WAITING);
         let (pacing, intervals) = async_channel::bounded(1);
         let hides = Arc::new(AtomicU64::new(1));
         let hidden = hides.clone();
@@ -1602,7 +1635,21 @@ impl Session {
     }
 }
 
+impl Drop for View {
+    fn drop(&mut self) {
+        if self.access == Access::Control {
+            let session = (self.instance.clone(), self.id);
+            LEFT.lock().unwrap().insert(session, self.secret.clone());
+        }
+    }
+}
+
 impl View {
+    /// Whether movement of the mouse should be dropped. It is the only input that
+    /// may be: the next movement or click tells the program the position again.
+    pub fn is_behind(&self) -> bool {
+        self.commands.len() >= WAITING / 4
+    }
     pub fn detach(&self) {
         // A rendered frame can still hold the page after the tab is gone.
         self.commands.close();
@@ -1613,9 +1660,9 @@ impl View {
             return Err("Disconnected. Reattach to the session.".into());
         }
         if let Command::Input { data, .. } = &msg
-            && data.len() > 128 * 1024
+            && data.len() > MAX_INPUT
         {
-            return Err("Paste in chunks smaller than 128 KiB.".into());
+            return Err(TOO_LONG.into());
         }
         self.commands.try_send((msg, completion)).map_err(|_| {
             "Queue full. Some input was lost. Check the line before pressing Enter.".into()
@@ -1642,8 +1689,14 @@ impl View {
             check_idle: true,
         })
     }
-    pub fn change_access(&self, next: Access) -> Result<Waiting, String> {
-        self.request(next.command(self.id, Some(&self.instance), Some(self.secret)))
+    pub fn change_access(&mut self, next: Access) -> Result<Waiting, String> {
+        // The view that had control can have closed since this one opened.
+        if next == Access::Control
+            && let Some(secret) = left(&self.instance, self.id)
+        {
+            self.secret = secret;
+        }
+        self.request(next.command(self.id, Some(&self.instance), Some(*self.secret)))
     }
     /// Find the folder before a local session ends, so that its tab can open again.
     pub fn note_folder(&self) {
@@ -1690,7 +1743,7 @@ impl View {
             access,
             id: 1,
             instance: "a".into(),
-            secret: [0; 16],
+            secret: Arc::default(),
             folder: Default::default(),
             colors: None,
             commands,
@@ -1738,16 +1791,24 @@ impl View {
     pub fn hides(&self) -> u64 {
         self.hides.load(Relaxed)
     }
-    pub fn input(&self, data: Vec<u8>, target: Option<Foreground>) -> Accepted {
+    /// Whether the user cannot know the last error yet.
+    pub fn just_warned(&self) -> bool {
+        self.warned.is_some_and(|at| at.elapsed() < NOTICED)
+    }
+    /// The bytes of a paste. Typing goes on after a refused one, but a Return that
+    /// was meant for the pasted text would run what is at the prompt.
+    pub fn encode_paste(&mut self, text: &str, bracketed: bool) -> Result<Vec<u8>, &'static str> {
+        crate::grid::paste(text, bracketed).inspect_err(|_| self.saw_error())
+    }
+    pub fn input(&self, data: Vec<u8>, target: Option<Foreground>, movement: bool) -> Accepted {
         // Nobody reads a message this fast, and Return would run what is left at
         // the prompt.
-        if matches!(data[..], [b'\r' | b'\n'])
-            && self.warned.is_some_and(|at| at.elapsed() < NOTICED)
-        {
+        if matches!(data[..], [b'\r' | b'\n']) && self.just_warned() {
             return Ok(());
         }
         self.send(
             Command::Input {
+                movement,
                 id: self.id,
                 data,
                 errors: self.errors,
@@ -1766,6 +1827,7 @@ impl View {
         target: Option<Foreground>,
     ) -> Result<Waiting, String> {
         self.request(Command::Input {
+            movement: false,
             id: self.id,
             data,
             errors: self.errors,
@@ -2059,6 +2121,7 @@ async fn write_commands(
                 data,
                 expected: None,
                 target,
+                movement,
                 ..
             } = &mut request
             && !stands_alone(data)
@@ -2071,6 +2134,7 @@ async fn write_commands(
                             data: more,
                             target: next_target,
                             expected: None,
+                            movement: moved,
                             ..
                         },
                         None,
@@ -2078,7 +2142,9 @@ async fn write_commands(
                         && data.len() + more.len() <= 4095
                         && !stands_alone(&more) =>
                     {
-                        data.extend(more)
+                        data.extend(more);
+                        // Together with a key it must arrive.
+                        *movement &= moved;
                     }
                     other => {
                         pending = Some(other);
@@ -2330,6 +2396,57 @@ mod tests {
     }
 
     #[test]
+    fn a_session_opened_again_replaces_only_the_connection_of_a_closed_view() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("control");
+        let listener = gladterm_control::UnixListener::bind(&path).unwrap();
+        let path = path.to_str().unwrap();
+        // The secret that a new view sends. The service refuses it.
+        let claimed = |instance: &str| {
+            let connect = Session::connect(path, 1, Access::Control, Some(instance));
+            let (session, claim) = std::thread::scope(|threads| {
+                let session = threads.spawn(|| async_io::block_on(connect).is_ok());
+                let mut peer = std::io::BufReader::new(listener.accept().unwrap().0);
+                let mut claim = String::new();
+                std::io::BufRead::read_line(&mut peer, &mut claim).unwrap();
+                std::io::Write::write_all(peer.get_mut(), b"{\"error\":\"no\"}\n").unwrap();
+                (session.join().unwrap(), claim)
+            });
+            assert!(!session);
+            let claim: Value = serde_json::from_str(&claim).unwrap();
+            serde_json::from_value::<Secret>(claim["secret"].clone()).unwrap()
+        };
+        let view = |access, secret: Arc<Secret>| {
+            let (mut view, _) = View::unconnected(access);
+            (view.instance, view.secret) = ("closed".into(), secret);
+            view
+        };
+        let secret = Arc::new([7; 16]);
+        drop(view(Access::Watch, secret.clone()));
+        let open = view(Access::Control, secret);
+        assert_ne!(claimed("closed"), [7; 16]);
+        // After F5 the old view goes, and the new one has the secret.
+        let again = view(Access::Control, open.secret.clone());
+        drop(open);
+        assert_ne!(claimed("closed"), [7; 16]);
+        drop(again);
+        assert_ne!(claimed("other"), [7; 16]);
+        // Also a second time, when the network was still gone at the first.
+        assert_eq!(claimed("closed"), [7; 16]);
+        assert_eq!(claimed("closed"), [7; 16]);
+        // A new view that only watches leaves it to the one that takes control.
+        let other = secret_for(Access::Watch, Some("closed"), 1).unwrap();
+        assert_ne!(*other, [7; 16]);
+        // A view that watched all the time takes it with control, and keeps it.
+        let mut watcher = view(Access::Watch, Arc::new([8; 16]));
+        let _ = watcher.change_access(Access::Control);
+        assert_eq!(*watcher.secret, [7; 16]);
+        let _ = watcher.change_access(Access::Control);
+        assert_eq!(*watcher.secret, [7; 16]);
+        assert_ne!(claimed("closed"), [7; 16]);
+    }
+
+    #[test]
     fn a_refused_close_leaves_the_view_connected() {
         let (client, server) = local::pair().unwrap();
         let mut control = Connection(BufReader::new(client));
@@ -2417,6 +2534,7 @@ mod tests {
             assert!(future::poll_once(writer.as_mut()).await.is_none());
             for byte in b" ab\r" {
                 let key = Command::Input {
+                    movement: false,
                     id: 1,
                     errors: 0,
                     data: vec![*byte],
@@ -2446,11 +2564,84 @@ mod tests {
     fn return_waits_until_the_user_can_know_an_error() {
         // The queue has room for one.
         let (mut view, _writer) = View::unconnected(Access::Control);
-        let input = |view: &View, text: &str| view.input(text.into(), None).is_ok();
+        let input = |view: &View, text: &str| view.input(text.into(), None, false).is_ok();
         view.saw_error();
         assert!(input(&view, "\r") && input(&view, "\r") && input(&view, "a"));
         view.warned = Instant::now().checked_sub(NOTICED);
         assert!(!input(&view, "\r"));
+    }
+
+    #[test]
+    fn movement_during_a_stall_leaves_room_for_clicks_and_keys() {
+        let (mut view, _) = View::unconnected(Access::Control);
+        let (commands, queue) = async_channel::bounded(WAITING);
+        view.commands = commands;
+        for column in 1..1000 {
+            if !view.is_behind() {
+                let report = format!("\x1b[<35;{column};1M");
+                view.input(report.into(), None, true).unwrap();
+            }
+        }
+        let typed = ["\x1b[<0;9;1M", "\x1b[<0;9;1m", "l", "s", "\r"];
+        for data in typed {
+            view.input(data.into(), None, false).unwrap();
+        }
+        let sent: Vec<_> = std::iter::from_fn(|| queue.try_recv().ok())
+            .filter_map(|(command, _)| match command {
+                Command::Input { data, .. } => Some(String::from_utf8(data).unwrap()),
+                _ => None,
+            })
+            .collect();
+        assert!(sent.ends_with(&typed.map(String::from)));
+        // The program saw where the movement began.
+        assert_eq!(sent[0], "\x1b[<35;1;1M");
+    }
+
+    #[test]
+    fn a_return_after_a_refused_paste_runs_nothing() {
+        let (mut view, _writer) = View::unconnected(Access::Control);
+        let long = "a".repeat(200 * 1024);
+        assert_eq!(view.encode_paste(&long, true), Err(TOO_LONG));
+        view.input(b"\r".into(), None, false).unwrap();
+        assert_eq!(view.commands.len(), 0);
+        view.input(b"a".into(), None, false).unwrap();
+        assert_eq!(view.commands.len(), 1);
+    }
+
+    #[test]
+    fn only_movement_alone_is_marked_for_the_service() {
+        async_io::block_on(async {
+            let (client, server) = local::pair().unwrap();
+            let mut connection = Connection(BufReader::new(client));
+            let mut peer = BufReader::new(server);
+            let (mut view, _) = View::unconnected(Access::Control);
+            let (commands, queue) = async_channel::bounded(8);
+            view.commands = commands;
+            let (events, _updates) = async_channel::bounded(1);
+            let user = async {
+                // The first goes alone. What waits at its reply goes together.
+                for batch in [[true; 3], [true, true, false], [false, true, true]] {
+                    for movement in batch {
+                        view.input(b"m".into(), None, movement).unwrap();
+                    }
+                    for part in [&batch[..1], &batch[1..]] {
+                        let mut packet = String::new();
+                        peer.read_line(&mut packet).await.unwrap();
+                        let sent: Value = serde_json::from_str(&packet).unwrap();
+                        assert_eq!(sent["data"].as_array().unwrap().len(), part.len());
+                        let marked = sent.get("movement") == Some(&json!(true));
+                        assert_eq!(marked, part.iter().all(|&m| m), "{packet}");
+                        peer.get_mut().write_all(b"{\"ok\":true}\n").await.unwrap();
+                    }
+                    Timer::after(Duration::from_millis(50)).await;
+                }
+            };
+            let writer = async {
+                let _ = write_commands("", &mut connection, &queue, &events).await;
+                panic!("the connection ended");
+            };
+            future::or(user, writer).await;
+        });
     }
 
     #[test]
@@ -2465,6 +2656,7 @@ mod tests {
             tx.try_send((Command::Directory { id: 1 }, Some(done)))
                 .unwrap();
             let key = Command::Input {
+                movement: false,
                 id: 1,
                 errors: 0,
                 data: b"cd /\r".to_vec(),
@@ -2509,6 +2701,7 @@ mod tests {
             let (events, updates) = async_channel::bounded::<Event>(1);
             let input = |text: &str, errors| {
                 let key = Command::Input {
+                    movement: false,
                     id: 1,
                     errors,
                     data: text.into(),
@@ -2768,6 +2961,7 @@ mod tests {
             program: "agent".into(),
         };
         let adapter = Command::Input {
+            movement: false,
             id: 1,
             errors: 0,
             data: b"message\r".to_vec(),
@@ -2897,6 +3091,7 @@ mod tests {
                 assert!(changed(refused.recv().await.unwrap()));
                 assert!(waiting.is_empty());
                 let key = Command::Input {
+                    movement: false,
                     id: 1,
                     errors: 0,
                     data: b"x".to_vec(),

@@ -11,10 +11,13 @@ from time import sleep
 
 from cli import APP, HOME, main
 from flow import screen, wait, x
+from history_search import transcript
 from PIL import ImageChops
 
 from tests.dead_mount import dead_mount
 from tests.test_daemon import visible
+
+SESSION = "0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01"
 
 
 def exercise(cli):
@@ -86,6 +89,19 @@ def exercise(cli):
             share.revive()
             wait("folder read again", lambda: share.listed > before)
             check_work()
+
+            # Only the folder can tell where `..` leads. Agents record the real path.
+            row = {
+                "type": "user",
+                "cwd": f"{share.path}/project",
+                "sessionId": SESSION,
+                "timestamp": "2026-01-03T11:01:00Z",
+                "message": {"role": "user", "content": "Which color is the sea?"},
+            }
+            transcript(HOME / f".claude/projects/demo/{SESSION}.jsonl", row)
+            folder = f"{share.path}/project/../project"
+            found = cli.json("agent", "conversations", "--directory", folder)
+            assert [c["conversation"] for c in found["conversations"]] == [SESSION]
         finally:
             share.revive()
 

@@ -34,7 +34,13 @@ impl Location {
     pub(super) fn is_rest(before: &str) -> bool {
         let mark = |c: char| "()[]{}<>\"',;|".contains(c);
         let word = before.trim_end_matches(mark);
-        before.ends_with([')', ']', '}', '>'])
+        let quoted = before.strip_suffix(['"', '\'']).is_some_and(|text| {
+            let opens = |c: char| c.is_whitespace() || mark(c) || "=:".contains(c);
+            before.ends_with('"') && before.matches('"').count().is_multiple_of(2)
+                || !text.is_empty() && !text.ends_with(opens)
+        });
+        quoted
+            || before.ends_with([')', ']', '}', '>'])
             || word.len() < before.len()
                 && word
                     .rsplit(|c: char| c.is_whitespace() || mark(c))
@@ -44,10 +50,20 @@ impl Location {
 
     pub(super) fn resolve(&self, cwd: &Path, allow_directory: bool) -> std::io::Result<PathBuf> {
         use std::{env, io};
-        let mut path = match self.path.strip_prefix("~") {
-            Ok(rest) => env::home_dir().ok_or(io::ErrorKind::NotFound)?.join(rest),
-            Err(_) => cwd.join(&self.path),
+        let home;
+        let (base, rest) = match self.path.strip_prefix("~") {
+            Ok(rest) => {
+                home = env::home_dir().ok_or(io::ErrorKind::NotFound)?;
+                (&*home, rest)
+            }
+            Err(_) => (cwd, &*self.path),
         };
+        let mut path = base.join(rest);
+        // Before anything looks at the path. A click on printed text opens
+        // nothing on another computer, unless the base is on that share, too.
+        if !crate::platform::files::same_computer(&path, base) {
+            return Err(io::ErrorKind::Unsupported.into());
+        }
         if allow_directory {
             let path = crate::platform::files::canonicalize(&path)?;
             let metadata = path.metadata()?;
@@ -111,6 +127,9 @@ mod tests {
             "a/[[",
             "a/[id]/(",
             "\"src/{x}",
+            "src/\"my folder\"",
+            "src/'my folder'",
+            "\"a b \"",
         ] {
             assert!(Location::is_rest(before), "{before}");
         }
@@ -123,6 +142,11 @@ mod tests {
             "src/a.rs: [",
             "a/b > ",
             "x, ",
+            "can't open '",
+            "File \"",
+            "{\"file\":\"",
+            "file=\"",
+            "[\"a\",\"",
         ] {
             assert!(!Location::is_rest(before), "{before}");
         }
@@ -132,6 +156,27 @@ mod tests {
     fn a_backslash_separates_folders_only_on_windows() {
         let found = Location::parse(r"src\makefile:2");
         assert_eq!(found.is_some(), cfg!(windows));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_click_opens_no_printed_path_of_another_computer() {
+        // This computer under its network name, so the file could be opened.
+        let dir = tempfile::tempdir().unwrap();
+        let base = crate::platform::files::canonicalize(dir.path()).unwrap();
+        std::fs::write(base.join("a.txt"), "alpha").unwrap();
+        let path = base.join("a.txt").to_str().unwrap().replacen(':', "$", 1);
+        for host in [r"\\localhost\", "//localhost/", r"\\?\UNC\localhost\"] {
+            let location = Location {
+                path: format!("{host}{path}").into(),
+                line: 1,
+                column: 0,
+            };
+            for allow_directory in [false, true] {
+                let error = location.resolve(&base, allow_directory).unwrap_err();
+                assert_eq!(error.kind(), std::io::ErrorKind::Unsupported, "{host}");
+            }
+        }
     }
 
     #[test]

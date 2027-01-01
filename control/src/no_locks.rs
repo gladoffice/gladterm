@@ -28,7 +28,8 @@ fn missing(error: &io::Error) -> bool {
 }
 
 /// Wait for the save of another process. It only compares and renames meanwhile,
-/// but its drive can stop answering.
+/// but its drive can stop answering. The file to save did not change then, so
+/// this must not look like a lock on that file.
 fn local(dir: &Path, patience: Duration) -> Result<File, TryLockError> {
     let file = open(dir).map_err(TryLockError::Error)?;
     let end = Instant::now() + patience;
@@ -36,6 +37,9 @@ fn local(dir: &Path, patience: Duration) -> Result<File, TryLockError> {
         match file.try_lock() {
             Err(TryLockError::WouldBlock) if Instant::now() < end => {
                 thread::sleep(Duration::from_millis(20));
+            }
+            Err(TryLockError::WouldBlock) => {
+                return Err(TryLockError::Error(io::ErrorKind::TimedOut.into()));
             }
             result => return result.map(|()| file),
         }
@@ -74,7 +78,10 @@ mod tests {
         let dir = folder.path().join("private");
         let local = |time| local(&dir, Duration::from_millis(time));
         let first = local(0)?;
-        assert!(matches!(local(50), Err(TryLockError::WouldBlock)));
+        let Err(TryLockError::Error(late)) = local(50) else {
+            panic!("the lock was free, or the file seems to have changed");
+        };
+        assert_eq!(late.kind(), io::ErrorKind::TimedOut);
         drop(first);
         local(0).map(drop)
     }

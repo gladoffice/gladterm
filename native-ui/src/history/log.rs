@@ -1,5 +1,6 @@
 //! The records of one conversation, in a file of lines or in a database.
 //! Every record has a position that stays the same when others follow it.
+use super::index::Stamp;
 use super::{database::Database, opencode::Session, *};
 use std::{cell::OnceCell, rc::Rc};
 
@@ -61,6 +62,28 @@ impl Source {
     }
 }
 
+/// Every search comes here again for a damaged or too large file, because there is
+/// no index of it. Until the window quits, only a changed one is tried again.
+fn unpack(file: &fs::File) -> io::Result<fs::File> {
+    static HOPELESS: Mutex<Vec<(Stamp, io::ErrorKind)>> = Mutex::new(vec![]);
+    let stamp = Stamp::of_file(file)?;
+    let known = HOPELESS.lock().unwrap();
+    if let Some((_, kind)) = known.iter().find(|(known, _)| *known == stamp) {
+        return Err((*kind).into());
+    }
+    drop(known);
+    #[cfg(test)]
+    UNPACKED.set(UNPACKED.get() + 1);
+    let text = crate::platform::archive::unpack(file, UNPACKED_LIMIT);
+    // Another error can have a cause that goes away, such as a full disk.
+    if let Err(error) = &text
+        && let kind @ (io::ErrorKind::InvalidData | io::ErrorKind::FileTooLarge) = error.kind()
+    {
+        HOPELESS.lock().unwrap().push((stamp, kind));
+    }
+    text
+}
+
 impl Log {
     /// The file of lines. A database has none.
     pub fn lines(&self) -> io::Result<&fs::File> {
@@ -68,9 +91,7 @@ impl Log {
             Self::Lines(file) => Ok(file),
             Self::Packed(file, text) => {
                 if text.get().is_none() {
-                    #[cfg(test)]
-                    UNPACKED.set(UNPACKED.get() + 1);
-                    let _ = text.set(crate::platform::archive::unpack(file, UNPACKED_LIMIT)?);
+                    let _ = text.set(unpack(file)?);
                 }
                 text.get().ok_or_else(|| io::ErrorKind::NotFound.into())
             }

@@ -32,6 +32,7 @@ from host_files import (
     app,
     cli,
     connected,
+    git,
     helpers,
     in_text,
     press,
@@ -48,6 +49,7 @@ CHANGED = "The file changed on workstation."
 FIRST = "Save or discard your edits first."
 QUESTION = "Save changes to "
 RESULT = Atspi.Role.LIST_ITEM
+TOGGLE = Atspi.Role.TOGGLE_BUTTON
 
 
 class Saving(Front):
@@ -78,6 +80,8 @@ class Saving(Front):
                         continue
                     case "read":
                         self.hold("read", client)
+                    case "git_change":
+                        self.hold("git", client)
                 service.sendall(line)
             service.shutdown(socket.SHUT_RDWR)
             client.shutdown(socket.SHUT_RDWR)
@@ -358,6 +362,7 @@ def old_host(front):
     shows("GladTerm on workstation is too old for this.")
     shows("Read only")
     # An empty file has nothing else to show.
+    (HOST / "empty.txt").write_bytes(b"")
     row("empty.txt").do_action(0)
     shows("This file is empty.")
     shows("GladTerm on workstation is too old for this.")
@@ -458,7 +463,7 @@ def refused(reason, *args):
     assert done.returncode and reason in done.stderr, done
 
 
-def other_places():
+def other_places(front):
     """A match and a path in the terminal also lead away from an edited text."""
     path = HOST / "other.txt"
     mine = "my other\n"
@@ -484,6 +489,37 @@ def other_places():
     wait("the field again", lambda: focused(find(ENTRY, "Search files")))
     x("key", "Escape")
     wait("the tree", lambda: find(ROW, "other.txt"))
+
+    # So do a patch and a new file in the lists of Git.
+    changed = HOST / "changed.txt"
+    changed.write_text("before\n")
+    git(HOST, "init", "-qb", "main")
+    git(HOST, "add", "changed.txt")
+    git(HOST, "commit", "-qm", "first")
+    changed.write_text("after\n")
+    press("Changes", TOGGLE)
+    for name in ("M changed.txt", "? locked.txt"):
+        wait(name, lambda: find(RESULT, name)).do_action(0)
+        shows(asked)
+        answer("Cancel")
+        sleep(0.3)
+        assert shown() == mine and edited(), name
+    press("Files", TOGGLE)
+    wait("the tree again", lambda: find(ROW, "other.txt"))
+    # A patch that arrives after the first edit is not shown.
+    discard()
+    wait("the old text", lambda: shown() == "other\n" and not edited())
+    press("Changes", TOGGLE)
+    front.mode = "git"
+    front.held.clear()
+    wait("a patch", lambda: find(RESULT, "M changed.txt")).do_action(0)
+    assert front.held.wait(10)
+    write("my ")
+    front.mode = None
+    shows(FIRST)
+    assert shown() == mine and edited()
+    press("Files", TOGGLE)
+    wait("the tree once more", lambda: find(ROW, "other.txt"))
 
     # A click in the terminal says why nothing else opens.
     x("mousemove", 600, 500, "click", 1)
@@ -677,7 +713,7 @@ def main():
                 old_host(front)
                 lost_encoding(front)
                 conflicts(front, wid)
-                other_places()
+                other_places(front)
                 leave(front, wid)
                 cuts(front, ssh_pid)
             # The terminal took the keyboard when it went offline.

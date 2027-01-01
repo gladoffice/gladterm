@@ -352,7 +352,13 @@ impl Views {
                 };
                 let near_end = range.end.saturating_add(12) >= count;
                 let rows = range
-                    .map(|index| views.commit_row(index, &page.doc.rows[index], history, ui, cx))
+                    .map(|index| {
+                        let row = &page.doc.rows[index];
+                        let id = row.commit.clone().unwrap_or_default();
+                        let selected = views.git_panel.selected.is(|other| *other == id);
+                        commit_row(index, row, history, selected, ui, cx)
+                            .on_click(cx.listener(move |v, _, _, cx| v.open_commit(id.clone(), cx)))
+                    })
                     .collect();
                 if near_end
                     && views.git_panel.loading.is_none()
@@ -397,73 +403,6 @@ impl Views {
         pane.child(crate::speech::list(tr("History"), count, list))
             .children(crate::scrollbar::vertical(&page.scroll, cx))
             .child(footer)
-    }
-
-    fn commit_row(
-        &self,
-        index: usize,
-        row: &Row,
-        history: &History,
-        ui: UiColors,
-        cx: &Context<Self>,
-    ) -> Stateful<Div> {
-        let commit = row
-            .commit
-            .clone()
-            .expect("Git history contains commit hashes");
-        let node = &history.graph[index];
-        let badge = reference(&node.refs);
-        let metadata = StyledText::new(row.metadata.clone())
-            .with_highlights([(0..8, Hsla::from(rgb(ui.link)).into())]);
-        let mut subject = div().flex().min_w_0().items_center().gap_1();
-        if let Some((label, color)) = badge {
-            let tint = lane_color(color, ui);
-            subject = subject.child(
-                div()
-                    .max_w(gpui::relative(0.42))
-                    .rounded_sm()
-                    .px_1()
-                    .truncate()
-                    .bg(rgb(Color(ui.field).mix(Color(tint), 14).0))
-                    .text_color(rgb(tint))
-                    .child(label),
-            );
-        }
-        let height = (2. * crate::theme::pane_text(cx) + px(14.)).max(px(52.));
-        let tip_text = format!("{}\n{}\n{}", row.text, row.metadata, node.refs)
-            .trim_end()
-            .to_owned();
-        let selected = self.git_panel.selected.is(|id| *id == commit);
-        let item = div().id(("git-history", index));
-        selectable(item, row.text.clone(), selected, ui)
-            .aria_position_in_set(index)
-            .aria_description(row.metadata.clone())
-            .flex()
-            .cursor_pointer()
-            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-            .tooltip(tip(tip_text))
-            .h(height)
-            .w_full()
-            .items_center()
-            .pr_3()
-            .hover(move |s| s.bg(rgb(ui.hover)))
-            .child(graph(node, history.columns, ui))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .justify_center()
-                    .h_full()
-                    .border_b_1()
-                    .border_color(rgb(ui.border))
-                    .child(
-                        subject.child(div().flex_1().min_w_0().truncate().child(row.text.clone())),
-                    )
-                    .child(div().truncate().text_color(rgb(ui.muted)).child(metadata)),
-            )
-            .on_click(cx.listener(move |views, _, _, cx| views.open_commit(commit.clone(), cx)))
     }
 
     fn open_commit(&mut self, id: String, cx: &mut Context<Self>) {
@@ -719,6 +658,66 @@ impl Views {
     }
 }
 
+/// A commit with its place in the graph. The caller says what a click does.
+pub(super) fn commit_row(
+    index: usize,
+    row: &Row,
+    history: &History,
+    selected: bool,
+    ui: UiColors,
+    cx: &gpui::App,
+) -> Stateful<Div> {
+    let node = &history.graph[index];
+    let badge = reference(&node.refs);
+    let metadata = StyledText::new(row.metadata.clone())
+        .with_highlights([(0..8, Hsla::from(rgb(ui.link)).into())]);
+    let mut subject = div().flex().min_w_0().items_center().gap_1();
+    if let Some((label, color)) = badge {
+        let tint = lane_color(color, ui);
+        subject = subject.child(
+            div()
+                .max_w(gpui::relative(0.42))
+                .rounded_sm()
+                .px_1()
+                .truncate()
+                .bg(rgb(Color(ui.field).mix(Color(tint), 14).0))
+                .text_color(rgb(tint))
+                .child(label),
+        );
+    }
+    let height = (2. * crate::theme::pane_text(cx) + px(14.)).max(px(52.));
+    let tip_text = format!("{}\n{}\n{}", row.text, row.metadata, node.refs)
+        .trim_end()
+        .to_owned();
+    let item = div().id(("git-history", index));
+    selectable(item, row.text.clone(), selected, ui)
+        .aria_position_in_set(index)
+        .aria_description(row.metadata.clone())
+        .flex()
+        .cursor_pointer()
+        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+        .tooltip(tip(tip_text))
+        .h(height)
+        .w_full()
+        .items_center()
+        .pr_3()
+        .hover(move |s| s.bg(rgb(ui.hover)))
+        .child(graph(node, history.columns, ui))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .justify_center()
+                .h_full()
+                .border_b_1()
+                .border_color(rgb(ui.border))
+                .child(subject.child(div().flex_1().min_w_0().truncate().child(row.text.clone())))
+                .child(div().truncate().text_color(rgb(ui.muted)).child(metadata)),
+        )
+}
+
 /// The fields and the message of a commit. A click copies the value of a
 /// field or a line of the message.
 pub(super) fn details(
@@ -800,7 +799,7 @@ fn reference(refs: &str) -> Option<(String, usize)> {
     Some((label, tone))
 }
 
-fn lane_color(lane: usize, ui: UiColors) -> u32 {
+pub(super) fn lane_color(lane: usize, ui: UiColors) -> u32 {
     if Color(ui.field).is_light() {
         [
             0x1664b5, 0x8442b0, 0x107448, 0x995018, 0xbc365d, 0x076974, 0x6d56ab, 0x963c1e,

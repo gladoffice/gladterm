@@ -307,13 +307,8 @@ impl Tabs {
         let socket = crate::platform::local::Listener::new(socket)?;
         let task = cx.spawn_in(w, async move |this, cx| {
             loop {
-                let mut client = match socket.accept().await {
-                    Ok(c) => c,
-                    Err(e) => {
-                        eprintln!("Window listener stopped. {e}");
-                        break;
-                    }
-                };
+                let accept = async || socket.accept().await;
+                let mut client = crate::platform::local::next_client(accept).await;
                 let exchange = async {
                     let result = match read_request(&mut client).await {
                         Err(e) => Err(e.to_string()),

@@ -5,12 +5,15 @@
 mod save;
 #[path = "host_search.rs"]
 mod search;
-use super::Result;
+use super::{Result, host_git};
 use gladterm_control::files::{
     Entry, File as Found, Kind, LONGEST_REQUEST, MOST, Opened, PAGE, PART, Page, Part, Request,
     SHOWN, Written,
 };
-use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags, Stat, fstat, openat, statat};
+use rustix::{
+    fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags, Stat, fstat, openat, statat},
+    process::Signal,
+};
 use serde::Serialize;
 use std::{
     fs::File,
@@ -303,6 +306,19 @@ impl Host {
                 }
                 line(&reply)
             }
+            Request::GitStatus
+            | Request::GitHistory { .. }
+            | Request::GitChange { .. }
+            | Request::GitCommit { .. } => {
+                if let Request::GitChange { path } = &request {
+                    names(path)?;
+                }
+                self.reading = None;
+                let (said, bytes) =
+                    host_git::answer(&root.folder, Path::new(&root.path), &request)?;
+                self.reading = Some(Reading(Cursor::new(bytes)));
+                line(&said)
+            }
             Request::Search(what) => {
                 if self.search.is_some() {
                     return Err(io::Error::other("A search is already running."));
@@ -378,9 +394,16 @@ fn serve(mut socket: UnixStream, leave: fn()) -> io::Result<()> {
     Ok(())
 }
 
+/// End now, also a Git that still works for this process.
+fn leave() {
+    let _ = rustix::process::kill_current_process_group(Signal::KILL);
+}
+
 /// `service` is the process that started this one.
 pub(super) fn run(service: &str) -> Result<()> {
     let service: u32 = service.parse()?;
+    // Without a group of its own, `leave` would end the service too.
+    rustix::process::setpgid(None, None)?;
     // A killed service says nothing, but this process gets another parent. A pipe
     // from the service would stay open in any child of it that cannot start yet,
     // and Linux binds its signal for this to a thread that does not stay.
@@ -392,7 +415,7 @@ pub(super) fn run(service: &str) -> Result<()> {
     });
     let socket = io::stdout().as_fd().try_clone_to_owned()?;
     // Also ends a listing or a read that still waits for the disk.
-    Ok(serve(socket.into(), || save::leave())?)
+    Ok(serve(socket.into(), save::leave)?)
 }
 
 #[cfg(test)]

@@ -409,6 +409,11 @@ fn resolve_with(mounts: &[(PathBuf, bool)], path: &Path) -> PathBuf {
         let unknown = place.components().any(|part| part == Component::ParentDir);
         return if unknown { path.to_owned() } else { place };
     }
+    ask(path)
+}
+
+/// The same for every path. This asks the folder, so a slow one can hold it.
+pub fn ask(path: &Path) -> PathBuf {
     let known = path.ancestors().find_map(|start| {
         let real = canonicalize(start).ok()?;
         Some((real, path.strip_prefix(start).ok()?))

@@ -14,7 +14,6 @@ use super::{
 };
 use crate::{
     button::button,
-    chat_view::Column,
     i18n::{msg, tr},
     tabs::{Route, path_end},
     theme::{Color, UiColors},
@@ -641,9 +640,14 @@ impl HostView {
             let jump = search::Jump {
                 path,
                 line: place.line,
-                column: Column::Bytes(place.column),
+                column: place.column,
+                text: None,
             };
-            self.read_at(jump, None, cx);
+            if self.saving() && self.shows(&jump.path) {
+                self.move_to(jump, cx);
+            } else {
+                self.read_at(jump, None, cx);
+            }
         } else if again {
             self.preview_again(cx);
         }
@@ -761,11 +765,9 @@ impl HostView {
         let (path, kind) = (path.clone(), entry.kind);
         match kind {
             Kind::Folder => self.fold(path.clone(), !self.is_open(&path), cx),
-            Kind::File if self.file.as_ref().is_some_and(|file| file.path != path) => {
-                self.leave(w, cx, |view, given_up, cx| view.read(path, given_up, cx));
-            }
+            Kind::File => self.leave_for(path, None, w, cx),
             // The host says why it does not open a link or a pipe.
-            _ => self.read(path, None, cx),
+            _ => self.read_text(path, None, cx),
         }
     }
 
@@ -790,7 +792,9 @@ impl HostView {
         let work = preview::fetch(route, root, path.clone(), check, settled, chosen, send);
         let work = cx.background_spawn(work);
         self.asked = Some(path.clone());
-        self.git.asked = None;
+        // Changes still has a say about a file that it has opened.
+        let other = |asked: &mut git::Subject| *asked != git::Subject::File(path.clone());
+        self.git.asked.take_if(other);
         self.percent = None;
         self.jump = None;
         self.reading = Some(cx.spawn(async move |this, cx| {
@@ -851,7 +855,7 @@ impl HostView {
                     self.follow_jump(true, cx);
                 } else {
                     // The user has typed while the other file was loading.
-                    self.asked = self.file.as_ref().map(|file| file.path.clone());
+                    self.ask_for_shown();
                     self.jump = None;
                     self.file_error = Some(save::first());
                 }
@@ -872,6 +876,30 @@ impl HostView {
                 });
             }
         }
+    }
+
+    /// Forget what was asked for and did not come.
+    fn ask_for_shown(&mut self) {
+        self.asked = self.file.as_ref().map(|file| file.path.clone());
+        let file = self.asked.clone().map(git::Subject::File);
+        self.git.asked = match &self.git.patch {
+            Some(patch) => Some(patch.subject.clone()),
+            None => self
+                .git
+                .asked
+                .take()
+                .filter(|asked| file.as_ref() == Some(asked)),
+        };
+    }
+
+    fn shows(&self, path: &HostPath) -> bool {
+        self.file.as_ref().is_some_and(|file| file.path == *path)
+    }
+
+    /// Read a file that was not chosen in Changes, so Git has no say about it.
+    fn read_text(&mut self, path: HostPath, given_up: Option<Stamp>, cx: &mut Context<Self>) {
+        self.git.asked = None;
+        self.read(path, given_up, cx);
     }
 
     fn close_file(&mut self, cx: &mut gpui::App) {
@@ -911,8 +939,7 @@ impl HostView {
             self.jump = None;
             self.stale = false;
             self.anew = false;
-            self.asked = self.file.as_ref().map(|file| file.path.clone());
-            self.git.asked = self.git.patch.as_ref().map(|patch| patch.subject.clone());
+            self.ask_for_shown();
             if let Some(tree) = &mut self.tree {
                 tree.settle();
             }

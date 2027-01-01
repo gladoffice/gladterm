@@ -2067,6 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "La connexió s’ha tallat mentre es desava. Prem F5 per comprovar el fitxer a {}.",
   "The file changed on {}. Your text is still here and not saved.": "El fitxer ha canviat a {}. El teu text encara és aquí i no s’ha desat.",
   "Your text was not saved. Save it again.": "El teu text no s’ha desat. Torna’l a desar.",
+  "You have edited this text. This may be another line.": "Has editat aquest text. Aquesta pot ser una altra línia.",
   "Some characters of this text do not exist in {}.": "Alguns caràcters d’aquest text no existeixen en {}.",
   "Files over 4 MiB cannot be saved here.": "Aquí no es poden desar fitxers de més de 4 MiB.",
   "This file is still being saved. Try again in a moment.": "Aquest fitxer encara s’està desant. Torna-ho a provar d’aquí a un moment.",

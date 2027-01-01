@@ -2067,6 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "Conexiunea s-a întrerupt în timpul salvării. Apasă F5 pentru a verifica fișierul de pe {}.",
   "The file changed on {}. Your text is still here and not saved.": "Fișierul de pe {} s-a schimbat. Textul tău este încă aici și nu este salvat.",
   "Your text was not saved. Save it again.": "Textul tău nu a fost salvat. Salvează-l din nou.",
+  "You have edited this text. This may be another line.": "Ați editat acest text. Acesta poate fi alt rând.",
   "Some characters of this text do not exist in {}.": "Unele caractere din acest text nu există în {}.",
   "Files over 4 MiB cannot be saved here.": "Fișierele de peste 4 MiB nu pot fi salvate aici.",
   "This file is still being saved. Try again in a moment.": "Acest fișier se salvează încă. Încearcă din nou peste o clipă.",

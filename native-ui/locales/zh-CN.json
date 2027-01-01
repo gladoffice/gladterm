@@ -2067,6 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "保存时连接中断。请按F5检查{}上的文件。",
   "The file changed on {}. Your text is still here and not saved.": "{}上的文件已更改。你的文字仍在这里，尚未保存。",
   "Your text was not saved. Save it again.": "你的文字没有保存。请再次保存。",
+  "You have edited this text. This may be another line.": "你已编辑此文本。这里可能是另一行。",
   "Some characters of this text do not exist in {}.": "此文本中的部分字符在{}中不存在。",
   "Files over 4 MiB cannot be saved here.": "此处无法保存超过4MiB的文件。",
   "This file is still being saved. Try again in a moment.": "此文件仍在保存。请稍后重试。",

@@ -2067,6 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "Η σύνδεση διακόπηκε κατά την αποθήκευση. Πατήστε F5 για να ελέγξετε το αρχείο στο {}.",
   "The file changed on {}. Your text is still here and not saved.": "Το αρχείο στο {} άλλαξε. Το κείμενό σας είναι ακόμη εδώ και δεν έχει αποθηκευτεί.",
   "Your text was not saved. Save it again.": "Το κείμενό σας δεν αποθηκεύτηκε. Αποθηκεύστε το ξανά.",
+  "You have edited this text. This may be another line.": "Έχετε επεξεργαστεί αυτό το κείμενο. Ίσως αυτή είναι άλλη γραμμή.",
   "Some characters of this text do not exist in {}.": "Ορισμένοι χαρακτήρες αυτού του κειμένου δεν υπάρχουν στο {}.",
   "Files over 4 MiB cannot be saved here.": "Αρχεία άνω των 4 MiB δεν μπορούν να αποθηκευτούν εδώ.",
   "This file is still being saved. Try again in a moment.": "Αυτό το αρχείο αποθηκεύεται ακόμη. Δοκιμάστε ξανά σε λίγο.",

@@ -50,6 +50,7 @@ ENDED = "The connection ended while saving."
 CHANGED = "The file changed on workstation."
 FIRST = "Save or discard your edits first."
 QUESTION = "Save changes to "
+MOVED = "You have edited this text. This may be another line."
 RESULT = Atspi.Role.LIST_ITEM
 TOGGLE = Atspi.Role.TOGGLE_BUTTON
 
@@ -251,6 +252,7 @@ def cuts(front, ssh_pid):
     path = HOST / "cut.txt"
     front.target = path
     old = path.read_bytes()
+    git(HOST, "add", "cut.txt")
     edit("cut.txt", "line 1\n", "a")
     for mode in ("before", "during"):
         front.mode = mode
@@ -296,6 +298,15 @@ def cuts(front, ssh_pid):
         shows("This file is still being saved. Try again in a moment.")
         shows(ENDED)
         assert front.writes == writes and path.read_bytes() == old
+    # So does a patch of this file, if the user gives up the text.
+    press("Changes", TOGGLE)
+    wait("the file", lambda: find(RESULT, "A cut.txt")).do_action(0)
+    answer("Don’t save")
+    shows("This file is still being saved. Try again in a moment.")
+    shows(ENDED)
+    assert edited() and path.read_bytes() == old
+    press("Files", TOGGLE)
+    wait("the tree", lambda: find(ROW, "cut.txt"))
     # Discard waits for it too. The old text would look like the end of the save.
     discard()
     shows("This file is still being saved. Try again in a moment.")
@@ -480,12 +491,16 @@ def other_places(front):
     answer("Cancel")
     sleep(0.3)
     assert shown() == mine and edited()
-    # A match in the same file only moves the caret.
+    # A match in the same file only moves the caret, without asking the host.
     press("Search files")
     x("key", "ctrl+a")
     x("type", "other")
     wait("its own match", lambda: find(RESULT, "other.txt:1: other"))
+    wait("no helper", lambda: helpers() == 0)
+    files = front.files
     x("key", "Return")
+    sleep(0.5)
+    assert front.files == files
     wait("no helper", lambda: helpers() == 0)
     assert shown() == mine and edited() and asked not in everything()
     wait("the field again", lambda: focused(find(ENTRY, "Search files")))
@@ -568,6 +583,66 @@ def other_places(front):
     assert path.read_bytes() == b"other\n"
     discard()
     wait("the old text", lambda: shown() == "other\n" and not edited())
+
+
+def into_text():
+    """From the field over the results into the text, as Tab goes."""
+    for _ in range(2):
+        if not in_text():
+            x("key", "Tab")
+            sleep(0.3)
+    assert in_text()
+
+
+def own_matches(front):
+    """A match moves with its line, also during a save, and F5 keeps the text."""
+    path = HOST / "changed.txt"
+    press("Changes", TOGGLE)
+    wait("a patch", lambda: find(RESULT, "M changed.txt")).do_action(0)
+    wait("its lines", lambda: "+after\n" in shown())
+    press("Search files")
+    wait("the field", lambda: focused(find(ENTRY, "Search files")))
+    x("key", "ctrl+a")
+    x("type", "after")
+    match = "changed.txt:1: after"
+    wait("a match", lambda: find(RESULT, match)).do_action(0)
+    wait("the text", lambda: shown() == "after\n")
+    # Changes still has this file selected, but did not open the text.
+    wait("no helper", lambda: helpers() == 0)
+    x("key", F5)
+    sleep(1)
+    wait("no helper", lambda: helpers() == 0)
+    assert shown() == "after\n"
+
+    into_text()
+    write("one")
+    x("key", "Return")
+    x("type", "two")
+    x("key", "Return")
+    wait("three lines", lambda: shown() == "one\ntwo\nafter\n")
+    front.mode = "hold"
+    front.held.clear()
+    x("key", "ctrl+Home", "ctrl+s")
+    assert front.held.wait(10)
+    wait("a match", lambda: find(RESULT, match)).do_action(0)
+    into_text()
+    x("type", "here ")
+    wait("typed there", lambda: shown() == "one\ntwo\nhere after\n")
+    front.mode = None
+    wait("saved", lambda: path.read_bytes() == b"one\ntwo\nafter\n")
+    wait("no helper", lambda: helpers() == 0)
+    assert MOVED not in everything()
+    # Without its text, the number of the line has to do.
+    x("key", "ctrl+a")
+    x("type", "all new")
+    wait("a match", lambda: find(RESULT, match)).do_action(0)
+    shows(MOVED)
+    capture("host-save-moved")
+    assert shown() == "all new" and edited()
+    discard()
+    wait("the saved text", lambda: shown() == "one\ntwo\nafter\n")
+    press("Files", TOGGLE)
+    wait("the tree", lambda: find(ROW, "other.txt"))
 
 
 def leave(front, wid):
@@ -756,6 +831,7 @@ def main():
             lost_encoding(front)
             conflicts(front, wid)
             other_places(front)
+            own_matches(front)
             leave(front, wid)
             cuts(front, ssh_pid)
         # The terminal took the keyboard when it went offline.

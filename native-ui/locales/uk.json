@@ -2067,6 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "З’єднання розірвалося під час збереження. Натисніть F5, щоб перевірити файл на {}.",
   "The file changed on {}. Your text is still here and not saved.": "Файл на {} змінився. Ваш текст досі тут і не збережений.",
   "Your text was not saved. Save it again.": "Ваш текст не збережено. Збережіть його ще раз.",
+  "You have edited this text. This may be another line.": "Ви змінили цей текст. Можливо, це інший рядок.",
   "Some characters of this text do not exist in {}.": "Деяких символів цього тексту немає в {}.",
   "Files over 4 MiB cannot be saved here.": "Файли понад 4 MiB тут зберегти не можна.",
   "This file is still being saved. Try again in a moment.": "Цей файл ще зберігається. Спробуйте ще раз за мить.",

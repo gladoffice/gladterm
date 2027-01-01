@@ -2067,6 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "保存中に接続が切れました。F5を押して{}のファイルを確認してください。",
   "The file changed on {}. Your text is still here and not saved.": "{}のファイルが変更されました。編集中のテキストはここに残っていますが、保存されていません。",
   "Your text was not saved. Save it again.": "テキストは保存されませんでした。もう一度保存してください。",
+  "You have edited this text. This may be another line.": "このテキストは編集されています。別の行の可能性があります。",
   "Some characters of this text do not exist in {}.": "このテキストの一部の文字は{}にありません。",
   "Files over 4 MiB cannot be saved here.": "4 MiBを超えるファイルはここでは保存できません。",
   "This file is still being saved. Try again in a moment.": "このファイルはまだ保存中です。少し待ってからもう一度お試しください。",

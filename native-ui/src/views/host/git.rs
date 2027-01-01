@@ -92,7 +92,8 @@ pub(super) struct Git {
     pub error: Option<String>,
     /// Whether the text below waits for the list, which says what to show of it.
     again: bool,
-    /// What the user chose last. Its patch can still be on its way.
+    /// What the user chose last, if that was here. It can still be on its way, and
+    /// a new file is open as a text.
     pub asked: Option<Subject>,
     /// It stands in the place of a file.
     pub patch: Option<Patch>,
@@ -144,23 +145,17 @@ impl Git {
         }
     }
 
-    /// What to show again below the list, and whether as a plain text. A file that
-    /// was chosen here follows its status. `file` is the one that is open as a text.
+    /// What to show again below the list, and whether as a plain text. Only a file
+    /// that was chosen here follows its status. `file` is the one open as a text.
     fn look_again(&self, file: Option<&HostPath>) -> Option<(Subject, bool)> {
-        let subject = match file {
-            Some(path) => Subject::File(path.clone()),
-            None => self.asked.clone()?,
+        let Some(subject) = self.asked.clone() else {
+            return Some((Subject::File(file?.clone()), true));
         };
         let status = match &self.list {
             Some(List::Changes(changes)) => self.find(&subject).map(|at| changes.files[at].status),
             _ => None,
         };
-        let text = match status {
-            Some(status) if file.is_none() || self.selected.as_ref() == Some(&subject) => {
-                status == '?'
-            }
-            _ => file.is_some(),
-        };
+        let text = status.map_or(file.is_some(), |status| status == '?');
         Some((subject, text))
     }
 
@@ -274,8 +269,18 @@ async fn next(route: Route, root: Root, cursor: log::Cursor) -> io::Result<Docum
     page(files.git_history(cursor.offset).await?, cursor).map_err(io::Error::other)
 }
 
-async fn patch(route: Route, root: Root, subject: Subject) -> io::Result<(Rope, bool)> {
+/// Refuse while a save of `unknown` could still come. Its old patch would look like
+/// the result.
+async fn patch(
+    route: Route,
+    root: Root,
+    subject: Subject,
+    unknown: Option<HostPath>,
+) -> io::Result<(Rope, bool)> {
     let mut files = open(&route, &root).await?;
+    if let Some(path) = unknown.filter(|path| Subject::File(path.clone()) == subject) {
+        files.read(&path, 0, true, |_| true, |_| ()).await?;
+    }
     let output = match &subject {
         Subject::File(path) => files.git_change(path).await?,
         Subject::Commit(id) => files.git_commit(id).await?,
@@ -405,7 +410,14 @@ impl HostView {
         if self.saving() {
             return;
         }
-        let work = patch(self.route.clone(), tree.root.clone(), subject.clone());
+        let file = self.file.as_ref().filter(|_| self.unknown());
+        let unknown = file.map(|file| file.path.clone());
+        let work = patch(
+            self.route.clone(),
+            tree.root.clone(),
+            subject.clone(),
+            unknown,
+        );
         let work = cx.background_spawn(work);
         self.asked = None;
         self.git.asked = Some(subject.clone());
@@ -419,8 +431,7 @@ impl HostView {
                 match result {
                     Ok(_) if view.keeps(given_up.as_ref(), cx) => {
                         // The user has typed while the patch was loading.
-                        view.asked = view.file.as_ref().map(|file| file.path.clone());
-                        view.git.asked = None;
+                        view.ask_for_shown();
                         view.file_error = Some(first());
                     }
                     Ok((text, partial)) => {
@@ -463,14 +474,24 @@ impl HostView {
         };
         self.select_git(at, cx);
         self.drop_location(cx);
-        match (subject, &self.git.list) {
+        match (&subject, &self.git.list) {
             // All of it is new, so there is no patch.
             (Subject::File(path), Some(List::Changes(changes)))
                 if changes.files[at].status == '?' =>
             {
-                self.leave_for(path, None, w, cx);
+                let path = path.clone();
+                let here = self.shows(&path);
+                let go = |view: &mut Self, given_up, cx: &mut Context<Self>| {
+                    view.git.asked = Some(subject);
+                    view.read(path, given_up, cx);
+                };
+                if here {
+                    go(self, None, cx);
+                } else {
+                    self.leave(w, cx, go);
+                }
             }
-            (subject, _) => self.leave(w, cx, |view, given_up, cx| {
+            _ => self.leave(w, cx, |view, given_up, cx| {
                 view.read_patch(subject, given_up, cx);
             }),
         }
@@ -798,12 +819,13 @@ mod tests {
         assert_eq!(git.look_again(None), Some((file.clone(), false)));
         git.replace(changed(&[('?', "a")]));
         assert_eq!(git.look_again(None), Some((file.clone(), true)));
-        // The text of a new file gives way to a patch, unless Files opened it.
-        git.asked = None;
+        // The text of a new file gives way to a patch, unless something else opened
+        // it. What is selected in the list does not matter.
+        assert_eq!(git.look_again(Some(&path)), Some((file.clone(), true)));
         git.replace(changed(&[('A', "a")]));
         assert_eq!(git.look_again(Some(&path)), Some((file.clone(), false)));
-        git.selected = None;
-        assert_eq!(git.look_again(Some(&path)), Some((file, true)));
+        git.asked = None;
+        assert_eq!(git.look_again(Some(&path)), Some((file.clone(), true)));
         assert_eq!(git.look_again(None), None);
     }
 

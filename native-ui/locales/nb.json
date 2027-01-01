@@ -2067,6 +2067,7 @@
   "The connection ended while saving. Press F5 to check the file on {}.": "Forbindelsen ble brutt under lagring. Trykk F5 for å kontrollere filen på {}.",
   "The file changed on {}. Your text is still here and not saved.": "Filen er endret på {}. Teksten din er fortsatt her og er ikke lagret.",
   "Your text was not saved. Save it again.": "Teksten din ble ikke lagret. Lagre den på nytt.",
+  "You have edited this text. This may be another line.": "Du har redigert denne teksten. Dette kan være en annen linje.",
   "Some characters of this text do not exist in {}.": "Noen tegn i denne teksten finnes ikke i {}.",
   "Files over 4 MiB cannot be saved here.": "Filer over 4 MiB kan ikke lagres her.",
   "This file is still being saved. Try again in a moment.": "Filen lagres fortsatt. Prøv igjen om et øyeblikk.",

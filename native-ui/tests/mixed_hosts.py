@@ -34,6 +34,7 @@ from flow import (
     wait,
     x,
 )
+from flow import count as pixels
 from PIL import ImageGrab
 from sessions import close_window
 from workspace import send
@@ -341,8 +342,8 @@ def promote(first, second, east):
 
     second.show("east", "Watching 1")
     x("key", "F5")
-    title(second.wid, "Watching 1 · east")
-    sleep(1)
+    # Without a connection, Reconnect is there in another color.
+    wait("Take control", lambda: pixels((255, 214, 154), (690, 16, 800, 37)) > 10)
     assert not east.controlled(1), "an observer took control by itself"
     take_control()
     title(second.wid, "Session 1 · east")

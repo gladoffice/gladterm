@@ -9,6 +9,7 @@ says which turns, calls and results there were, and its screen says when it asks
 import json
 import os
 import re
+import signal
 import subprocess as sp
 import sys
 from pathlib import Path
@@ -29,6 +30,7 @@ from gi.repository import Atspi, GLib
 BLUE = "Blue is **calm**.\n\n- 天空"
 FORM = "Tool permission requested"
 STRAY = "This must stay a draft"
+CHECKING = "Checking the foreground application…"
 WORKING, ASKS = "working", "approval"
 
 
@@ -321,7 +323,12 @@ def main(name, binary):
     settings.parent.mkdir(parents=True)
     settings.write_text(json.dumps({"ui_size": 10, "chat_size": 10}))
     with (
-        local_agent(name, binary, approval=True, script=script) as (api, _, project, _),
+        local_agent(name, binary, approval=True, script=script) as (
+            api,
+            daemon,
+            project,
+            _,
+        ),
         window(cli=[APP, "open", "--cd", project]) as wid,
     ):
         version = sp.check_output([binary, "--version"], text=True)
@@ -355,7 +362,15 @@ def main(name, binary):
                 if lines != wanted:
                     problems.append(f"{what}: {lines}\ninstead of {wanted}")
             if label == "Chat":
-                x("key", "F5")
+                # Chat starts empty and waits for the service, which shows that
+                # it reads the conversation again.
+                os.kill(daemon, signal.SIGSTOP)
+                try:
+                    x("key", "F5")
+                    wait("new Chat", lambda: find(Atspi.Role.LABEL, CHECKING))
+                finally:
+                    os.kill(daemon, signal.SIGCONT)
+                watch.until("Chat after F5", lambda _, sends: sends)
         if (project / "refused.txt").exists() or STRAY in str(requests):
             problems.append("Something was approved or sent without the user")
         if problems:

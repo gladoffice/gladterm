@@ -44,6 +44,8 @@ Local and remote tabs can share a window. Check the SSH destination in the tab t
 - The text has colors, line numbers and folding like in Editor, but nothing changes it: typing, pasting and cutting leave it alone. **Tab** moves the keyboard into the text and back. **Ctrl+C** copies what you selected. **Ctrl+F** finds text and **F3** goes to the next match. If the characters are wrong, choose another encoding above the text. **F5** goes back to the detected one.
 - **Esc** first stops what still loads, then closes the Find bar, leaves the text and closes it.
 - A file that arrives over a slow line can delay typed characters a little. **Esc** or closing the view stops it.
+- **Changes** and **History** above the list show Git of the open folder on the host. Choose a file for what changed in it since the last commit, staged or not, or a commit for its patch. A new file opens as text. A patch longer than 256 KiB is marked as a partial preview. Times are in the time zone of the host.
+- Git only reads here: it runs on the host without the programs, hooks and filters that a repository can name, and without a network. To stage, commit or switch branches, use Git in the terminal. A repository with its own filters shows only its history.
 - **Parent folder** or **Backspace** leaves the project. Links are shown but never followed, so that nothing leads out of the open folder unnoticed.
 - The list does not follow changes. Press **F5** to read it again. A hidden view loads nothing and reads again when you return to it. After a drop, what you have read stays, and **F5** also connects again.
 - If another folder takes the place of the open one, the view says that the folder no longer exists. **F5** opens the new one.

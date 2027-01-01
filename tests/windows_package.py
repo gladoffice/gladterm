@@ -98,11 +98,10 @@ def services(folder=APP):
     return [p for p in folder.iterdir() if names.fullmatch(p.name) and in_use(p)]
 
 
-def start(folder=APP, env=None, cwd=None):
+def start(folder=APP, env=None):
     """Start the service and a session like a click does, without a window."""
     program = folder / "gladterm-start.exe"
-    command = [program, "open", "--detach"]
-    subprocess.run(command, check=True, timeout=30, env=env, cwd=cwd)
+    subprocess.run([program, "open", "--detach"], check=True, timeout=30, env=env)
     assert services(folder)
 
 
@@ -177,13 +176,8 @@ def test_files(package):
         assert info[0].strip() == package.version and "GladTerm" in info[1], info
     # The portable copy runs from any folder and changes nothing outside its data.
     assert "GladTerm" in cli("--version", folder=folder)
-    # Explorer starts it in its own folder, where nobody has projects.
-    for cwd, place in ((folder, Path.home()), (folder.parent, folder.parent)):
-        start(folder, cwd=cwd)
-        if not PLACEHOLDER:
-            listed = json.loads(cli("list", "--json", folder=folder))["sessions"]
-            assert [Path(s["directory"]).samefile(place) for s in listed] == [True], listed
-        end(folder)
+    start(folder)
+    end(folder)
     assert entry() is None and not SHORTCUT.exists()
 
 

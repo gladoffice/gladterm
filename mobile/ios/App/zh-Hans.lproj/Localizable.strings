@@ -65,7 +65,7 @@
 
 "input.invalid" = "请发送不含控制字符的单行文本，最多4095字节。";
 "input.placeholder" = "单行输入，发送不含回车";
-"input.unsent" = "Not sent. Press and hold to copy.";
+"input.unsent" = "未发送。长按即可复制。";
 "input.send" = "发送";
 "input.escape" = "Esc";
 "input.interrupt" = "Ctrl+C";
@@ -98,7 +98,7 @@
 "pair.retry" = "请在电脑上重新开启共享并扫描新码。";
 
 "This session is no longer available. Go back and refresh the session list." = "会话已不可用，请返回并刷新会话列表。";
-"This terminal is busy with its output. Try again." = "This terminal is busy with its output. Try again.";
+"This terminal is busy with its output. Try again." = "终端正忙于处理输出。请重试。";
 "Return to the live screen and check the latest output before sending." = "请回到实时画面，核对最新内容后再发送。";
 "The screen changed or the terminal cannot accept input. Check it and try again." = "画面已变化或终端暂不可写，请核对后重试。";
 "Select a terminal from the session list first." = "请先在会话列表选择一个终端。";

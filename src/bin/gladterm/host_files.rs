@@ -24,7 +24,8 @@ const LONGEST_PATH: usize = 4096;
 const LONGEST_REQUEST: u64 = 64 * 1024;
 /// Names that one listing reads and sorts at most.
 const READ: usize = 100_000;
-/// A window asks again much sooner or closes the connection.
+/// A window asks again much sooner, sends spaces while an answer arrives slowly or
+/// closes the connection. Each byte starts this time again.
 const SILENCE: Duration = Duration::from_secs(60);
 
 const FOLDER: OFlags = OFlags::RDONLY

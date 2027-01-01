@@ -13,7 +13,7 @@ use super::{
     worker::{Answers, Context as Input, Drawing, Reply, Slot, Worker},
 };
 use crate::{
-    button::{SETTLE, button, colors, out_of_reach},
+    button::{SETTLE, button, colors, out_of_reach, pressable},
     i18n::{Language, msg, tr},
     overview::State as Activity,
     plugin_paths,
@@ -24,15 +24,14 @@ use crate::{
 };
 use gladterm_control::permission::Rule;
 use gpui::{
-    AccessibleAction, AnyElement, AnyWeakEntity, App, ClipboardItem, Context, Div, Entity,
-    EntityId, FontWeight, Global, MouseButton, ObjectFit, RenderImage, Role, SharedString,
-    Stateful, Task, Window, WindowId, canvas, div, prelude::*, px, rgb,
+    AnyElement, AnyWeakEntity, App, ClipboardItem, Context, Div, Entity, EntityId, FontWeight,
+    Global, MouseButton, ObjectFit, RenderImage, Role, SharedString, Stateful, Task, Window,
+    WindowId, canvas, div, prelude::*, px, rgb,
 };
 use std::{
     cell::Cell,
     collections::HashMap,
     num::NonZeroU32,
-    rc::Rc,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -1391,19 +1390,6 @@ fn run(host: &Entity<Host>, id: &str, slot: Slot, command: &Command, w: &mut Win
         answers.send(Event::result(id.as_deref(), &name, result.await));
     })
     .detach();
-}
-
-/// GPUI turns the click of a screen reader into one with the mouse on the
-/// center. A place can cut that off, and then something else is there.
-fn pressable(
-    element: Stateful<Div>,
-    act: impl Fn(&mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
-    let act = Rc::new(act);
-    let read = act.clone();
-    element
-        .on_click(move |_, w, cx| act(w, cx))
-        .on_a11y_action(AccessibleAction::Click, move |_, w, cx| read(w, cx))
 }
 
 struct Painter<'a> {

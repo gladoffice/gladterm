@@ -277,7 +277,31 @@ impl Client {
     }
 }
 
+/// Remove what a service left behind that could not clean up. Windows ends it
+/// at a sign-out, and nothing else empties this folder.
+#[cfg(windows)]
+pub fn remove_old_events(directory: &Path) {
+    for entry in directory.read_dir().into_iter().flatten().flatten() {
+        // As `Events::new` names them.
+        let name = entry.file_name();
+        let random = name.to_str().and_then(|name| name.strip_prefix("events-"));
+        let ours = random.is_some_and(|id| id.len() == 16);
+        // This fails while a service has the folder, and for one without the file.
+        if ours && File::open(entry.path().join(OWNER)).is_ok() {
+            // The next start tries again.
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// Nobody can open this file as long as its service lives.
+#[cfg(windows)]
+const OWNER: &str = "gladterm-service";
+
 pub struct Events {
+    /// Closes before the folder is removed.
+    #[cfg(windows)]
+    _owner: File,
     pub inline_cwd: Option<String>,
     pub dir: tempfile::TempDir,
     pub reader: String,
@@ -305,9 +329,18 @@ impl Events {
         #[cfg(unix)]
         dir.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
         let dir = dir.tempdir_in(directory)?;
+        #[cfg(windows)]
+        let owner = {
+            use std::os::windows::fs::OpenOptionsExt;
+            let mut file = File::options();
+            file.write(true).create_new(true).share_mode(0);
+            file.open(dir.path().join(OWNER))?
+        };
         let file = file::private(File::options().read(true).write(true).create_new(true))
             .open(dir.path().join("events.jsonl"))?;
         Ok(Self {
+            #[cfg(windows)]
+            _owner: owner,
             dir,
             reader,
             inline_cwd,
@@ -1661,6 +1694,30 @@ termios.tcsetattr(0, termios.TCSANOW, old)
         };
         let test = timeout(Duration::from_secs(20), test);
         task::LocalSet::new().run_until(test).await.unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn only_event_folders_without_a_service_are_removed() {
+        let root = tempfile::tempdir().unwrap();
+        let events = || Events::new(root.path(), "test".into(), None).unwrap();
+        let (live, mut killed) = (events(), events());
+        killed.dir.disable_cleanup(true);
+        let old = killed.dir.path().to_owned();
+        drop(killed);
+        // Another version or the user made these.
+        let others = ["events-0123456789abcdef", "windows"].map(|name| root.path().join(name));
+        for other in &others {
+            std::fs::create_dir(other).unwrap();
+        }
+        assert!(old.join("events.jsonl").exists());
+        remove_old_events(root.path());
+        assert!(!old.exists());
+        assert!(others.iter().all(|other| other.is_dir()));
+        let log = live.dir.path().join("events.jsonl");
+        assert!(log.exists());
+        drop(live);
+        assert!(!log.parent().unwrap().exists());
     }
 
     #[test]

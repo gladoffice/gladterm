@@ -1,7 +1,7 @@
 //! Folders and files on the host of an SSH session. Its paths have types of
 //! their own without a way to a `Path`, so that nothing opens them here.
-use super::{Connection, decode_reply, within};
-use futures_lite::io::AsyncReadExt;
+use super::{Connection, MAX_REPLY, decode_reply, within};
+use futures_lite::io::{AsyncBufReadExt, AsyncWriteExt};
 use gladterm_control::files::{Entry, File, Opened, PAGE, PART, Page, Part, Request, SHOWN};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Seconds for each answer. The disk of the host can be slow or gone.
+/// Seconds without a byte from the host. Its disk or the line can be gone.
 const ANSWER: u64 = 10;
 /// Bytes of a name or characters of a text from a host. Real ones are shorter.
 pub const LONGEST: usize = 4096;
@@ -104,7 +104,11 @@ pub struct Start {
 
 /// One connection and one helper on the host. Both end when this drops. Errors
 /// of the kind `Other` carry the words of the host.
-pub struct Files(Connection);
+pub struct Files {
+    connection: Connection,
+    /// When the host last heard something.
+    told: Instant,
+}
 
 fn invalid() -> io::Error {
     io::ErrorKind::InvalidData.into()
@@ -122,7 +126,10 @@ impl Files {
             #[serde(rename = "ok")]
             _ok: bool,
         }
-        let mut files = Self(Connection::open(socket).await?);
+        let mut files = Self {
+            connection: Connection::open(socket).await?,
+            told: Instant::now(),
+        };
         let _: Ready = files.ask(&Hello { op: "files" }).await?;
         let folder = folder.0.to_string();
         let opened: Opened = files.ask(&Request::Open { folder }).await?;
@@ -134,7 +141,48 @@ impl Files {
     }
 
     async fn ask<T: DeserializeOwned>(&mut self, request: &impl Serialize) -> io::Result<T> {
-        decode_reply(&self.0.ask(ANSWER, request).await?)
+        let mut message = serde_json::to_vec(request)?;
+        message.push(b'\n');
+        self.tell(&message).await?;
+        self.reply().await
+    }
+
+    async fn tell(&mut self, message: &[u8]) -> io::Result<()> {
+        within(ANSWER, self.connection.0.get_mut().write_all(message)).await?;
+        self.told = Instant::now();
+        Ok(())
+    }
+
+    /// The only wait for the host. It goes on for as long as bytes arrive. The helper
+    /// does not see them arrive and ends if it hears nothing for long, so it gets
+    /// a space, which JSON allows before the next request.
+    async fn arrived(&mut self) -> io::Result<&[u8]> {
+        within(ANSWER, async {
+            self.connection.0.fill_buf().await.map(|_| ())
+        })
+        .await?;
+        if self.told.elapsed() >= Duration::from_secs(ANSWER) {
+            self.tell(b" ").await?;
+        }
+        match self.connection.0.fill_buf().await? {
+            [] => Err(io::ErrorKind::UnexpectedEof.into()),
+            bytes => Ok(bytes),
+        }
+    }
+
+    async fn reply<T: DeserializeOwned>(&mut self) -> io::Result<T> {
+        let mut line = Vec::new();
+        while !line.ends_with(b"\n") {
+            if line.len() >= MAX_REPLY {
+                return Err(invalid());
+            }
+            let arrived = self.arrived().await?;
+            let end = arrived.iter().position(|b| *b == b'\n');
+            let read = end.map_or(arrived.len(), |end| end + 1);
+            line.extend_from_slice(&arrived[..read]);
+            self.connection.0.consume(read);
+        }
+        decode_reply(&line)
     }
 
     async fn page(&mut self, request: &Request) -> io::Result<Page> {
@@ -165,13 +213,13 @@ impl Files {
     }
 
     /// Up to `most` bytes from the start of a file, or only its first part if that
-    /// does not pass `wanted`. Tells `progress` how many have arrived.
+    /// does not pass `wanted`. Tells `progress` how many percent of them have arrived.
     pub async fn read(
         &mut self,
         path: &HostPath,
         most: usize,
         wanted: impl Fn(&[u8]) -> bool,
-        progress: impl Fn(usize),
+        progress: impl Fn(u64),
     ) -> io::Result<Start> {
         let path = path.0.clone();
         let File { size } = self.ask(&Request::Read { path, most }).await?;
@@ -189,8 +237,10 @@ impl Files {
                 waiting += 1;
                 more += 1;
             }
-            let answer = self.0.exchange(ANSWER, &next.repeat(more)).await?;
-            let part: Part = decode_reply(&answer)?;
+            if more > 0 {
+                self.tell(&next.repeat(more)).await?;
+            }
+            let part: Part = self.reply().await?;
             waiting -= 1;
             let from = bytes.len();
             // Only the last part can be short, so a file has few of them.
@@ -198,10 +248,16 @@ impl Files {
                 return Err(invalid());
             }
             let start = Instant::now();
-            bytes.resize(from + part.bytes, 0);
-            within(ANSWER, self.0.0.read_exact(&mut bytes[from..])).await?;
+            while bytes.len() < from + part.bytes {
+                let missing = from + part.bytes - bytes.len();
+                let arrived = self.arrived().await?;
+                let read = missing.min(arrived.len());
+                bytes.extend_from_slice(&arrived[..read]);
+                self.connection.0.consume(read);
+            }
             ahead = if start.elapsed() < QUICK { 4 } else { 1 };
-            progress(bytes.len());
+            // The size of a file in /proc is 0.
+            progress((bytes.len() as u64 * 100 / expected.max(1)).min(100));
             if !part.end && (from > 0 || wanted(&bytes)) {
                 continue;
             }
@@ -219,7 +275,7 @@ impl Files {
 mod tests {
     use super::*;
     use crate::wire::local;
-    use futures_lite::io::{AsyncWriteExt, BufReader};
+    use futures_lite::io::BufReader;
 
     /// A host that sends its answers without waiting for questions. It writes on
     /// its own, as a socket of macOS takes only 8 KB before someone reads. The
@@ -231,7 +287,11 @@ mod tests {
             let _ = async_io::block_on(peer.write_all(answers.as_bytes()));
             peer
         });
-        (Files(Connection(BufReader::new(client))), sender)
+        let files = Files {
+            connection: Connection(BufReader::new(client)),
+            told: Instant::now(),
+        };
+        (files, sender)
     }
 
     #[test]

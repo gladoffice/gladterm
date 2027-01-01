@@ -91,23 +91,15 @@ pub(crate) enum Wanted {
     Prompt { id: String, shown: String },
 }
 
-/// The end of a prompt that is longer than the view shows.
-const CUT: &str = " …";
-
 /// A prompt in the view with its lines. One typed in the terminal has no size limit.
-pub(crate) fn prompt_text(full: &str) -> String {
+fn prompt_text(full: &str) -> String {
     let shown = &full[..full.floor_char_boundary(MAX_TEXT)];
     let mut text = shown.replace("\r\n", "\n");
     text = text.replace(['\r', '\u{2029}'], "\n").replace('\0', " ");
     if shown.len() < full.len() {
-        text.push_str(CUT);
+        text.push_str(" …");
     }
     text
-}
-
-/// Whether `prompt_text` left something out. A break of up to three bytes became one.
-pub(crate) fn is_cut(shown: &str) -> bool {
-    shown.ends_with(CUT) && shown.len() > MAX_TEXT / 3
 }
 
 impl Entry {
@@ -1212,13 +1204,7 @@ impl EventLog {
                     if let Some(pictures) = self.pictures.get(&id) {
                         self.shown.insert(id, pictures.clone());
                     }
-                    screen.sections.push(Section {
-                        id: format!("user-{n}"),
-                        title: "You".into(),
-                        kind: SectionKind::Card,
-                        start: screen.blocks.len(),
-                        count: 1,
-                    });
+                    let start = screen.blocks.len();
                     let full = text.as_deref().unwrap_or_else(|| {
                         tr(if self.live.is_some() {
                             "Prompt sent · text kept in the sending tab"
@@ -1226,7 +1212,16 @@ impl EventLog {
                             "Sent from terminal"
                         })
                     });
-                    screen.blocks.push(paragraph(prompt_text(full), "body"));
+                    let text = prompt_text(full);
+                    let lines = text.split('\n').map(|line| paragraph(line.into(), "body"));
+                    screen.blocks.extend(lines);
+                    screen.sections.push(Section {
+                        id: format!("user-{n}"),
+                        title: "You".into(),
+                        kind: SectionKind::Card,
+                        start,
+                        count: screen.blocks.len() - start,
+                    });
                 }
                 Entry::Message {
                     serial,
@@ -1530,13 +1525,16 @@ mod tests {
             text: Some(text.into()),
         }];
         let direct = super::super::Direct::Transcript(submitted, vec![]);
+        let screen = reader.direct(direct).unwrap();
+        super::super::validate(&screen, 1).unwrap();
+        let lines: Vec<_> = screen.blocks.iter().map(|b| &*b.text).collect();
+        assert_eq!(lines, ["src/one.rs", "", "src/two.rs", "src/three.rs"]);
+        // Only a prompt can have more rows than a page.
+        let text = Some("a\n".repeat(1000));
+        let direct = super::super::Direct::Transcript(vec![Event::Submitted { text }], vec![]);
         let mut screen = reader.direct(direct).unwrap();
         super::super::validate(&screen, 1).unwrap();
-        let block = &screen.blocks[0];
-        assert_eq!(block.text, "src/one.rs\n\nsrc/two.rs\nsrc/three.rs");
-        assert_eq!(block.links.len(), 3);
-        // Any other paragraph stays one line.
-        screen.sections[0].id = "message-0".into();
+        screen.sections.last_mut().unwrap().id = "message-0".into();
         assert!(super::super::validate(&screen, 1).is_err());
     }
 
@@ -2514,7 +2512,7 @@ mod tests {
             let blocks = screen.blocks[s.start..s.start + s.count].iter();
             blocks.map(|b| b.text.as_str()).collect::<Vec<_>>()
         };
-        assert_eq!(lines(1), ["[Image #4] and [Image #7]\nsecond line"]);
+        assert_eq!(lines(1), ["[Image #4] and [Image #7]", "second line"]);
         assert_eq!(lines(3)[..2], ["Look", ""]);
         assert!(lines(3)[2].ends_with("one.png` (1 B)"));
         assert_eq!(screen.blocks[screen.sections[3].start + 2].links.len(), 1);

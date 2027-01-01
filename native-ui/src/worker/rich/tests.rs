@@ -964,45 +964,51 @@ fn the_address_of_a_markdown_link_stays_whole_with_chinese_names() {
 }
 
 #[test]
-fn a_prompt_shows_the_characters_that_the_user_wrote() {
-    let mut doc = message(&["# **hello** `x`"]);
-    assert!(Painter::default().chat(&doc)[0].display.is_some());
-    doc.sections[0].id = "user-0".into();
-    assert_eq!(Painter::default().chat(&doc), [Line::default()]);
-}
-
-#[test]
-fn a_preview_shows_the_longest_message_and_marks_a_cut() {
-    let most = crate::chat_view::MAX_MESSAGE;
-    let end = "\n```sh\nls\n```";
-    let text = "a".repeat(most - end.len()) + end;
-    let whole = super::preview(&text);
-    let lines: Vec<_> = whole.iter().map(|(block, _)| block.text.as_str()).collect();
-    assert_eq!(lines.join("\n"), text);
-    assert!(whole[2].1.code);
-    let cut = super::preview(&"a\n".repeat(most));
-    assert_eq!(cut.last().unwrap().0.text, "…");
-}
-
-#[test]
-fn only_a_prompt_with_markdown_has_a_preview_of_its_own() {
-    for plain in [
+fn a_prompt_looks_the_same_from_the_window_and_from_the_worker() {
+    let mut doc = message(&[
+        "# Plan",
+        "- **one** `two`",
         "",
-        "Please fix lines.rs\n\nand 2 * 3 in a_b_c",
-        "  indented\n#1 is open ",
+        "```sh",
+        "ls",
+        "```",
+        "| a |",
+        "|---|",
+        "| b |",
+    ]);
+    doc.sections[0].id = "user-0".into();
+    let text: Vec<_> = doc.blocks.iter().map(|b| b.text.as_str()).collect();
+    let (_, lines): (Vec<_>, Vec<_>) = super::prompt(&text.join("\n")).into_iter().unzip();
+    assert_eq!(lines, Painter::default().chat(&doc));
+    assert_eq!(lines[0].display.as_ref().unwrap().text, "Plan");
+    assert!(lines[4].code && matches!(lines[8].gutter, Some(Gutter::Table(..))));
+}
+
+#[test]
+fn typed_text_without_markdown_stays_as_it_is() {
+    for text in [
+        "",
+        "a * b and 2 * 3",
+        "#1 is open",
+        "snake_case_name in a_b_c",
+        "<tag> and <a href=\"x\">",
+        "    indented\n\tif x:\n  two",
+        "several   spaces  ",
+        "~/path ~/other",
+        "rm *.log *.txt",
+        "2026-01-01 10:00:00 [INFO] a | b -> c_d",
+        "┌──┐\n│ a│\n└──┘",
+        "a\n---\n===",
         "中文\nhttps://example.org/a_b",
         // This fence never ends.
         "```sh\nls",
     ] {
-        assert!(!super::has_markdown(plain), "{plain}");
-    }
-    for markdown in [
-        "# Plan",
-        "Use `ls`",
-        "a\n- b",
-        "```sh\nls\n```",
-        "| a |\n|---|\n| b |",
-    ] {
-        assert!(super::has_markdown(markdown), "{markdown}");
+        let lines = super::prompt(text);
+        assert!(
+            lines.iter().all(|(_, line)| *line == Line::default()),
+            "{text}"
+        );
+        let shown: Vec<_> = lines.iter().map(|(block, _)| &*block.text).collect();
+        assert_eq!(shown.join("\n"), text);
     }
 }

@@ -2,7 +2,7 @@
 //! a collapsed section contributes no body rows to selection, copy or quote.
 use crate::worker::rich::{Gutter, Line};
 use gladterm_plugin::{Block, Section, SectionKind};
-use std::{cell::OnceCell, collections::HashMap, rc::Rc};
+use std::{collections::HashMap, rc::Rc};
 
 #[derive(Clone, Copy)]
 pub(super) enum Row {
@@ -20,18 +20,12 @@ pub(super) struct Layout {
     pub hidden: usize,
     views: Vec<View>,
     lines: Rc<[Line]>,
-    /// The document has this many blocks. Higher numbers are lines of `Preview`.
-    count: usize,
+    /// The sections that do not look like their source.
+    formatted: Vec<bool>,
     rows: Vec<Row>,
-    /// The first block of each preview and its message, in order.
-    previews: Vec<(usize, usize)>,
     /// How many code lines are below the header of a fence.
     code: HashMap<usize, usize>,
 }
-
-/// The lines of a message of the user as Markdown. The document holds only what
-/// was typed, as one block.
-pub(super) type Preview = Rc<[(Block, Line)]>;
 
 fn same_view(before: &Section, after: &Section) -> bool {
     before.kind == after.kind && before.title == after.title && before.count == after.count
@@ -61,27 +55,25 @@ fn hash(blocks: &[Block]) -> u64 {
 
 /// Note the length of each fence below its header. The opener and the closing line
 /// have several spellings, so follow what the parser marked.
-fn count_code<'a>(
-    code: &mut HashMap<usize, usize>,
-    first: usize,
-    lines: impl Iterator<Item = &'a Line>,
-) {
+fn count_code(lines: &[Line]) -> HashMap<usize, usize> {
+    let mut code = HashMap::new();
     let mut below = 0;
-    let mut header = first;
+    let mut header = 0;
     let mut note = |header, below| {
         if below > 0 {
             code.insert(header, below);
         }
     };
-    for (i, line) in lines.enumerate() {
+    for (i, line) in lines.iter().enumerate() {
         if line.code {
             below += 1;
         } else {
             note(header, std::mem::take(&mut below));
-            header = first + i;
+            header = i;
         }
     }
     note(header, below);
+    code
 }
 
 fn is_work(section: &Section) -> bool {
@@ -104,11 +96,6 @@ struct View {
     folded: bool,
     // Diff sections can omit unchanged rows. Markdown cards can show source.
     alternate: bool,
-    /// What a message of the user shows instead of its source.
-    preview: Option<Preview>,
-    /// Whether the text of the user looks different as Markdown, once its buttons
-    /// were needed. It stays with the same text, as the rest of the view does.
-    markdown: OnceCell<bool>,
 }
 
 impl View {
@@ -201,15 +188,16 @@ impl Layout {
 
     fn build(&mut self, len: usize) {
         self.rows.clear();
-        self.count = len;
-        self.previews.clear();
-        self.code.clear();
-        count_code(&mut self.code, 0, self.lines.iter());
+        self.code = count_code(&self.lines);
+        let formatted = self.sections.iter().map(|s| {
+            let lines = self.lines.get(s.start..s.start + s.count);
+            lines.is_some_and(|lines| lines.iter().any(|line| *line != Line::default()))
+        });
+        self.formatted = formatted.collect();
         if self.sections.is_empty() {
             return;
         }
         let mut next = 0;
-        let mut previews = len;
         for (index, s) in self.sections.iter().enumerate() {
             self.rows.extend((next..s.start).map(|block| Row::Text {
                 block,
@@ -218,22 +206,7 @@ impl Layout {
             self.rows.push(Row::Header(index));
             next = s.start + s.count;
             let view = &self.views[index];
-            if let Some(preview) = &view.preview {
-                let blocks = previews..previews + preview.len();
-                self.previews.push((previews, index));
-                count_code(
-                    &mut self.code,
-                    previews,
-                    preview.iter().map(|(_, line)| line),
-                );
-                previews = blocks.end;
-                if !view.folded {
-                    self.rows.extend(blocks.map(|block| Row::Text {
-                        block,
-                        section: Some(index),
-                    }));
-                }
-            } else if !view.folded {
+            if !view.folded {
                 for block in s.start..next {
                     if view.alternate
                         && s.kind == SectionKind::Diff
@@ -296,13 +269,8 @@ impl Layout {
     /// counts for more than it shows, but never for the other half.
     pub fn on_last_page(&self, blocks: &[Block], row: usize) -> bool {
         let first = match self.row(row) {
-            Row::Text { block, .. } if block < self.count => block,
-            Row::Header(section)
-            | Row::Text {
-                section: Some(section),
-                ..
-            } => self.sections[section].start,
             Row::Text { block, .. } => block,
+            Row::Header(section) => self.sections[section].start,
         };
         let rest = &blocks[first..];
         let size: usize = rest.iter().map(|b| b.text.len() + 1).sum();
@@ -328,7 +296,7 @@ impl Layout {
     fn source<'a>(&'a self, blocks: &'a [Block], row: usize) -> &'a str {
         match self.rows[row] {
             Row::Header(_) => "",
-            Row::Text { block, .. } => &self.block(blocks, block).text,
+            Row::Text { block, .. } => &blocks[block].text,
         }
     }
 
@@ -396,51 +364,15 @@ impl Layout {
         self.views[index].alternate
     }
 
-    /// Whether a message has another view to switch to.
-    pub fn has_views(&self, blocks: &[Block], index: usize) -> bool {
-        let (section, view) = (&self.sections[index], &self.views[index]);
-        let markdown = || {
-            let text = &blocks[section.start].text;
-            // The preview shows more of a cut one.
-            crate::worker::is_cut(text) || crate::worker::rich::has_markdown(text)
-        };
-        section.id.starts_with("message-")
-            || section.id.starts_with("user-")
-                && (view.alternate || *view.markdown.get_or_init(markdown))
-    }
-
-    /// Whether a Markdown card shows its source as code.
-    pub fn raw(&self, index: usize) -> bool {
-        self.views[index].alternate && self.views[index].preview.is_none()
-    }
-
-    fn preview(&self, block: usize) -> Option<&(Block, Line)> {
-        let after = self.previews.partition_point(|(start, _)| *start <= block);
-        let (start, section) = self.previews[after.checked_sub(1)?];
-        self.views[section].preview.as_ref()?.get(block - start)
-    }
-
-    /// A block of the document or of a preview.
-    pub fn block<'a>(&'a self, blocks: &'a [Block], block: usize) -> &'a Block {
-        self.preview(block)
-            .map_or_else(|| &blocks[block], |(block, _)| block)
-    }
-
-    /// The blocks that an open message shows.
-    pub fn shown(&self, section: usize) -> std::ops::Range<usize> {
-        let s = &self.sections[section];
-        let Some(preview) = &self.views[section].preview else {
-            return s.start..s.start + s.count;
-        };
-        let at = self.previews.binary_search_by_key(&section, |(_, i)| *i);
-        let (start, _) = self.previews[at.unwrap()];
-        start..start + preview.len()
+    /// Whether a message can show its source instead.
+    pub fn has_source(&self, index: usize) -> bool {
+        let said = ["message-", "user-"];
+        let id = &self.sections[index].id;
+        (self.formatted[index] || self.views[index].alternate)
+            && said.iter().any(|said| id.starts_with(said))
     }
 
     pub fn line(&self, block: usize, section: Option<usize>) -> Option<&Line> {
-        if let Some((_, line)) = self.preview(block) {
-            return Some(line);
-        }
         if section.is_some_and(|s| {
             matches!(
                 self.sections[s].kind,
@@ -464,7 +396,7 @@ impl Layout {
         Some(
             self.line(block, section)
                 .and_then(|line| line.display.as_deref())
-                .unwrap_or_else(|| self.block(blocks, block)),
+                .unwrap_or(&blocks[block]),
         )
     }
 
@@ -475,14 +407,6 @@ impl Layout {
 
     pub fn switch_view(&mut self, index: usize, len: usize) {
         self.views[index].alternate ^= true;
-        self.views[index].preview = None;
-        self.build(len);
-    }
-
-    /// Show a message of the user as Markdown.
-    pub fn show_preview(&mut self, index: usize, preview: Preview, len: usize) {
-        self.views[index].alternate = true;
-        self.views[index].preview = Some(preview);
         self.build(len);
     }
 }
@@ -524,39 +448,6 @@ mod tests {
     }
 
     #[test]
-    fn previews_keep_their_lines_and_fences_apart() {
-        let block = |text: &str| Block {
-            text: text.into(),
-            style: "body".into(),
-            links: vec![],
-        };
-        let section = |i: usize| Section {
-            id: format!("user-{i}"),
-            title: "You".into(),
-            kind: SectionKind::Card,
-            start: i,
-            count: 1,
-        };
-        let code = format!("```rust\n{}```", "let a = 1;\n".repeat(2000));
-        let blocks = [block("**one**\ntwo"), block("plain"), block(&code)];
-        let sections = (0..3).map(section).collect();
-        let lines = vec![Line::default(); 3];
-        let mut layout = Layout::default().project(&[], &blocks, sections, lines);
-        // In the order of the messages, whichever opened first.
-        for i in [2, 0] {
-            layout.show_preview(i, crate::worker::rich::preview(&blocks[i].text), 3);
-        }
-        assert_eq!((layout.shown(0), layout.shown(1)), (3..5, 1..2));
-        let shown = layout.shown(2);
-        assert_eq!(shown.start, 5);
-        assert_eq!(layout.block(&blocks, 4).text, "two");
-        assert_eq!(layout.block(&blocks, 5).text, "```rust");
-        assert_eq!(layout.code_below(4), 0);
-        assert!(layout.code_below(5) >= 2000);
-        assert_eq!(layout.code_below(6), 0);
-    }
-
-    #[test]
     fn filtering_keeps_new_and_old_lines_and_resets_on_edit() {
         let mut blocks = ["@@ -1,2 +1,2 @@", " context", "-old", "+new"].map(|text| Block {
             text: text.into(),
@@ -588,101 +479,35 @@ mod tests {
     }
 
     #[test]
-    fn a_message_of_the_user_shows_its_markdown_on_request() {
-        let block = |text: &str| Block {
-            text: text.into(),
-            style: "body".into(),
-            links: vec![],
-        };
-        let section = |id: &str, start| Section {
-            id: id.into(),
-            title: "Title".into(),
-            kind: SectionKind::Card,
-            start,
-            count: 1,
-        };
-        let typed = "# Plan\n- **one**\n```sh\nls\npwd\n```";
-        let blocks = [block(typed), block("Done"), block("| a |\n|---|\n| b |")];
-        let sections = vec![
-            section("user-0", 0),
-            section("message-1", 1),
-            section("user-1", 2),
-        ];
-        let lines = || vec![Line::default(); 3];
-        let mut layout = Layout::default().project(&[], &blocks, sections.clone(), lines());
-        for i in [2, 0] {
-            let preview = crate::worker::rich::preview(&blocks[i].text);
-            layout.show_preview(i, preview, blocks.len());
+    fn every_message_with_markdown_can_show_its_source() {
+        use crate::worker::rich;
+        let ids = ["user-0", "message-1", "user-2", "message-3"];
+        let texts = ["# Plan\n- **one**", "Use `ls`", "Plain\n#1", "Done"];
+        let (mut blocks, mut lines, mut sections) = (vec![], vec![], vec![]);
+        for (id, text) in ids.into_iter().zip(texts) {
+            let (start, rows) = (blocks.len(), rich::prompt(text));
+            sections.push(Section {
+                id: id.into(),
+                title: "Title".into(),
+                kind: SectionKind::Card,
+                start,
+                count: rows.len(),
+            });
+            for (block, line) in rows {
+                blocks.push(block);
+                lines.push(line);
+            }
         }
+        let mut layout = Layout::default().project(&[], &blocks, sections, lines);
+        let sources = |layout: &Layout| [0, 1, 2, 3].map(|i| layout.has_source(i));
+        assert_eq!(sources(&layout), [true, true, false, false]);
         let text = |layout: &Layout, row| layout.visible(&blocks, row).unwrap().text.clone();
-        assert_eq!(layout.len(3), 3 + 6 + 1 + 3);
         assert_eq!(text(&layout, 1), "Plan");
         assert_eq!(text(&layout, 2), "•  one");
-        assert_eq!(layout.shown(0), 3..9);
-        assert_eq!(layout.shown(1), 1..2);
-        assert_eq!(layout.shown(2), 9..12);
-        assert_eq!(layout.code_below(5), 2);
-        assert_eq!(text(&layout, 8 + 2), "a");
-        assert!(layout.alternate(0) && !layout.raw(0));
-        // The next message leaves the previews as they are.
-        let mut more = blocks.to_vec();
-        more.push(block("Next"));
-        let mut next = sections;
-        next.push(section("message-2", 3));
-        let layout = layout.project(&blocks, &more, next, vec![Line::default(); 4]);
-        assert_eq!(layout.visible(&more, 1).unwrap().text, "Plan");
-        assert_eq!(layout.shown(2), 10..13);
-        // Without them the text is there as it was typed.
-        let mut layout = layout;
-        layout.switch_view(0, 4);
-        assert_eq!(layout.visible(&more, 1).unwrap().text, typed);
-        assert_eq!(layout.shown(2), 4..7);
-    }
-
-    #[test]
-    fn a_prompt_has_a_view_button_for_markdown_a_cut_or_the_way_back() {
-        let block = |text: &str| Block {
-            text: text.into(),
-            style: "body".into(),
-            links: vec![],
-        };
-        let cut = crate::worker::prompt_text(&("a".repeat(65000) + "\n# Plan"));
-        let blocks = ["Plain", "# Plan", &cut].map(block);
-        let sections: Vec<_> = (0..3)
-            .map(|i| Section {
-                id: format!("user-{i}"),
-                title: "You".into(),
-                kind: SectionKind::Card,
-                start: i,
-                count: 1,
-            })
-            .collect();
-        let load = |layout: &Layout, blocks: &[Block]| {
-            layout.project(blocks, blocks, sections.clone(), vec![Line::default(); 3])
-        };
-        let mut layout = load(&Layout::default(), &blocks);
-        // Nothing is formatted before its buttons are needed.
-        assert!(
-            layout
-                .views
-                .iter()
-                .all(|view| view.markdown.get().is_none())
-        );
-        assert_eq!(
-            [0, 1, 2].map(|i| layout.has_views(&blocks, i)),
-            [false, true, true]
-        );
-        // The same text keeps the answer, also after a return to the tab.
-        let known = |layout: &Layout| layout.views.iter().filter_map(|v| v.markdown.get()).count();
-        assert_eq!(known(&load(&layout, &blocks)), 3);
-        let mut back = load(&Layout::default(), &blocks);
-        back.restore_views(&blocks, &layout.kept_views(&blocks));
-        assert_eq!(known(&back), 3);
-        // A late preview can meet other text.
-        layout.show_preview(0, crate::worker::rich::preview("# Plan"), 3);
-        assert!(layout.has_views(&blocks, 0));
-        layout.switch_view(0, 3);
-        assert!(!layout.has_views(&blocks, 0));
+        layout.switch_view(0, blocks.len());
+        assert_eq!(text(&layout, 1), "# Plan");
+        assert_eq!(text(&layout, 2), "- **one**");
+        assert_eq!(sources(&layout), [true, true, false, false]);
     }
 
     #[test]

@@ -2,14 +2,18 @@
 //! the queue in Terminal doesn't undo that hook or change its ordinal.
 use super::{Chat, Client, Context, Conversation, Detector, Duration, Harness};
 use crate::{
+    i18n::msg,
     platform::transcript::{QueueBookmark, QueueResult},
     wire::Frame,
+    worker::rich,
 };
+use gladterm_plugin::Block;
 
 pub(super) struct Sent {
     pub index: usize,
     pub text: String,
-    pub links: Vec<gladterm_plugin::Link>,
+    /// Its lines in Chat, formatted once.
+    pub shown: Vec<(Block, rich::Line)>,
     pub bookmark: Option<QueueBookmark>,
     pub withdrawn: bool,
     /// The last list of Codex that could be read shows it.
@@ -53,6 +57,9 @@ impl Scan {
                 {
                     sent.bookmark = None;
                     sent.withdrawn = result == QueueResult::Withdrawn;
+                    if sent.withdrawn {
+                        sent.shown = rich::prompt(&msg("Not sent   ·   {}", &[&sent.text]));
+                    }
                 }
             }
         }

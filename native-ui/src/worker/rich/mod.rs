@@ -199,7 +199,9 @@ impl Painter {
                 }
                 SectionKind::Diff => diff::decorate(blocks, &mut lines[start..end]),
                 SectionKind::Card
-                    if section.id.starts_with("message-")
+                    if ["message-", "user-"]
+                        .iter()
+                        .any(|said| section.id.starts_with(said))
                         || section.id.starts_with(super::PLAN) =>
                 {
                     let cached = previous
@@ -223,8 +225,6 @@ impl Painter {
                     };
                     self.messages.insert(section.id.clone(), entry);
                 }
-                // The programs show a prompt as the user wrote it.
-                SectionKind::Card if section.id.starts_with("user-") => {}
                 SectionKind::Card | SectionKind::Activity { .. } => {
                     self.prose(doc, start..end, &mut lines)
                 }
@@ -305,33 +305,21 @@ impl Painter {
     }
 }
 
-/// Format a prompt like a reply. The document has it as the user wrote it. One
-/// typed in the terminal has no size limit, so the end of a longer one is marked.
-pub fn preview(text: &str) -> std::rc::Rc<[(Block, Line)]> {
-    let shown = &text[..text.floor_char_boundary(crate::chat_view::MAX_MESSAGE)];
-    let cut = (shown.len() < text.len()).then_some("…");
-    let blocks: Vec<_> = shown
-        .lines()
-        .chain(cut)
-        .map(|line| super::paragraph(line.into(), "body"))
-        .collect();
-    let mut lines = Vec::new();
-    let mut painter = Painter::default();
-    let doc = Screen {
-        blocks,
+/// The lines of a prompt that only the window knows, as `chat` would show them.
+pub fn prompt(text: &str) -> Vec<(Block, Line)> {
+    let blocks = text
+        .split('\n')
+        .map(|line| super::paragraph(line.into(), "body"));
+    let mut doc = Screen {
+        blocks: blocks.collect(),
         ..Screen::default()
     };
-    painter.prose(&doc, 0..doc.blocks.len(), &mut lines);
+    super::limit_links(&mut doc, 1);
+    let mut lines = Vec::new();
+    Painter::default().prose(&doc, 0..doc.blocks.len(), &mut lines);
     lines.resize_with(doc.blocks.len(), Line::default);
     markdown::tables(&doc.blocks, &mut lines);
     doc.blocks.into_iter().zip(lines).collect()
-}
-
-/// Whether the preview of a prompt looks different from what the user typed.
-pub fn has_markdown(text: &str) -> bool {
-    preview(text)
-        .iter()
-        .any(|(_, line)| *line != Line::default())
 }
 
 #[cfg(test)]

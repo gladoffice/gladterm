@@ -131,7 +131,8 @@ fn split_queue<'a>(
     let mut rest = Vec::new();
     for text in queue.iter().rev() {
         let card = sections.iter().enumerate().rev().find(|(i, s)| {
-            s.id.starts_with("user-") && blocks[s.start].text == *text && !cards.contains(i)
+            let lines = blocks[s.start..s.start + s.count].iter().map(|b| &*b.text);
+            s.id.starts_with("user-") && !cards.contains(i) && lines.eq(text.split('\n'))
         });
         match card {
             Some((i, _)) => cards.push(i),
@@ -233,11 +234,10 @@ impl ChatView {
     /// The width of a short message without lists, code or tables. Others take
     /// all the room.
     fn short_width(&self, section: usize, window: &Window, prefs: &Preferences) -> Option<Pixels> {
-        let shown = self.layout.shown(section);
-        let blocks = shown.clone().take(21);
-        let blocks = blocks.map(|i| (i, self.layout.block(&self.blocks, i)));
+        let s = &self.layout.sections[section];
+        let blocks = (s.start..s.start + s.count.min(21)).map(|i| (i, &self.blocks[i]));
         let size: usize = blocks.clone().map(|(_, b)| b.text.len()).sum();
-        if shown.len() > 20 || size > 600 || self.layout.raw(section) {
+        if s.count > 20 || size > 600 || self.layout.alternate(section) {
             return None;
         }
         let pictures = self.section_pictures(section).len();
@@ -269,19 +269,14 @@ impl ChatView {
             };
             let size = px(f32::from(prefs.chat_size));
             let system = window.text_system();
-            let links = super::buttons::links(block, false);
-            let mut start = 0;
-            // A message of the user is one block with all of its lines.
-            for text in block.text.split('\n') {
-                let len = text.len();
-                let run = gpui::TextRun { len, ..run.clone() };
-                let text = system.layout_line(text, size, &[run], None).width;
-                // Each link has a button to copy it.
-                let line = start..=start + len;
-                let buttons = links.iter().filter(|link| line.contains(&link.start));
-                widest = widest.max(text + px(30.) * buttons.count() as f32);
-                start += len + 1;
-            }
+            let run = gpui::TextRun {
+                len: block.text.len(),
+                ..run
+            };
+            let text = system.layout_line(&block.text, size, &[run], None).width;
+            // Each link has a button to copy it.
+            let buttons = super::buttons::links(block, false).len();
+            widest = widest.max(text + px(30.) * buttons as f32);
         }
         // The padding of the row and of the bubble, and room for rounding.
         Some(widest.ceil() + px(24. + 16. + 2.))
@@ -504,8 +499,8 @@ impl ChatView {
         for control in self.header_controls(index).into_iter().skip(1) {
             let switched = control == Control::View && self.layout.alternate(index);
             let label = match control {
-                Control::View if switched == user => "Source",
-                Control::View => "Preview",
+                Control::View if switched => "Preview",
+                Control::View => "Source",
                 Control::Quote => "Quote",
                 _ => "Copy",
             };
@@ -722,9 +717,6 @@ impl ChatView {
             .text_color(rgb(surface.ink(0xdce3ee)));
         let user = s.id.starts_with("user-");
         let row = row.when(user, |s| s.text_color(rgb(theme.message.ink(0xe4efff))));
-        if user && !self.layout.alternate(section) {
-            return row;
-        }
         if s.id.starts_with(crate::worker::notice::ID) {
             return row.text_color(rgb(surface.ink(0xa9bbd1)));
         }
@@ -752,7 +744,7 @@ impl ChatView {
                     0xb4c7df
                 })));
         }
-        if gutter.is_some() || self.layout.raw(section) {
+        if gutter.is_some() || self.layout.alternate(section) {
             return row
                 .bg(rgb(gutter
                     .and_then(super::sections::diff_background)
@@ -764,8 +756,9 @@ impl ChatView {
                 .min_h(px(24.));
         }
         // The parser hides the closing line of a fence, however it is written.
-        let text = &self.layout.block(&self.blocks, index).text;
-        let closing = text == "```"
+        let text = &self.blocks[index].text;
+        // The user can write one without a fence.
+        let closing = !user && text == "```"
             || self
                 .layout
                 .line(index, Some(section))

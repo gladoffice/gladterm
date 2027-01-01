@@ -633,7 +633,7 @@ impl Client {
                 };
                 let result = this.update_in(cx, |this, window, cx| match update {
                     Ok((update, revision, chat_channel, approval)) => {
-                        let Update { reply, lines,  conversation, profile, live, .. } = update;
+                        let Update { reply, mut lines, mut edits, conversation, profile, live, .. } = update;
                         let mut doc=reply;
                         let Mode::Chat(Projection::Events {
                             review,
@@ -691,7 +691,8 @@ impl Client {
                                 apply(chat);
                             }
                             // Confirm a delivered prompt before leaving Chat.
-                            this.receive_chat(state, &mut doc, cx);
+                            let sent = (&mut doc, &mut lines, &mut edits);
+                            this.receive_chat(state, sent, cx);
                             this.settle_permission(window, cx);
                             this.look_again();
                             this.sync_form(window, cx);
@@ -714,7 +715,7 @@ impl Client {
                         let hidden = conversation.map_or(0, |state| state.hidden);
                         this.conversation.set_pictures(update.pictures);
                         this.conversation.document(
-                            doc.blocks, doc.sections, lines, hidden, edit_source, update.edits,
+                            doc.blocks, doc.sections, lines, hidden, edit_source, edits,
                         );
                         this.resume_jump(window, cx);
                         if initial && this.in_chat() {

@@ -5,11 +5,7 @@ pub mod acp;
 mod agent;
 #[path = "../../shared/opencode.rs"]
 mod opencode;
-#[cfg(test)]
-pub(crate) use agent::prompt_text;
-pub(crate) use agent::{
-    ANSWERS, MAX_TEXT, PLAN, Pictures, Wanted, calls, is_cut, notice, summary, tasks,
-};
+pub(crate) use agent::{ANSWERS, MAX_TEXT, PLAN, Pictures, Wanted, calls, notice, summary, tasks};
 #[path = "worker/hooks.rs"]
 mod hooks;
 #[path = "lua.rs"]
@@ -73,7 +69,7 @@ pub(crate) const BUSY: &str = "Chat busy. Check the latest message and try again
 
 use gladterm_plugin::Link;
 mod links;
-pub(crate) use links::{after_drive, archive, chat_path, detect as chat_links, location_suffix};
+pub(crate) use links::{after_drive, archive, chat_path, location_suffix};
 
 pub(crate) fn limit_links(screen: &mut Screen, pages: usize) {
     // Keep the most recent links actionable and leave older items readable.
@@ -137,26 +133,28 @@ fn validate(document: &Screen, pages: usize) -> Result<(), String> {
     };
     // Listed calls have their own limit. See EventLog::trim.
     let calls = within(calls::ID);
-    // A prompt is one paragraph with the lines of the user.
+    // A prompt counts as one row, so that a pasted log takes no replies away.
     let prompts = within("user-");
     let mut height = Height::default();
-    for (block, _) in blocks.iter().zip(&calls).filter(|(_, call)| !**call) {
-        height.add(&block.text);
+    for ((block, call), prompt) in blocks.iter().zip(&calls).zip(prompts) {
+        if !call && !prompt {
+            height.add(&block.text);
+        }
     }
-    if height.rows() > MAX_BLOCKS * pages || blocks.len() - height.lines > agent::MAX_ENTRIES {
+    let listed = calls.iter().filter(|call| **call).count();
+    if height.rows() > MAX_BLOCKS * pages || listed > agent::MAX_ENTRIES {
         return Err("Plugin returned more than 200 paragraphs".into());
     }
     let mut size = 0;
     let mut buttons = 0;
-    for ((block, call), prompt) in blocks.iter().zip(calls).zip(prompts) {
+    for (block, call) in blocks.iter().zip(calls) {
         let n = block.text.chars().count();
         if !call {
             size += n;
         }
         if size > 65536 * pages
             || call && n > calls::LINE
-            || block.text.contains(['\0', '\r', '\u{2029}'])
-            || !prompt && block.text.contains('\n')
+            || block.text.contains(['\0', '\r', '\n', '\u{2029}'])
             || !rules::valid_style(&block.style)
         {
             return Err("Invalid plugin paragraph, style or document size".into());

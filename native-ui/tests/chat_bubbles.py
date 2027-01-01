@@ -8,7 +8,7 @@ import classic
 from automation import APP
 from crash import window
 from editor import clipboard, set_clipboard
-from flow import ROOT, click, count, screen, wait, x
+from flow import ROOT, capture, click, count, screen, wait, x
 from hosts import local_service
 from workspace import send
 
@@ -107,7 +107,7 @@ def hover(bubble, inside=True):
 
 def buttons(bubble, right, always, side=None, markdown=True):
     """The buttons beside the name. Nothing else moves with them. Only Markdown has a
-    button for its other view."""
+    button for its source."""
     number = 3 if markdown else 2
     hover(bubble, False)
     rest = name_row(bubble)
@@ -168,7 +168,7 @@ def exercise(name):
         assert done[0] < 30 and done[1] < 200, done
         for left, end, *_ in (question, thanks):
             assert end > 900 if right else left < 30, (left, end)
-    buttons(done, False, always, done[1] if wide else None)
+    buttons(done, False, always, done[1] if wide else None, markdown=False)
     (copy, _), y = buttons(thanks, right, always, markdown=False)
     if not always:
         # The first tap of a finger only shows the buttons, the second one copies.
@@ -202,7 +202,7 @@ def exercise(name):
 
 
 def markdown():
-    """A message of the user shows its Markdown only on request."""
+    """Each message shows its Markdown formatted. A button shows the source."""
     wait("Chat open", ready)
     typed = "# Plan\n- **one** `two`\n\n```sh\nls\n```"
     for line in typed.split("\n"):
@@ -211,18 +211,21 @@ def markdown():
     x("key", "BackSpace", "Return")
     wait("reply", replied)
     x("sleep", 0.5)
-    [plain] = spans(classic.MESSAGE)
-    [view, copy, _], y = buttons(plain, True, False)
-    hover(plain)
-    click(view, y)
-    wait("another height", lambda: spans(classic.MESSAGE)[0][2] != plain[2])
-    x("sleep", 0.3)
-    screen().save(ROOT / "native-ui/target/chat-bubbles-preview.png")
     shown = spans(classic.MESSAGE)[0]
-    # The buttons stay while the message shows its Markdown.
-    row = name_row(shown)
-    view, copy = (sum(group) // 2 for group in row[:2])
-    y = shown[3] - 22
+    # A heading and a list take the whole width, and the code is dark.
+    assert shown[1] - shown[0] > 700, shown
+    assert spans(classic.MESSAGE)[1:], "the code has no color of its own"
+    capture("onerule-formatted")
+    [view, copy, _], y = buttons(shown, True, False)
+    hover(shown)
+    click(view, y)
+
+    def source():
+        """Only the edge of the bubble has its color around the dark source."""
+        return spans(classic.MESSAGE)[0][2] < 20
+
+    wait("the source", source)
+    capture("onerule-source")
     click(copy, y)
     wait("the original text", lambda: clipboard() == typed)
     # The next message and its reply change nothing above them.
@@ -230,9 +233,10 @@ def markdown():
     # Only this one is short. The first reply has the whole width.
     wait("the next reply", lambda: (found := replied()) and found[-1][1] < 200)
     x("mousemove", 500, 400, "click", "--repeat", 20, 4)
-    wait("the same preview", lambda: spans(classic.MESSAGE)[0] == shown)
+    wait("the top", lambda: spans(classic.MESSAGE)[0][3] == shown[3])
+    assert source()
     click(view, y)
-    wait("typed text again", lambda: spans(classic.MESSAGE)[0][2:] == plain[2:])
+    wait("formatted again", lambda: spans(classic.MESSAGE)[0] == shown)
 
 
 def working():

@@ -12,10 +12,16 @@ use std::{env, fs, io::Write, path::PathBuf};
 const HEAD: &str = "---
 name: gladterm
 ";
+/// In every version of this skill. Another one can have the same name.
+const OWN: &str = "Everything the user can do in the window has a command.";
 const TEXT: &str = include_str!("skill.md");
 
 /// An installed copy outlives this program, so it uses the variable.
 const VARIABLE: &str = "\"$GLADTERM_CLI\"";
+
+fn is_own(installed: &str) -> bool {
+    installed.starts_with(HEAD) && installed.contains(OWN)
+}
 
 fn text(program: &str) -> String {
     TEXT.replace("PROGRAM", program)
@@ -88,7 +94,7 @@ fn install_at(harness: Harness) -> Result<PathBuf, Failure> {
     let dir = config.join("skills/gladterm");
     let path = dir.join("SKILL.md");
     match fs::read_to_string(&path) {
-        Ok(old) if !old.starts_with(HEAD) => {
+        Ok(old) if !is_own(&old) => {
             return Err(Failure::new(
                 Code::Failed,
                 format!("{} is another skill. Move it first.", path.display()),
@@ -107,6 +113,17 @@ fn install_at(harness: Harness) -> Result<PathBuf, Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_copy_of_this_skill_is_replaced() {
+        assert!(is_own(&text(VARIABLE)));
+        // The start of the copy that alpha.1 installed.
+        let alpha = "---\nname: gladterm\ndescription: Control and customize\n---\n\n# GladTerm\n\n\
+            Everything the user can do in the window has a command. Start here:\n";
+        assert!(is_own(alpha));
+        let other = "---\nname: gladterm\ndescription: My notes on GladTerm\n---\n\n# GladTerm\n";
+        assert!(!is_own(other) && !is_own("mine"));
+    }
 
     #[test]
     fn the_text_names_the_program_and_stays_short() {

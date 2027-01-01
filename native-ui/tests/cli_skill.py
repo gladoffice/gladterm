@@ -45,9 +45,10 @@ def exercise(cli):
     # Another skill with this name stays.
     other = HOME / ".codex/skills/gladterm/SKILL.md"
     other.parent.mkdir(parents=True)
-    other.write_text("mine")
-    assert "another skill" in cli.fails(1, "skill", "--install", "codex")
-    assert other.read_text() == "mine"
+    for mine in "mine", "---\nname: gladterm\ndescription: My notes\n---\n":
+        other.write_text(mine)
+        assert "another skill" in cli.fails(1, "skill", "--install", "codex")
+        assert other.read_text() == mine
 
     # The variable names this command line in every terminal.
     shell = agent.dir / "variable"

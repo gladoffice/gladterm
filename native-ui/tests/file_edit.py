@@ -1581,6 +1581,7 @@ class FileEdit(ProjectDesktop):
                     for (_, old), (_, new) in zip(changed, addresses(), strict=True)
                 ),
             )
+            at_rest()
             self.assertEqual(screen().crop(code), original)
             self.assertEqual(screen().crop((588, 840, 933, 865)), footer)
             saved = json.loads(config.read_text())

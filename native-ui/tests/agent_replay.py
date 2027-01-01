@@ -313,7 +313,7 @@ def main(name, binary):
 
     def script(messages):
         requests.append(str(messages))
-        sleep(1.5)  # Longer than a sample takes on a slow computer.
+        sleep(3)  # A sample took up to 1.2 seconds on a busy computer.
         return replies.pop(0) if replies else ("An unexpected request.", None)
 
     # Small text keeps more of the conversation in view.

@@ -199,7 +199,14 @@ impl Files {
             }
             let start = Instant::now();
             bytes.resize(from + part.bytes, 0);
-            within(ANSWER, self.0.0.read_exact(&mut bytes[from..])).await?;
+            // A slow line can need longer for a part. Give up only once it stops.
+            let mut at = from;
+            while at < bytes.len() {
+                match within(ANSWER, self.0.0.read(&mut bytes[at..])).await? {
+                    0 => return Err(io::ErrorKind::UnexpectedEof.into()),
+                    read => at += read,
+                }
+            }
             ahead = if start.elapsed() < QUICK { 4 } else { 1 };
             progress(bytes.len());
             if !part.end && (from > 0 || wanted(&bytes)) {
@@ -278,6 +285,27 @@ mod tests {
         assert!(whole.bytes == b"b" && !whole.partial);
         let more = read(&format!("{{\"size\":99999}}\n{last}\nb")).unwrap();
         assert!(more.partial);
+    }
+
+    #[test]
+    fn a_slow_part_goes_on_while_bytes_arrive() {
+        let (client, mut peer) = local::pair().unwrap();
+        let sender = std::thread::spawn(move || {
+            async_io::block_on(async {
+                let head = b"{\"size\":6}\n{\"bytes\":6,\"end\":true}\n";
+                peer.write_all(head).await.unwrap();
+                for _ in 0..6 {
+                    std::thread::sleep(Duration::from_secs(ANSWER) / 5);
+                    peer.write_all(b"a").await.unwrap();
+                }
+            });
+            peer
+        });
+        let mut files = Files(Connection(BufReader::new(client)));
+        let path = HostPath::default().join("a");
+        let read = files.read(&path, PART, |_| true, |_| ());
+        assert_eq!(async_io::block_on(read).unwrap().bytes, b"aaaaaa");
+        drop(sender.join());
     }
 
     #[test]

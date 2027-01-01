@@ -179,6 +179,8 @@ class Publish(unittest.TestCase):
             f"echo > {x64}",
             f"mv {x64} x; mv {arm64} {x64}; mv x {arm64}",
             f"cp {intel}.sha256 {apple}.sha256",
+            # Both lines in one file look right only if the files are joined.
+            f"cat {apple}.sha256 >> {intel}.sha256; : > {apple}.sha256",
         ):
             with self.subTest(change):
                 done, created, _ = self.publish(

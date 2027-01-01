@@ -151,6 +151,7 @@ jobs:
           scripts/macos-image.sh "$RUNNER_TEMP/again/GladTerm.app" "$(ls "$PWD"/target/dist/*-${{ matrix.arch }}.dmg)"
           tests/macos-app.sh target/dist/*-${{ matrix.arch }}.dmg
       - name: Copy the application from the disk image
+        id: app
         run: |
           mkdir "$RUNNER_TEMP/disk"
           hdiutil attach -quiet -readonly -nobrowse -mountpoint "$RUNNER_TEMP/disk" target/dist/*-${{ matrix.arch }}.dmg
@@ -166,13 +167,13 @@ jobs:
           if xcrun --find metal; then exit 1; fi
           native-ui/tests/macos.sh "$RUNNER_TEMP/pictures" "$RUNNER_TEMP/GladTerm.app"
       - name: Run child programs and Lua, look at emoji
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         run: native-ui/tests/macos-checks.sh "$RUNNER_TEMP/pictures" "$RUNNER_TEMP/GladTerm.app"
       - name: Sign with a stand-in for Apple
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         run: tests/macos-signing.sh "$RUNNER_TEMP/GladTerm.app"
       - name: Update from a disk image and with Homebrew
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

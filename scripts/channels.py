@@ -69,8 +69,8 @@ def main():
     winget.write(
         {
             name: homebrew_cask.checked(known, name)
-            for name in known
-            if name.startswith(f"gladterm-{version}-") and name.endswith("-setup.exe")
+            for cpu in ("x86_64", "aarch64")
+            if (name := f"gladterm-{version}-windows-{cpu}-setup.exe") in known
         },
         args.output / "winget",
     )

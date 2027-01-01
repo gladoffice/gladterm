@@ -167,7 +167,7 @@ jobs:
           test "${#files[@]}" -eq $((12 + 2 * ${#cpus[@]}))
           sha256sum "${files[@]}" > "$RUNNER_TEMP/packages.sha256"
           # Each of them must name its own package, which sha256sum -c does not check.
-          cat "${files[@]/%/.sha256}" | diff - "$RUNNER_TEMP/packages.sha256"
+          for file in "${files[@]}"; do sha256sum "$file" | diff "$file.sha256" -; done
 
       - name: Sign build provenance
         id: provenance
@@ -244,8 +244,7 @@ jobs:
           fi
           packages=("${files[@]}" "${others[@]}")
           # Each checksum file must name its own package.
-          sha256sum "${packages[@]}" > "$RUNNER_TEMP/packages.sha256"
-          cat "${packages[@]/%/.sha256}" | diff - "$RUNNER_TEMP/packages.sha256"
+          for file in "${packages[@]}"; do sha256sum "$file" | diff "$file.sha256" -; done
           assets=("${packages[@]}" "${others[@]/%/.sha256}")
           # A previous attempt can succeed even if its response was lost. Accept
           # exactly these files, and only from this commit.
@@ -259,8 +258,7 @@ jobs:
             mkdir "$RUNNER_TEMP/published"
             cd "$RUNNER_TEMP/published"
             gh release download "$tag"
-            sha256sum "${others[@]}" > "$RUNNER_TEMP/others.sha256"
-            cat "${others[@]/%/.sha256}" | diff - "$RUNNER_TEMP/others.sha256"
+            for file in "${others[@]}"; do sha256sum "$file" | diff "$file.sha256" -; done
             for file in "${packages[@]}"; do
               # The provenance has the lines of sha256sum, so that no package can
               # have the name of another.

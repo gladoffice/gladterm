@@ -25,7 +25,8 @@ python3 scripts/build_ghostty.py "$arch-unknown-linux-gnu"
 export RUSTFLAGS="${RUSTFLAGS:---remap-path-prefix=$HOME=/builder --remap-path-prefix=$PWD=/source}"
 # Tree-sitter also embeds C source locations in assertions.
 export CFLAGS="${CFLAGS:-} -ffile-prefix-map=$HOME=/builder -ffile-prefix-map=$PWD=/source"
-# The programs come from these folders, also if CARGO_TARGET_DIR names another.
+# The programs come from target/release of both projects, whatever the user has set.
+unset CARGO_BUILD_TARGET
 cargo build --release --locked --features ghostty --target-dir target
 cargo build --manifest-path native-ui/Cargo.toml --release --locked --target-dir native-ui/target
 python3 scripts/fetch_7zip.py

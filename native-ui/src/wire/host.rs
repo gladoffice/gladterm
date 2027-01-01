@@ -453,12 +453,12 @@ fn put(part: &[u8]) -> io::Result<Vec<u8>> {
 mod tests {
     use super::*;
     use crate::wire::local;
-    use futures_lite::io::BufReader;
+    use futures_lite::io::{AsyncReadExt as _, BufReader};
 
     /// A host that sends its answers without waiting for questions. It writes on
     /// its own, as a socket of macOS takes only 8 KB before someone reads. The
-    /// thread's result keeps the other end open.
-    pub(super) fn host(answers: &str) -> (Files, impl Sized + use<>) {
+    /// thread's result is the other end, still open.
+    pub(super) fn host(answers: &str) -> (Files, std::thread::JoinHandle<local::Stream>) {
         let (client, mut peer) = local::pair().unwrap();
         let answers = answers.to_owned();
         let sender = std::thread::spawn(move || {
@@ -530,10 +530,14 @@ mod tests {
                     sha256: String::new(),
                 };
                 let path = HostPath::default().join("a");
-                // The other end closes after these answers.
+                // The other end reads all, and closes after these answers.
                 let text = vec![b'x'; size];
                 let close = async {
-                    async_io::Timer::after(Duration::from_millis(200)).await;
+                    let mut peer = peer.join().unwrap();
+                    let later = async_io::Timer::after(Duration::from_millis(200));
+                    let read =
+                        async { while matches!(peer.read(&mut [0; 4096]).await, Ok(1..)) {} };
+                    futures_lite::future::or(read, async { _ = later.await }).await;
                     drop(peer);
                     std::future::pending().await
                 };

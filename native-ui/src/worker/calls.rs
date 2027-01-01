@@ -389,7 +389,7 @@ fn findings(list: &Value) -> Option<Said> {
 /// A path in the folder of the agent without that folder.
 fn inside<'a>(text: &'a str, folder: &str) -> &'a str {
     text.strip_prefix(folder)
-        .and_then(|rest| rest.strip_prefix('/'))
+        .and_then(|rest| rest.strip_prefix(std::path::is_separator))
         .unwrap_or(text)
 }
 

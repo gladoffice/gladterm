@@ -23,6 +23,8 @@ use std::{
 const OWN: &str = "Save a writable file you own without hard links or special permissions.";
 const GONE: &str = "This file was moved or deleted. Copy your edits before discarding them.";
 const BUSY: &str = "This file is still being saved. Try again in a moment.";
+// Another program took or changed the new file.
+const SPOILED: &str = "Your text was not saved. Save it again.";
 const ATTRIBUTES: &str = "This file has extended attributes. Use an editor that preserves them.";
 
 /// Held from the start of the staged file until it has the name of the target or
@@ -40,15 +42,22 @@ pub(super) fn allowed(found: &Stat) -> bool {
     found.st_nlink == 1 && found.st_mode & 0o7200 == 0o200 && found.st_uid == geteuid().as_raw()
 }
 
+/// Say that a lock was not free. Without file locks, all saves on this computer share
+/// one, and waiting for it ends after two seconds. The file did not change then.
+fn busy(error: TryLockError) -> io::Error {
+    match error {
+        TryLockError::Error(error) if error.kind() != io::ErrorKind::TimedOut => error,
+        _ => io::Error::other(BUSY),
+    }
+}
+
 /// Refuse while another window saves this file. A helper locks it from the start of
 /// the text until it has saved or ended.
 pub(super) fn settled(file: &File) -> io::Result<()> {
     // On a file system without locks this waits up to two seconds for any save.
-    match no_locks::or_local(file.try_lock_shared().map(|()| None)) {
-        Ok(None) => file.unlock(),
-        Ok(Some(_)) => Ok(()),
-        Err(TryLockError::WouldBlock) => Err(io::Error::other(BUSY)),
-        Err(TryLockError::Error(error)) => Err(error),
+    match no_locks::or_local(file.try_lock_shared().map(|()| None)).map_err(busy)? {
+        None => file.unlock(),
+        Some(_) => Ok(()),
     }
 }
 
@@ -133,6 +142,22 @@ impl<'a> Staged<'a> {
         })
     }
 
+    /// The name in the folder, if it still leads to this file.
+    fn entry(&self) -> io::Result<Option<Stat>> {
+        let Some(name) = &self.name else {
+            return Ok(None);
+        };
+        let entry = look(self.folder, name)?;
+        Ok((id(&entry) == id(&fstat(&self.file)?)).then_some(entry))
+    }
+
+    /// Whether the file is complete and nobody has put another one in its place.
+    fn is_ready(&self, size: usize, like: &Stat) -> bool {
+        self.entry().is_ok_and(|entry| {
+            entry.is_some_and(|e| e.st_size as u64 == size as u64 && e.st_mode == like.st_mode)
+        })
+    }
+
     fn replace(mut self, target: &str) -> io::Result<()> {
         let name = self.name.as_ref().unwrap();
         renameat(self.folder, name, self.folder, target)?;
@@ -143,7 +168,8 @@ impl<'a> Staged<'a> {
 
 impl Drop for Staged<'_> {
     fn drop(&mut self) {
-        if let Some(name) = &self.name {
+        // Another file with this name is not ours.
+        if let (Ok(Some(_)), Some(name)) = (self.entry(), &self.name) {
             let _ = unlinkat(self.folder, name, AtFlags::empty());
         }
     }
@@ -179,11 +205,7 @@ impl Writing {
             Ok(step(&folder, name, flags)?.into())
         };
         // GladTerm windows do not save the same file at the same time.
-        let lock = match no_locks::or_local(save::lock(&file, writable)) {
-            Err(TryLockError::WouldBlock) => return Err(io::Error::other(BUSY)),
-            Err(TryLockError::Error(error)) => return Err(error),
-            Ok(lock) => lock,
-        };
+        let lock = no_locks::or_local(save::lock(&file, writable)).map_err(busy)?;
         if !holds(&mut file, &expected.sha256)? {
             return Ok(None);
         }
@@ -232,8 +254,11 @@ impl Writing {
         if !save::keep_extended_attributes(&self.file, &staged.file)? {
             return Err(io::Error::other(ATTRIBUTES));
         }
-        // Another program can still write, or move a folder, between this and the
-        // rename. No system call compares and renames at once.
+        if !staged.is_ready(self.text.len(), &before) {
+            return Err(io::Error::other(SPOILED));
+        }
+        // Another program can still write, or move a folder, between these checks and
+        // the rename. No system call compares and renames at once.
         if !in_place(root, &self.path, &folder, &before).unwrap_or(false) {
             return Ok(Written::Changed);
         }

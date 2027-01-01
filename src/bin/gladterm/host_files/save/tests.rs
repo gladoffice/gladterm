@@ -368,3 +368,51 @@ fn a_staged_file_goes_with_its_guard() {
     assert_eq!(names(&window), ["file"]);
     assert_eq!(fs::read_to_string(path).unwrap(), OLD);
 }
+
+/// Some programs change each new file in a folder.
+#[test]
+fn only_our_own_complete_file_takes_the_place() {
+    let (window, _, _) = file();
+    let project = window.project();
+    let folder: OwnedFd = File::open(&project).unwrap().into();
+    let other = project.join("other");
+    type Change<'a> = &'a dyn Fn(&std::path::Path);
+    let changes: [(&str, bool, Change); 5] = [
+        ("another file", false, &|new| {
+            fs::write(&other, NEW).unwrap();
+            fs::set_permissions(&other, Permissions::from_mode(0o600)).unwrap();
+            fs::rename(&other, new).unwrap();
+        }),
+        ("a link to it", false, &|new| {
+            fs::rename(new, &other).unwrap();
+            std::os::unix::fs::symlink(&other, new).unwrap();
+        }),
+        ("no file", true, &|new| fs::remove_file(new).unwrap()),
+        ("another size", true, &|new| fs::write(new, "x").unwrap()),
+        ("permissions", true, &|new| {
+            fs::set_permissions(new, Permissions::from_mode(0o644)).unwrap()
+        }),
+    ];
+    for (what, gone, change) in changes {
+        let mut staged = Staged::new(&folder).unwrap();
+        staged.file.write_all(NEW.as_bytes()).unwrap();
+        let before = fstat(&staged.file).unwrap();
+        let new = project.join(staged.name.as_ref().unwrap());
+        assert!(staged.is_ready(NEW.len(), &before), "{what}");
+        change(&new);
+        assert!(!staged.is_ready(NEW.len(), &before), "{what}");
+        drop(staged);
+        // What is not ours stays.
+        assert_eq!(new.symlink_metadata().is_err(), gone, "{what}");
+    }
+}
+
+/// A lock that all saves share says nothing about the file.
+#[test]
+fn a_shared_lock_that_stays_busy_is_no_change() {
+    let late = TryLockError::Error(io::ErrorKind::TimedOut.into());
+    assert_eq!(busy(late).to_string(), BUSY);
+    assert_eq!(busy(TryLockError::WouldBlock).to_string(), BUSY);
+    let other = busy(TryLockError::Error(io::ErrorKind::PermissionDenied.into()));
+    assert_eq!(other.kind(), io::ErrorKind::PermissionDenied);
+}

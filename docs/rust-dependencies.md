@@ -934,14 +934,19 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [yeslogic-fontconfig-sys](https://crates.io/crates/yeslogic-fontconfig-sys/6.0.2) | 6.0.2 | `MIT` | `native-ui`, `research/gui` |
 | [yoke](https://crates.io/crates/yoke/0.8.4) | 0.8.4 | `Unicode-3.0` | `native-ui`, `research/engines`, `research/gui` |
 | [yoke-derive](https://crates.io/crates/yoke-derive/0.8.4) | 0.8.4 | `Unicode-3.0` | `native-ui`, `research/engines`, `research/gui` |
-| [zbus](https://crates.io/crates/zbus/5.19.0) | 5.19.0 | `MIT` | `native-ui`, `research/gui` |
-| [zbus](https://crates.io/crates/zbus/6.6.0) | 6.6.0 | `MIT` | `native-ui`, `research/gui` |
+| [zbus](https://crates.io/crates/zbus/5.19.0) | 5.19.0 | `MIT` | `research/gui` |
+| [zbus](https://crates.io/crates/zbus/5.19.3) | 5.19.3 | `MIT` | `native-ui` |
+| [zbus](https://crates.io/crates/zbus/6.12.0) | 6.12.0 | `MIT` | `native-ui` |
+| [zbus](https://crates.io/crates/zbus/6.6.0) | 6.6.0 | `MIT` | `research/gui` |
 | [zbus-lockstep](https://crates.io/crates/zbus-lockstep/0.5.2) | 0.5.2 | `MIT` | `native-ui`, `research/gui` |
 | [zbus-lockstep-macros](https://crates.io/crates/zbus-lockstep-macros/0.5.2) | 0.5.2 | `MIT` | `native-ui`, `research/gui` |
-| [zbus_macros](https://crates.io/crates/zbus_macros/5.19.0) | 5.19.0 | `MIT` | `native-ui`, `research/gui` |
-| [zbus_macros](https://crates.io/crates/zbus_macros/6.6.0) | 6.6.0 | `MIT` | `native-ui`, `research/gui` |
+| [zbus_macros](https://crates.io/crates/zbus_macros/5.19.0) | 5.19.0 | `MIT` | `research/gui` |
+| [zbus_macros](https://crates.io/crates/zbus_macros/5.19.3) | 5.19.3 | `MIT` | `native-ui` |
+| [zbus_macros](https://crates.io/crates/zbus_macros/6.12.0) | 6.12.0 | `MIT` | `native-ui` |
+| [zbus_macros](https://crates.io/crates/zbus_macros/6.6.0) | 6.6.0 | `MIT` | `research/gui` |
 | [zbus_names](https://crates.io/crates/zbus_names/4.3.5) | 4.3.5 | `MIT` | `native-ui`, `research/gui` |
-| [zbus_utils](https://crates.io/crates/zbus_utils/6.2.0) | 6.2.0 | `MIT` | `native-ui`, `research/gui` |
+| [zbus_utils](https://crates.io/crates/zbus_utils/6.2.0) | 6.2.0 | `MIT` | `research/gui` |
+| [zbus_utils](https://crates.io/crates/zbus_utils/6.3.0) | 6.3.0 | `MIT` | `native-ui` |
 | [zbus_xml](https://crates.io/crates/zbus_xml/5.2.1) | 5.2.1 | `MIT` | `native-ui`, `research/gui` |
 | [zcheapstr](https://crates.io/crates/zcheapstr/1.4.0) | 1.4.0 | `MIT` | `native-ui`, `research/gui` |
 | [zed-font-kit](https://crates.io/crates/zed-font-kit/0.3.0) | 0.3.0 | `MIT OR Apache-2.0` | `native-ui`, `research/gui` |
@@ -974,17 +979,24 @@ For a default Linux release, run `python3 scripts/license_texts.py THIRD-PARTY-L
 | [zeughaus-wezterm-input-types](https://crates.io/crates/zeughaus-wezterm-input-types/0.1.0) | 0.1.0 | `MIT` | `research/engines` |
 | [zeughaus-wezterm-surface](https://crates.io/crates/zeughaus-wezterm-surface/0.1.0) | 0.1.0 | `MIT` | `research/engines` |
 | [zeughaus-wezterm-term](https://crates.io/crates/zeughaus-wezterm-term/0.1.0) | 0.1.0 | `MIT` | `research/engines` |
-| [zgvariant](https://crates.io/crates/zgvariant/2.0.0) | 2.0.0 | `MIT` | `native-ui`, `research/gui` |
-| [zgvariant_derive](https://crates.io/crates/zgvariant_derive/2.0.0) | 2.0.0 | `MIT` | `native-ui`, `research/gui` |
+| [zgvariant](https://crates.io/crates/zgvariant/2.0.0) | 2.0.0 | `MIT` | `research/gui` |
+| [zgvariant](https://crates.io/crates/zgvariant/2.1.0) | 2.1.0 | `MIT` | `native-ui` |
+| [zgvariant_derive](https://crates.io/crates/zgvariant_derive/2.0.0) | 2.0.0 | `MIT` | `research/gui` |
+| [zgvariant_derive](https://crates.io/crates/zgvariant_derive/2.1.0) | 2.1.0 | `MIT` | `native-ui` |
 | [zip](https://crates.io/crates/zip/9.10.1) | 9.10.1 | `MIT` | `native-ui` |
 | [zip](https://crates.io/crates/zip/9.9.0) | 9.9.0 | `MIT` | `research/engines` |
 | [zlib-rs](https://crates.io/crates/zlib-rs/0.6.9) | 0.6.9 | `Zlib` | `.`, `native-ui`, `research/engines`, `research/gui` |
 | [zmij](https://crates.io/crates/zmij/1.0.23) | 1.0.23 | `MIT` | `.`, `control`, `mobile/core`, `native-ui`, `research/gui`, `research/rules`, `research/runtime` |
-| [zocket](https://crates.io/crates/zocket/0.2.1) | 0.2.1 | `MIT` | `native-ui`, `research/gui` |
-| [zruntime](https://crates.io/crates/zruntime/0.2.5) | 0.2.5 | `MIT` | `native-ui`, `research/gui` |
+| [zocket](https://crates.io/crates/zocket/0.2.1) | 0.2.1 | `MIT` | `research/gui` |
+| [zocket](https://crates.io/crates/zocket/0.3.0) | 0.3.0 | `MIT` | `native-ui` |
+| [zoter](https://crates.io/crates/zoter/0.3.1) | 0.3.1 | `MIT` | `native-ui` |
+| [zruntime](https://crates.io/crates/zruntime/0.2.5) | 0.2.5 | `MIT` | `research/gui` |
+| [zruntime](https://crates.io/crates/zruntime/0.3.1) | 0.3.1 | `MIT` | `native-ui` |
 | [zune-core](https://crates.io/crates/zune-core/0.5.4) | 0.5.4 | `MIT OR Apache-2.0 OR Zlib` | `native-ui`, `research/engines`, `research/gui` |
 | [zune-inflate](https://crates.io/crates/zune-inflate/0.2.54) | 0.2.54 | `MIT OR Apache-2.0 OR Zlib` | `native-ui`, `research/engines`, `research/gui` |
 | [zune-jpeg](https://crates.io/crates/zune-jpeg/0.5.15) | 0.5.15 | `MIT OR Apache-2.0 OR Zlib` | `native-ui`, `research/engines`, `research/gui` |
-| [zvariant](https://crates.io/crates/zvariant/5.15.1) | 5.15.1 | `MIT` | `native-ui`, `research/gui` |
+| [zvariant](https://crates.io/crates/zvariant/5.15.1) | 5.15.1 | `MIT` | `research/gui` |
+| [zvariant](https://crates.io/crates/zvariant/5.15.3) | 5.15.3 | `MIT` | `native-ui` |
 | [zvariant_derive](https://crates.io/crates/zvariant_derive/5.15.1) | 5.15.1 | `MIT` | `native-ui`, `research/gui` |
-| [zvariant_utils](https://crates.io/crates/zvariant_utils/4.2.0) | 4.2.0 | `MIT` | `native-ui`, `research/gui` |
+| [zvariant_utils](https://crates.io/crates/zvariant_utils/4.2.0) | 4.2.0 | `MIT` | `research/gui` |
+| [zvariant_utils](https://crates.io/crates/zvariant_utils/4.2.2) | 4.2.2 | `MIT` | `native-ui` |

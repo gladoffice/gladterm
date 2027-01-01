@@ -72,11 +72,7 @@ impl Forward {
         }
         slot.take();
         #[cfg(unix)]
-        if let Err(e) = std::fs::remove_file(&self.path)
-            && e.kind() != io::ErrorKind::NotFound
-        {
-            return Err(e);
-        }
+        self.clear()?;
         let mut process = self.start(target, socket)?;
         // ssh itself gives up on a network that does not answer. The rest is for a
         // person whom the agent or the security key asks.
@@ -98,6 +94,18 @@ impl Forward {
                 )));
             }
             async_io::Timer::after(Duration::from_millis(35)).await;
+        }
+    }
+
+    /// Make room for the socket. The system can have removed its old folder from
+    /// /tmp while the route was offline for days.
+    #[cfg(unix)]
+    fn clear(&self) -> io::Result<()> {
+        let path = std::path::Path::new(&self.path);
+        gladterm_control::private_dir(path.parent().unwrap())?;
+        match std::fs::remove_file(path) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
         }
     }
 
@@ -161,5 +169,39 @@ impl Forward {
         let session = Session(cmd.spawn()?);
         super::process::adopt(&session.0)?;
         Ok(session)
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::{
+        fs,
+        os::unix::fs::{PermissionsExt, symlink},
+        path::Path,
+    };
+
+    #[test]
+    fn a_removed_folder_comes_back_private() -> io::Result<()> {
+        let forward = Forward::new()?;
+        let path = Path::new(forward.path());
+        let folder = path.parent().unwrap();
+        fs::write(path, "")?;
+        forward.clear()?;
+        assert!(!path.exists());
+        fs::remove_dir(folder)?;
+        forward.clear()?;
+        assert_eq!(folder.metadata()?.permissions().mode() & 0o777, 0o700);
+
+        // Others can write to /tmp.
+        fs::set_permissions(folder, PermissionsExt::from_mode(0o755))?;
+        assert!(forward.clear().is_err());
+        fs::remove_dir(folder)?;
+        let other = tempfile::tempdir()?;
+        fs::write(other.path().join("control"), "")?;
+        symlink(other.path(), folder)?;
+        assert!(forward.clear().is_err());
+        assert!(other.path().join("control").exists());
+        fs::remove_file(folder)
     }
 }

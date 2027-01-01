@@ -14,8 +14,18 @@ from threading import Thread
 from time import sleep
 
 from cli import APP, BASH, FAILED, HOME, main
+from cli_host import state
 from crash import window
-from flow import Connection, click, keep_sessions, screen, visible_windows, wait, x
+from flow import (
+    Connection,
+    click,
+    count,
+    keep_sessions,
+    screen,
+    visible_windows,
+    wait,
+    x,
+)
 from sessions import close_window
 
 from tests.processes import wait_for_service
@@ -214,12 +224,19 @@ def observer(cli, beta):
     owner = Connection(str(beta.socket))
     owner.call("claim", id=1)
     beta.lose()
-    sleep(0.5)
+    wait("lost", lambda: state(cli, "beta") == "lost")
     owner.close()
     wait("no owner", lambda: not beta.controlled())
     x("key", "F5")
-    sleep(1)
+    wait("connected", lambda: state(cli, "beta") == "connected")
     shown(cli, "Watching 1")
+    # New output arrives, so what follows is not the silence of a lost connection.
+    beta.api.call("claim", id=1)
+    bar = rb"printf '\e[48;2;255;0;255m%60s\e[0m\n'" + b"\r"
+    beta.api.call("input", id=1, data=list(bar))
+    wait("new output", lambda: count((255, 0, 255), (0, 60, 940, 840)) > 2000)
+    beta.api.call("watch")
+    wait("released", lambda: not beta.controlled())
     run("echo watched")
     sleep(0.3)
     assert not beta.controlled() and "watched" not in beta.text()

@@ -632,7 +632,7 @@ impl Render for Tabs {
                         })
                         .on_drop(
                             cx.listener(|tabs, source: &super::pane_drag::Source, w, cx| {
-                                tabs.place_view(source.clone(), None, None, w, cx);
+                                tabs.drop_view(source, None, None, w, cx);
                             }),
                         ),
                 )

@@ -407,8 +407,8 @@ impl Tabs {
             })
             .on_drop(cx.listener(move |tabs, source: &Source, w, cx| {
                 if let Some(dest) = destination(tabs, source, w) {
-                    tabs.place_view(
-                        source.clone(),
+                    tabs.drop_view(
+                        source,
                         Some(dest),
                         target(content, w.mouse_position()),
                         w,

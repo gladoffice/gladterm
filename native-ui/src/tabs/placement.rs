@@ -125,6 +125,21 @@ impl Tabs {
         }
     }
 
+    /// Move what was dragged, unless it has left its dock or tab meanwhile.
+    pub(super) fn drop_view(
+        &mut self,
+        source: &Source,
+        dest: Option<u64>,
+        target: Option<(Axis, bool)>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if matches!(source, Source::Pinned(item) if self.docks.edge(item).is_none()) {
+            return;
+        }
+        self.place_view(source.clone(), dest, target, w, cx);
+    }
+
     /// Change the tabs only. The caller selects a pane or refreshes the layout.
     /// Nothing changes if the source or the destination is gone.
     pub(super) fn relocate(

@@ -223,6 +223,18 @@ mod tests {
         }
     }
 
+    /// Another test can have the port next, or a process that one starts.
+    fn closes(addr: std::net::SocketAddr) -> bool {
+        let start = Instant::now();
+        while TcpStream::connect(addr).is_ok() {
+            if start.elapsed() > Duration::from_secs(5) {
+                return false;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        true
+    }
+
     #[test]
     fn an_invitation_ends_after_two_minutes() {
         let start = Duration::from_secs(1000);
@@ -239,7 +251,7 @@ mod tests {
         let expired = || start.elapsed() >= Duration::from_millis(100);
         let result = first_peer(listener, invitation, expired);
         assert_eq!(result.err().unwrap().kind(), io::ErrorKind::TimedOut);
-        assert!(TcpStream::connect(addr).is_err());
+        assert!(closes(addr));
     }
 
     #[test]
@@ -258,7 +270,7 @@ mod tests {
         let mut host = host.join().unwrap().unwrap();
         // A silent connection ends after five seconds.
         assert!(start.elapsed() < Duration::from_secs(4));
-        assert!(TcpStream::connect(addr).is_err());
+        assert!(closes(addr));
         phone.write_all(b"mobile\n").unwrap();
         assert_eq!(
             line(&mut BufReader::new(&mut host), 16).unwrap(),

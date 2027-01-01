@@ -196,6 +196,8 @@ mod tests {
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_CONFIG_GLOBAL", NULL_DEVICE)
             .args(["-c", "user.name=A", "-c", "user.email=a@example.org"])
+            // Otherwise a commit leaves a process that works in the repository.
+            .args(["-c", "maintenance.auto=false"])
             .args(args)
             .status();
         assert!(status.unwrap().success(), "{args:?}");
@@ -268,7 +270,10 @@ mod tests {
         let id = head(&root);
         let (_, commit) = ask(&root, Request::GitCommit { id }).unwrap();
         assert!(commit.contains("first") && commit.contains("\n+old\n"));
-        assert!(before == files());
+        let after = files();
+        let changed = |path: &&PathBuf| before.get(*path) != after.get(*path);
+        let paths = before.keys().chain(after.keys()).filter(changed);
+        assert_eq!(paths.collect::<Vec<_>>(), Vec::<&PathBuf>::new());
     }
 
     #[test]

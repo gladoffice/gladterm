@@ -431,7 +431,8 @@ def exercise():
         find("Disconnected")
         assert secure() is protects_terminal()
         find("unsent")
-        click("Reconnect")
+        # The message above the button also contains this word.
+        tap(settled("Reconnect", exact=True))
         find("Control allowed")
         find("unsent")
         click("PTY 1")

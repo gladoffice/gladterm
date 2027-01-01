@@ -46,6 +46,8 @@ class DaemonTests(unittest.TestCase):
                 # As if someone started the service from another terminal.
                 "TMUX": "/nowhere,1,0",
                 "TERM_PROGRAM": "Other",
+                # A choice of the user, which our launcher of Claude Code respects.
+                "CLAUDE_CODE_FORCE_TERMINAL_IMAGES": "0",
             },
         )
         cls.addClassCleanup(cls.server.wait, timeout=15)
@@ -583,10 +585,11 @@ os.execl("/bin/sh", "sh", "-c", "echo connected; read line")
     def test_programs_do_not_see_the_terminal_that_started_the_service(self):
         self.spawn(
             "import os; print([os.getenv(n) for n in"
-            " ('LANG', 'TERM', 'TMUX', 'TERM_PROGRAM')])"
+            " ('LANG', 'TERM', 'TMUX', 'TERM_PROGRAM',"
+            " 'CLAUDE_CODE_FORCE_TERMINAL_IMAGES')])"
         )
         shown = visible(self.wait_for("]", exited=True))
-        self.assertIn("['C.UTF-8', 'xterm-256color', None, None]", shown)
+        self.assertIn("['C.UTF-8', 'xterm-256color', None, None, '0']", shown)
 
     def run_inline(self, agent, before, after):
         """A shell that starts this script as an agent, and what it runs around it."""

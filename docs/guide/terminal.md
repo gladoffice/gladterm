@@ -161,7 +161,7 @@ In [fullscreen rendering](https://code.claude.com/docs/en/fullscreen), Claude Co
 - **Turn it off** with `export CLAUDE_CODE_IMAGE_THUMBNAILS=0` in your shell settings, or with `"env": {"CLAUDE_CODE_IMAGE_THUMBNAILS": "0"}` in the settings of Claude Code.
 - **Where it works.** For Claude Code from the **+** menu, `gladterm claude` and `claude` in a default Bash or Zsh tab, on Linux and macOS. After `command claude`, with your own alias or function named `claude` or in another shell, set both variables yourself.
 - **tmux and screen.** GladTerm sets nothing there, because Claude Code would show empty boxes while tmux does not pass pictures on. With `allow-passthrough` on, you can set both variables inside tmux. If Claude Code itself starts tmux or another terminal, that one inherits them. Unset `CLAUDE_CODE_FORCE_TERMINAL_IMAGES` there if you see empty boxes.
-- **SSH.** A `claude` that you start in an SSH session does not get the variables. Set them on that computer, but only for sessions from a terminal that shows pictures. [Tabs of a GladTerm host](../remote.md#full-desktop-tabs-over-ssh) need nothing.
+- **SSH.** A `claude` that you start in an SSH session does not get the variables. Set them on that computer, but only for sessions from a terminal that shows pictures. In [tabs of a GladTerm host](../remote.md#full-desktop-tabs-over-ssh), start Claude Code with `gladterm claude`. It sets them there.
 
 ### Limits
 

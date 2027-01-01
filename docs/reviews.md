@@ -26,6 +26,30 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2027-01-01 · Chat layout, its page in Settings, forms and Reopen
+
+| | |
+|---|---|
+| Change | `ffc9c12e` puts messages on two sides and shows their buttons on hover. `0664f17c` adds the Chat mode page and **Disable Chat mode**. `34dbc7ca`, `0962ca90` and `4f199ec1` tie each answer of a form to its conversation, dialog and frame. `28b02e71` and the commits up to `9dd5fe9a` reopen closed panes and views. |
+| Models | Claude Opus 5.6 wrote them. Codex (`gpt-6.3-astra`) read the layout, the page and Reopen twice each, and the forms three times. |
+| Findings | P1, all in code that no release contains: disabling Chat could drop a message without a report or leave Chat open, a plugin could reopen without the permission Input, an agent could start although the setting forbids it, and a form could keep its answer after the conversation had changed. The others were P2. |
+| Outcome | Repaired, except for the points under Known. The first two repairs of the forms only added checks. The third gives the form its own send, and closing the form takes back a key that was not written. |
+| Read only by Claude | The last round of each part: `d78e73c7` to `5c638c79`, `4f199ec1`, and `fedd2574` to `9dd5fe9a`. Another instance of Claude Opus 5.6 read these, because the credits of Codex were used up. |
+| Run on Linux | Clippy and the unit tests of the desktop and the service. Of 49 groups of window tests, 38 passed at first. Six looked for an old place or were too fast and pass after their repair, three passed alone, and two need programs that this computer lacks. |
+| Known | If a program draws a question again every 20 to 40 ms while its session file is slow to read, Chat gives up without writing a key and says so. A message that a hook refuses after **F6** is not kept. Reopen puts a pane beside another neighbor if the former one is gone. |
+| Not checked | A real touchscreen, and the forms and Reopen by hand on macOS and Windows |
+
+### 2026-12-31 · Repairs after a second reading
+
+| | |
+|---|---|
+| Code read | The repairs of the beta in Chat, terminals, files, the shell, packages, Windows, the website, the guides and the interface texts, up to `3fddade2` and `7da31811` |
+| Models | Claude Opus 5.6 wrote them and Claude Sonnet 5.6 the translations. Codex (`gpt-6.3-astra`) read the areas, and then the repairs of most of them. |
+| Outcome | The findings were repaired or are listed below. After two repairs without success in one place, the change was taken back or designed anew. |
+| Found by reading | A Hebrew letter with many marks could end the desktop when its line wrapped (`3b5f81fa`). This came from the repair of wrapped right-to-left text. |
+| Known | The caret, the selection and the order of rows in wrapped right-to-left text are not right yet. The Size column cuts the number of items in some languages. |
+| Not read by another model | The translations of the last days, and small repairs of tests |
+
 ### 2026-12-31 · Five plugins and one from the guide
 
 | | |

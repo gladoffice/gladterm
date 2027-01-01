@@ -299,6 +299,14 @@ fn a_prompt_behind_other_text_stays_with_it_in_a_new_width() {
             assert_eq!(text, "x".repeat(before), "{engine:?} {cols}");
             assert!(prompt.starts_with(" comm"), "{engine:?} {cols}");
         }
+        // Behind text that fills its row exactly.
+        let (mut screen, _) = open(engine, 80, 24);
+        screen.advance(format!("{}\x1b]133;A\x07$ command", "x".repeat(80)).as_bytes());
+        screen.resize(Size(40, 24)).unwrap();
+        screen.scroll(99);
+        let now = frame(&mut screen);
+        let row = &now.lines[now.terminal.prompts[0] as usize];
+        assert!(row[0].1.starts_with("$ command"), "{engine:?}");
     }
 }
 

@@ -993,6 +993,7 @@ impl<V: Vt> Emulator<V> {
                 // Jumps between prompts also find those of other shells.
                 if kind==Some("A"){
                     let (column,row)=self.vt.cursor();
+                    let column=column+usize::from(self.vt.wrap_pending());
                     let prompts=&mut self.facts.prompts;
                     match prompts.binary_search_by_key(&row,|(y,_)|*y){
                         Ok(index)=>prompts[index].1=column,

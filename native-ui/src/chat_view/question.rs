@@ -162,11 +162,14 @@ impl Client {
     fn turn_to(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
         let asked = self.form().unwrap().asked.as_ref().unwrap();
         let (form, picks) = (asked.page(i), asked.picks[i].clone());
-        self.leave_field(&form, w, cx);
+        self.leave_field(w, cx);
         let view = self.form().unwrap();
         // All pages keep their choices here, sent or not.
         view.picks.touched = false;
+        // The user turned this page, and no program.
+        let drawn = view.drawn.clone();
         view.show(form, cx);
+        view.drawn = drawn;
         view.row = view.form.start(picks.chosen());
         view.picks = picks;
         view.fill(cx);
@@ -184,10 +187,13 @@ impl Client {
             Some(question) if shown == Some(question.key) => {}
             Some(question) if !question.fields.is_empty() => {
                 let asked = Asked::new(question.clone());
-                // Keys still on their way were meant for the question before.
-                self.close_form(answer::CHANGED, w, cx);
+                let old = self.form().map(|view| view.focus.clone());
                 let mut view = FormView::new(asked.page(0), TextRows::default(), cx);
                 view.asked = Some(asked);
+                // The next question can follow at once and keeps the keyboard.
+                if old.is_some_and(|old| old.contains_focused(w, cx)) {
+                    w.focus(&view.focus, cx);
+                }
                 self.chat.as_mut().unwrap().form = Some(Box::new(view));
                 cx.notify();
             }

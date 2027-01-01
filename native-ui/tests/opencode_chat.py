@@ -168,25 +168,23 @@ def exercise(api, sid, project, provider, log):
     def choose():
         # The keys must not arrive before the question does.
         wait("question", lambda: action(ACCENT, 490, 690))
-        x("key", "Tab", "2", "Return")
+        x("key", "Tab", "sleep", 0.8, "key", "2", "Return")
 
     ask("ask", choose)
     assert "Blue" in provider.results[-1] and "Red" not in provider.results[-1]
 
     def choose_both():
-        # Another question waits behind the first. Keys on their way do not
-        # answer it, and the keyboard still finds it.
+        # Another question waits behind the first and keeps the keyboard. Keys
+        # on their way do not answer it.
         wait("first question", lambda: action(ACCENT, 490, 690))
-        x("key", "Tab", "2")
+        x("key", "Tab", "sleep", 0.8, "key", "2")
         at_rest()
         first = screen().tobytes()
         x("key", "Return")
         wait("second question", lambda: screen().tobytes() != first)
         at_rest()
         wait("its form", lambda: action(ACCENT, 490, 690))
-        x("key", "2", "Return", "sleep", 1)
-        assert state() == "approval"
-        x("key", "ctrl+shift+e", "Tab", "2", "Return")
+        x("sleep", 0.8, "key", "2", "Return")
 
     x("key", "ctrl+shift+e")
     ask("ask both", choose_both)

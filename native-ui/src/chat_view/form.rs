@@ -38,11 +38,13 @@ use gladterm_control::REQUESTS;
 use gpui::{
     AnyElement, App, AsyncWindowContext, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight,
     KeyDownEvent, MouseButton, MouseDownEvent, Role, ScrollHandle, Stateful, Subscription, Task,
-    WeakEntity, Window, accesskit::Live, div, prelude::*, px, rgb,
+    WeakEntity, Window, accesskit::Live, canvas, div, prelude::*, px, rgb,
 };
 use std::{
+    cell::Cell,
     io::Read,
     path::PathBuf,
+    rc::Rc,
     sync::atomic::{AtomicUsize, Ordering},
     time::{Duration, Instant},
 };
@@ -51,6 +53,8 @@ const LIMIT: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::from_millis(15);
 /// The dialog must stand still this long before a key.
 const QUIET: Duration = Duration::from_millis(45);
+/// Keys that come sooner after a page appears were meant for something else.
+const UNREAD: Duration = Duration::from_millis(500);
 static PAGES: AtomicUsize = AtomicUsize::new(1);
 const UNEXPECTED: &str = "{} did not react as expected. Check the original prompt.";
 /// Enter alone sends the text as a wish to change the plan.
@@ -162,6 +166,8 @@ pub(crate) struct FormView {
     present: bool,
     /// When the user could first see this dialog.
     since: Instant,
+    /// When the program's page was on the screen, from which its keys count.
+    drawn: Rc<Cell<Option<Instant>>>,
     /// When Tab came here from a draft.
     entered: Option<Instant>,
     rows: TextRows,
@@ -241,6 +247,7 @@ impl FormView {
             failed: false,
             present: true,
             since: Instant::now(),
+            drawn: Rc::default(),
             entered: None,
             rows,
             page: 0,
@@ -266,6 +273,7 @@ impl FormView {
             self.since = Instant::now();
         }
         self.form = form;
+        self.drawn = Rc::default();
         self.present = true;
         self.failed = false;
         self.confirming = false;
@@ -276,6 +284,11 @@ impl FormView {
         self.page = PAGES.fetch_add(1, Ordering::Relaxed);
         self.tabs.scroll_to_item(self.form.tab);
         self.fill(cx);
+    }
+
+    /// Nobody can have read this page yet, so no key can be an answer to it.
+    fn unread(&self) -> bool {
+        self.drawn.get().is_none_or(|at| at.elapsed() < UNREAD)
     }
 
     /// Mark a row for the keyboard and keep it in sight.
@@ -604,7 +617,7 @@ impl Client {
                     view.kept.clear();
                     view.picks.touched = false;
                 }
-                self.leave_field(&form, w, cx);
+                self.leave_field(w, cx);
                 self.form().unwrap().show(form, cx);
                 self.read_plan(cx);
                 cx.notify();
@@ -672,18 +685,13 @@ impl Client {
         cx.notify();
     }
 
-    /// Another page takes the place of one with the keyboard in its text field.
-    /// On a page of the same dialog the choices get it. Another dialog gets none
-    /// of the keys that are still on their way.
-    fn leave_field(&mut self, next: &Form, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(view) = self.form() else { return };
-        if !view.text.read(cx).focus.is_focused(w) {
-            return;
-        }
-        if view.form.same_dialog(next) {
+    /// Another page takes the place of this one. They share the text field, and
+    /// nobody chose it on the new page, so the choices get its keyboard.
+    fn leave_field(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(view) = self.form()
+            && view.text.read(cx).focus.is_focused(w)
+        {
             w.focus(&view.focus.clone(), cx);
-        } else {
-            self.conversation.catch_keys(w, cx);
         }
     }
 
@@ -1072,7 +1080,14 @@ impl Client {
             .role(Role::Group)
             .aria_label(title.clone())
             .track_focus(&view.focus)
+            // Also the text field and the buttons take no key before that.
+            .capture_key_down(cx.listener(|client, _, _, cx| {
+                if client.form().is_some_and(|view| view.unread()) {
+                    cx.stop_propagation();
+                }
+            }))
             .on_key_down(Self::on_page(view.page, cx, Self::form_key))
+            .child(seen(&view.drawn))
             .map(|s| card(s, ui))
             .flex()
             .flex_col()
@@ -1498,6 +1513,24 @@ impl Client {
 }
 
 /// The frame of a form or permission request above the draft.
+/// Note when this page is on the screen. Keys that waited behind a busy window
+/// come before the next frame.
+fn seen(drawn: &Rc<Cell<Option<Instant>>>) -> impl IntoElement + use<> {
+    let drawn = drawn.clone();
+    canvas(
+        move |_, w, _| {
+            if drawn.get().is_none() {
+                w.on_next_frame(move |_, _| {
+                    drawn.set(drawn.get().or_else(|| Some(Instant::now())));
+                });
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .size_0()
+}
+
 pub(super) fn card(panel: Stateful<Div>, ui: UiColors) -> Stateful<Div> {
     panel
         .flex_none()

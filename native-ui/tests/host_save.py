@@ -499,7 +499,7 @@ def other_places(front):
     changed.write_text("after\n")
     press("Changes", TOGGLE)
     for name in ("M changed.txt", "? locked.txt"):
-        wait(name, lambda: find(RESULT, name)).do_action(0)
+        wait(name, lambda name=name: find(RESULT, name)).do_action(0)
         shows(asked)
         answer("Cancel")
         sleep(0.3)
@@ -720,29 +720,31 @@ def main():
     os.link(host / "linked.txt", host.parent / "link")
     (host / "long.txt").write_bytes(b"0123456789abcde\n" * (1 << 18) + b"end\n")
     front = Saving(HOME / "front/control")
-    with connected(HOME / "front/control") as (accept, ssh_pid):
-        with window(1, cli=[CLI[0]]) as wid:
-            title(wid, "Session 1")
-            opened = sp.Popen(
-                [CLI[0], "host", "open", "workstation", "--attach", "1", "--focus"]
-            )
-            with accept():
-                assert opened.wait(30) == 0
-                title(wid, "Session 1 · workstation")
-                show(wid)
-                plain_saves(front, wid)
-                read_only()
-                old_host(front)
-                lost_encoding(front)
-                conflicts(front, wid)
-                other_places(front)
-                leave(front, wid)
-                cuts(front, ssh_pid)
-            # The terminal took the keyboard when it went offline.
-            press("Refresh    F5")
-            with accept():
-                connect_again(front)
-                leave_last(wid)
+    with (
+        connected(HOME / "front/control") as (accept, ssh_pid),
+        window(1, cli=[CLI[0]]) as wid,
+    ):
+        title(wid, "Session 1")
+        opened = sp.Popen(
+            [CLI[0], "host", "open", "workstation", "--attach", "1", "--focus"]
+        )
+        with accept():
+            assert opened.wait(30) == 0
+            title(wid, "Session 1 · workstation")
+            show(wid)
+            plain_saves(front, wid)
+            read_only()
+            old_host(front)
+            lost_encoding(front)
+            conflicts(front, wid)
+            other_places(front)
+            leave(front, wid)
+            cuts(front, ssh_pid)
+        # The terminal took the keyboard when it went offline.
+        press("Refresh    F5")
+        with accept():
+            connect_again(front)
+            leave_last(wid)
     assert not list(SHOP.glob("*.txt")), "a file of this computer"
     print("Save files of an SSH host: cuts, conflicts and unsaved text OK")
 

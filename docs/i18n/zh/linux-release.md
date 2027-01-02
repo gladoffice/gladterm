@@ -1,6 +1,6 @@
-# Linux版GladTerm · v1.0.0-alpha.1（alpha版）
+# Linux版GladTerm · v1.0.0-beta.1
 
-本说明面向x64和ARM64 Linux上的**v1.0.0-alpha.1**。请在[GitHub Releases](https://github.com/gladoffice/gladterm/releases)查看可用的构建版本。选择一个安装包，并按照其发行页面链接的说明操作。GitHub的源码压缩包不包含可执行文件。目前尚无独立第三方审查过安全性。计划在1.0.0之前进行审查。请保留另一款终端，以便必要时恢复操作。
+本说明面向x64和ARM64 Linux上的**v1.0.0-beta.1**。请在[GitHub Releases](https://github.com/gladoffice/gladterm/releases)查看可用的构建版本。选择一个安装包，并按照其发行页面链接的说明操作。GitHub的源码压缩包不包含可执行文件。目前尚无独立第三方审查过安全性。计划在1.0.0之前进行审查。请保留另一款终端，以便必要时恢复操作。
 
 ## 可以试试什么
 
@@ -31,10 +31,10 @@
 自**v1.0.0-alpha.0.dev.2**起，发行工作流要求每个发布的二进制软件包都具有签名的构建来源证明。在下载目录下运行以下[GitHub CLI命令](https://cli.github.com/manual/gh_attestation_verify)。请将其中的Debian文件名替换为你下载文件的准确名称。
 
 ```bash
-gh attestation verify gladterm-1.0.0-alpha.1-linux-amd64.deb \
+gh attestation verify gladterm-1.0.0-beta.1-linux-amd64.deb \
   --repo gladoffice/gladterm \
   --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml \
-  --source-ref refs/tags/v1.0.0-alpha.1
+  --source-ref refs/tags/v1.0.0-beta.1
 ```
 
 这会检查所下载的文件是否来自GladTerm针对该发行标签运行的打包工作流。如果验证失败，请停止操作，核对文件名和标签后重新下载。GitHub单独保存签名的来源证明。使用`apt`、`dnf`或`pacman`安装本地软件包时不会执行此检查。
@@ -89,19 +89,19 @@ flake使用网站安装程序所用的同一份已发布的x64或ARM64压缩包�
 ### Ubuntu和Debian
 
 ```bash
-sudo apt install ./gladterm-1.0.0-alpha.1-linux-amd64.deb
+sudo apt install ./gladterm-1.0.0-beta.1-linux-amd64.deb
 ```
 
 ### Fedora
 
 ```bash
-sudo dnf install ./gladterm-1.0.0-alpha.1-linux-x86_64.rpm
+sudo dnf install ./gladterm-1.0.0-beta.1-linux-x86_64.rpm
 ```
 
 ### openSUSE
 
 ```bash
-sudo zypper install --allow-unsigned-rpm ./gladterm-1.0.0-alpha.1-linux-x86_64.rpm
+sudo zypper install --allow-unsigned-rpm ./gladterm-1.0.0-beta.1-linux-x86_64.rpm
 ```
 
 GitHub提供构建来源证明，而非RPM签名。不加此选项，zypper会停止并询问如何处理缺失的签名。
@@ -109,7 +109,7 @@ GitHub提供构建来源证明，而非RPM签名。不加此选项，zypper会�
 ### Arch Linux和Arch Linux ARM
 
 ```bash
-sudo pacman -U ./gladterm-1.0.0alpha.1-1-x86_64.pkg.tar.zst
+sudo pacman -U ./gladterm-1.0.0beta.1-1-x86_64.pkg.tar.zst
 ```
 
 软件包版本号中`alpha`之前的连字符被省略了，因为pacman将连字符保留给软件包发行编号。CLI仍显示原始版本号。GitHub提供构建来源证明，而非pacman签名。如果本地策略要求软件包必须签名，请改用已验证的tar.gz压缩包或AppImage。
@@ -121,7 +121,7 @@ sudo pacman -U ./gladterm-1.0.0alpha.1-1-x86_64.pkg.tar.zst
 [验证下载文件](#verify-the-download)后，以普通用户身份在下载目录中运行以下命令。
 
 ```bash
-image=./gladterm-1.0.0-alpha.1-linux-x86_64.AppImage
+image=./gladterm-1.0.0-beta.1-linux-x86_64.AppImage
 chmod +x "$image"
 "$image"
 ```
@@ -149,7 +149,7 @@ brew install --cask gladoffice/tap/gladterm
 解压前先[验证下载文件](#verify-the-download)。
 
 ```bash
-bundle=gladterm-1.0.0-alpha.1-linux-x86_64
+bundle=gladterm-1.0.0-beta.1-linux-x86_64
 tar -xzf "$bundle.tar.gz" &&
     "./$bundle/scripts/install.sh" &&
     ~/.local/bin/gladterm

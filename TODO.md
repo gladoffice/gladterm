@@ -1,6 +1,6 @@
 # Release checklist
 
-GladTerm follows [Semantic Versioning](https://semver.org/). The first public source snapshot is `v1.0.0-alpha.0` (pre-alpha). Subsequent development builds use `v1.0.0-alpha.0.dev.1`, `v1.0.0-alpha.0.dev.2` and so on. The first public alpha is `v1.0.0-alpha.1` for Linux, with first previews for macOS and Windows. Omit the `v` in package versions. A release needs a reviewed tag and a published artifact.
+GladTerm follows [Semantic Versioning](https://semver.org/). The first public source snapshot is `v1.0.0-alpha.0` (pre-alpha). Subsequent development builds use `v1.0.0-alpha.0.dev.1`, `v1.0.0-alpha.0.dev.2` and so on. The first public alpha is `v1.0.0-alpha.1` for Linux, with first previews for macOS and Windows. The first beta is `v1.0.0-beta.1`. Omit the `v` in package versions. A release needs a reviewed tag and a published artifact.
 
 Use this list for release decisions and issues for individual bugs. Check an item only after a maintainer verifies the outcome on the release candidate. Keep one item per outcome. All planned desktop formats cover both x64 and ARM64. On macOS these correspond to Intel and Apple silicon.
 
@@ -80,7 +80,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [x] Load large UTF-8 files [one page at a time](docs/guide/large-files.md) and [save edits without changing other pages](native-ui/tests/file_segments.py).
 - [ ] Have a person use GladTerm with Orca on a real desktop. Follow the [trial of 20 minutes](docs/screen-reader-trial.md), which also covers VoiceOver and NVDA. Check the announcements during updates and that no hidden or sensitive content is read.
 - [x] Make session management and project navigation distinct and discoverable. Verify local and remote file scope, nested projects and Git views in [the scope test](native-ui/tests/navigation_scope.py) and [the project test](native-ui/tests/project_line.py).
-- [ ] Repeat the [50- and 100-tab benchmarks](bench/desktop.md) on an idle host with a hardware GPU. Measure input latency, CPU, RSS and GPU use with active, hidden and idle terminals. On an idle host with software rendering, [beta.2 showed no clear change from alpha.1](bench/desktop.md).
+- [ ] Repeat the [50- and 100-tab benchmarks](bench/desktop.md) on an idle host with a hardware GPU. Measure input latency, CPU, RSS and GPU use with active, hidden and idle terminals. On an idle host with software rendering, [beta.1 showed no clear change from alpha.1](bench/desktop.md).
 - [x] Test [slow mounts, heavy redraws, long histories and an interrupted journal rotation](tests/test_stress.py) without stalls in unrelated sessions.
 - [x] Test remote reconnection, observer promotion, custom sockets, workspace restoration and mixed hosts [under concurrent use](native-ui/tests/mixed_hosts.py). `terminal send` and `agent message` are refused while a client on another device controls the terminal, also when it takes over from a running script. A window does not pass `terminal send`, `agent message` or `agent draft` on to a terminal of another host.
 - [x] Exercise plugin [failures, upgrade and removal during active work](native-ui/tests/plugin_packages.py), also in two windows and two processes. Verify [long Chat sessions, partial events and approvals](native-ui/tests/long_agents.py) with Claude Code 2.1.357 and Codex 0.179.0.

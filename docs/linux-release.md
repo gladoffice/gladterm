@@ -1,6 +1,6 @@
-# GladTerm for Linux · v1.0.0-alpha.1 alpha
+# GladTerm for Linux · v1.0.0-beta.1 beta
 
-These instructions target **v1.0.0-alpha.1** on x64 and ARM64 Linux. Check [GitHub Releases](https://github.com/gladoffice/gladterm/releases) for available builds. Choose one package and follow the instructions linked from its release page. The GitHub source archives do not include binaries. No independent third party has reviewed the security yet. A review is planned before 1.0.0. Keep another terminal installed for recovery.
+These instructions target **v1.0.0-beta.1** on x64 and ARM64 Linux. Check [GitHub Releases](https://github.com/gladoffice/gladterm/releases) for available builds. Choose one package and follow the instructions linked from its release page. The GitHub source archives do not include binaries. No independent third party has reviewed the security yet. A review is planned before 1.0.0. Keep another terminal installed for recovery.
 
 ## What to try
 
@@ -31,10 +31,10 @@ The desktop entry of every format offers GladTerm in the file manager for text b
 Since **v1.0.0-alpha.0.dev.2**, the release workflow requires signed build provenance for every published binary package. In the download directory, run the following [GitHub CLI command](https://cli.github.com/manual/gh_attestation_verify). Replace the Debian filename with the exact name of your download.
 
 ```bash
-gh attestation verify gladterm-1.0.0-alpha.1-linux-amd64.deb \
+gh attestation verify gladterm-1.0.0-beta.1-linux-amd64.deb \
   --repo gladoffice/gladterm \
   --signer-workflow gladoffice/gladterm/.github/workflows/preview.yml \
-  --source-ref refs/tags/v1.0.0-alpha.1
+  --source-ref refs/tags/v1.0.0-beta.1
 ```
 
 This checks that the downloaded file came from GladTerm's packaging workflow for this release tag. If verification fails, stop and check the filename and tag before downloading again. GitHub stores the signed provenance separately. Installing a local package with `apt`, `dnf` or `pacman` does not run this check.
@@ -89,19 +89,19 @@ Verify the download and save your work. For a working installation, [stop the da
 ### Ubuntu and Debian
 
 ```bash
-sudo apt install ./gladterm-1.0.0-alpha.1-linux-amd64.deb
+sudo apt install ./gladterm-1.0.0-beta.1-linux-amd64.deb
 ```
 
 ### Fedora
 
 ```bash
-sudo dnf install ./gladterm-1.0.0-alpha.1-linux-x86_64.rpm
+sudo dnf install ./gladterm-1.0.0-beta.1-linux-x86_64.rpm
 ```
 
 ### openSUSE
 
 ```bash
-sudo zypper install --allow-unsigned-rpm ./gladterm-1.0.0-alpha.1-linux-x86_64.rpm
+sudo zypper install --allow-unsigned-rpm ./gladterm-1.0.0-beta.1-linux-x86_64.rpm
 ```
 
 GitHub provides a build attestation instead of an RPM signature. Without the option, zypper stops and asks about the missing signature.
@@ -109,7 +109,7 @@ GitHub provides a build attestation instead of an RPM signature. Without the opt
 ### Arch Linux and Arch Linux ARM
 
 ```bash
-sudo pacman -U ./gladterm-1.0.0alpha.1-1-x86_64.pkg.tar.zst
+sudo pacman -U ./gladterm-1.0.0beta.1-1-x86_64.pkg.tar.zst
 ```
 
 The package version omits the dash before `alpha` because pacman reserves a dash for the package release number. The CLI still displays the original version. GitHub provides a build attestation instead of a pacman signature. If your local policy requires signed packages, use the verified tar.gz archive or AppImage.
@@ -121,7 +121,7 @@ Start `/usr/bin/gladterm` as your regular user. Find notices and licenses in `/u
 After [verifying the download](#verify-the-download), run these commands from its directory as a regular user.
 
 ```bash
-image=./gladterm-1.0.0-alpha.1-linux-x86_64.AppImage
+image=./gladterm-1.0.0-beta.1-linux-x86_64.AppImage
 chmod +x "$image"
 "$image"
 ```
@@ -149,7 +149,7 @@ Choose the archive for your CPU. You need Bash, a graphical session, a working g
 [Verify the download](#verify-the-download) before extracting the archive.
 
 ```bash
-bundle=gladterm-1.0.0-alpha.1-linux-x86_64
+bundle=gladterm-1.0.0-beta.1-linux-x86_64
 tar -xzf "$bundle.tar.gz" &&
     "./$bundle/scripts/install.sh" &&
     ~/.local/bin/gladterm

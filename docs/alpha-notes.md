@@ -1,221 +1,375 @@
-# GladTerm v1.0.0-alpha.1 alpha
+# GladTerm v1.0.0-beta.1 beta
 
-GladTerm is a terminal for people who keep many shells and coding agents open. Programs keep running when you close the window, and files, an editor, Git and Chat for agents such as Claude Code and Codex sit beside them. This is the first public alpha. It is made for Linux first. Keep another terminal installed.
+These are the changes since [v1.0.0-alpha.1](https://github.com/gladoffice/gladterm/blob/v1.0.0-alpha.1/docs/alpha-notes.md).
+
+GladTerm is a terminal for people who keep many shells and coding agents open. Programs keep running when you close the window. Files, an editor, Git and Chat for agents such as Claude Code and Codex sit beside them. It is made for Linux first. macOS and Windows are early previews. Keep another terminal installed.
 
 - **Linux, x64 and ARM64:** run `curl -fsSL https://gladterm.com/install.sh | sh` or [choose a package](linux-release.md#choose-a-package). It needs glibc 2.39 or later, as in Ubuntu 24.04.
 - **macOS 11 or later:** an early preview, hardly tested. [Open the disk image](macos.md#install) for your processor. It is not notarized, so macOS blocks the first launch until you [allow it](macos.md#open-an-application-that-is-not-notarized).
 - **Windows 11, x64 and ARM64:** an early preview, hardly tested. [Run the installer or extract the ZIP](windows.md#choose-a-package). It is not signed, so SmartScreen [warns](windows.md#open-an-unsigned-installer), and Smart App Control can block it.
-- **Coming from dev.8 or earlier?** Read [Before you upgrade](#before-you-upgrade) first.
 
 New in this version:
 
-- Claude Code, Codex and other agents can [continue their conversations](agents.md#continuing-after-a-restart) after a restart.
-- [Commands](cli.md) control windows, terminals, files and agents. GladTerm asks you before an agent uses most of them.
-- [Pictures](guide/terminal.md#show-pictures) appear in the terminal, also inside tmux.
-- Files has [icons and details](guide/workspace.md#icons-list-and-details) and [extracts and compresses archives](guide/workspace.md#extract-and-compress-archives). Editor can [crop and annotate pictures](guide/workspace.md#edit-a-picture) and plays [sounds](guide/workspace.md#play-a-sound-file) and [videos](guide/workspace.md#play-a-video).
-- [Themes](theme.md#save-and-exchange-colors) come in from VS Code, iTerm2, Kitty and eight other apps.
+- **Files on an SSH host, without a mount.** See, search and edit the project of an SSH terminal, and look at its changes and history in Git. **Ctrl+click** a place such as `src/main.rs:12` in that terminal to open the file of the host.
+- **Bookmarks and recent files.** Click the bookmark in the address of Files or Editor to keep a folder or file at hand. Editor also lists the last 100 files that you opened.
+- **Pictures in Claude Code.** Its small previews now work in the terminal, and Chat shows pictures that Claude Code reads or sends you. Right-click a picture in the terminal to open, copy or save it.
+- **Chat with speech bubbles on two sides.** Your messages stand on the right and those of the agent on the left. You can also put all of them on the left.
+- **Chat shows more of the work.** You see the task list of Claude Code and Codex, the changes of a Claude Code edit, and a line above new messages.
+- **Write to Codex while it works.** Chat sends your message during the turn. Your own commands and skills are in Chat, too: type `/` for Claude Code or `$` for Codex.
+- **Reopen what you closed last.** **Ctrl+Alt+Shift+T** now brings back panes and views such as Files or Git, not only tabs.
+- **Stricter protections.** Several of them changed, so we recommend that you update. The new rules for permissions apply fully only after you restart the open windows and the service.
 
-[Verify your download](linux-release.md#verify-the-download) before you install it. Earlier previews are in the [preview history](preview-history.md).
+Read [Before you upgrade](#before-you-upgrade) first if you use scripts or saved drafts in Chat.
 
 ## Before you upgrade
 
-Installing new files does not change open windows or the running service. They keep the old version until you restart them.
+Installing new files does not change open windows or the running service. They keep the old version until you restart them. Restart both, the windows and the service: only then do the new rules for permissions fully apply.
 
-1. Save your work. Close GladTerm's windows and choose **Keep running**.
-2. Make a private copy of `~/.config/gladterm` and `~/.local/state/gladterm`. You need it to go back.
-3. [Install the new version](guide/README.md#update-or-uninstall) and open GladTerm. Your layout and running sessions return. Windows of dev.8 and earlier have no **Restart window**, and `gladterm restart window` cannot restart them.
-4. When the programs in your terminals are finished, choose **Settings → About & updates → Restart service**. **This ends every terminal and deletes its history.** GladTerm shows the list and waits for your answer. Then the layout returns with new shells, and saved agent conversations continue when you open their tabs.
+1. Save your work and your edits in Settings. Send or copy your drafts in Chat.
+2. Make a private copy of `~/.config/gladterm` and `~/.local/state/gladterm`. On Windows, copy `%APPDATA%\gladterm` and `%LOCALAPPDATA%\gladterm`. If you set `XDG_CONFIG_HOME` or `XDG_STATE_HOME`, copy the `gladterm` folder there instead.
+3. Install the new version as described for your package below. Your terminals go on, except with Homebrew and the Windows ZIP.
+4. When your programs are finished, choose **Restart service** in **Settings → About & updates**. **This ends every terminal and deletes its history.** Until then, the new rules for permissions do not fully apply and some other changes do not work. After an update with Homebrew or the Windows ZIP, you do not need this step.
 
-Until step 4, these features do not work or are incomplete: new pictures and notifications, the status of agents in a plain shell, most commands for terminals and agents, and the questions about what agents may do.
+How to do step 3:
+
+- **deb, rpm, Arch package, tar.gz or website script:** install it, then choose **Restart window** in **Settings → About & updates**.
+- **AppImage:** download the new file and make it executable. Close all windows with **Keep running** and open the new file.
+- **Nix:** run `nix profile upgrade gladterm`. Close all windows with **Keep running** and open GladTerm again.
+- **Homebrew on macOS or Linux:** end your sessions, quit GladTerm and run `gladterm stop` in another terminal. Then run `brew update && brew upgrade --cask gladterm` there.
+- **macOS disk image:** close all windows with **Keep running** and quit GladTerm. Replace it in **Applications** and open it again.
+- **Windows installer:** run it and keep the choice **Keep all sessions running**. Then choose **Restart window** in **Settings → About & updates**.
+- **Windows ZIP:** end your terminals and close all windows. Run `gladterm stop` in another terminal, replace the folder and open GladTerm.
+
+`gladterm stop` refuses while `gladterm list` shows a session, even if its program has ended. Save the output that you need, then remove each one with `gladterm close ID`. **This ends its program and deletes its history.**
+
+On macOS, you have to [allow the first launch](macos.md#open-an-application-that-is-not-notarized) again.
+
+**Restart window** refuses while a window has unsaved edits, a draft, a tab of another host or a view of a plugin. Close these first.
+
+**Remote hosts:** update GladTerm on each SSH host, too. Both sides need the same version, and a restart here does not restart the service there. **Files on the host** works only after the service on the host has started with the new version.
+
+To go back, end your terminals, close all windows and run `gladterm stop` in another terminal. Then install the older version again. On Windows, the installer of v1.0.0-alpha.1 deletes files in its folder with names such as `gladterm.exe.old-1`. If you keep your own copies there under such names, move them first. v1.0.0-alpha.1 opens with the settings of a newer version and uses its defaults for those that it does not know. Older versions need your copy.
 
 ### What behaves differently
 
-- **Colors.** The default color scheme is Graphite Gray instead of Classic Black. You see it if you never saved Settings. To return, choose **Classic Black** in **Settings → Appearance**.
-- **Terminal engine.** New sessions use [libghostty](vt.md) instead of Alacritty to interpret the output of programs. In our tests it needed about half the memory. If a program looks wrong, choose **Alacritty** in **Settings → Terminal → Terminal engine** and open a new session. Running sessions keep their engine.
-- **Settings.** The pages have a new order, so most of their numbers changed. **Ctrl+2** opens Fonts & layout, **Ctrl+3** Terminal and **Ctrl+5** Language. Tools and Notifications share [one page](guide/configuration.md#appearance-and-scrolling), and Terminal has a section for each topic. Your settings files stay the same.
-- **Keys.** **Ctrl+Shift+N** opens a window, **Ctrl+Alt+Shift+T** reopens a tab, **Ctrl+Alt+Shift+N** and **Ctrl+Alt+Shift+P** open the **+** and **New pane** menus, **Ctrl+Alt+G** goes to the question of an agent, and **Ctrl+Alt+J** goes to the buttons. Programs in a terminal no longer receive these keys. Change them in [Keyboard shortcuts](guide/configuration.md#keyboard-shortcuts).
-- **Agents in the + menu.** A click on Antigravity, OpenCode and other recognized agents starts their terminal program instead of a conversation over ACP. OpenCode, and Antigravity on Linux, show that same conversation in Chat. Right-click for ACP.
-- **Removed launchers.** The **JSON**, **SDK** and **RPC** buttons and the commands `gladterm run claude --headless`, `gladterm run claude --sdk` and `gladterm run codex --headless` are gone. Start Claude Code or Codex and press **F6** for Chat.
-- **Search.** It opens in a window of its own. A terminal search ignores case and covers only the current terminal. The four scopes on **Alt+1** to **Alt+4** are gone. Each section [remembers its last inputs and filters](guide/terminal.md#what-search-remembers). Press **Alt+A** for all sessions and **Alt+C** to match case.
-- **Agents continue by themselves.** After a restart, opening the tab of a saved agent starts the agent again. It sends no message. Turn this off in **Settings → Terminal → Startup**.
-- **Saved conversations are indexed.** Searching **AI conversations** keeps an unencrypted copy of prompts and replies in your state folder. It never leaves the computer. You can [delete it](agents.md#the-local-index-of-conversations).
-- **A daily request to GitHub** looks for a new release. Turn it off in **Settings → About & updates**.
-- **Files.** A click shows a file but leaves the keyboard in Files. Moving by drag asks first.
-- **Editor.** A new Editor opens in the left dock, between Files and the terminal, instead of the right dock. Saved layouts keep their places. A new left dock is narrower, 220 pixels for all tools except Git alone. Double-click its divider for the new width.
-- **Windows.** A window closes with its last tab and dock if another one is open.
-- **Exit codes** of the command line tell errors apart. Until dev.8, every error was 1 in the commands that dev.8 already had. The [table](cli.md) lists all codes.
-  - **4:** the result is unknown, because the reply to `open`, `run`, `codex`, `claude`, `close`, `stop` or `cli` was lost. Check before you repeat the command.
-  - **3:** the target does not exist, such as a session or a folder.
-  - **6:** wrong arguments. One line names the wrong word instead of the whole help.
-  - **1:** any other failure. `cli`, `lua` and `actions` keep 1 for every error except a lost reply to `cli`.
-  - A service from before the update answers 1 for a missing folder until you restart it.
+- **Page numbers in Settings moved.** The new Chat mode page has **Ctrl+4**. Agents is now **Ctrl+5**, Language **Ctrl+6**, Hosts **Ctrl+7**, Plugins **Ctrl+8**, Keyboard shortcuts **Ctrl+9** and Search **Ctrl+0**. Tools & Notifications has no number any more.
+- **No draft history in Chat.** **Ctrl+S** and **Ctrl+R** no longer save and find drafts in the message box, and the button is gone. Use the magnifier in Chat or **AI conversations** (**Ctrl+Alt+A**) for messages that you sent.
+- **The index of conversations is built again.** The first search in **AI conversations** can therefore take longer. The index of the old version goes away after a week without use.
+- **The wheel moves several lines in `less` and `man`.** Before, it was one. **Wheel lines** in **Settings → Terminal** sets the number, 3 by default.
+- **More keys with Ctrl do what they do in xterm.** **Ctrl+Shift+\\** did nothing before. Now it quits many programs, as **Ctrl+\\** does.
+- **Git and Editor follow other programs by themselves** while you see them. Editor reloads a file only if you have no unsaved edits. Git still needs **Refresh** in some cases, for example after `git push`.
+- **Page Up and Page Down** move the cursor by one screen in the text and hex editors. With **Shift** they select.
+- **See the whole command of an agent before you allow it.** The answers that allow a long command work only after its end was visible. **End** goes there. After the window changes its size, look at the end again.
+- **Some agents wait for a click after a restart.** If an agent reported its own command to resume, it continues by itself only if the command adds nothing to the one its session started with. Another conversation, model, provider or thinking level is fine. With anything else, the pane shows the command and **Continue here**.
+- **Always allow lasts until you remove it in Settings.** After you remove it and save, agents that are already running are asked about again, too.
+- **On Linux and macOS, the default folder of the service must be private.** `gladterm` commands connect only if it belongs to you and other users have no access to it, as with mode 0700. The error names the folder. A socket in another folder that you choose with `--socket` is not affected.
+- **Variables of other terminals do not reach your programs.** This covers `TERM_PROGRAM`, `TMUX`, `VTE_VERSION`, `WT_SESSION` and similar ones. If you set one on purpose, do it in the startup file of your shell. `startup.lua` works, too, but new tabs then have no prompt marks and no shell shortcuts.
+- **Settings stays open while an agent, a host or a JSON file has unsaved edits.** Choose **Save** or **Discard** first. This also applies before you save another page.
+- **Editor keeps a document whose file is gone,** for example after another program deleted it. **Save** does not create the file again.
+- **Windows and GNOME ask about unsaved work** before you sign out, restart or shut down. If you go on anyway, unsaved work is lost. GNOME goes on by itself after about a minute if you do not cancel. It asks only if GladTerm is in the menu of applications, which an AppImage is not by itself. A forced shutdown or restart, for example for an update at night, does not ask.
+- **Two files with one name in a ZIP, 7z or RAR archive are both kept.** The later one gets a number, as in `name_1.txt`. On macOS and Windows, this includes `README` and `readme`.
+- **Git runs the first `git` in your `PATH`** on Linux and macOS, for example the one of Homebrew or Nix. It needs Git 2.26 or later.
+- **A new question in Chat takes no keys for half a second.** This holds for forms, permission cards and the original prompt. Letters that you were typing can then not answer it. A key that you hold counts only after you release it. Clicks count at once.
+- **Return is ignored for a second after a refused paste** in every program, so that it cannot run what is left at the prompt. You can go on typing.
+- **Very long slash commands to Codex are refused in Chat,** because Codex takes more than 1,000 characters as plain text. Use **F6**.
+- **GladTerm sets two variables for Claude Code:** `CLAUDE_CODE_IMAGE_THUMBNAILS` and `CLAUDE_CODE_FORCE_TERMINAL_IMAGES`. To turn the pictures off, set the first one to `0`. Inside tmux and screen, and in a `claude` that you start over SSH, GladTerm sets nothing.
+- **On Linux, notifications carry the name GladTerm.** If you made rules for `gladterm-ui` in your desktop's settings, make them again.
 
-### Go back to dev.8
+### For scripts and agents
 
-**dev.8 does not open a window if alpha.1 has saved a setting.** A change in Settings, another view in Files or **Remember my choice** is enough. Stop the service and [install the old version](linux-release.md#remove-or-roll-back). Then restore your copy of `~/.config/gladterm`. Without a copy, move the file away, and dev.8 starts with its defaults:
+- **`gladterm wait` ends with exit code 3** about five seconds after the agent has left, unless you also wait for `exited`. Before, it could take the state of the shell for the state of the agent.
+- **`gladterm agent message --wait` ends with exit code 4** if GladTerm cannot tell which reply belongs to your message. Check the terminal and do not send it again.
+- **`gladterm agent message` runs your prompt hooks** also when no Chat is open. If a hook changes or blocks the text, nothing is sent.
+- **`gladterm agent draft` is refused** while the message box has the keyboard, even if the box is empty. `--replace` also refuses if Undo could not bring the old draft back.
+- **`gladterm terminal close` needs `--force`** also while the shell itself waits for input, for example in `read`. This works in shells that mark their commands, as new Bash, Zsh and PowerShell tabs do unless you use `startup.lua`. `gladterm pane close --end` needs it for background jobs, too.
+- **`gladterm editor find` needs the permission Read.** By default, GladTerm asks you before an agent uses it.
+- **`gladterm cli send-text` and `gladterm.send_text` in Lua are refused** while the agent in that terminal waits for an approval.
+- **Two different numbers for one target are an error** with exit code 6. Repeating the same number still works.
+- **`gladterm terminal wait --text` and `--regex`** return a position behind the line that matched. The same match does not count again. For a program that goes on in that line, use the position minus 1.
+- **Lua scripts** must list the terminals again or open a new one after the service restarts. Old session numbers are refused.
+- **`gladterm file checksum --save`** does not write to a symbolic link.
+- **`gladterm layout save` refuses a layout that could not be restored,** such as one with more than 16 windows or 200 panes.
+- **`gladterm skill --install`** does not replace a file that you changed.
 
-```sh
-mv ~/.config/gladterm/settings.json "$(mktemp -d ~/.config/gladterm/settings-newer.XXXXXX)/"
-```
+## What changed in beta.1
 
-dev.8 also ignores shortcuts with several keys. The conversations that Claude Code and Codex save themselves are not affected.
+The changes under [What behaves differently](#what-behaves-differently) are not repeated here.
 
-## What changed in alpha.1
+### New
 
-### Terminal and windows
+#### Chat
 
-- **See pictures in the terminal.** GladTerm now shows [SIXEL, animations of the Kitty protocol and Unicode placeholders](guide/terminal.md#show-pictures), which let pictures work inside tmux. The number and size of the pictures in each terminal are limited.
-- **Borders and blocks without gaps.** GladTerm now [draws](guide/terminal.md) round, double and mixed frames, shades, diagonals, quadrants, Braille and prompt segments itself. They fill their cells at every font size and scale, also in saved pictures and in the status line of Chat.
-- **Color, copy and reopen tabs.** Right-click a tab to [give it a color](guide/workspace.md#arrange-tabs-and-panes) or [duplicate it](guide/workspace.md#duplicate-a-tab). **Ctrl+Alt+Shift+T** [reopens the last closed tab](guide/workspace.md#reopen-a-closed-tab). Commands do not run again.
-- **Several keys for one action.** [Keyboard shortcuts](guide/configuration.md#keyboard-shortcuts) shows all keys of an action and adds or removes them one by one. The **+** and **New pane** menus, paste review and dialogs work without a mouse.
-- **Press buttons with the keyboard.** **Ctrl+Alt+J** goes to the [buttons at the top of the window](guide/workspace.md#press-buttons-with-the-keyboard) and again to those of the pane. Tab and the arrow keys move, **Enter** presses and **Esc** returns.
-- **Marks for prompts.** New Bash and Zsh tabs, and [PowerShell on Windows](windows.md#shells), [mark their prompts and commands](startup.md#marks-of-prompts-and-commands). **Ctrl+Shift+Up** jumps to the previous prompt, and `gladterm terminal run` knows the exit code. Your shell files stay unchanged. Turn it off for Bash and Zsh in **Settings → Terminal**.
-- **Use a screen reader.** Terminals, Chat, input fields and menus now [describe themselves](guide/terminal.md#use-a-screen-reader) to screen readers. Automated tests check this only on Linux, through the interface that Orca uses. Nobody has tried Orca on a real desktop yet.
-- **Notifications of programs.** Programs can send [OSC 99 notifications](guide/workspace.md#notifications-from-programs) and use the [pixel mouse](vt.md#mode-1016-and-osc-99).
-- **Icons on tool tabs.** The tabs of Files, Editor, Git and Sessions show an icon, so more of them fit in a narrow dock. Hover over one for its name. Plugin views keep their names.
-- **Search in its own window.** Terminal, File, AI conversations, Commands and Help open in one window that you can move aside. While you search terminal output, the terminals highlight every match. Pick the [sessions to search](guide/terminal.md#choose-sessions) in one list. The window stays open when you jump to a match.
-- **Paste while a program redraws.** Earlier versions often refused a paste while Claude Code was working. A paste now arrives in order with the keys you type.
-- **Paste a picture with Ctrl+V.** With **Ctrl+V to paste** turned on, a clipboard that holds only a picture sends Ctrl+V to the program, so Claude Code can attach it.
-- **See when a new release is out.** GladTerm asks GitHub for the latest release once a day and shows an icon in the title bar when there is a newer one. Click it for the release notes and the update steps. GladTerm never downloads or installs an update. The request does not contain your version or an identifier, but GitHub sees your IP address, as with any request. Turn the [check](guide/README.md#update-notices) off in **Settings → About & updates**.
-- Windows that draw their own frame have a thin border. **Ctrl+,** also opens Settings while Files, Git or Editor in a dock has the focus.
-- **Open a window with Ctrl+Shift+N** (Command+N on macOS). It starts a shell in the folder of the last active terminal. In Files, Ctrl+Shift+N creates a folder instead.
-- **Stricter with untrusted content.** GladTerm limits the work and memory that terminal output, pictures and imported files can cause. Invisible characters that change the text direction show as small marks in Files, Editor and Git. Copying and saving keep the original text.
-- **Scrolled-back output stays in place** while a program scrolls part of the screen.
-- **Busy terminals stay out of the way.** A terminal with a flood of output no longer holds up the other terminals. This needs a restarted service.
-- **Drop files to open them.** Drag a file from your file manager onto a window to [open it in Editor](guide/workspace.md#browse-local-folders). The highlight shows where it goes, as for a tab: a split at the edge of a pane, a stack in its center, a new tab or a new window. A folder opens in Files. Terminals receive nothing.
-- **Drag files to other programs.** Drag an entry or a selection out of the window, for example [to the upload field of a browser](guide/workspace.md#browse-local-folders), a chat or a file manager. The other program gets a copy and the original stays in place.
-- **Sharper saved pictures.** Saved pictures of terminals, files and diffs are as sharp as their window on HiDPI screens. Very tall ones use a smaller scale.
-- **Edit settings files with any program.** All windows apply changes of `settings.json`, `keys.json`, `tui.json`, `acp.json` and color themes at once. A file with an error keeps the values in use and [shows the place](guide/configuration.md#changes-from-other-programs).
-- **Restart after an update.** From this version on, **Settings → About & updates** and the commands `gladterm restart window` and `gladterm restart service` start the installed version. A window comes back with its running sessions. The service first lists what it would end and waits for you. See [what stays](guide/README.md#restart-after-an-update).
-- **Window shortcuts work in every tool.** New tabs, the command palette, Help and others no longer stop while Files, Editor or Git has the keyboard. **Ctrl+Shift+W** closes the tool that you are in.
-- **Broken settings no longer keep GladTerm closed.** From this version on, a window opens with its defaults and says what is wrong. The file stays as it is until you save. Settings of a newer version are kept.
-- **Unplug a monitor safely.** On GNOME with Wayland, a maximized window no longer returns to a monitor that is gone when you restore its size.
-- **Empty windows close.** A window closes when its last tab and dock are closed or moved away and another window is open. The last window stays.
-- **Smaller fixes.** Open Chats take over a new interface language, buttons no longer stay highlighted when the pointer leaves the window, and **Esc** cancels a slow reload of the session list.
+- **Messages on two sides.** Your messages stand on the right and those of the agent on the left, in bubbles. **Copy**, **Quote** and the other buttons of a message show when the pointer is over it.
+- **A page for Chat in Settings.** **Settings → Chat mode** puts all messages on the left, makes bubbles as wide as Chat or always shows the buttons. **Disable Chat mode** keeps agents in their terminal.
+- **Your own messages** keep their line breaks and show their Markdown formatted, like replies. A message with Markdown, yours or a reply, has a button that shows its source.
+- **Videos that Claude Code sends** have a small preview. Click it to play the video in Editor.
+- **Right-click a picture in Chat** to open it in Editor or another app, copy it or save it.
+- **Tasks.** A line above the message box shows how many tasks of Claude Code or Codex are done and which one is current. Click it for the full list. It goes away when everything is done.
+- **Changes of an edit.** In a local Claude Code chat, click **Edit**, **MultiEdit** or **Write** to see what changed. Click again to hide it. This also works with the keyboard.
+- **New messages.** If replies arrive while you read further up or in another tab, a line marks the first one and **Latest** shows the count.
+- **Jump between your own messages** with **Alt+Shift+Page Up** and **Alt+Shift+Page Down** (Option instead of Alt on macOS).
+- **Commands and skills.** The list after `/` includes your own Claude Code commands and skills, from your home folder and the project. In Codex, `$` lists your skills. Choosing one only fills in the text. Skills that come with plugins of these programs are not listed.
+- **Messages to Codex during a turn.** Codex adds the message to the running turn or keeps it for the next one. Chat lists it as **Queued** for as long as Codex does.
+- **More file changes as a form.** When Claude Code changes several places in a file, Chat now shows the request as a form. On Linux, it also does so when Antigravity wants to create a file and offers to always allow access. In doubt, the original prompt stays.
+- **Output of local commands.** If you typed `claude` in a shell, Chat shows commands that Claude Code runs itself, such as `/context`, and what they print.
+- **Reasons for waiting.** Chat names more screens that keep it from sending, such as a question about trusting a folder or a used-up quota in Antigravity.
+- **Dialogs of MCP servers.** In a local Claude Code session, Chat shows the original prompt when an MCP server asks you something.
+- **Requests in desktop notifications.** While a tab shows Chat, a notification can show the command, the file name or the first line of a question. Turn on **Show agent requests on the desktop** in Settings. It is off by default, because the text can appear on the lock screen. GladTerm hides likely secrets but can miss some.
+- **Select text in the status lines** below the message box by dragging, double-clicking or triple-clicking.
+- **Warnings of Codex** appear as a line in Chat, for example when its automatic review refuses something.
+- **Replies after a turn.** Chat shows what an ACP agent writes by itself, for example when a background command ends.
+- **Compressed Codex conversations** (`.jsonl.zst`) can be read and searched.
+- **Pictures and files of Claude Code.** In a local conversation, Chat shows small previews of pictures that Claude Code reads. Files that it sends you appear as its message with caption, size and previews. If you typed `claude` in a shell, Chat also shows the pictures that you paste.
+- **Findings of a review** by Claude Code appear as a list.
 
-### Agents and sessions
+#### Terminal and tabs
 
-- **Continue agent conversations after a restart.** Terminal sessions still end when the service stops or the computer restarts. When you reopen the main window and show the tab of Claude Code, Codex, OpenCode with Chat or a supported ACP agent, GladTerm now starts the agent's own resume command in the saved folder. Pi and other known agents that you start from the **+** menu can report their command. GladTerm saves the conversation ID, folder and reported command, but no prompts or replies. It never sends a message. See [what comes back](agents.md#continuing-after-a-restart).
-- **See the status of agents started in a plain shell.** Sessions and the notifications now show whether 22 agents work, wait for you or are ready, even without GladTerm's launchers. GladTerm reads this from the screen, so it can be wrong or stay **Unknown**. It never uses it to send or approve anything. `gladterm explain ID` shows the reason, and you can add [your own rules](agents.md#status-of-agents-without-events). [`gladterm wait`](cli.md#wait-for-a-status) waits for a status in a script.
-- **See when an agent waits for you.** The new **Notifications** button in the title bar shows the number of [unread notifications](guide/workspace.md#read-notifications), also while Sessions is closed. The dot on the logo is gone. Questions of Codex now add a notification, too. The list keeps only the last one of each session. What was called Inbox is now a list under this button. Hover over it to look, or click it or press **Ctrl+Shift+M** to use the keyboard. A notification leaves the list once you click it or go to its session, and **Clear all** empties it.
-- **Hear or see it while you do something else.** What happens in a session now also appears [on your desktop](guide/workspace.md#desktop-notifications-and-sound) while another program is in front, and a short sound tells you when you are not looking at that terminal. **Settings → Tools & Notifications** turns pop-ups or the sound off, changes the sound and, on Linux, keeps the number off the app icon.
-- **Start agents in their own interface.** A click on an agent in the **+** menu now starts its original terminal program for the [22 agents that GladTerm recognizes](agents.md#status-of-agents-without-events), such as Antigravity, OpenCode and Gemini CLI. Right-click the agent and choose its **ACP** entry for a separate conversation in Chat. Agents without a recognized terminal program still open in Chat.
-- **Choose the agents of the + menu.** **Settings → Agents** replaces the ACP page. It lists the installed agents, hides those you never use and sets the [arguments of terminal programs](agents.md#choose-and-change-agents), such as `--model opus` for Claude Code. You can also add another entry for the same program. Your `acp.json` keeps working.
-- **Find a session by its folder.** Rows in Sessions show the full path of the current folder beside the number, with the status and process ID below. A notification shows the logo, number, time, status and path in the same way. [Group them by project](guide/workspace.md#how-groups-work) with **G**, and search for the project. Questions, menus and notifications now name a session with its name, number and folder. Hover over a tab for its folder, and over a logo for the name of the agent. Until you restart the service, the folder is the one where the session started.
-- **Tabs name their agent.** A tab shows the name and logo of an agent that you started in a shell. The active tab keeps enough room for its title.
-- **Sort and group by agent.** [Sessions](guide/workspace.md#filter-and-sort) can sort or group by **Category & Agent**, with terminals first.
-- **Chat stays ready.** After **Esc** or a failed turn in Codex, Chat accepts your next message. Chat also shows errors, plans, reviews and the start of a compaction.
-- **Chat follows Claude Code.** After `/resume` or `/clear`, Chat shows the new conversation and keeps your draft. A message that you sent just before never goes to the new one.
-- **Fewer interruptions in Chat.** Unusual text from Claude Code or an ACP agent no longer ends Chat, and it accepts messages after a very short first turn in Codex.
-- **See what you approve.** The request of an ACP agent shows the whole command with its line breaks. Invisible characters show as codes, and a request that is too long to show can only be rejected. After you answer in the original prompt, late keys cannot change or send your draft.
-- **Keep your place in Chat.** The position and the selection stay when you change tabs, and **Send** goes to the end. Scroll up in a long conversation and earlier messages load in place, up to 2,000 lines. A button searches for the rest. **Page Up** and **Page Down** scroll the messages too.
-- **Folders that do not answer.** A dead network folder no longer freezes other terminals. Restored windows no longer attach to unrelated sessions of a new service.
+- **Pictures in Claude Code.** Its previews need Claude Code 2.1.346 or later with fullscreen rendering, on Linux or macOS. Start it from the **+** menu, with `gladterm claude` or in a Bash or Zsh tab.
+- **Use a picture from the terminal elsewhere.** Right-click it to open it in Editor or your default app, to copy it or its path, or to save it. In a program that uses the mouse, such as Claude Code, hold **Shift** while you right-click.
+- **Reopen closed panes and views, too.** **Ctrl+Alt+Shift+T** brings back the tab, pane or view that you closed last, such as Files or Git. Press it again for the one before, up to ten. Panes and views are forgotten when their window closes.
+- **A clear message when no more terminals can open.** It asks you to close some that you do not need.
 
-### Command line for people and agents
+#### Files and Editor
 
-- **Control everything from a shell.** `gladterm GROUP COMMAND` works with windows, tabs, panes, docks, layouts, terminals, agents, files, search, screenshots, notifications, settings, themes and hosts. Start with `gladterm window list` or `gladterm --help`. Most commands need an open window. Commands for a terminal that you name by session number usually work without one. Every command has `--json` and clear exit codes. It leaves your keyboard focus alone unless you add `--focus`. See the [guide](cli.md) and [all commands](commands.md). The older `gladterm cli` commands still work.
-- **Run, read and wait.** [`gladterm terminal`](cli.md#terminals) types into any session, reads its history and waits for text or the end of a command. The exit code of a command in your shell needs [marks](startup.md#marks-of-prompts-and-commands). `gladterm terminal new --wait` always knows it.
-- **Save and restore layouts by name** with [`gladterm layout`](cli.md#layouts), and follow changes as JSON lines with [`gladterm events`](cli.md#events).
-- **Decide what agents may do.** An agent can arrange tabs and panes. GladTerm asks you before it reads other terminals, types, starts programs, changes files or settings, or ends sessions. The question appears in an open window. **Ctrl+Alt+G** lets you answer it with the keyboard. Without a window, the command fails. Change this in **Settings → CLI permissions**. The [rules](cli.md#permissions-of-agents) prevent mistakes but do not stop a hostile program that runs as your user. Use a sandbox for that.
-- **Teach your agent** the commands with `gladterm skill --install claude` or `gladterm skill --install codex`.
-- **Ask an agent to change GladTerm.** [`gladterm guide`](guide/configuration.md#let-an-agent-change-gladterm) prints the guides to settings, shortcuts, themes, Lua scripts and plugins of the installed version, without a window or network. `gladterm settings schema` helps editors check `settings.json`.
+- **Files on the host.** Choose it in the menu of an SSH terminal's tab or in the command palette. It shows texts up to 4 MiB and pictures up to 8 MiB and searches by text or name. **Ctrl+S** saves your edits. Git changes and history are only for reading. GladTerm does not save over a file that changed meanwhile. If the connection ends while saving, it says when it cannot know the result.
+- **Bookmarks** for up to 100 folders and 100 files, shared by all windows. They follow a file that you rename or move in GladTerm.
+- **Recently opened files.** Click the address in Editor or press **Ctrl+L**. Type part of a name to filter the list. **Clear history** empties it for all windows and keeps your bookmarks.
+- **Tasks in Markdown.** Click a box in the preview to check or clear it. **Save**, **Discard** and **Ctrl+Z** work as after typing. Boxes inside a table do not react.
+- **More with the keyboard.** The color picker for drawing on pictures and the list of encodings now work with the arrow keys.
 
-### Chat and saved conversations
+#### Settings
 
-- **Follow what the agent is doing.** In Chat of Claude Code, Codex, OpenCode and Antigravity, a run of tool calls takes one line. It shows the current step, then a count such as *Ran 3 commands, read 2 files*. Click it to [list the calls](agents.md#follow-what-the-agent-is-doing). Chat marks failed calls and interrupted turns and shows Codex plans as a checklist. For Codex, the event file on disk now also holds one shortened line for each call, such as the command. That line can contain sensitive text. The file is normally removed with the session.
-- **Use OpenCode and Antigravity in Chat.** Chat and Terminal now show the same conversation of [OpenCode 2](agents.md#opencode-in-chat) and, on Linux, of [Antigravity](agents.md#antigravity-in-its-terminal). Other recognized programs show no Chat button in their terminal, so a click never leads to a different conversation.
-- **Answer questions and permission requests in Chat.** [Forms](agents.md#answer-questions-and-permission-requests-in-chat) show the questions, plans and permission requests of Claude Code and Codex, and some of Antigravity. Requests of OpenCode appear in Chat, too. The forms show the whole request, choose nothing in advance and mark choices that allow more than this one time. If the screen and the records of the program differ, the original prompt appears instead.
-- **Stop a turn or change the mode in Chat.** With Claude Code, Codex and Antigravity, click **Stop** or press **Esc** twice, and press **Shift+Tab** for the [next mode](agents.md#stop-a-turn-or-change-the-mode-in-chat).
-- **Use the buttons of messages without a mouse.** Press **Ctrl+Alt+J** twice, move to the messages with **Tab** and press **Enter**. The [arrow keys and Tab](agents.md#read-and-write-in-chat) then reach every message, button and link.
-- **See what an ACP agent runs.** The card of a tool call in Chat now shows its command or path. The private event file on disk holds this shortened line, which can contain sensitive text.
-- **Copy any text of a saved conversation.** Drag over the messages or the session information of a page in **AI conversations** and press **Ctrl+C**.
-- **Find in conversation.** It replaces **Find replies** and also covers your own messages. Press **Ctrl+Shift+F** in Chat to open it in **AI conversations**. For Claude Code, Codex, OpenCode and Antigravity on this computer, it searches the whole session that the CLI saved. Other ACP agents and sessions over SSH have only the [messages that Chat still holds](agents.md#long-conversations-and-search).
-- **Read a saved conversation as a whole.** A result in **AI conversations** opens its session at that message. Scroll up or down to load the rest. Select several messages with **Ctrl+click** or **Shift+click** to copy them together. The page shows the project, activity times, Git branch and model where the CLI recorded them. The separate sessions of Codex subagents no longer appear in the results. See [Search saved messages](agents.md#search-saved-conversations).
-- **Filter saved conversations.** **AI conversations** lists the newest messages of Claude Code, Codex, OpenCode and Antigravity first and [filters them](agents.md#search-saved-conversations) by agent, sender, time and session ID.
-- **Search saved conversations faster.** After the first search, **AI conversations** reads a [private local index](agents.md#the-local-index-of-conversations) and only the new parts of transcripts. The index holds the text of your prompts and replies and never leaves the computer.
-- Messages that Claude Code records in your name, such as background task results and compaction summaries, are folded to one line. Earlier versions showed them as **You**.
-- Links in Chat end where Chinese, Japanese or Korean text begins, so `改TODO.md吧` links only `TODO.md`. Put a path or URL with such characters in backticks, or only its first part becomes a link. A click on an archive such as `backup.zip` selects it in Files.
-- **Shift+click** selects from the last click to the pointer. A selection stays while a reply grows below it. Copying text from several messages starts each one with its speaker.
+- **Plugins** shows the name, version, places and files of each plugin in a folder before you turn it on. It also shows the differences before an update.
+- **Plugin strip height** sets the space for plugins below the terminal, from 24 to 96 pixels.
+- **Parts of the window.** Below a plugin that is on, a switch for each part says whether the plugin or GladTerm draws it.
+- **Alt+I** shows the help, and **Alt+S** opens the JSON file of a page.
 
-### Files and Editor
+#### Command line and plugins
 
-- **Open files with GladTerm.** The file manager [offers GladTerm](guide/workspace.md#open-files-with-gladterm) for text files on Linux and macOS and, after the Windows installer, for every file. It never makes itself the default. Files open in Editor in the window that you used last. `gladterm edit FILE...` does the same in a shell. On macOS and Windows, nobody has tried this on a real computer yet.
-- **See a whole commit.** A commit in the Git history now shows its ID, parents, author, committer, dates and message above the patch. The list shows the time to the minute.
-- **Use the lists of Git without a mouse.** The arrow keys, **Enter** and **Space** [open commits and stage files or hunks](guide/git.md#use-git-with-the-keyboard).
-- **Keep a commit message.** Closing Git, its tab or the window, and resetting the layout, no longer drop a message that you have not committed.
-- **One folder menu for Files, Git and Search.** Click the path or the icon before it, or press **Ctrl+L**, to follow a terminal or go to a recent folder. In Files and Git it [changes the project of both](guide/workspace.md#change-the-project-of-files-and-git).
-- **See files as icons, a list or details.** The view button above the address switches between large icons with previews, the tree and [sortable columns](guide/workspace.md#icons-list-and-details). Filter names with **Ctrl+F**, duplicate with **Ctrl+D** and show properties with **Alt+Enter**.
-- **Hide files that Git ignores.** **Show ignored files** in the view menu, or **Alt+I**, hides folders such as `target/` and `node_modules/`. Files that Git tracks [stay visible](guide/workspace.md#icons-list-and-details).
-- **Use every folder command on the root folder.** **Folder actions**, the three lines after the address in Files, [changes the terminal directory, copies the path, creates, renames and more](guide/workspace.md#browse-local-folders). A right-click on blank space opens the same menu.
-- **Moving by drag asks first.** The question shows the names, the old folder and the new one. Afterwards, a note offers **Undo**. Drop on the address bar or an empty place to move to the root folder. Standard folders such as Documents have [extra protection](guide/workspace.md#browse-local-folders).
-- **A click previews a file and the keyboard stays in Files.** So **Delete**, **F2** and **Ctrl+C** act on the file, and typed text does not reach the document. Double-click or press **Enter** to go to Editor.
-- **Find highlights every match.** Press **Ctrl+F** in Editor and type. All matches light up, and the current one stands out.
-- **Start with an empty document.** Without a file, Editor opens a document that you can type in. **Save** asks for a path and never replaces an existing file.
-- **Zoom pictures by their own size.** Zoom steps now scale the picture itself, so a small one can shrink to its original size. **1:1** shows one picture pixel for each screen pixel.
-- **Edit pictures.** Click the pencil below a PNG, JPEG, WebP or BMP picture, such as a new screenshot, to [crop, rotate, resize or annotate it](guide/workspace.md#edit-a-picture). Draw with a brush, rectangles, ellipses and text. Type on the picture itself and choose any installed font. The objects stay editable until you save. Animations, SVG and JPEG files with several pictures cannot be edited. Saving removes metadata such as the camera and location but keeps an RGB color profile, except in BMP. Each save of a JPEG loses a little detail.
-- **Extract and compress archives.** Right-click an archive in Files to [extract it](guide/workspace.md#extract-and-compress-archives), or selected files to compress them as ZIP, 7z, tar.gz, tar.xz or, with `zstd` installed, tar.zst. ZIP and 7z archives can have a password. Editor shows an open archive as a table of names and sizes. The packages include 7-Zip.
-- **Play sounds and videos.** Editor plays [WAV, MP3, OGG, FLAC, AIFF, Opus, M4A and AAC sounds](guide/workspace.md#play-a-sound-file) and [videos in MP4, MKV, WebM and other formats](guide/workspace.md#play-a-video). Nothing plays until you ask for it. The packages include a small FFmpeg, so you do not have to install one for the common formats.
-- **See more in Properties.** **Alt+Enter** in Files also shows [what a file contains](guide/workspace.md#find-duplicate-and-inspect-entries), such as the camera of a photo, the length of a video, the author of a document or the encoding of a text. Click a value to copy it. **Calculate** gives the SHA-256 checksum of a file or the size of a folder. A line below pictures, sounds, videos, archives and other files without text shows the main facts.
-- **Preview fonts.** Editor shows [font files](guide/workspace.md#preview-other-formats) with sample sentences and a line for each writing system. This needs no other program.
-- **View HEIC photos.** Editor and the previews in Files show [photos from an iPhone](guide/workspace.md#preview-other-formats) with the FFmpeg in the packages.
-- **Preview Office documents.** If LibreOffice and Poppler are installed, Editor shows the pages of [Word, Excel, PowerPoint and OpenDocument files](guide/workspace.md#preview-an-office-document). GladTerm converts a copy without running macros.
-- **Files follows the active terminal.** A new Files pane beside a terminal [goes along](guide/workspace.md#follow-a-terminal) when you switch to another terminal tab or split.
-- **Move around in wide content.** Drag an enlarged picture to move it. A scroll bar at the bottom moves pictures, pages and code that are wider than the pane.
-- **Fold Markdown and code.** Headings, code fences, comments and regions [fold](guide/editing.md#fold-code-in-the-file-editor) as well as indented blocks. Use **Ctrl+Shift+[** and **Ctrl+Shift+]**, or **Fold all** and **Fold to level 1** to **3** in the command palette. Folds stay while you type, undo or save.
-- **Changed lines in Git** use the colors of your scheme.
-- **Old encodings stay intact.** Saving a file in GBK, Shift_JIS or a similar encoding could change characters that you did not edit. Editor now refuses and offers [Convert](guide/workspace.md#work-with-text).
-- **Safer replacements.** With **Regex** on, the replacement `$1_item` deleted every match, because it names a group called `1_item`. GladTerm now refuses unknown groups and suggests `${1}_item`.
-- **Copies to network drives** on Linux and macOS report a full drive or a lost connection instead of counting as complete.
-- **Move by word.** **Ctrl+Left** and **Ctrl+Right** move by word in Editor and every text field, also in Chinese and Japanese text. **Ctrl+Backspace** and **Ctrl+Delete** [delete a word](guide/editing.md).
-- Lists inside Markdown tables stay in their cell in Preview.
+- **Plugins in folders, as an experiment.** A plugin can draw in tabs, the toolbar, the status bar, Chat and a panel. `gladterm plugin install FOLDER` installs one and leaves it off until you turn it on. A button of a plugin can run a GladTerm command, but only when you press it. The [permissions of agents](cli.md#permissions-of-agents) apply to it. Install only plugins that you trust.
+- **Plugins can replace parts of the window:** the empty window, the welcome page of Chat, the title in a tab and the left of the status bar. If the plugin fails or is off, GladTerm draws them itself.
+- **Plugins can save a small state and draft for you.** A button can put text into the empty message box of Chat. It asks first if the box cannot show all of it, and it never sends.
+- **Turn plugins off** with `gladterm plugin off`, with **Turn off all plugins** in the command palette, or start with `gladterm --no-plugins`.
+- **Completion for Fish.** Load the file from the source code [once](cli.md#shell-completion), and **Tab** completes GladTerm commands.
+- **`gladterm permission list`** also names the sessions in which an agent has a permission until they end.
+- **[A page about compatibility](compatibility.md).** It says which systems are supported, what an update changes and what scripts can rely on.
 
-### Themes and icons
+#### macOS
 
-- **A new logo.** It shows a prompt with a smiling cursor.
-- **Edited colors stay in one theme.** Saving an edit of a color scheme, terminal theme or editor theme now updates [**Custom**](theme.md#save-and-exchange-colors) instead of adding a numbered copy. **Save as** keeps several. Numbered copies from earlier versions stay until you delete them.
-- **Use themes from other apps.** [Import colors](theme.md#save-and-exchange-colors) from VS Code, Zed, iTerm2, Ghostty, Kitty, Alacritty, WezTerm, Windows Terminal, Sublime Text, TextMate and JetBrains. Export to all of them except the last three.
-- **Choose file icons.** [File icon theme](theme.md#file-icon-themes) in **Settings → Appearance** offers Material, Catppuccin, Symbols and Seti. Import and export VS Code icon extensions. The packages through dev.8 showed four generic icons. They now contain the full Material set.
-- **Programs follow light and dark.** Programs that [ask for the terminal's colors](theme.md#programs-follow-your-theme) now get those of your theme. Before, the answer was always dark, so Claude Code with its automatic theme chose light text on a light background. Programs can also follow a change while they run, such as Claude Code with the theme **Auto (match terminal)**. Restart the session service first.
-- **Readable text.** [Terminal text contrast](theme.md#terminal-text-contrast) darkens or lightens program text that is too close to its background. It is on by default with a ratio of 4.5. Turn it off in **Settings → Appearance**.
+- **A reason for programs that look signed out.** If a command over SSH started the service, programs in its terminals cannot use the login keychain. GladTerm now says so and tells you what to do.
+- **Programs in a terminal can ask for access** to Bluetooth, contacts, calendars, photos and your location. macOS asks you. This was not tried on a real Mac yet.
 
-### First macOS preview
+### Changed
 
-The release has a disk image for Intel and one for Apple silicon, for macOS 11 or later. Both contain the desktop, the background service and the command line. Read [GladTerm on macOS](macos.md) before you install it.
+#### Chat
 
-- **It is not signed by Apple.** The application is not notarized, so macOS blocks its first launch until you [allow it](macos.md#open-an-application-that-is-not-notarized).
-- **Install with Homebrew.** `brew install --cask gladoffice/tap/gladterm` picks the version for your processor. macOS still blocks the first launch.
-- **It is barely tested.** Automated tests ran only on GitHub's Macs with macOS 15, and one person tried the Intel version on macOS 11. Nobody has used the Apple silicon version by hand yet.
-- **Command belongs to GladTerm and Control to the program in the terminal.** Command+N opens a window, Command+T a tab and Command+D splits. **Ctrl+Tab** still switches tabs. Some keys differ from Linux, so check the [keyboard table](macos.md#keyboard). Menus and hints show shortcuts with the usual Mac symbols, such as ⇧⌘P.
-- **Some features are missing**, such as **Scroll select**, pictures of a window or tab, and the SFTP folders of GNOME. See all [limitations](macos.md#limitations).
+- **Waiting ends after 15 seconds.** If a program does not confirm a message, Chat stops waiting and keeps your draft. Check the terminal before you send it again.
+- **Short read errors** no longer close Chat. It tries again for three seconds without sending anything.
+- **Plans** can be approved in Chat only when the whole plan is visible. If the preview would hide a part, Chat shows the source.
+- **Your prompts appear as you wrote them.** Characters such as `**` and `#` no longer disappear.
 
-### First Windows preview
+#### Terminal and tabs
 
-The release has an installer and a portable ZIP for Windows 11, each for x64 and ARM64. Both contain the desktop, the background service and the command line. Read [GladTerm on Windows](windows.md) before you install it.
+- **Permission questions are stricter.** **Allow once** for a terminal counts only while the same program runs there. If something changed, GladTerm refuses the command. The question shows invisible characters and the number of the terminal.
+- **Closing is more careful.** GladTerm looks again right before it closes something and asks about work or programs that are new since your answer.
+- **Pasting is checked again** right before the text reaches the program.
+- **Commands do not type into a terminal** whose screen shows a permission question that GladTerm knows.
+- **Invitations for another device** end after two minutes, also if the computer sleeps in between.
+- **A double click counts once** on a question or a button such as **Stage file**, **Replace all** or **Forget**. It no longer also presses what appears in the same place.
+- **Better with a screen reader.** Lists say your position, and dialogs, questions and errors are read. So are the state of the agent in a tab, checksums and the rows of the Tools menu. A window stays silent while you use another one.
+- **Messages and notices** move with their terminal to another window.
+- **More agents are recognized correctly.** Sixteen agents were started with their real programs. Cursor keeps its name and logo, Cline and Gemini CLI show that they ask about a folder, and Kilo and Letta show when they are ready.
 
-- **It is not signed.** Microsoft Defender SmartScreen warns about an unknown publisher until you [choose to run it](windows.md#open-an-unsigned-installer). Smart App Control can block it completely.
-- **It is new and hardly tried on real computers.** Automated tests ran only on GitHub's Windows Server for x64 and Windows 11 for ARM64, without a graphics card.
-- **An update can keep your sessions.** The installer [asks whether to keep or end them](windows.md#update). To update the ZIP, end your sessions first.
-- **It does not run as administrator.** Use [`sudo` in a tab](windows.md#administrator-rights) instead.
-- **Some features are missing**, such as **Scroll select**, screenshots of an area and the color picker. In a running shell, **F6** opens Chat only for ACP agents. For Claude Code and Codex, start a new tab with `gladterm claude` or `gladterm codex`. For OpenCode, use the **+** menu. See what differs on the [desktop](windows.md#desktop) and the other [limitations](windows.md#limitations).
+#### Files and Editor
 
-### Speed and memory
+- **Save as** no longer replaces or removes a file that another program put at the same place meanwhile. If a new file could not be written in full and a part of it is left, GladTerm names it.
+- **Checksums.** **Reset** calculates again at once. A pasted list is compared by complete file names.
+- **Refresh in Files** is now in the upper row, beside **Parent folder**. The address has more room.
+- **A link to a folder in Markdown** without a `README.md` selects the folder in Files instead of opening another program.
 
-We [compared a test build with dev.8](../bench/desktop.md#dev8-and-an-alpha1-test-build-december-23-2026) and found no clear change in startup time or typing delay. With 50 tabs, the window used about 11 MiB more memory and the service about 2 MiB more, mostly because the program files are larger. That build did not have the new pictures, prompt marks and screen reader support yet. Their effect on speed has not been compared with dev.8.
+#### Settings
+
+- **Muted text and links are easier to read** in all bundled themes. In the light theme, so are labels, inline code, status colors and permission cards.
+- **About 500 translated texts** were corrected.
+
+#### Command line and plugins
+
+- **Bash and Zsh completion** knows more commands and options, such as `inline` and `--no-plugins`.
+
+#### Windows
+
+- **New terminals see changed variables.** A program that you install later is found without a restart of the service.
+- **The installer touches less.** It ends only the service of the folder that it updates, and removes only files and a PATH entry that it noted as its own. It leaves menu entries and folders of other programs alone. The PATH entry of alpha.1 has no such note, so remove it yourself if you uninstall GladTerm.
+
+### Fixed
+
+#### Chat
+
+- **Send** no longer stays locked in a hidden tab, and a message that arrived no longer comes back as a draft. Its pane can move to another window only after the agent has received it.
+- Chat follows `/clear` and `/resume` also when you started `claude` without GladTerm's launcher.
+- Chat follows `/branch` to the new conversation. This needs Claude Code 2.1.214 or later.
+- Chat sends a message to Codex also if it ends with a skill or a name, such as `$review` or `@name`. Before, the text stayed in the input of Codex.
+- Chat goes on after `/tui` and `/restart`, and on this computer also after `/fork`.
+- Messages before a large picture stay in Chat, and a broken character no longer hides a message or ends an ACP session.
+- After you approve a command, Chat can send to a managed Claude Code over SSH again before the command ends.
+- **Copy** and **Quote** take the whole message, also when Chat shows only its end.
+- **Copy code** copies all lines of a diff.
+- Links with Chinese, Japanese or Korean names in a table keep their whole address.
+- Replies of ACP agents no longer go missing because of their message IDs.
+- An answered question of OpenCode closes even if another one waits.
+- After `/fork` or `/background`, a message goes only to the conversation that Chat shows. If GladTerm cannot tell, Chat stops and keeps your draft.
+- A request of OpenCode or an ACP agent shows everything that it asks for before you can allow it.
+- The search in **AI conversations** also finds conversations if the project or the history folder is a link.
+- A failed answer to OpenCode can be given again.
+- Closing the window of **AI conversations** also stops its index.
+
+#### Terminal and tabs
+
+- **Clicks on notifications.** On Wayland, a click on a desktop notification now brings the GladTerm window to the front. Before, the right tab opened, but the window stayed behind other programs. A click on a question of GladTerm now shows the window that asks.
+- The window no longer crashes at the first start after a restart of the computer.
+- A split with too little room no longer crashes the window.
+- **Backspace** erases a whole character in programs that read lines, such as `cat`. Before, a part of a Chinese character stayed in the input.
+- Closing a terminal also ends programs that its program started, even if something like `nohup` started the service.
+- A click on a view or a menu entry that has just closed no longer ends the window.
+- Pictures that you copy in GladTerm can be pasted into other Linux programs.
+- A key that you still hold after a menu or dialog closes no longer types into the terminal.
+- A late copy no longer replaces something that you copied after it.
+- An agent that ended no longer leaves its status or its keyboard modes behind for the shell.
+- **Ctrl+Z** no longer freezes the tab of Codex or OpenCode.
+- A slow or unreachable settings folder no longer stops all terminals.
+- GladTerm opens its windows also when a saved project folder on the network does not answer.
+- On Linux, terminals and local files keep working while a network folder does not answer. With more than 64 actions waiting for it, each further one can still hold up terminals for a few seconds.
+- The search window opens without waiting for its saved inputs.
+- A muted terminal stays quiet in every window.
+- Text beside wide characters and pictures no longer loses letters with the Alacritty engine.
+- A saved picture of the scrollback shows underlines as the window does and follows the setting for less motion.
+- **Ctrl+C** and other keys work in the shell again after Vim ends.
+- Emacs chooses readable colors on a dark theme and understands **Alt+Backspace** and **Alt+Enter**.
+- `tput init` and `tset` no longer clear the screen.
+- `tmux` starts also when GladTerm's service was started inside tmux.
+- Programs can copy text and show iTerm2 pictures also when the data has line breaks, as the `base64` command writes it.
+- Pictures of the current `imgcat` appear. They have the size that the program asks for and shrink to fit the line.
+- Prompt marks and pictures stay with their text when the width changes, also if a prompt starts in the middle of a row. **Ctrl+Shift+Up** also finds prompts from before **Ctrl+L**. A new width while a full-screen program runs still drops them.
+- A picture that is too large for the graphics chip no longer hides the rest of the terminal.
+- Keycaps such as 1️⃣, and on Windows the flags of England, Scotland and Wales, appear as one emoji.
+- On Windows and macOS, new windows, Settings and Search open on the screen that you use, and a saved window returns to its screen.
+- A tiny picture stays sharp when it is enlarged, and its edges no longer take on colors of other pictures.
+- A paste over 128 KiB is refused without pausing the terminal.
+- Mouse movement can no longer block the keyboard when a program stops reading.
+
+#### Remote hosts
+
+- After a change of network, **F5** connects a tab again and takes control back. If you closed the tab instead, open its session with **Watch** and choose **Take control**. This works until you quit GladTerm. Both computers need the new version for this.
+- A failed port forward or `ClearAllForwardings yes` in your SSH settings no longer prevents the connection.
+- You have a minute to confirm an SSH key or touch a security key. **Esc** cancels.
+- A long paste arrives over slower connections than before. See [Known limits](#known-limits) for very long ones.
+- GladTerm can connect again after the system cleaned its temporary folder.
+- If the host refuses something, GladTerm gives the reason instead of reporting a failed connection.
+
+#### Files and Editor
+
+- Moving left past a joined emoji no longer crashes the window.
+- **Ctrl+S** while you still draw on a picture saves the stroke, too.
+- Closing a picture asks about a crop or size that you have not applied yet.
+- With one file in two Editors, an edit in one no longer disturbs text that you compose in the other.
+- Two windows can no longer save the same file on NFS at the same moment and lose one version.
+- Files can be saved on network drives without file locks.
+- Renaming only the letter case works on disks that ignore it.
+- On Linux, long lines in Arabic, Hebrew or Persian show all of their text when they wrap.
+- A link in an archive can no longer replace another file that was extracted before it.
+- Copied folders keep their permissions. Copying a log that still grows comes to an end.
+- **Cut** keeps the text if the clipboard does not take it.
+- Source Control no longer misses files that were saved while it was busy.
+- Search works in folders on Linux kernels before 5.8.
+- Files shows a folder again when it comes back, for example after you switch branches.
+- The preview of a Markdown file shows a new picture beside the file by itself. Other new or changed pictures appear while their folder is open in Files.
+- **Up** and **Down** keep the column across shorter lines.
+- Zooming with **Ctrl** and a touchpad no longer jumps to the largest or smallest size.
+- A Live Photo keeps its video button when you switch tabs while it loads.
+- Editor no longer misses a change that is saved while it still loads the file.
+- More SVG drawings, such as those of Illustrator, open as pictures in Editor.
+- You can drop a file from a linked folder into Editor.
+- Files can close a folder that it cannot read, and says when a folder has only hidden entries.
+- ZIP files with old Chinese, Japanese or Korean names show and extract readable names on Linux and macOS. A few short names can still be guessed wrong.
+- Checksum lists from Windows PowerShell can be read. Files that hide their size, such as `/proc/version`, no longer get a wrong checksum.
+- Commits and Worktree show when a submodule points to another commit.
+- Git opens repositories of other accounts that you added to `safe.directory`. This needs Git 2.38 or later.
+- In a partial clone, switching the branch no longer removes files if contents are missing. GladTerm refuses before it changes anything.
+- Text files in Git LFS no longer look completely changed.
+- If loading more of the Git history fails, the list stays. Merges show their patch whatever `log.diffMerges` says.
+- Git notices unsaved edits also in files that you opened through a link.
+- If extracting an archive fails at the end, files of other programs stay.
+
+#### Settings
+
+- Resetting the last searches keeps the grouping of Sessions.
+- A color or font that you change as JSON from **About & updates** is no longer lost when you save.
+- Color themes that are symbolic links appear in the list.
+- Every open window takes new colors and fonts at once.
+- Themes from VS Code, JetBrains and Sublime Text keep more of their colors.
+- **Plugins** and **Hosts** show changes that were made outside of Settings.
+- If a folder cannot get a search index, the message gives the real reason.
+- Long texts stay inside their dialogs, and shortened ones show in full in a tooltip.
+
+#### Command line and plugins
+
+- `gladterm terminal get` and `terminal list` keep the title that a program set.
+- `gladterm terminal read --wrapped` no longer skips the rest of a long line.
+- `gladterm terminal run` notices unfinished text at the prompt also when the cursor is at its start.
+- `gladterm search` with `--context` no longer returns nothing when there are many matches.
+- A wrong time limit is refused before a command runs, not after it.
+- An error of a plugin or script is one short line that names what failed.
+- If a plugin cannot be removed completely, the installed version stays or the message names the folder that is left.
+
+#### Windows
+
+- The history of a terminal stays complete when the window gets a new size.
+- Letters typed with AltGr, such as `@`, `ą` or `ś`, arrive in the terminal and in every text field instead of running a shortcut. This was not tried on a real computer yet.
+- Agents are recognized whether their program name has upper or lower case letters, such as `PI.EXE`.
+- Chat with Claude Code works without Git for Windows also if the path has a space or letters such as `陈`.
+- Pi from npm returns to its conversation after a restart.
+- Paths with `\` in the arguments of an agent stay as you typed them in Settings.
+- **Ctrl+Shift+S** and other keys of actions that Windows does not have are free for your own shortcuts.
+- `gladterm terminal signal` reports if it could not end the program.
+- A `gladterm` command that waits no longer hangs after the service or the window has closed.
+- A relative program such as `.\tool.exe` starts from the folder of the new terminal.
+
+#### macOS
+
+- Agents that run in the Python of python.org or Homebrew now have a name and a status.
+- Every notch of a mouse wheel scrolls the terminal, also when you turn it slowly.
+
+#### Linux
+
+- Uninstalling with the installation script removes only files that an installer put there. It can run again after an interruption.
+
+#### Phone app
+
+The packages contain no phone app. If you build it yourself, build it again together with this version.
+
+- A line without an answer stays as **Delivery unknown** and is never sent again by itself.
+- Drafts stay if the connection is lost while the app is open.
 
 ## Known limits
 
-- **Terminals live only as long as the service.** Restarting the computer or the service ends them, and their history is lost. **End sessions** deletes the history at once. Unsaved documents and Chat drafts are not restored after a crash.
+- **Terminals live only as long as the service.** Restarting the computer or the service ends them, and their history is lost. Unsaved documents and Chat drafts are not restored after a crash.
+- **Plugins in folders are an experiment.** The interface can change in any release. They were not tried on macOS or Windows.
 - **Do not open one agent conversation twice.** Two programs can damage it. GladTerm checks this and asks if it cannot tell.
-- **Saving a picture replaces the file** and removes metadata such as the camera and location. Each save of a JPEG loses a little detail. Use **Save as…** to keep the original.
-- **The permission questions for agents prevent mistakes.** They do not stop a hostile program that runs as your user.
-- **No independent security review yet.** It is planned before 1.0.0.
-- The status of agents without events comes from the screen. It was tested with recorded or written screens, not with running agents, and can be wrong.
-- The options of the [command line](cli.md) and the names in `--json` can still change.
-- **Scroll select** is experimental. Check the joined picture.
-- Pairing over a local network was tested only on one Linux computer, not between two devices. A Cloudflare Tunnel was not tested.
-- **macOS:** tested automatically with macOS 15 on both CPUs and by one person on an Intel Mac with macOS 11. Input methods, SSH hosts, pairing and real agents were not tested. See the [limitations](macos.md#limitations).
-- **Windows:** Windows 10, screen readers, SSH hosts and real agents were not tested. Do not use remote hosts on a computer that others use at the same time. See the [limitations](windows.md#limitations).
-- An alias or function named `claude` or `codex` takes precedence over GladTerm's integration. Codex supports [some options](agents.md#bash-and-zsh-shortcuts). Other arguments, pipes and redirections bypass it. Chat can then show only recent messages or the visible screen. Check the original program before you send something again.
-- Install shells and agent programs separately. The packages contain no phone app, and there is no hosted connection service. See [remote setup](remote.md).
-
-For feedback, include your operating system, the desktop and display server on Linux, the output of `gladterm --version`, steps and expected result. Remove private terminal contents, hostnames and file paths from examples. [Report possible vulnerabilities privately](https://github.com/gladoffice/gladterm/security/advisories/new). See the included SECURITY.md for guidance.
+- **The status of some agents is a guess from the screen.** Amp, Cursor, Devin, Droid and Kiro were not tested after signing in.
+- **The permission questions for agents prevent mistakes.** They do not stop a hostile program that runs as your user or an agent that was told to go around them. Use a sandbox for that.
+- **No independent security review yet.**
+- **Open only folders that you trust.** Files and Git run Git in them.
+- **A remote host needs Linux or macOS.** Do not use remote hosts on a Windows computer that others use at the same time.
+- **Screen readers** were checked with automated tests, not by a person who uses one.
+- **Commands and options** can still change during the beta.
+- **macOS** is an early preview and not notarized. macOS blocks the first launch until you allow it. It was hardly tested on real Macs.
+- **Windows** is an early preview and not signed, so SmartScreen warns. It was hardly tested on real computers.
+- **Emoji of several characters,** such as families, can leave a gap behind them.
+- **Questions before a logout.** What GNOME and KDE do comes from reading their source code. Nobody has tried it by hand yet. On other desktops, and in KDE Plasma on X11, save your work first.
+- **Wrapped Hebrew and Arabic text.** The order of rows, the cursor and the selection are not right yet. The text itself, copying and searching are not affected.
+- **A very long paste over a slow line** can end the connection.
+- **Very many saved conversations.** With far more than 10 GB, a search for rare text can take minutes, because the index holds about 512 MB.
+- **Saving a picture from the terminal under an existing name** can be refused on macOS 15 and later. Choose another name.
+- **Pictures in Chat.** Chat shows none for remote conversations. If GladTerm started Claude Code, it leaves out the pictures in your own messages.
+- Install agent programs separately. The packages contain no phone app.
+- **Included programs.** The packages contain [FFmpeg 8.0.4](https://github.com/FFmpeg/FFmpeg/commit/254f19d922331abe208bd4f0b7df0fb0d493fd4a) and [7-Zip 26.06](https://github.com/ip7z/7zip/commit/d3296e39e1f1f92c7b41c0c3848e65640428d42d). The links lead to the source of exactly these versions. [NOTICE.md](../NOTICE.md) has the licenses and how FFmpeg was built.

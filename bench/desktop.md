@@ -1,12 +1,12 @@
 # Desktop benchmarks
 
-## alpha.1 and a beta.2 test build on an idle host, January 1, 2027
+## alpha.1 and a test build of beta.1 on an idle host, January 1, 2027
 
-We compared the published alpha.1 package with a CI build of commit `eb79ec14`, which has all changes of beta.2 that reach the Linux programs. **The results show no clear change in typing delay, processor time or the memory of the service. The window uses about 2.5 MiB more.** Five rounds ran each combination once and swapped the order every round. The computer was otherwise idle: the one-minute load average at the start of a run was between 0.43 and 6.55 on 20 logical CPUs, and below 3 after the first round. Both builds used the same scripts and software rendering.
+We compared the published alpha.1 package with a CI build of commit `eb79ec14`, which has all changes of beta.1 that reach the Linux programs. **The results show no clear change in typing delay, processor time or the memory of the service. The window uses about 2.5 MiB more.** Five rounds ran each combination once and swapped the order every round. The computer was otherwise idle: the one-minute load average at the start of a run was between 0.43 and 6.55 on 20 logical CPUs, and below 3 after the first round. Both builds used the same scripts and software rendering.
 
 Each value is the median of five runs, with the lowest and highest run in parentheses.
 
-| Measurement | alpha.1, 50 tabs | beta.2, 50 tabs | alpha.1, 100 tabs | beta.2, 100 tabs |
+| Measurement | alpha.1, 50 tabs | beta.1, 50 tabs | alpha.1, 100 tabs | beta.1, 100 tabs |
 |---|---:|---:|---:|---:|
 | Key to pixel, all other tabs idle, p50 | 17.9 ms (14.3–19.1) | 18.2 ms (13.7–18.8) | 17.4 ms (14.2–18.2) | 18.5 ms (14.2–19.1) |
 | Key to pixel, all other tabs idle, p95 | 25.8 ms (21.2–27.8) | 26.6 ms (21.1–27.3) | 24.6 ms (20.6–25.6) | 26.6 ms (21.2–28.2) |

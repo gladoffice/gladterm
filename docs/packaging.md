@@ -10,7 +10,7 @@ From a clean source checkout with the desktop dependencies and Rust 1.100.1 acti
 
 ```bash
 scripts/package-linux.sh
-archive=target/dist/gladterm-1.0.0-alpha.1-linux-$(uname -m).tar.gz
+archive=target/dist/gladterm-1.0.0-beta.1-linux-$(uname -m).tar.gz
 tests/linux-preview.sh "$archive"
 ```
 
@@ -18,7 +18,7 @@ Pass a previous extracted build directory as the second test argument to verify 
 
 ```bash
 scripts/package-formats.sh "$archive"
-tests/linux-packages.sh target/dist 1.0.0-alpha.1
+tests/linux-packages.sh target/dist 1.0.0-beta.1
 ```
 
 The first one needs the `.sha256` file that `package-linux.sh` wrote beside the archive.

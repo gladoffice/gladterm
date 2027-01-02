@@ -45,7 +45,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Findings | Four about the button, for example a late answer that left no way back to the source, and formatting every message when a conversation opened. Seven about the menu, for example a file created during **Save image as** could be replaced. Two about Refresh: the demo on the website cut off a button at 1,024 pixels, and in a pane of about 90 pixels Refresh stands below Parent folder. |
 | Outcome | The demo was repaired. Panes that narrow stay as they are. All four about the button and four about the menu were repaired. Three are left on purpose: for a file on disk, the menu uses the file as it is now, like a click does, and it can offer an entry that then shows an error while the preview loads. After you confirm that **Save image as** replaces a file, it also replaces a newer version of that file. |
 
-### 2027-01-01 · The last changes of beta.2 and the packages of the website
+### 2027-01-01 · The last changes of the beta and the packages of the website
 
 | | |
 |---|---|
@@ -54,7 +54,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Findings | Five. The new rule for bold text could break code and addresses that contain two asterisks, which no page has, and took too long for very long paragraphs. Without a known folder, a tool line on Windows lost its first backslash. Two tests were less strict than before. |
 | Outcome | Four were repaired. One test still waits up to five seconds for a port to close, because another process can hold it for a moment. |
 
-### 2027-01-01 · The joined changes of beta.2
+### 2027-01-01 · The joined changes of the beta
 
 | | |
 |---|---|
@@ -70,7 +70,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Code read | `1616f09b`, in 17 areas: service, grid, control crate, command line, both halves of Chat, tabs, pages, plugins, Editor, viewers, Files, Git, remote access, platform code, phones, and packaging with the scripts |
 | Models | Claude Opus 5.6 at medium effort read each area completely and tried to refute every finding in the code. Other agents of the same model wrote the repairs, in nine branches. Codex (`gpt-6.3-astra`) read each branch, most of them twice. |
 | Found | About 40 findings, all from reading, none a crash in normal use. Examples: Backspace after a character of several bytes left part of it in programs that read whole lines. A service started with an ignored hangup passed this on, so programs could outlive a closed terminal. One reset connection could end the service on Windows. Files on volumes without file locks could not be saved. |
-| Outcome | Nearly all were repaired. What matters for programs in every terminal went into beta.1, the rest into beta.2. The rounds of Codex after the repairs found mistakes in several of them, such as a rule for clicks that missed two cases. Third rounds took only serious points. |
+| Outcome | Nearly all were repaired. All of it went into beta.1. The rounds of Codex after the repairs found mistakes in several of them, such as a rule for clicks that missed two cases. Third rounds took only serious points. |
 | Run | 1,531 unit tests of the desktop and its lint for Linux and Windows pass on the merged state `21a0d10a`. |
 | Known and left | Some network drives are known under two names, and a click compares only the name. An older service and a program that stops reading can still disconnect after much mouse movement. An edit made while the check before a branch switch runs stays in Editor and shows a conflict. On drives without locks, an upload to a host can hold up other saves for some seconds. |
 | Not tried | The questions before a logout of GNOME and KDE by a person, real phones, real network drives |

@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2027-01-02 · Before the release of beta.1
+
+| | |
+|---|---|
+| Code read | Twelve late commits that only their author had read, from `2c96b58b` to `dfa4e5a7`. The joined result of `4f56ec42..9bf63781`. Every claim of the release notes, compared with the code. Then the repairs, up to `23162961` |
+| Models | Codex (`gpt-6.3-astra`) read all of it in three parts and the repairs once. Claude Opus 5.6 wrote the repairs. Claude read the last two changes after that. |
+| Findings | Eight in the late commits, seven in the joined result and 26 in the release notes. The most useful ones were in the notes: closing a window can end its sessions if the user chose that once, drafts saved with **Ctrl+S** in alpha.1 are lost on a restart, and two update commands did not fit every installation. |
+| Outcome | The notes were corrected. In the code, a search on a host no longer takes a cut line for a whole one, a click on a video is decided once, and a file that an agent sends again has its own preview. One repair was taken back because it could move the caret while you type. |
+| Known and left | After a click on an old match in a large file of a host, the hint that the match is gone can disappear when the rest arrives. Two windows that save different pictures under one new name in the same moment keep only one. A folded group of pictures can change its order while the keyboard is in it. A click on a video in a slow folder can open Editor after you closed it. Six windows full of large video previews at 3× scale load them again and again. Two different prompts of over 2,000 lines with the same beginning can be mixed up by **Copy** after **F5** in a conversation of more than 4 MiB. Settings drops changes without a question when you close it, as in alpha.1. |
+
 ### 2027-01-01 · One rule for Markdown in Chat, and videos in Chat
 
 | | |

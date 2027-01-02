@@ -55,6 +55,8 @@ impl From<Harness> for Source {
 pub(crate) const MAX_TEXT: usize = 65000;
 // A folded run of calls takes one line, so many more of them can stay.
 pub(crate) const MAX_ENTRIES: usize = 1000;
+/// As many as the sending tab keeps of its own.
+const WRITTEN: usize = 32;
 /// The task list of an agent.
 pub(crate) const PLAN: &str = "plan-";
 /// What the user answered to questions of an agent.
@@ -312,10 +314,11 @@ pub(super) struct EventLog {
     details: std::collections::HashMap<String, calls::Detail>,
     /// The turn that the last prompt of Claude named, if it is known.
     named: Option<String>,
-    /// Prompts that wait for their text, by their turns.
+    /// Prompts that wait for their text, by their turns or IDs.
     turns: std::collections::HashMap<String, usize>,
-    /// The last text from the transcript, which can come before its hook is read.
-    written: Option<(String, String)>,
+    /// The last texts from the transcript. One can come before its event is read,
+    /// and a shortened journal repeats the events.
+    written: std::collections::VecDeque<(String, String)>,
     // By the name of a prompt or the ID of a message, until that goes away.
     pictures: std::collections::HashMap<String, Arc<[Picture]>>,
     /// The same by the section of the last projection.
@@ -424,6 +427,7 @@ impl EventLog {
             sessions: claude_session::Sessions::with_left(left),
             hooks: self.hooks.take(),
             details: std::mem::take(&mut self.details),
+            written: std::mem::take(&mut self.written),
             tasks: std::mem::take(&mut self.tasks),
             expected: self.expected,
             group: self.group,
@@ -491,22 +495,33 @@ impl EventLog {
     pub(super) fn describe(&mut self, details: Vec<(String, calls::Detail)>) {
         for (id, detail) in details {
             if id.starts_with(calls::PROMPT) {
-                let Some(number) = self.turns.remove(&id) else {
-                    self.written = Some((id, detail.written));
-                    continue;
-                };
+                let number = self.turns.remove(&id);
                 for entry in &mut self.entries {
                     if let Entry::User(n, text) = entry
-                        && *n == number
+                        && Some(*n) == number
                     {
                         *text = Some(detail.written.clone());
                     }
                 }
+                if self.written.len() == WRITTEN {
+                    self.written.pop_front();
+                }
+                self.written.push_back((id, detail.written));
                 continue;
             }
             let call = self.details.entry(id).or_default();
             call.merge(detail, &mut self.tasks);
         }
+    }
+
+    /// The text of a new prompt, if the transcript had it already.
+    pub(super) fn text_of(&mut self, prompt: String, number: usize) -> Option<String> {
+        let written = self.written.iter().find(|(id, _)| *id == prompt);
+        let text = written.map(|(_, text)| text.clone());
+        if text.is_none() {
+            self.turns.insert(prompt, number);
+        }
+        text
     }
 
     /// The agents show a run of calls as one line. The progress updates of
@@ -1950,6 +1965,45 @@ mod tests {
         reader.consume(rows).unwrap();
         assert!(matches!(reader.entries.last(), Some(Entry::User(1, _))));
         assert_eq!(reader.conversation.prompts, 2);
+    }
+
+    #[test]
+    fn a_message_to_codex_gets_the_text_of_its_own_item() {
+        let row = |id: &str, turn: &str| {
+            json!({"event":"item/completed","item":"userMessage","threadId":"s",
+                "turnId":turn,"itemId":id})
+        };
+        let text = |id: &str, text: &str| (calls::prompt(id), calls::Detail::written(text.into()));
+        let shown = |reader: &mut EventLog| {
+            let doc = reader.render().unwrap();
+            doc.blocks.into_iter().map(|b| b.text).collect::<Vec<_>>()
+        };
+        let unknown = tr("Sent from terminal");
+        let mut reader = EventLog::default();
+        let mut automatic = row("auto", "1");
+        automatic["automatic"] = true.into();
+        // The second steers the first turn.
+        let rows = vec![row("a", "1"), automatic, row("b", "1"), row("c", "2")];
+        reader.consume(rows).unwrap();
+        assert_eq!(shown(&mut reader), [unknown; 3]);
+        // Two rows can be there before their events.
+        let texts = [
+            ("auto", "Hidden"),
+            ("c", "same"),
+            ("d", "same"),
+            ("e", "last"),
+        ];
+        reader.describe(texts.map(|(id, words)| text(id, words)).into());
+        reader.consume(vec![row("d", "2"), row("e", "2")]).unwrap();
+        let known = [unknown, unknown, "same", "same", "last"];
+        assert_eq!(shown(&mut reader), known);
+        // The journal keeps its last turn.
+        reader
+            .resume(&json!({"event":"checkpoint","prompts":2}))
+            .unwrap();
+        let rows = vec![row("c", "2"), row("d", "2"), row("f", "2")];
+        reader.consume(rows).unwrap();
+        assert_eq!(shown(&mut reader), ["same", "same", unknown]);
     }
 
     #[test]

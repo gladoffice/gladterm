@@ -85,6 +85,33 @@ impl Held {
     }
 }
 
+/// The file in which a running Codex saves this conversation. Its ID begins with
+/// the time when it was made, and the file is in the folder of that day.
+pub fn codex_log(id: &str) -> Option<PathBuf> {
+    codex_log_in(&Homes::new().codex?.join("sessions"), id)
+}
+
+pub(super) fn codex_log_in(sessions: &Path, id: &str) -> Option<PathBuf> {
+    let digits = id.replace('-', "");
+    if digits.as_bytes().get(12) != Some(&b'7') {
+        return None;
+    }
+    let millis = i64::from_str_radix(digits.get(..12)?, 16).ok()?;
+    let made = Timestamp::from_millisecond(millis).ok()?;
+    let name = format!("-{id}.jsonl");
+    // Codex can use another time zone than this window.
+    [0, -24, 24].into_iter().find_map(|hours| {
+        let day = made
+            .checked_add(jiff::SignedDuration::from_hours(hours))
+            .ok()?;
+        let entries = fs::read_dir(sessions.join(day.strftime("%Y/%m/%d").to_string())).ok()?;
+        entries.flatten().map(|entry| entry.path()).find(|path| {
+            let file = path.file_name().and_then(|file| file.to_str());
+            file.is_some_and(|file| file.starts_with("rollout-") && file.ends_with(&name))
+        })
+    })
+}
+
 impl Transcript {
     pub fn find(held: Held) -> Self {
         Self::find_in(held, Homes::new())

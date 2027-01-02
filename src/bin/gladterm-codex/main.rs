@@ -49,7 +49,7 @@ async fn run() -> events::Result<ExitCode> {
             .map(str::to_owned),
         _ => None,
     };
-    let notes = events::Notes::new(&dir, resumed)?;
+    let mut notes = events::Notes::new(&dir, resumed)?;
     let mut requests = requests::Requests::new(&dir);
     let mut hup = ending::hangup()?;
     let program = env::args_os()
@@ -86,7 +86,7 @@ async fn run() -> events::Result<ExitCode> {
     tui.args(["--remote", &address]).args(args);
     let mut tui = bound_child::spawn(&mut tui)?;
     let status = {
-        let observer = events::observe(connection, &mut out, notes, &mut requests);
+        let observer = events::observe(connection, &mut out, &mut notes, &mut requests);
         tokio::pin!(observer);
         let mut watching = true;
         loop {
@@ -100,6 +100,10 @@ async fn run() -> events::Result<ExitCode> {
             }
         }
     };
+    // Codex names the address of our server, which ends now.
+    if let Some(id) = notes.shown().filter(|_| status.success()) {
+        println!("To continue this conversation later, run: codex resume {id}");
+    }
     // Release the endpoint when the original TUI exits, even if its final
     // screen and the event log are retained for reattachment.
     // Let the server flush its own state before forcing shutdown.

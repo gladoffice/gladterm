@@ -57,6 +57,8 @@ impl Log {
 pub struct Notes {
     events: PathBuf,
     note: Note,
+    /// Nobody can tell which conversation is on screen.
+    unsure: bool,
 }
 
 impl Notes {
@@ -67,12 +69,19 @@ impl Notes {
                 id,
                 directory: env::current_dir()?,
             },
+            unsure: false,
         };
         notes.note.write(events)?;
         Ok(notes)
     }
 
+    /// The conversation on screen, if it can be continued.
+    pub fn shown(&self) -> Option<&str> {
+        self.note.id.as_deref().filter(|_| !self.unsure)
+    }
+
     fn show(&mut self, id: &str) {
+        self.unsure = false;
         if self.note.id.as_deref() != Some(id) {
             self.note.id = Some(id.to_owned());
             // Losing the note only means that this pane cannot be continued.
@@ -548,7 +557,7 @@ impl Shown {
 async fn follow(
     mut ws: Socket,
     log: &mut Log,
-    mut notes: Notes,
+    notes: &mut Notes,
     requests: &mut Requests,
 ) -> Result<()> {
     let mut shown = Shown::default();
@@ -574,6 +583,7 @@ async fn follow(
             on_screen = id.filter(|_| shows);
             shown.tell(log)?;
         } else if !shown.unsure {
+            notes.unsure = true;
             shown.switch(None, log, requests, &mut warnings)?;
         }
         // Ask once what an unknown thread is, before it can ask the user something.
@@ -637,7 +647,12 @@ async fn follow(
     }
 }
 
-pub async fn observe(ws: Option<Socket>, log: &mut Log, notes: Notes, requests: &mut Requests) {
+pub async fn observe(
+    ws: Option<Socket>,
+    log: &mut Log,
+    notes: &mut Notes,
+    requests: &mut Requests,
+) {
     // An adapter fault must not tear down the original TUI. End the feed
     // explicitly so Chat cannot keep showing a stale ready state.
     if let Some(ws) = ws {
@@ -911,7 +926,7 @@ mod tests {
         let client = WebSocketStream::from_raw_socket(client, Role::Client, None).await;
         let mut server = WebSocketStream::from_raw_socket(server, Role::Server, None).await;
         let mut log = Log::open(file.path()).unwrap();
-        let notes = Notes::new(folder.path(), None).unwrap();
+        let mut notes = Notes::new(folder.path(), None).unwrap();
         let mut requests = Requests::new(folder.path());
         let play = async move {
             let mut goals = HashMap::new();
@@ -939,7 +954,7 @@ mod tests {
                 }
             }
         };
-        let (_, end) = tokio::join!(play, follow(client, &mut log, notes, &mut requests));
+        let (_, end) = tokio::join!(play, follow(client, &mut log, &mut notes, &mut requests));
         drop(end);
         let text = std::fs::read_to_string(file.path()).unwrap();
         let rows = text.lines().map(|line| {
@@ -1095,9 +1110,9 @@ mod tests {
         log.send(&json!(exact)).unwrap();
         assert!(log.send(&json!({})).is_err());
         let folder = tempfile::tempdir().unwrap();
-        let notes = Notes::new(folder.path(), None).unwrap();
+        let mut notes = Notes::new(folder.path(), None).unwrap();
         let mut requests = Requests::new(folder.path());
-        observe(None, &mut log, notes, &mut requests).await;
+        observe(None, &mut log, &mut notes, &mut requests).await;
         let data = std::fs::read(file.path()).unwrap();
         assert_eq!(
             data.len(),

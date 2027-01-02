@@ -86,15 +86,15 @@ fn has_extension(name: &str, extensions: &[&str]) -> bool {
 /// a `file://` address.
 pub(crate) fn chat_file(text: &str) -> Option<(Cow<'_, str>, usize, usize)> {
     if text.starts_with(FILE) {
-        return file_address(text);
+        return file_address(text, Side::Local);
     }
     let (path, line, column) = chat_path(text)?;
     Some((path.into(), line, column))
 }
 
 /// The `file://` address in `text` that has the character `at`.
-pub(crate) fn address_at(text: &str, at: usize) -> Option<String> {
-    let links = detect(text).into_iter().map(|link| link.bounds());
+pub(crate) fn address_at(text: &str, at: usize, side: Side) -> Option<String> {
+    let links = detect(text, side).into_iter().map(|link| link.bounds());
     let (start, end) = links.into_iter().find(|&(a, b)| (a..b).contains(&at))?;
     let link: String = text.chars().skip(start).take(end - start).collect();
     link.starts_with(FILE).then_some(link)
@@ -102,16 +102,29 @@ pub(crate) fn address_at(text: &str, at: usize) -> Option<String> {
 
 pub(crate) const FILE: &str = "file://";
 
-/// The decoded path of a `file://` address on this computer. A position such as
+/// The computer whose files an address names.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Side {
+    Local,
+    /// The host of an SSH terminal. Its paths are those of Unix.
+    Host,
+}
+
+/// The decoded path of a `file://` address without the name of another computer. A position such as
 /// `:12`, `:12:4` or `#L12` can follow it.
-pub(crate) fn file_address(address: &str) -> Option<(Cow<'_, str>, usize, usize)> {
+pub(crate) fn file_address(address: &str, side: Side) -> Option<(Cow<'_, str>, usize, usize)> {
     let rest = address.strip_prefix(FILE)?;
     let (host, _) = rest.split_once('/')?;
-    if !gladterm_control::is_this_computer(host) {
+    let same = match side {
+        Side::Local => gladterm_control::is_this_computer(host),
+        Side::Host => host.is_empty() || host.eq_ignore_ascii_case("localhost"),
+    };
+    if !same {
         return None;
     }
+    let windows = cfg!(windows) && side == Side::Local;
     // Windows has the drive behind the slash: `file:///C:/src/main.rs`.
-    let path = &rest[host.len() + usize::from(cfg!(windows))..];
+    let path = &rest[host.len() + usize::from(windows)..];
     let (path, line, column) = location_suffix(path).unwrap_or((path, 1, 0));
     let escape = |s: &str| {
         let digits = s.as_bytes().get(..2);
@@ -126,7 +139,8 @@ pub(crate) fn file_address(address: &str) -> Option<(Cow<'_, str>, usize, usize)
         .ok()?;
     let inside = after_drive(&path);
     // On Windows, `a.txt:b` is a hidden part of a file.
-    if cfg!(windows) && (inside.len() == path.len() || inside.contains(NO_NAME))
+    if windows && (inside.len() == path.len() || inside.contains(NO_NAME))
+        || path.contains(crate::chat::form::hidden)
         || !sound(inside)
         || inside.ends_with('/') && (line, column) != (1, 0)
     {
@@ -302,7 +316,7 @@ fn broken_links_do_not_look_at_the_same_text_again_and_again() {
     ] {
         let text = part.repeat(20_000) + ".rs";
         let start = std::time::Instant::now();
-        assert!(detect(&text).len() <= MAX_LINKS);
+        assert!(detect(&text, Side::Local).len() <= MAX_LINKS);
         assert!(start.elapsed().as_secs() < 5, "{part}");
     }
 }
@@ -342,8 +356,8 @@ fn url_end(tail: &str, markdown: bool, code: bool) -> usize {
 
 /// The `file://` address at the start of `tail`, and where the text after it goes
 /// on. An address that opens nothing must not show a part of it as a path.
-fn file_range(before: &str, tail: &str) -> (Option<Range<usize>>, usize) {
-    let opens = |range: &Range<usize>| file_address(&tail[range.clone()]).is_some();
+fn file_range(before: &str, tail: &str, side: Side) -> (Option<Range<usize>>, usize) {
+    let opens = |range: &Range<usize>| file_address(&tail[range.clone()], side).is_some();
     let all = url_end(tail, false, true);
     let found = if before.ends_with("](") {
         destination(tail)
@@ -357,8 +371,9 @@ fn file_range(before: &str, tail: &str) -> (Option<Range<usize>>, usize) {
     } else {
         let end = url_end(tail, false, false);
         let end = tail[..end].find('|').unwrap_or(end);
-        // The start of a path with a Chinese folder is another folder.
-        let cut = tail[..end].ends_with('/') && tail[end..].starts_with(is_cjk);
+        // A Chinese name that goes on would be cut to the name of another file.
+        let rest = tail[end..].trim_start_matches(['.', ',', ';', ':', '!', '?', '(']);
+        let cut = rest.starts_with(|c: char| is_cjk(c) && c.is_alphanumeric());
         (!cut).then_some(0..end)
     };
     let found = found.filter(opens);
@@ -366,7 +381,7 @@ fn file_range(before: &str, tail: &str) -> (Option<Range<usize>>, usize) {
     (found, end.max(FILE.len()))
 }
 
-pub(crate) fn detect(text: &str) -> Vec<Link> {
+pub(crate) fn detect(text: &str, side: Side) -> Vec<Link> {
     if !text.contains(['/', '.', '\\']) && !NAMES.iter().any(|&name| text.contains(name)) {
         return Vec::new();
     }
@@ -396,7 +411,7 @@ pub(crate) fn detect(text: &str) -> Vec<Link> {
         paths(&text[start..at], start, &mut ranges);
         let before = &text[..at];
         if scheme == "file" {
-            let (found, end) = file_range(before, tail);
+            let (found, end) = file_range(before, tail, side);
             if ranges.len() < MAX_LINKS
                 && let Some(range) = found
             {

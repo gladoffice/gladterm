@@ -1,7 +1,7 @@
 mod location;
 use super::{Cell, Client, Frame, Grid};
 use crate::speech::Spoken;
-use crate::worker::FILE;
+use crate::worker::{FILE, Side};
 use crate::{
     Mode,
     i18n::msg,
@@ -44,9 +44,18 @@ pub(super) fn browse(uri: &str, cx: &App) {
 }
 
 impl Client {
+    /// Whose files the output names.
+    pub(super) fn side(&self) -> Side {
+        match self.route.host() {
+            Some(_) => Side::Host,
+            None => Side::Local,
+        }
+    }
+
     pub(super) fn location_at(&self, point: Cell, cx: &App) -> Option<Location> {
         let frame = &self.frame;
         let on_host = self.route.host().is_some();
+        let side = self.side();
         if !matches!(self.mode, Mode::Terminal)
             || self.view.watching()
             || !(on_host || self.local_terminal(cx))
@@ -56,7 +65,7 @@ impl Client {
             return None;
         }
         if let Some(uri) = frame.uri(point) {
-            return Location::of_address(uri);
+            return Location::of_address(uri, side);
         }
         if frame.separator(point) {
             return None;
@@ -78,8 +87,8 @@ impl Client {
         if line.contains(FILE) {
             let whole = Grid::span_text(frame, (start, end));
             let at = Grid::span_text(frame, (start, point)).chars().count();
-            if let Some(address) = crate::worker::address_at(&whole, at.saturating_sub(1)) {
-                return Location::of_address(&address);
+            if let Some(address) = crate::worker::address_at(&whole, at.saturating_sub(1), side) {
+                return Location::of_address(&address, side);
             }
         }
         if line.strip_suffix(&*token).is_none_or(Location::is_rest) {

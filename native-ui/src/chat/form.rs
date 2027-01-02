@@ -5,6 +5,7 @@ pub mod agy;
 pub mod claude;
 pub mod codex;
 mod exact;
+pub(crate) use exact::hidden;
 
 use crate::wire::{Frame, Run};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};

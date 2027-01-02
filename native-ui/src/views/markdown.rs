@@ -443,9 +443,9 @@ impl Preview {
             cx.open_url(url.as_str());
             return;
         }
-        if let Some((path, line, column)) = crate::worker::file_address(target) {
-            let line = ((line, column) != (1, 0)).then_some(line);
-            return self.open_local(path.into_owned().into(), line, cx);
+        let same_computer = crate::platform::files::same_computer;
+        if let Some((path, line)) = addressed(target, &self.folder, same_computer) {
+            return self.open_local(path, line, cx);
         }
         let (address, anchor) = target.split_once('#').unwrap_or((target, ""));
         let address = address.split('?').next().unwrap_or("");
@@ -1026,6 +1026,20 @@ fn selected_text(document: &Document, visible: &[usize], selection: &Range<Posit
     result
 }
 
+/// The file that a `file://` address names. Nothing may contact the computer of
+/// a network drive, unless the document is on that drive, too.
+fn addressed(
+    target: &str,
+    folder: &Path,
+    same_computer: impl Fn(&Path, &Path) -> bool,
+) -> Option<(PathBuf, Option<usize>)> {
+    use crate::worker::{Side, file_address};
+    let (path, line, column) = file_address(target, Side::Local)?;
+    let path = PathBuf::from(path.into_owned());
+    let line = ((line, column) != (1, 0)).then_some(line);
+    same_computer(&path, folder).then_some((path, line))
+}
+
 /// What a link to a file or folder opens. Everything stays inside GladTerm.
 fn local(file: PathBuf, line: Option<usize>) -> std::io::Result<Event> {
     let path = std::fs::canonicalize(&file)?;
@@ -1134,6 +1148,19 @@ flowchart LR
         assert_eq!((local, remote, diagrams), (1, 7, 1));
         let silent = server.accept().unwrap_err();
         assert_eq!(silent.kind(), std::io::ErrorKind::WouldBlock);
+    }
+
+    #[test]
+    fn a_file_address_contacts_no_network_drive() {
+        let (drive, folder) = match cfg!(windows) {
+            true => ("Z:", Path::new("C:/docs")),
+            false => ("", Path::new("/docs")),
+        };
+        let address = format!("file:///{drive}/a%20b.md:3").replace("////", "///");
+        let opened = |same| addressed(&address, folder, |_, _| same);
+        let path = PathBuf::from(format!("{drive}/a b.md"));
+        assert_eq!(opened(true), Some((path, Some(3))));
+        assert_eq!(opened(false), None);
     }
 
     #[test]

@@ -309,6 +309,7 @@ impl Grid {
         frame: &std::rc::Rc<Frame>,
         bounds: Bounds<Pixels>,
         active: bool,
+        side: crate::worker::Side,
         window: &mut Window,
         cx: &mut App,
     ) -> anyhow::Result<Option<std::time::Duration>> {
@@ -411,7 +412,7 @@ impl Grid {
                 || link.end > frame.cols
                 || link.end <= link.start
                 || link.uri.starts_with(crate::worker::FILE)
-                    && crate::worker::file_address(&link.uri).is_none()
+                    && crate::worker::file_address(&link.uri, side).is_none()
             {
                 continue;
             }
@@ -626,6 +627,7 @@ impl Client {
     }
 
     fn plain_grid(&self, cx: &mut Context<Self>) -> Div {
+        let side = self.side();
         let grid = self.grid.clone();
         let frame = self.frame.clone();
         let focus = self.focus.clone();
@@ -672,6 +674,7 @@ impl Client {
                     &frame,
                     bounds,
                     !preview && focus.is_focused(window) && window.is_window_active(),
+                    side,
                     window,
                     cx,
                 ) {

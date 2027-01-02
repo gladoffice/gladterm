@@ -1,4 +1,5 @@
 //! A diagnostic location is a file reference, never a command or URL.
+use crate::worker::Side;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, PartialEq)]
@@ -36,9 +37,9 @@ impl Location {
         })
     }
 
-    /// The place that a `file://` address of this computer names.
-    pub(super) fn of_address(address: &str) -> Option<Self> {
-        let (path, line, column) = crate::worker::file_address(address)?;
+    /// The place that a `file://` address names.
+    pub(super) fn of_address(address: &str, side: Side) -> Option<Self> {
+        let (path, line, column) = crate::worker::file_address(address, side)?;
         Some(Self {
             path: path.into_owned().into(),
             line,
@@ -173,7 +174,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_file_address_names_a_place_of_this_computer() {
-        let found = Location::of_address("file:///tmp/a%20b.rs:3:2").unwrap();
+        let found = Location::of_address("file:///tmp/a%20b.rs:3:2", Side::Local).unwrap();
         assert_eq!(found.path, Path::new("/tmp/a b.rs"));
         assert_eq!((found.line, found.column), (3, 1));
         for address in [
@@ -181,16 +182,21 @@ mod tests {
             "https://example.test/a",
             "/tmp/a",
         ] {
-            assert!(Location::of_address(address).is_none(), "{address}");
+            assert!(
+                Location::of_address(address, Side::Local).is_none(),
+                "{address}"
+            );
         }
         // The one that `ls --hyperlink` writes.
         let name = std::process::Command::new("uname").arg("-n").output();
         let name = String::from_utf8(name.unwrap().stdout).unwrap();
         let address = format!("file://{}/tmp", name.trim());
         assert_eq!(
-            Location::of_address(&address).unwrap().path,
+            Location::of_address(&address, Side::Local).unwrap().path,
             Path::new("/tmp")
         );
+        // An SSH host is another computer.
+        assert!(Location::of_address(&address, Side::Host).is_none());
     }
 
     #[cfg(unix)]
@@ -202,9 +208,18 @@ mod tests {
         let start = text.chars().position(|c| c == 'f').unwrap();
         for at in 0..text.chars().count() {
             let inside = (start..start + address.len()).contains(&at);
-            assert_eq!(address_at(text, at).is_some(), inside, "{at}");
+            assert_eq!(address_at(text, at, Side::Local).is_some(), inside, "{at}");
         }
-        assert_eq!(address_at(text, start + 18).unwrap(), address);
+        assert_eq!(address_at(text, start + 18, Side::Local).unwrap(), address);
+    }
+
+    #[test]
+    fn an_address_in_an_ssh_terminal_has_a_path_of_unix() {
+        for address in ["file:///etc/hosts:3", "file://localhost/etc/hosts:3"] {
+            let found = crate::worker::address_at(address, 9, Side::Host).unwrap();
+            let found = Location::of_address(&found, Side::Host).unwrap();
+            assert_eq!((found.path.to_str(), found.line), (Some("/etc/hosts"), 3));
+        }
     }
 
     #[test]

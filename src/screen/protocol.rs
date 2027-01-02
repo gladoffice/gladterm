@@ -593,6 +593,8 @@ impl<V: Vt> Emulator<V> {
                 };
                 if buf.len() + count > limit {
                     scanner.discard = true
+                } else if buf.len() + count > 65536 && reports::starts(buf, data) {
+                    scanner.discard = !reports::append(buf, &data[..count], 65536)
                 } else {
                     buf.extend_from_slice(&data[..count]);
                     if buf.len() > 65536
@@ -1538,6 +1540,25 @@ mod tests {
     }
 
     #[test]
+    fn the_state_counts_before_and_after_a_text_of_any_length() {
+        use base64::prelude::*;
+        for length in [3072, 200_000] {
+            let text = BASE64_STANDARD.encode("x".repeat(length));
+            for report in [
+                format!("state=done:msg={text}"),
+                format!("msg={text}:title={text}:state=done"),
+            ] {
+                let (mut screen, _) = ENGINES[0].open(Size(20, 3)).unwrap();
+                screen.advance(b"\x1b]7501;state=working\x07");
+                screen.advance(format!("\x1b]7501;{report}\x07").as_bytes());
+                let shown = screen.frame(1, None).unwrap().terminal.report.unwrap();
+                assert_eq!(shown.state, State::Completed, "{length}");
+                assert!(shown.label.ends_with(&"x".repeat(2048)));
+            }
+        }
+    }
+
+    #[test]
     fn a_synchronized_update_places_images_and_marks_like_plain_output() {
         for &engine in ENGINES {
             let output = b"\x1b[?1049h\x1b[10;20H\x1b_Ga=T,f=24,s=1,v=1,C=1;AAAA\x1b\\";
@@ -1725,6 +1746,7 @@ mod tests {
         for (start, limit) in [
             ("\x1b[", 256),
             ("\x1b]8;;", 65536),
+            ("\x1b]7501;state=done:msg=", 65536),
             ("\x1b]52;c;", super::COPY_BYTES),
             ("\x1b_G", 65536),
             ("\x1bPq", MAX_DATA + 2048),

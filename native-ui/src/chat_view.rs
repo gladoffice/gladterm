@@ -681,6 +681,7 @@ impl ChatView {
         }
         let mut layout = self.layout.project(&self.blocks, &blocks, sections, lines);
         layout.hidden = hidden;
+        layout.open_edits(&edits, blocks.len());
         let count = layout.len(blocks.len());
         let cursor = self.kept_cursor();
         if self.cursor.is_some_and(|c| c.control.is_some()) {
@@ -1583,6 +1584,7 @@ impl ChatView {
                     self.rows.clone(),
                     cx.processor(move |client, row, window: &mut Window, cx| {
                         let tiles = client.conversation.tiles(row, window, cx);
+                        client.want_patch(row, cx);
                         let chat = client.in_chat().then(|| client.chat.as_ref().unwrap());
                         let line = crate::button::out_of_reach(|| {
                             client.conversation.render_row(

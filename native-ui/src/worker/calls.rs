@@ -19,6 +19,9 @@ pub(crate) use text::clip;
 pub(crate) const ID: &str = "work-";
 /// The longest line, below the limit in validate().
 pub(crate) const LINE: usize = 400;
+/// Chat shows the changes of an edit at once up to this many lines. Claude Code
+/// shows those of a file in full and cuts a new file after ten lines.
+pub(crate) const SHORT_EDIT: usize = 40;
 const PART: usize = text::LINE;
 const PLAN: usize = 32 * 1024;
 /// The files of one call. The program shows all, but a call has few.

@@ -14,7 +14,7 @@ use futures_channel::mpsc;
 use futures_util::StreamExt;
 use gladterm_control::{
     files::{Cut, MATCHES, Search as Query},
-    search::{Query as Pattern, pattern},
+    search::{PREVIEW, Query as Pattern, pattern},
 };
 use gpui::{
     Context, Div, HighlightStyle, KeyDownEvent, Modifiers, MouseButton, Role, ScrollStrategy,
@@ -83,8 +83,9 @@ fn nearest(file: &Rope, jump: &Jump) -> Option<(usize, usize)> {
             look(whole, jump.line + away).or_else(|| look(whole, jump.line.checked_sub(away)?))
         })
     };
-    let start = jump.column == *before;
-    start.then(|| near(true)).flatten().or_else(|| near(false))
+    // A longer text can be cut.
+    let whole = jump.column == *before && text.len() < before + PREVIEW;
+    whole.then(|| near(true)).flatten().or_else(|| near(false))
 }
 
 /// A complex pattern takes a while, so call this off the UI thread. Without a
@@ -723,6 +724,10 @@ mod tests {
         assert_eq!(nearest(&longer, &jump(3, 3, "foo", 0)), Some((3, 3)));
         let edited = Rope::from("new needle\nold needles\n");
         assert_eq!(nearest(&edited, &jump(1, 4, "old needle", 4)), Some((2, 4)));
+        // A cut line can equal the whole of another one.
+        let cut = format!("needle{}", "a".repeat(PREVIEW - 6));
+        let both = Rope::from(format!("{cut}aa\n{cut}\n"));
+        assert_eq!(nearest(&both, &jump(1, 0, &cut, 0)), Some((1, 0)));
         // A part of a line stays where it was, or else moves in it.
         assert_eq!(nearest(&file, &jump(3, 10, "a", 0)), Some((3, 10)));
         assert_eq!(nearest(&file, &jump(4, 9, "t b", 2)), Some((4, 4)));

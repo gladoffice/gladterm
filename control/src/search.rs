@@ -206,13 +206,16 @@ impl<R: Read> Read for Reader<'_, R> {
     }
 }
 
+/// The text of a hit ends this many bytes after the start of the match.
+pub const PREVIEW: usize = 384;
+
 fn line_hit(path: &Path, number: u64, line: &str, matcher: &RegexMatcher) -> Option<Hit> {
     let line = line.trim_end_matches(['\n', '\r']);
     let m = matcher.find(line.as_bytes()).unwrap()?;
     // A user-supplied byte regex can match inside a UTF-8 character.
     let column = line.floor_char_boundary(m.start());
     let start = line.floor_char_boundary(column.saturating_sub(96));
-    let end = line.ceil_char_boundary((column + 384).min(line.len()));
+    let end = line.ceil_char_boundary((column + PREVIEW).min(line.len()));
     Some(Hit {
         path: path.to_owned(),
         directory: false,

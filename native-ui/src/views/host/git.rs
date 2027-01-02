@@ -366,6 +366,8 @@ impl HostView {
     pub(super) fn preview_again(&mut self, cx: &mut Context<Self>) {
         if self.protected(cx) {
             if let Some(path) = self.file.as_ref().map(|file| file.path.clone()) {
+                // This ends the request for a patch.
+                self.ask_for_shown();
                 self.read(path, None, cx);
             }
             return;

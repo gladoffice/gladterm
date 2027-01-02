@@ -187,7 +187,7 @@ Sous X11, Fcitx5 peut indiquer que la méthode de saisie est inactive. Des sugge
 
 ## Chat
 
-Exécutez `claude`, `codex` ou `opencode` dans un nouvel onglet Bash ou Zsh par défaut, puis appuyez sur **F6** pour passer au chat. Le sélecteur de la barre de titre indique toujours deux vues de la même conversation. Dans un tel onglet, **Ctrl+Z** ne suspend ni Codex ni OpenCode, car aucun shell ne pourrait les relancer.
+Exécutez `claude`, `codex` ou `opencode` dans un nouvel onglet Bash ou Zsh par défaut, puis appuyez sur **F6** pour passer au chat. Le sélecteur de la barre de titre indique toujours deux vues de la même conversation. Dans un tel onglet, **Ctrl+Z** ne suspend aucun de ces programmes, car aucun shell ne pourrait les relancer.
 
 Vos messages et les réponses affichent le Markdown mis en forme. Seul un message qui contient du Markdown a le bouton Markdown à côté de **Copier** et **Citer**. Il affiche le texte source, et un second clic rétablit la mise en forme. **Copier** copie toujours le texte source. Les boutons apparaissent quand le pointeur survole le message. Sur un écran tactile, un premier appui à leur emplacement les affiche et un second les actionne. La page [Mode chat](../theme.md#chat-mode) des paramètres permet de les afficher en permanence et de modifier les bulles.
 

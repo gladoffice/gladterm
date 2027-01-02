@@ -8,6 +8,7 @@ pub use platform::*;
 
 /// Only Windows collects what an agent starts.
 #[cfg(unix)]
+#[allow(dead_code)]
 pub fn end_rest() {}
 
 /// Set up job control before the TUI can read its tty.
@@ -62,6 +63,18 @@ pub async fn wait(tui: &mut tokio::process::Child) -> std::io::Result<std::proce
             status = tui.wait() => return status,
             Some(()) = changed.recv() => {}
         }
+    }
+}
+
+/// Tell a program from `in_group` and what it started that its terminal is gone.
+/// Nobody may have reaped it yet.
+#[cfg(unix)]
+#[allow(dead_code)]
+pub fn hang_up(pid: u32) {
+    // SAFETY: its number cannot be reused. A stopped group must run to end.
+    unsafe {
+        libc::killpg(pid as libc::pid_t, libc::SIGHUP);
+        libc::killpg(pid as libc::pid_t, libc::SIGCONT);
     }
 }
 

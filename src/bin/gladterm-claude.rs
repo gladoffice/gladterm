@@ -1,8 +1,14 @@
-//! Replace the PTY launcher with stock Claude Code. The same small binary is
+//! Run stock Claude Code in the PTY. The same small binary is
 //! invoked as a one-way command hook. It never writes to the hook's stdout.
 #[allow(dead_code)]
 #[path = "../../shared/activity.rs"]
 mod activity;
+#[cfg(unix)]
+#[path = "../bound_child.rs"]
+mod bound_child;
+#[cfg(unix)]
+#[path = "../ending.rs"]
+mod ending;
 #[path = "../../shared/journal.rs"]
 mod journal;
 #[allow(dead_code)]
@@ -14,7 +20,7 @@ mod replay;
 #[path = "../../shared/claude_summary.rs"]
 mod summary;
 
-use gladterm_control::{Note, exec, file::private, json::parse};
+use gladterm_control::{Note, file::private, json::parse};
 use journal::{Journal, Kind, claude_session::switches};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -83,7 +89,46 @@ fn pictures(set: impl Fn(&str) -> bool) -> impl Iterator<Item = &'static str> {
     PICTURES.into_iter().filter(move |name| drawn && !set(name))
 }
 
-fn launch(project: &Path, program: &Path, args: &[OsString]) -> Result<()> {
+/// Stay the parent of Claude Code. Alone in its session, it would wait for a shell
+/// to continue it after Ctrl+Z.
+#[cfg(unix)]
+fn run(claude: std::process::Command) -> io::Result<ExitCode> {
+    use std::{os::unix::process::ExitStatusExt, time::Duration};
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(async {
+        let mut hangup = ending::hangup()?;
+        let mut claude = claude.into();
+        bound_child::in_group(&mut claude, true);
+        let mut claude = bound_child::spawn(&mut claude)?;
+        let status = tokio::select! {
+            status = bound_child::wait(&mut claude) => status?,
+            _ = hangup.recv() => {
+                // The terminal tells only this process. Let Claude Code save its
+                // state, but do not wait for one that stays.
+                if let Some(pid) = claude.id() {
+                    bound_child::hang_up(pid);
+                }
+                match tokio::time::timeout(Duration::from_secs(5), claude.wait()).await {
+                    Ok(status) => status?,
+                    Err(_) => return Ok(ExitCode::FAILURE),
+                }
+            }
+        };
+        let code = status.code().or(status.signal().map(|signal| 128 + signal));
+        Ok(ExitCode::from(code.unwrap_or(1) as u8))
+    })
+}
+
+/// Nothing stops a program on Windows like Ctrl+Z.
+#[cfg(windows)]
+fn run(mut claude: std::process::Command) -> io::Result<ExitCode> {
+    Err(gladterm_control::exec(&mut claude))
+}
+
+fn launch(project: &Path, program: &Path, args: &[OsString]) -> Result<ExitCode> {
     // The desktop names the conversation first, before the user's own options.
     let resume = match args {
         [flag, id, ..] if flag == "--resume" => {
@@ -118,8 +163,7 @@ fn launch(project: &Path, program: &Path, args: &[OsString]) -> Result<()> {
         .arg(path)
         .args(args)
         .envs(pictures(|name| env::var_os(name).is_some()).map(|name| (name, "1")));
-    let error = exec(&mut claude);
-    Err(format!("Cannot start claude. Check the daemon's PATH. {error}").into())
+    run(claude).map_err(|e| format!("Cannot start claude. Check the daemon's PATH. {e}").into())
 }
 
 // Skip unknown fields while parsing, including tool arguments, results and
@@ -481,6 +525,10 @@ fn record(path: &Path, pid: Option<&str>, mut input: impl Read) -> Result<()> {
 }
 
 fn main() -> ExitCode {
+    #[cfg(unix)]
+    if bound_child::guarded() {
+        return ExitCode::SUCCESS;
+    }
     let args: Vec<_> = env::args_os().skip(1).collect();
     let result = match args.as_slice() {
         [project] => launch(project.as_ref(), Path::new("claude"), &[]),
@@ -492,12 +540,12 @@ fn main() -> ExitCode {
         [flag, path] if flag == "--hook" => {
             let pid = env::var("CLAUDE_PID").ok();
             let input = BufReader::new(io::stdin().lock());
-            record(path.as_ref(), pid.as_deref(), input)
+            record(path.as_ref(), pid.as_deref(), input).map(|()| ExitCode::SUCCESS)
         }
         _ => Err("Use gladterm claude [--cd DIR] [--detach].".into()),
     };
     match result {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(e) => {
             eprintln!("GladTerm: {e} Use gladterm open -- claude for the ordinary terminal.");
             ExitCode::FAILURE

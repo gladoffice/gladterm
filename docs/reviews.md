@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2027-01-02 · Messages typed in the terminal, and marks of Arabic letters
+
+| | |
+|---|---|
+| Code read | `e3191428`: Chat shows the text of messages that you typed in the terminal. `d963873a` and `eea9e2b2`: glyphs of one letter and its marks are placed together |
+| Models | Codex (`gpt-6.3-astra`) read a first version of the first part, its replacement, and the second part once. Claude Opus 5.6 wrote the code and the repairs. |
+| Findings | The first version matched messages by their text and had nine points, such as a withdrawn message that looked sent. The replacement uses the turn that Claude Code names and had two. One in the second part: a letter of some Persian words could not be selected. |
+| Outcome | The first version was thrown away. The Persian words were repaired with one rule in `961ff254` and have a test with real fonts. That repair was not read again. |
+| Known and left | A message that you type as literal `<agent-message>` tags can lend its text to the next queued one. Short literal `<pasted_content>` tags in a message are not shown. |
+
 ### 2027-01-02 · Before the release of beta.1
 
 | | |
@@ -55,8 +65,6 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Findings | Four about the button, for example a late answer that left no way back to the source, and formatting every message when a conversation opened. Seven about the menu, for example a file created during **Save image as** could be replaced. Two about Refresh: the demo on the website cut off a button at 1,024 pixels, and in a pane of about 90 pixels Refresh stands below Parent folder. |
 | Outcome | The demo was repaired. Panes that narrow stay as they are. All four about the button and four about the menu were repaired. Three are left on purpose: for a file on disk, the menu uses the file as it is now, like a click does, and it can offer an entry that then shows an error while the preview loads. After you confirm that **Save image as** replaces a file, it also replaces a newer version of that file. |
 
-### 2027-01-01 · The last changes of the beta and the packages of the website
-
 ### 2027-01-01 · Text from right to left
 
 | | |
@@ -66,7 +74,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Findings | 20 points in the first version, most of them from one cause: it broke lines by its own rules. The second design lets GPUI break the lines. In that version Codex named 11 points in the first part, 11 in the whole and 2 in the last repairs. |
 | Outcome | Repaired were the faults that changed text without such letters, hidden passwords, and marks that took the width of a letter. Real fonts on Windows showed one more. The others are limits, named in the [guide](guide/workspace.md): in mixed lines the caret or a selection can be one place off, and a few words in Markdown can change their order. No reader of Hebrew or Arabic has tried it yet. |
 
-### 2027-01-01 · The last changes of beta.2 and the packages of the website
+### 2027-01-01 · The last changes of the beta and the packages of the website
 
 | | |
 |---|---|

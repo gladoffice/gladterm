@@ -493,6 +493,42 @@ fn chat_shows_the_transcript_of_antigravity() {
 }
 
 #[test]
+fn a_file_that_antigravity_never_wrote_does_not_count() {
+    use transcript::agy_rows::{answer, replay, result, user};
+    let args = json!({"Path":"/work/a.txt", "Content":"line\n".repeat(10)});
+    let write = || answer("", json!([{"name":"write_file", "args":args}]));
+    let read = |rows: &[Value]| {
+        let mut reader = EventLog::default();
+        reader.expect(Source::Agy);
+        let (events, details, _) = replay(rows, rows.len()).remove(0);
+        let batch = super::super::Direct::Transcript(events, details);
+        let screen = reader.direct(batch).unwrap();
+        let SectionKind::Activity { state } = screen.sections[1].kind else {
+            panic!("no work");
+        };
+        (screen.sections[1].title.clone(), state)
+    };
+    let done = read(&[user("Write"), write(), result("Created file.")]);
+    let shown = "File changes · a.txt · +10 −0";
+    assert_eq!(done, (shown.into(), ActivityState::Finished));
+    // It waits, or the user stopped it there.
+    let (title, _) = read(&[user("Write"), write()]);
+    assert!(!title.contains("+10"), "{title}");
+    let lost = read(&[user("Write"), write(), user("Go on")]);
+    let shown = "File changes · a.txt · Status unknown";
+    assert_eq!(lost, (shown.into(), ActivityState::Unknown));
+    let some = read(&[
+        user("Write"),
+        write(),
+        result("Created file."),
+        write(),
+        user("Go on"),
+    ]);
+    let shown = "Edited 2 files, +10 −0, status unknown";
+    assert_eq!(some, (shown.into(), ActivityState::Unknown));
+}
+
+#[test]
 fn tools_and_errors_of_antigravity_have_clear_texts() {
     use transcript::agy_rows::{answer, replay, result, user};
     let call = |(name, args): (&str, Value)| json!({"name": name, "args": args});

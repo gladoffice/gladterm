@@ -63,8 +63,12 @@
 
             # Outside NixOS the host Vulkan manifests often name libraries that
             # the Nix dynamic linker cannot find. Only the UI needs this fallback.
+            # The service knows a window by a program name that begins with
+            # gladterm-ui. wrapProgram would put a dot before it.
             postFixup = ''
-              wrapProgram "$out/libexec/gladterm/gladterm-ui" --run '
+              ui="$out/libexec/gladterm/gladterm-ui"
+              mv "$ui" "$ui-unwrapped"
+              makeWrapper "$ui-unwrapped" "$ui" --inherit-argv0 --run '
                 if [[ ! -d /run/opengl-driver && -z "$VK_ADD_DRIVER_FILES" ]]; then
                   export VK_ADD_DRIVER_FILES=${pkgs.mesa}/share/vulkan/icd.d
                 fi'

@@ -603,6 +603,10 @@ impl Profile {
             return None;
         }
         let text = claude_prompt(frame)?;
+        // Claude shows this after an error. It is no text to send.
+        if text == "Send a message to try again" {
+            return None;
+        }
         let text = text
             .strip_prefix("Try \"")
             .and_then(|s| s.strip_suffix('"'))
@@ -3175,6 +3179,19 @@ pub(crate) mod tests {
         row[2] = Run(2, "写".into(), 0xffeeee, 0x111111, 16, 2, [None; 2]);
         f.lines[1] = row.into();
         assert_eq!(h.suggestion(&f).as_deref(), Some("写测试"));
+    }
+
+    #[test]
+    fn a_hint_after_an_error_is_no_suggestion() {
+        let h = Profile::native(Harness::Claude);
+        let mut f = idle();
+        let mut row = f.lines[1].to_vec();
+        let text = "Send a message to try again";
+        row.push(Run(2, text.into(), 0xffeeee, 0x111111, 16, 27, [None; 2]));
+        f.cursor = Some((2, 1));
+        f.lines[1] = row.into();
+        assert_eq!(h.prompt_blocker(&f), None);
+        assert_eq!(h.suggestion(&f), None);
     }
 
     #[test]

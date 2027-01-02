@@ -2135,6 +2135,20 @@ fn a_new_conversation_of_antigravity_reads_as_empty() {
     assert_eq!(messages(), 1);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_conversation_of_antigravity_that_cannot_be_read_is_not_empty() {
+    use std::os::unix::fs::symlink;
+    let home = tempfile::tempdir().unwrap();
+    let logs = home.path().join("brain/id/.system_generated/logs");
+    fs::create_dir_all(logs.parent().unwrap()).unwrap();
+    // Access fails for the administrator too, unlike with closed permissions.
+    symlink(&logs, &logs).unwrap();
+    let transcript = saved::antigravity(&logs.join("transcript_full.jsonl")).unwrap();
+    let page = Reader::whole(transcript).newer(0, &AtomicBool::new(false));
+    assert!(page.is_err_and(|e| e.kind() != io::ErrorKind::NotFound));
+}
+
 #[test]
 fn finds_prompts_and_replies_of_antigravity() {
     let home = tempfile::tempdir().unwrap();

@@ -275,15 +275,18 @@ pub struct Live {
     pub readonly: bool,
     /// Where the conversation works, if its program says so.
     pub directory: Option<String>,
-    /// The sections that say that it moved, each with the folder before.
-    pub moves: Vec<(String, String)>,
+    /// The entries that say that it moved, each with the folder before.
+    pub moves: Vec<(usize, String)>,
     pub queue: Vec<String>,
 }
 
 impl Live {
     /// The folder in which the first of these sections was written.
     pub fn folder<'a>(&'a self, mut sections: impl Iterator<Item = &'a str>) -> Option<&'a str> {
-        let from = sections.find_map(|id| self.moves.iter().find(|(line, _)| line == id));
+        let from = sections.find_map(|id| {
+            let line = id.strip_prefix(notice::ID)?.parse::<usize>().ok()?;
+            self.moves.iter().find(|(entry, _)| *entry == line)
+        });
         from.map(|(_, from)| &**from).or(self.directory.as_deref())
     }
 }
@@ -611,6 +614,9 @@ impl EventLog {
             .extend(later.into_iter().map(|(i, t)| (i + 1, t)));
         self.timed += usize::from(i < self.timed);
         self.script.insert(i);
+        for (entry, _) in self.live.iter_mut().flat_map(|live| &mut live.moves) {
+            *entry += usize::from(i <= *entry);
+        }
         self.batch += usize::from(i < self.batch);
         self.turn_from += usize::from(i < self.turn_from);
         self.began = self.began.map(|n| n + usize::from(i < n));
@@ -3304,6 +3310,49 @@ mod tests {
         assert_eq!(folder(0), Some("/a"));
         assert_eq!(folder(2), Some("/a/src"));
         assert_eq!(folder(4), Some("/b"));
+    }
+
+    #[test]
+    fn answers_above_a_folder_change_of_opencode_keep_the_folder() {
+        use super::super::opencode::Event::{Moved, Reply, Tool, View};
+        let mut reader = EventLog {
+            live: Some(Live::default()),
+            ..Default::default()
+        };
+        reader.expect(Source::OpenCode);
+        let reply = |id: &str| Reply {
+            id: id.into(),
+            text: "See README.md".into(),
+        };
+        let question = serde_json::from_value(serde_json::json!({
+            "id":"q","name":"question","status":"completed",
+            "answers":"Which color?\nBlue"}));
+        for event in [
+            View {
+                view: 1,
+                session: Some("ses_a".into()),
+                readonly: false,
+                directory: Some("/a/src".into()),
+            },
+            Tool(question.unwrap()),
+            reply("1"),
+            Moved {
+                from: Some("/a".into()),
+                to: "/a/src".into(),
+            },
+            reply("2"),
+        ] {
+            reader.opencode_event(event).unwrap();
+        }
+        // The answers get their place only when Chat shows the conversation.
+        let screen = reader.render().unwrap();
+        let live = reader.live.unwrap();
+        let ids: Vec<_> = screen.sections.iter().map(|s| &*s.id).collect();
+        assert!(ids.iter().any(|id| id.starts_with(ANSWERS)), "{ids:?}");
+        let at = |id: &str| ids.iter().position(|other| *other == id).unwrap();
+        let folder = |at: usize| live.folder(ids[at..].iter().copied());
+        assert_eq!(folder(at("message-2")), Some("/a"), "{ids:?}");
+        assert_eq!(folder(at("message-4")), Some("/a/src"));
     }
 
     #[test]

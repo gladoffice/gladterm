@@ -794,7 +794,7 @@ impl EventLog {
             }
             Wire::Note(text) => self.event_line(&text),
             Wire::Moved { from, to } => {
-                let line = format!("{}{}", notice::ID, self.first_entry + self.entries.len());
+                let line = self.first_entry + self.entries.len();
                 live.moves.extend(from.map(|from| (line, from)));
                 self.event_line(&format!("Moved to {to}"));
             }

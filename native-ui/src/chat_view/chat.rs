@@ -1032,8 +1032,8 @@ impl Client {
                             .gap_1()
                             .child(crate::icon!("arrow-down", 14.))
                             .when(!compact, |b| b.child(tr("Latest")))
-                            .when(self.conversation.unread.count > 0, |b| {
-                                b.child(self.conversation.unread.count.to_string())
+                            .when(self.conversation.unread.shown() > 0, |b| {
+                                b.child(self.conversation.unread.shown().to_string())
                             })
                             .when(compact, |b| b.tooltip(crate::tabs::tip(tr("Latest"))))
                             .flex_none()

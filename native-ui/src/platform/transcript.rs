@@ -525,6 +525,10 @@ fn typed(row: &serde_json::Value) -> Option<Typed> {
         }
         "user" => {
             let text = words(&row["message"]["content"])?;
+            // What a command printed is no message, and neither is Esc.
+            if row["origin"].is_null() && (notice::printed(&text) || notice::interrupted(&text)) {
+                return None;
+            }
             let queued = row["promptSource"] == "queued";
             let step = if queued { Step::Read } else { Step::Sent };
             let human = row["origin"]["kind"] == "human" && row["promptSource"].is_string();

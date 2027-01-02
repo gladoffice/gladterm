@@ -25,20 +25,20 @@ Read [Before you upgrade](#before-you-upgrade) first if you use scripts or saved
 
 Installing new files does not change open windows or the running service. They keep the old version until you restart them. Restart both, the windows and the service: only then do the new rules for permissions fully apply.
 
-1. Save your work and your edits in Settings. Send or copy your drafts in Chat.
+1. Save your work and everything you edited in Settings, also new hosts. Send your drafts in Chat or copy them to a file, also those that you saved with **Ctrl+S**: they are lost when a window restarts or closes. If you chose **End sessions** under **Settings → Terminal → When closing a window**, change it to **Ask every time** and save. Otherwise closing a window ends its programs, maybe without a question.
 2. Make a private copy of `~/.config/gladterm` and `~/.local/state/gladterm`. On Windows, copy `%APPDATA%\gladterm` and `%LOCALAPPDATA%\gladterm`. If you set `XDG_CONFIG_HOME` or `XDG_STATE_HOME`, copy the `gladterm` folder there instead.
-3. Install the new version as described for your package below. Your terminals go on, except with Homebrew and the Windows ZIP.
+3. Install the new version as described for your package below. The website script and Nix get it a few minutes after the release. Your terminals go on, except with Homebrew and the Windows ZIP.
 4. When your programs are finished, choose **Restart service** in **Settings → About & updates**. **This ends every terminal and deletes its history.** Until then, the new rules for permissions do not fully apply and some other changes do not work. After an update with Homebrew or the Windows ZIP, you do not need this step.
 
 How to do step 3:
 
 - **deb, rpm, Arch package, tar.gz or website script:** install it, then choose **Restart window** in **Settings → About & updates**.
 - **AppImage:** download the new file and make it executable. Close all windows with **Keep running** and open the new file.
-- **Nix:** run `nix profile upgrade gladterm`. Close all windows with **Keep running** and open GladTerm again.
+- **Nix:** run `nix profile upgrade gladterm`, or `nix run --refresh github:gladoffice/gladterm` if you start it that way. Close all windows with **Keep running** and open GladTerm again.
 - **Homebrew on macOS or Linux:** end your sessions, quit GladTerm and run `gladterm stop` in another terminal. Then run `brew update && brew upgrade --cask gladterm` there.
 - **macOS disk image:** close all windows with **Keep running** and quit GladTerm. Replace it in **Applications** and open it again.
 - **Windows installer:** run it and keep the choice **Keep all sessions running**. Then choose **Restart window** in **Settings → About & updates**.
-- **Windows ZIP:** end your terminals and close all windows. Run `gladterm stop` in another terminal, replace the folder and open GladTerm.
+- **Windows ZIP:** end your terminals and close all windows. Run `.\gladterm.exe stop` in the folder of GladTerm with another terminal, replace the folder and open GladTerm.
 
 `gladterm stop` refuses while `gladterm list` shows a session, even if its program has ended. Save the output that you need, then remove each one with `gladterm close ID`. **This ends its program and deletes its history.**
 
@@ -48,9 +48,11 @@ On macOS, you have to [allow the first launch](macos.md#open-an-application-that
 
 **Remote hosts:** update GladTerm on each SSH host, too. Both sides need the same version, and a restart here does not restart the service there. **Files on the host** works only after the service on the host has started with the new version.
 
-To go back, end your terminals, close all windows and run `gladterm stop` in another terminal. Then install the older version again. On Windows, the installer of v1.0.0-alpha.1 deletes files in its folder with names such as `gladterm.exe.old-1`. If you keep your own copies there under such names, move them first. v1.0.0-alpha.1 opens with the settings of a newer version and uses its defaults for those that it does not know. Older versions need your copy.
+To go back, end your terminals, close all windows and run `gladterm stop` in another terminal. Then install the older version again. v1.0.0-alpha.1 replaces FFmpeg and 7-Zip in its folder, even if you put your own there. On Windows, it also deletes files with names such as `gladterm.exe.old-1`. Move your own copies first. v1.0.0-alpha.1 opens with the settings of a newer version and uses its defaults for those that it does not know. Older versions need your copy.
 
 ### What behaves differently
+
+The shortcuts here are those of Linux and Windows. macOS uses **Command** for most of them. **Settings → Keyboard shortcuts** shows yours.
 
 - **Page numbers in Settings moved.** The new Chat mode page has **Ctrl+4**. Agents is now **Ctrl+5**, Language **Ctrl+6**, Hosts **Ctrl+7**, Plugins **Ctrl+8**, Keyboard shortcuts **Ctrl+9** and Search **Ctrl+0**. Tools & Notifications has no number any more.
 - **No draft history in Chat.** **Ctrl+S** and **Ctrl+R** no longer save and find drafts in the message box, and the button is gone. Use the magnifier in Chat or **AI conversations** (**Ctrl+Alt+A**) for messages that you sent.
@@ -64,7 +66,7 @@ To go back, end your terminals, close all windows and run `gladterm stop` in ano
 - **Always allow lasts until you remove it in Settings.** After you remove it and save, agents that are already running are asked about again, too.
 - **On Linux and macOS, the default folder of the service must be private.** `gladterm` commands connect only if it belongs to you and other users have no access to it, as with mode 0700. The error names the folder. A socket in another folder that you choose with `--socket` is not affected.
 - **Variables of other terminals do not reach your programs.** This covers `TERM_PROGRAM`, `TMUX`, `VTE_VERSION`, `WT_SESSION` and similar ones. If you set one on purpose, do it in the startup file of your shell. `startup.lua` works, too, but new tabs then have no prompt marks and no shell shortcuts.
-- **Settings stays open while an agent, a host or a JSON file has unsaved edits.** Choose **Save** or **Discard** first. This also applies before you save another page.
+- **Settings stays open while an agent, a host or a JSON file has unsaved edits.** Save or discard them first. This also applies before you save another page.
 - **Editor keeps a document whose file is gone,** for example after another program deleted it. **Save** does not create the file again.
 - **Windows and GNOME ask about unsaved work** before you sign out, restart or shut down. If you go on anyway, unsaved work is lost. GNOME goes on by itself after about a minute if you do not cancel. It asks only if GladTerm is in the menu of applications, which an AppImage is not by itself. A forced shutdown or restart, for example for an update at night, does not ask.
 - **Two files with one name in a ZIP, 7z or RAR archive are both kept.** The later one gets a number, as in `name_1.txt`. On macOS and Windows, this includes `README` and `readme`.
@@ -77,14 +79,14 @@ To go back, end your terminals, close all windows and run `gladterm stop` in ano
 
 ### For scripts and agents
 
-- **`gladterm wait` ends with exit code 3** about five seconds after the agent has left, unless you also wait for `exited`. Before, it could take the state of the shell for the state of the agent.
+- **`gladterm wait` and `gladterm agent wait` end with exit code 3** about five seconds after the agent has left, unless you also wait for `exited`. Before, it could take the state of the shell for the state of the agent.
 - **`gladterm agent message --wait` ends with exit code 4** if GladTerm cannot tell which reply belongs to your message. Check the terminal and do not send it again.
 - **`gladterm agent message` runs your prompt hooks** also when no Chat is open. If a hook changes or blocks the text, nothing is sent.
 - **`gladterm agent draft` is refused** while the message box has the keyboard, even if the box is empty. `--replace` also refuses if Undo could not bring the old draft back.
 - **`gladterm terminal close` needs `--force`** also while the shell itself waits for input, for example in `read`. This works in shells that mark their commands, as new Bash, Zsh and PowerShell tabs do unless you use `startup.lua`. `gladterm pane close --end` needs it for background jobs, too.
 - **`gladterm editor find` needs the permission Read.** By default, GladTerm asks you before an agent uses it.
 - **`gladterm cli send-text` and `gladterm.send_text` in Lua are refused** while the agent in that terminal waits for an approval.
-- **Two different numbers for one target are an error** with exit code 6. Repeating the same number still works.
+- **Two different numbers for one target are an error** with exit code 6. Repeating the same number still works. `--tab` is also an error if the tab has several terminals that could be meant. Use `--pane` then.
 - **`gladterm terminal wait --text` and `--regex`** return a position behind the line that matched. The same match does not count again. For a program that goes on in that line, use the position minus 1.
 - **Lua scripts** must list the terminals again or open a new one after the service restarts. Old session numbers are refused.
 - **`gladterm file checksum --save`** does not write to a symbolic link.
@@ -125,13 +127,13 @@ The changes under [What behaves differently](#what-behaves-differently) are not 
 #### Terminal and tabs
 
 - **Pictures in Claude Code.** Its previews need Claude Code 2.1.346 or later with fullscreen rendering, on Linux or macOS. Start it from the **+** menu, with `gladterm claude` or in a Bash or Zsh tab.
-- **Use a picture from the terminal elsewhere.** Right-click it to open it in Editor or your default app, to copy it or its path, or to save it. In a program that uses the mouse, such as Claude Code, hold **Shift** while you right-click.
-- **Reopen closed panes and views, too.** **Ctrl+Alt+Shift+T** brings back the tab, pane or view that you closed last, such as Files or Git. Press it again for the one before, up to ten. Panes and views are forgotten when their window closes.
+- **Use a picture from the terminal elsewhere.** Right-click it to open it in Editor or your default app, to copy it or its path, or to save it. Hold **Shift** while you right-click in a program that uses the mouse, such as Claude Code, or if a right-click pastes.
+- **Reopen closed panes and views, too.** **Ctrl+Alt+Shift+T** brings back the tab, pane or view that you closed last, such as Files or Git, but not Files on the host. Press it again for the one before, up to ten. Panes and views are forgotten when their window closes.
 - **A clear message when no more terminals can open.** It asks you to close some that you do not need.
 
 #### Files and Editor
 
-- **Files on the host.** Choose it in the menu of an SSH terminal's tab or in the command palette. It shows texts up to 4 MiB and pictures up to 8 MiB and searches by text or name. **Ctrl+S** saves your edits. Git changes and history are only for reading. GladTerm does not save over a file that changed meanwhile. If the connection ends while saving, it says when it cannot know the result.
+- **Files on the host.** Choose it in the menu of an SSH terminal's tab or in the command palette. It shows texts up to 4 MiB and pictures up to 8 MiB and searches by text or name. **Ctrl+S** saves your edits. Git changes and history are only for reading. GladTerm checks right before saving whether the file changed meanwhile, and then does not save over it. If the connection ends while saving, it says when it cannot know the result.
 - **Bookmarks** for up to 100 folders and 100 files, shared by all windows. They follow a file that you rename or move in GladTerm.
 - **Recently opened files.** Click the address in Editor or press **Ctrl+L**. Type part of a name to filter the list. **Clear history** empties it for all windows and keeps your bookmarks.
 - **Tasks in Markdown.** Click a box in the preview to check or clear it. **Save**, **Discard** and **Ctrl+Z** work as after typing. Boxes inside a table do not react.
@@ -272,7 +274,7 @@ The changes under [What behaves differently](#what-behaves-differently) are not 
 - **Ctrl+S** while you still draw on a picture saves the stroke, too.
 - Closing a picture asks about a crop or size that you have not applied yet.
 - With one file in two Editors, an edit in one no longer disturbs text that you compose in the other.
-- Two windows can no longer save the same file on NFS at the same moment and lose one version.
+- Two windows on one computer can no longer save the same file on NFS at the same moment and lose one version.
 - Files can be saved on network drives without file locks.
 - Renaming only the letter case works on disks that ignore it.
 - On Linux, long lines in Arabic, Hebrew or Persian show all of their text when they wrap.
@@ -316,7 +318,7 @@ The changes under [What behaves differently](#what-behaves-differently) are not 
 - `gladterm terminal get` and `terminal list` keep the title that a program set.
 - `gladterm terminal read --wrapped` no longer skips the rest of a long line.
 - `gladterm terminal run` notices unfinished text at the prompt also when the cursor is at its start.
-- `gladterm search` with `--context` no longer returns nothing when there are many matches.
+- `gladterm search terminals` and `gladterm search files` with `--context` no longer return nothing when there are many matches.
 - A wrong time limit is refused before a command runs, not after it.
 - An error of a plugin or script is one short line that names what failed.
 - If a plugin cannot be removed completely, the installed version stays or the message names the folder that is left.

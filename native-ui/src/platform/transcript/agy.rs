@@ -364,14 +364,20 @@ fn output(content: &str) -> &str {
     text.trim()
 }
 
-/// The first line of an error.
+/// The text of an error, or the first line of a command that failed. Its
+/// output follows.
 fn reason(row: &Value) -> String {
     let error = row["error"].as_str().filter(|text| !text.trim().is_empty());
     let text = output(error.or(row["content"].as_str()).unwrap_or_default());
     let text = text
         .strip_prefix("Encountered error in step execution: ")
         .unwrap_or(text);
-    calls::clip(text.lines().next().unwrap_or_default(), calls::LINE)
+    let text = if row["status"] == "ERROR" {
+        text
+    } else {
+        text.lines().next().unwrap_or_default()
+    };
+    calls::clip(text, calls::LINE)
 }
 
 #[cfg(test)]

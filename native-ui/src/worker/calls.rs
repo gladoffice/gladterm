@@ -431,10 +431,16 @@ pub(crate) fn agy(name: &str, input: &Value, folder: &str) -> Detail {
             }
             inside(first(&["Path"]), folder).to_owned()
         }
+        "call_mcp_tool" => {
+            let names = [text("ServerName"), text("ToolName")];
+            names.into_iter().flatten().collect::<Vec<_>>().join(" - ")
+        }
         _ => {
             let keys = [
                 "CommandLine",
                 "Path",
+                "DirectoryPath",
+                "Query",
                 "query",
                 "Url",
                 "Uri",
@@ -630,7 +636,7 @@ pub(crate) fn kind(name: &str, detail: Option<&Detail>) -> Kind {
         "Edit" | "MultiEdit" | "NotebookEdit" | "Write" | "fileChange" | "edit" | "write"
         | "patch" | "edit_file" | "write_file" => Kind::Edit,
         "Glob" | "Grep" | "LS" | "ToolSearch" | "WebSearch" | "webSearch" | "glob" | "grep"
-        | "websearch" | "search_web" => Kind::Search,
+        | "websearch" | "search_web" | "grep_search" | "find_by_name" | "list_dir" => Kind::Search,
         "Agent" | "Task" | "subAgentActivity" | "subagent" | "invoke_subagent" => Kind::Agent,
         _ => Kind::Other,
     })

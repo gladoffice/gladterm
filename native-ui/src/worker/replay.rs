@@ -492,6 +492,62 @@ fn chat_shows_the_transcript_of_antigravity() {
     );
 }
 
+#[test]
+fn tools_and_errors_of_antigravity_have_clear_texts() {
+    use transcript::agy_rows::{answer, replay, result, user};
+    let call = |(name, args): (&str, Value)| json!({"name": name, "args": args});
+    let calls = [
+        (
+            "grep_search",
+            json!({"Query":"fn main", "SearchPath":"/work"}),
+        ),
+        ("list_dir", json!({"DirectoryPath":"/work/src"})),
+        ("read_url_content", json!({"Url":"https://example.org/a"})),
+        (
+            "call_mcp_tool",
+            json!({"ServerName":"github", "ToolName":"get_issue"}),
+        ),
+        ("new_tool", json!({})),
+    ];
+    let mut rows = vec![
+        user("Look"),
+        answer("", calls.map(call).into_iter().collect()),
+    ];
+    rows.extend((0..4).map(|_| result("PRIVATE")));
+    let mut failed = result("");
+    failed["status"] = "ERROR".into();
+    failed["error"] = "Encountered error in step execution: no server\nStart it first.".into();
+    rows.push(failed);
+    rows.push(
+        json!({"source":"SYSTEM", "type":"ERROR_MESSAGE", "status":"ERROR",
+        "error":"The model is overloaded.\n\nTry again later."}),
+    );
+    let mut reader = EventLog::default();
+    reader.expect(Source::Agy);
+    let (events, details, _) = replay(&rows, rows.len()).remove(0);
+    let batch = super::super::Direct::Transcript(events, details);
+    let screen = reader.direct(batch).unwrap();
+    let chat = shown(&reader, &screen);
+    assert_eq!(
+        chat,
+        [
+            "You: Look",
+            "Work: Searched 2 times, used 3 tools, 1 failed",
+            "Note: The model is overloaded. Try again later.",
+        ]
+    );
+    let lines: Vec<_> = screen.blocks.iter().map(|b| b.text.as_str()).collect();
+    for line in [
+        "Search files · fn main",
+        "Folder · src",
+        "Web page · https://example.org/a",
+        "MCP tool · github - get_issue",
+        "new_tool · Failed · no server Start it first.",
+    ] {
+        assert!(lines.contains(&line), "{line}: {lines:?}");
+    }
+}
+
 fn decode(text: &str) -> Vec<Value> {
     let lines = text.lines();
     lines

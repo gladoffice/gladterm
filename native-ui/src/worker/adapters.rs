@@ -865,13 +865,18 @@ pub(super) fn activity<'a>(
         (Some(Source::Codex), "fileChange") | (Some(Source::Agy), "edit_file" | "write_file") => {
             tr("File changes")
         }
-        (Some(Source::Codex), "mcpToolCall") => tr("MCP tool"),
+        (Some(Source::Codex), "mcpToolCall") | (Some(Source::Agy), "call_mcp_tool") => {
+            tr("MCP tool")
+        }
         (Some(Source::Codex), "dynamicToolCall") => tr("Tool"),
         (Some(Source::Codex), "webSearch") | (Some(Source::Agy), "search_web") => tr("Web search"),
         (Some(Source::Codex), "imageView" | "imageGeneration") => tr("Image"),
         (Some(Source::Codex), "subAgentActivity") | (Some(Source::Agy), "invoke_subagent") => {
             tr("Agent")
         }
+        (Some(Source::Agy), "grep_search" | "find_by_name") => tr("Search files"),
+        (Some(Source::Agy), "list_dir") => tr("Folder"),
+        (Some(Source::Agy), "read_url_content") => tr("Web page"),
         (Some(Source::Agy), "ask_question") => tr("Questions"),
         (Some(Source::OpenCode), "shell") => tr("Shell command"),
         (Some(Source::OpenCode), "subagent") => tr("Agent"),

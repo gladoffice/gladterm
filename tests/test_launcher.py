@@ -764,6 +764,22 @@ sys.exit(int(input("Code>")))
             time.sleep(0.01)
         self.assertEqual((self.home / "saved").read_text(), "yes")
 
+    def test_the_folder_of_claude_is_known_behind_its_launcher(self):
+        tree = (self.home / "worktree").resolve()
+        tree.mkdir()
+        move = f"import os; os.chdir({str(tree)!r})\n"
+        read = 'print("Read", input("Text>"), flush=True)'
+        self.fake_agent("claude", CLAUDE.replace(read, move + read))
+        with closing(Connection(str(self.socket))) as control:
+            sid = int(self.cli("claude", "--cd", self.home, "--detach").stdout)
+            self.wait_for_screen(control, sid, "Text>")
+            [row] = control.call("list", folders=True)["sessions"]
+            self.assertEqual(row["current_directory"], str(tree))
+            # A new terminal beside it starts there too.
+            shell = control.call("spawn", cwd_from=sid, argv=["/bin/pwd"], cols=200, rows=24)
+            self.wait_for_screen(control, shell["id"], str(tree))
+        self.cli("close", str(sid))
+
     def start_opencode(self, control, *args, version="2.0.0"):
         """Its service does not work, so only the program itself runs."""
         self.fake_agent("opencode", OPENCODE.replace("2.0.0", version))

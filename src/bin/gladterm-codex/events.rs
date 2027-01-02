@@ -57,6 +57,8 @@ impl Log {
 pub struct Notes {
     events: PathBuf,
     note: Note,
+    /// Nobody can tell which conversation is on screen.
+    unsure: bool,
 }
 
 impl Notes {
@@ -67,12 +69,19 @@ impl Notes {
                 id,
                 directory: env::current_dir()?,
             },
+            unsure: false,
         };
         notes.note.write(events)?;
         Ok(notes)
     }
 
+    /// The conversation on screen, if it can be continued.
+    pub fn shown(&self) -> Option<&str> {
+        self.note.id.as_deref().filter(|_| !self.unsure)
+    }
+
     fn show(&mut self, id: &str) {
+        self.unsure = false;
         if self.note.id.as_deref() != Some(id) {
             self.note.id = Some(id.to_owned());
             // Losing the note only means that this pane cannot be continued.
@@ -229,6 +238,9 @@ fn describe(item: &Value, fields: &mut Value) {
     fields["line"] = activity::clip(&line, LINE).into();
     if failed {
         fields["failed"] = true.into();
+        if text("status") == "declined" {
+            fields["declined"] = true.into();
+        }
         // The message of an MCP server can repeat the arguments. Chat on this
         // computer reads it from the transcript.
         if let Some(code) = item["exitCode"].as_i64() {
@@ -290,10 +302,14 @@ fn project(thread: &str, message: &Value) -> Option<Value> {
         "item/permissions/requestApproval"
         | "item/fileChange/requestApproval"
         | "item/commandExecution/requestApproval"
-        | "item/tool/requestUserInput"
         | "mcpServer/elicitation/request"
         | "serverRequest/resolved" => {
             json!({"requestId":p.get("requestId").unwrap_or(&message["id"])})
+        }
+        // A question is no item of Codex. Its ID leads to the answers in the
+        // transcript.
+        "item/tool/requestUserInput" => {
+            json!({"requestId":message["id"],"item":"question","itemId":p["itemId"]})
         }
         // Codex shows an error once it stops trying again. Until then the turn
         // goes on.
@@ -359,7 +375,10 @@ impl Warnings {
 enum Kind {
     Conversation,
     /// A subagent of this thread.
-    Agent(String),
+    Agent {
+        parent: String,
+        name: String,
+    },
     /// Work of Codex itself, such as finding a title.
     Hidden,
 }
@@ -369,10 +388,22 @@ fn kind(id: &str, info: &Value) -> Result<Kind> {
         return Err("Cannot verify Codex thread metadata".into());
     }
     Ok(match info["parentThreadId"].as_str() {
-        Some(parent) => Kind::Agent(parent.to_owned()),
+        Some(parent) => Kind::Agent {
+            parent: parent.to_owned(),
+            name: agent_name(info),
+        },
         None if info["ephemeral"] == true => Kind::Hidden,
         None => Kind::Conversation,
     })
+}
+
+/// How the TUI names a subagent, or nothing if it has no name.
+fn agent_name(info: &Value) -> String {
+    let text = |key: &str| info[key].as_str().filter(|text| !text.is_empty());
+    match (text("agentNickname"), text("agentRole")) {
+        (Some(name), Some(role)) => format!("{name} [{role}]"),
+        (name, _) => name.unwrap_or_default().to_owned(),
+    }
 }
 
 async fn join(ws: &mut Socket, id: &str) -> Result<()> {
@@ -418,6 +449,8 @@ struct Shown {
     goals: bool,
     /// The subagents whose requests Chat knows.
     told: HashSet<String>,
+    /// Those that this observer joined, for what they ask.
+    followed: HashSet<String>,
 }
 
 impl Shown {
@@ -445,6 +478,7 @@ impl Shown {
         self.unsure = id.is_none();
         self.joined = false;
         self.told.clear();
+        self.followed.clear();
         // A warning needs a turn of the same conversation.
         warnings.turn = None;
         for thread in self.threads.values_mut() {
@@ -458,17 +492,25 @@ impl Shown {
         let mut id = id;
         for _ in 0..self.threads.len() {
             match self.threads.get(id).and_then(|thread| thread.kind.as_ref()) {
-                Some(Kind::Agent(parent)) if self.is(parent) => return true,
-                Some(Kind::Agent(parent)) => id = parent,
+                Some(Kind::Agent { parent, .. }) if self.is(parent) => return true,
+                Some(Kind::Agent { parent, .. }) => id = parent,
                 _ => break,
             }
         }
         false
     }
 
-    /// Tell Chat which subagents began or ended to wait for the user. Their own
-    /// messages do not come here, so the request itself stays in the terminal.
-    fn tell(&mut self, log: &mut Log) -> Result<()> {
+    /// The name of a subagent that this observer joined.
+    fn followed(&self, id: &Value) -> Option<&str> {
+        let id = self.followed.get(id.as_str()?)?;
+        match self.threads.get(id)?.kind.as_ref()? {
+            Kind::Agent { name, .. } => Some(name),
+            _ => None,
+        }
+    }
+
+    /// Tell Chat which subagents began or ended to wait for the user.
+    fn tell(&mut self, log: &mut Log, requests: &mut Requests) -> Result<()> {
         let Some(thread) = self.thread.as_deref().filter(|_| self.joined) else {
             return Ok(());
         };
@@ -477,6 +519,9 @@ impl Shown {
             .map(|(id, _)| id.clone())
             .filter(|id| self.has_agent(id))
             .collect();
+        for id in &self.told - &asks {
+            requests.forget(&id);
+        }
         for (ids, event) in [
             (&asks - &self.told, "item/permissions/requestApproval"),
             (&self.told - &asks, "serverRequest/resolved"),
@@ -544,12 +589,17 @@ impl Shown {
 async fn follow(
     mut ws: Socket,
     log: &mut Log,
-    mut notes: Notes,
+    notes: &mut Notes,
     requests: &mut Requests,
 ) -> Result<()> {
     let mut shown = Shown::default();
     let mut warnings = Warnings::default();
     loop {
+        // Codex sends a request only to those that joined its thread.
+        for id in &shown.told - &shown.followed {
+            join(&mut ws, &id).await?;
+            shown.followed.insert(id);
+        }
         let msg = read(&mut ws).await?;
         let p = &msg["params"];
         let answer = |kind| {
@@ -564,12 +614,13 @@ async fn follow(
             if std::mem::take(&mut thread.shows) {
                 on_screen = Some(id);
             }
-            shown.tell(log)?;
+            shown.tell(log, requests)?;
         } else if let Some(shows) = shown.read(&msg)? {
             let id = p["threadId"].as_str().or(p["thread"]["id"].as_str());
             on_screen = id.filter(|_| shows);
-            shown.tell(log)?;
+            shown.tell(log, requests)?;
         } else if !shown.unsure {
+            notes.unsure = true;
             shown.switch(None, log, requests, &mut warnings)?;
         }
         // Ask once what an unknown thread is, before it can ask the user something.
@@ -596,6 +647,9 @@ async fn follow(
                 join(&mut ws, id).await?;
             }
         }
+        if let Some(name) = shown.followed(&p["threadId"]) {
+            requests.note(&msg, Some(name));
+        }
         let Some(id) = shown.thread.as_deref() else {
             continue;
         };
@@ -603,8 +657,9 @@ async fn follow(
             let joined = &msg["result"]["thread"];
             let thread = shown.threads.entry(asked.to_owned()).or_default();
             if joined["id"] != asked {
-                // The next turn tries again.
-                if thread.working {
+                // The next turn tries again. The requests of a subagent stay in
+                // the terminal.
+                if thread.working && asked == id {
                     return Err("Cannot join this Codex thread".into());
                 }
                 continue;
@@ -617,23 +672,28 @@ async fn follow(
             log.send(
                 &json!({"event":"observer/ready","threadId":id,"status":joined["status"]["type"]}),
             )?;
-            shown.tell(log)?;
+            shown.tell(log, requests)?;
         } else if shown.joined
             && let Some(event) = project(id, &msg).and_then(|event| warnings.complete(event))
         {
             // The event tells Chat to look here.
-            requests.note(&msg);
+            requests.note(&msg, None);
             log.send(&event)?;
             if event["event"] == "turn/completed" {
                 // Every reader drops the requests of a turn with its end.
                 shown.told.clear();
-                shown.tell(log)?;
+                shown.tell(log, requests)?;
             }
         }
     }
 }
 
-pub async fn observe(ws: Option<Socket>, log: &mut Log, notes: Notes, requests: &mut Requests) {
+pub async fn observe(
+    ws: Option<Socket>,
+    log: &mut Log,
+    notes: &mut Notes,
+    requests: &mut Requests,
+) {
     // An adapter fault must not tear down the original TUI. End the feed
     // explicitly so Chat cannot keep showing a stale ready state.
     if let Some(ws) = ws {
@@ -761,7 +821,13 @@ mod tests {
         info["ephemeral"] = true.into();
         assert_eq!(kind("t", &info).unwrap(), Kind::Hidden);
         info["parentThreadId"] = "parent".into();
-        assert_eq!(kind("t", &info).unwrap(), Kind::Agent("parent".into()));
+        assert_eq!(
+            kind("t", &info).unwrap(),
+            Kind::Agent {
+                parent: "parent".into(),
+                name: String::new(),
+            }
+        );
     }
 
     #[test]
@@ -784,14 +850,19 @@ mod tests {
             project("t", &approval),
             Some(json!({"threadId":"t","event":"item/permissions/requestApproval","requestId":2}))
         );
-        for method in [
-            "item/tool/requestUserInput",
-            "mcpServer/elicitation/request",
-        ] {
-            let question = json!({"id":2,"method":method,"params":{"threadId":"t",
+        let question = |method: &str| {
+            let question = json!({"id":2,"method":method,"params":{"threadId":"t","itemId":"q",
                 "questions":[{"question":"private"}],"message":"private"}});
-            assert_eq!(project("t", &question), project("t", &approval));
-        }
+            project("t", &question)
+        };
+        let mut asked = project("t", &approval).unwrap();
+        assert_eq!(
+            question("mcpServer/elicitation/request"),
+            Some(asked.clone())
+        );
+        // Its answers are in the transcript, below this ID.
+        (asked["item"], asked["itemId"]) = ("question".into(), "q".into());
+        assert_eq!(question("item/tool/requestUserInput"), Some(asked));
     }
 
     #[test]
@@ -854,6 +925,7 @@ mod tests {
         let declined = call(json!({"type":"fileChange","status":"declined","changes":[
             {"path":"/x/b.rs","kind":{"type":"add"},"diff":"private\n"}]}));
         assert!(declined["failed"] == true && declined["added"].is_null());
+        assert!(declined["declined"] == true && run["declined"].is_null());
         let tool = call(json!({"type":"mcpToolCall","server":"docs","tool":"search",
             "arguments":{"query":"private"},"status":"completed","result":"private"}));
         assert_eq!(tool["line"], "docs.search");
@@ -892,186 +964,205 @@ mod tests {
         assert!(error(true).is_none());
     }
 
-    /// What the launcher logs while an app-server sends these messages.
+    /// The observer over a pair of sockets, which Windows does not have.
     #[cfg(unix)]
-    async fn followed(script: &[&[Value]]) -> (Vec<String>, Option<String>) {
-        use tokio_tungstenite::tungstenite::protocol::Role;
-        let file = tempfile::NamedTempFile::new().unwrap();
-        let folder = tempfile::tempdir().unwrap();
-        let (client, server) = UnixStream::pair().unwrap();
-        let client = WebSocketStream::from_raw_socket(client, Role::Client, None).await;
-        let mut server = WebSocketStream::from_raw_socket(server, Role::Server, None).await;
-        let mut log = Log::open(file.path()).unwrap();
-        let notes = Notes::new(folder.path(), None).unwrap();
-        let mut requests = Requests::new(folder.path());
-        let play = async move {
-            let mut goals = HashMap::new();
-            for message in script.concat() {
-                let p = &message["params"];
-                if let Some(goal) = p.get("goal") {
-                    goals.insert(p["threadId"].clone(), goal.clone());
-                }
-                send(&mut server, message).await.unwrap();
-                let wait = Duration::from_millis(50);
-                while let Ok(asked) = tokio::time::timeout(wait, read(&mut server)).await {
-                    let Ok(asked) = asked else { return };
-                    let id = &asked["params"]["threadId"];
-                    let parent = (id == "child").then_some("one");
-                    let thread = json!({"id":id,"ephemeral":id == "title",
-                        "parentThreadId":parent,"status":{"type":"active"}});
-                    let answer = json!({"id":asked["id"],"result":{"thread":thread}});
-                    send(&mut server, answer).await.unwrap();
-                    // Everyone hears of a client that opens a thread.
-                    if asked["method"] == "thread/resume" {
-                        let goal = goals.get(id).cloned().unwrap_or_default();
-                        let opened = opened(id.as_str().unwrap(), goal);
-                        send(&mut server, opened).await.unwrap();
+    mod following {
+        use super::*;
+
+        /// What the launcher logs while an app-server sends these messages.
+        async fn followed(script: &[&[Value]]) -> (Vec<String>, Option<String>, Value) {
+            use tokio_tungstenite::tungstenite::protocol::Role;
+            let file = tempfile::NamedTempFile::new().unwrap();
+            let folder = tempfile::tempdir().unwrap();
+            let (client, server) = UnixStream::pair().unwrap();
+            let client = WebSocketStream::from_raw_socket(client, Role::Client, None).await;
+            let mut server = WebSocketStream::from_raw_socket(server, Role::Server, None).await;
+            let mut log = Log::open(file.path()).unwrap();
+            let mut notes = Notes::new(folder.path(), None).unwrap();
+            let mut requests = Requests::new(folder.path());
+            let play = async move {
+                let mut goals = HashMap::new();
+                for message in script.concat() {
+                    let p = &message["params"];
+                    if let Some(goal) = p.get("goal") {
+                        goals.insert(p["threadId"].clone(), goal.clone());
+                    }
+                    send(&mut server, message).await.unwrap();
+                    let wait = Duration::from_millis(50);
+                    while let Ok(asked) = tokio::time::timeout(wait, read(&mut server)).await {
+                        let Ok(asked) = asked else { return };
+                        let id = &asked["params"]["threadId"];
+                        let parent = (id == "child").then_some("one");
+                        let thread = json!({"id":id,"ephemeral":id == "title",
+                            "parentThreadId":parent,"agentNickname":"Popper","status":{"type":"active"}});
+                        let answer = json!({"id":asked["id"],"result":{"thread":thread}});
+                        send(&mut server, answer).await.unwrap();
+                        // Everyone hears of a client that opens a thread.
+                        if asked["method"] == "thread/resume" {
+                            let goal = goals.get(id).cloned().unwrap_or_default();
+                            let opened = opened(id.as_str().unwrap(), goal);
+                            send(&mut server, opened).await.unwrap();
+                            if id == "child" {
+                                let ask = json!({"id":9,"method":"item/fileChange/requestApproval",
+                                    "params":{"threadId":id}});
+                                send(&mut server, ask).await.unwrap();
+                            }
+                        }
                     }
                 }
-            }
-        };
-        let (_, end) = tokio::join!(play, follow(client, &mut log, notes, &mut requests));
-        drop(end);
-        let text = std::fs::read_to_string(file.path()).unwrap();
-        let rows = text.lines().map(|line| {
-            let row: Value = serde_json::from_str(line).unwrap();
-            let text = |key: &str| row[key].as_str().unwrap_or("-");
-            format!("{} {}", text("event"), text("threadId"))
-        });
-        (rows.collect(), Note::read(folder.path()).unwrap().id)
-    }
+            };
+            let (_, end) = tokio::join!(play, follow(client, &mut log, &mut notes, &mut requests));
+            drop(end);
+            let text = std::fs::read_to_string(file.path()).unwrap();
+            let rows = text.lines().map(|line| {
+                let row: Value = serde_json::from_str(line).unwrap();
+                let text = |key: &str| row[key].as_str().unwrap_or("-");
+                format!("{} {}", text("event"), text("threadId"))
+            });
+            let rows: Vec<_> = rows.collect();
+            let note = Note::read(folder.path()).unwrap().id;
+            // Only a known conversation is named when Codex exits.
+            let last = rows.iter().rfind(|row| row.starts_with("observer/changed"));
+            let known = last.is_none_or(|row| row != "observer/changed -");
+            assert_eq!(notes.shown(), note.as_deref().filter(|_| known));
+            let open = std::fs::read(folder.path().join(gladterm_control::REQUESTS)).unwrap();
+            (rows, note, serde_json::from_slice(&open).unwrap())
+        }
 
-    fn state(id: &str, kind: &str, flags: Value) -> Value {
-        json!({"method":"thread/status/changed","params":
-            {"threadId":id,"status":{"type":kind,"activeFlags":flags}}})
-    }
+        fn state(id: &str, kind: &str, flags: Value) -> Value {
+            json!({"method":"thread/status/changed","params":
+                {"threadId":id,"status":{"type":kind,"activeFlags":flags}}})
+        }
 
-    fn begins(id: &str) -> Value {
-        state(id, "active", json!([]))
-    }
+        fn begins(id: &str) -> Value {
+            state(id, "active", json!([]))
+        }
 
-    fn started(id: &str, source: &str, parent: Option<&str>) -> Value {
-        json!({"method":"thread/started","params":{"thread":
-            {"id":id,"ephemeral":source != "user","parentThreadId":parent,"threadSource":source}}})
-    }
+        fn started(id: &str, source: &str, parent: Option<&str>) -> Value {
+            json!({"method":"thread/started","params":{"thread":
+                {"id":id,"ephemeral":source != "user","parentThreadId":parent,"threadSource":source}}})
+        }
 
-    fn turn(id: &str, event: &str) -> Value {
-        json!({"method":format!("turn/{event}"),"params":
-            {"threadId":id,"turn":{"id":id,"status":"completed"}}})
-    }
+        fn turn(id: &str, event: &str) -> Value {
+            json!({"method":format!("turn/{event}"),"params":
+                {"threadId":id,"turn":{"id":id,"status":"completed"}}})
+        }
 
-    fn opened(id: &str, goal: Value) -> Value {
-        let event = if goal.is_null() { "cleared" } else { "updated" };
-        json!({"method":format!("thread/goal/{event}"),"params":{"threadId":id,"goal":goal}})
-    }
+        fn opened(id: &str, goal: Value) -> Value {
+            let event = if goal.is_null() { "cleared" } else { "updated" };
+            json!({"method":format!("thread/goal/{event}"),"params":{"threadId":id,"goal":goal}})
+        }
 
-    /// `/new` while the first conversation works. It goes on unseen.
-    #[cfg(unix)]
-    fn two() -> Vec<Value> {
-        let first = [started("one", "user", None), begins("one")];
-        let more = [turn("one", "started"), started("two", "user", None)];
-        [first, more, [begins("two"), turn("two", "started")]].concat()
-    }
+        /// `/new` while the first conversation works. It goes on unseen.
+        fn two() -> Vec<Value> {
+            let first = [started("one", "user", None), begins("one")];
+            let more = [turn("one", "started"), started("two", "user", None)];
+            [first, more, [begins("two"), turn("two", "started")]].concat()
+        }
 
-    #[cfg(unix)]
-    const TWO: [&str; 5] = [
-        "observer/ready one",
-        "turn/started one",
-        "observer/changed two",
-        "observer/ready two",
-        "turn/started two",
-    ];
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn chat_follows_the_conversation_on_screen() {
-        // Its title, a subagent and its own progress are no other conversation.
-        let same = [
-            started("one", "user", None),
-            begins("one"),
-            started("title", "thread_title", None),
-            begins("title"),
-            started("child", "user", Some("one")),
-            begins("child"),
-            turn("one", "started"),
-        ];
-        let (rows, _) = followed(&[&same]).await;
-        assert_eq!(rows, TWO[..2]);
-        // `/resume` of the first one, which still works.
-        let warning = json!({"method":"warning","params":{"threadId":"one","message":"Old"}});
-        let unseen = [begins("one"), turn("one", "started")];
-        let back = [opened("one", Value::Null), warning, turn("one", "started")];
-        let (rows, note) = followed(&[&two(), &unseen, &back]).await;
-        assert_eq!(rows[..5], TWO);
-        let wanted = [
-            "observer/changed one",
+        const TWO: [&str; 5] = [
             "observer/ready one",
             "turn/started one",
-        ];
-        assert_eq!(rows[5..], wanted);
-        assert_eq!(note.as_deref(), Some("one"));
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn a_subagent_can_ask_after_a_switch_away_and_back() {
-        let asks = |flags: Value| state("child", "active", flags);
-        let waits = json!(["waitingOnApproval"]);
-        let first = [started("one", "user", None), begins("one"), begins("child")];
-        let away = [
-            turn("one", "started"),
-            started("two", "user", None),
-            opened("one", Value::Null),
-        ];
-        let end = [
-            asks(waits.clone()),
-            asks(waits),
-            turn("one", "completed"),
-            asks(json!([])),
-        ];
-        let (rows, _) = followed(&[&first, &away, &end]).await;
-        let wanted = [
-            "observer/changed one",
-            "observer/ready one",
-            "item/permissions/requestApproval one",
-            "turn/completed one",
-            "item/permissions/requestApproval one",
-            "serverRequest/resolved one",
-        ];
-        assert_eq!(rows[3..], wanted);
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn work_for_a_goal_unseen_changes_neither_chat_nor_the_note() {
-        let goal = |used: usize| json!({"objective":"Paint","tokensUsed":used});
-        let mut progress = opened("one", goal(1));
-        progress["params"]["turnId"] = "one".into();
-        let unseen = [
-            progress,
-            state("one", "idle", json!([])),
-            begins("one"),
-            turn("one", "started"),
-        ];
-        let (rows, note) = followed(&[&two(), &unseen]).await;
-        assert_eq!(rows, TWO);
-        assert_eq!(note.as_deref(), Some("two"));
-        let (rows, note) = followed(&[&two(), &unseen, &[opened("one", goal(1))]]).await;
-        assert_eq!(rows[5..], ["observer/changed one", "observer/ready one"]);
-        assert_eq!(note.as_deref(), Some("one"));
-        // The TUI opened it, or it went on by itself.
-        let unsure = [opened("one", goal(2)), begins("one")];
-        let (rows, note) = followed(&[&two(), &unseen, &unsure]).await;
-        assert_eq!(rows[5..], ["observer/changed -"]);
-        assert_eq!(note.as_deref(), Some("two"));
-        let again = [state("two", "idle", json!([])), begins("two")];
-        let (rows, _) = followed(&[&two(), &unseen, &unsure, &again]).await;
-        let wanted = [
-            "observer/changed -",
             "observer/changed two",
             "observer/ready two",
+            "turn/started two",
         ];
-        assert_eq!(rows[5..], wanted);
+
+        #[tokio::test]
+        async fn chat_follows_the_conversation_on_screen() {
+            // Its title, a subagent and its own progress are no other conversation.
+            let same = [
+                started("one", "user", None),
+                begins("one"),
+                started("title", "thread_title", None),
+                begins("title"),
+                started("child", "user", Some("one")),
+                begins("child"),
+                turn("one", "started"),
+            ];
+            let (rows, ..) = followed(&[&same]).await;
+            assert_eq!(rows, TWO[..2]);
+            // `/resume` of the first one, which still works.
+            let warning = json!({"method":"warning","params":{"threadId":"one","message":"Old"}});
+            let unseen = [begins("one"), turn("one", "started")];
+            let back = [opened("one", Value::Null), warning, turn("one", "started")];
+            let (rows, note, _) = followed(&[&two(), &unseen, &back]).await;
+            assert_eq!(rows[..5], TWO);
+            let wanted = [
+                "observer/changed one",
+                "observer/ready one",
+                "turn/started one",
+            ];
+            assert_eq!(rows[5..], wanted);
+            assert_eq!(note.as_deref(), Some("one"));
+        }
+
+        #[tokio::test]
+        async fn a_subagent_can_ask_after_a_switch_away_and_back() {
+            let asks = |flags: Value| state("child", "active", flags);
+            let waits = json!(["waitingOnApproval"]);
+            let first = [started("one", "user", None), begins("one"), begins("child")];
+            let away = [
+                turn("one", "started"),
+                started("two", "user", None),
+                opened("one", Value::Null),
+            ];
+            let end = [
+                asks(waits.clone()),
+                asks(waits),
+                turn("one", "completed"),
+                asks(json!([])),
+            ];
+            let (_, _, open) = followed(&[&first, &away, &end[..3]]).await;
+            assert_eq!(open.as_array().unwrap().len(), 1);
+            assert_eq!(
+                (&open[0]["agent"], &open[0]["id"]),
+                (&"Popper".into(), &9.into())
+            );
+            let (rows, _, open) = followed(&[&first, &away, &end]).await;
+            assert_eq!(open, json!([]));
+            let wanted = [
+                "observer/changed one",
+                "observer/ready one",
+                "item/permissions/requestApproval one",
+                "turn/completed one",
+                "item/permissions/requestApproval one",
+                "serverRequest/resolved one",
+            ];
+            assert_eq!(rows[3..], wanted);
+        }
+
+        #[tokio::test]
+        async fn work_for_a_goal_unseen_changes_neither_chat_nor_the_note() {
+            let goal = |used: usize| json!({"objective":"Paint","tokensUsed":used});
+            let mut progress = opened("one", goal(1));
+            progress["params"]["turnId"] = "one".into();
+            let unseen = [
+                progress,
+                state("one", "idle", json!([])),
+                begins("one"),
+                turn("one", "started"),
+            ];
+            let (rows, note, _) = followed(&[&two(), &unseen]).await;
+            assert_eq!(rows, TWO);
+            assert_eq!(note.as_deref(), Some("two"));
+            let (rows, note, _) = followed(&[&two(), &unseen, &[opened("one", goal(1))]]).await;
+            assert_eq!(rows[5..], ["observer/changed one", "observer/ready one"]);
+            assert_eq!(note.as_deref(), Some("one"));
+            // The TUI opened it, or it went on by itself.
+            let unsure = [opened("one", goal(2)), begins("one")];
+            let (rows, note, _) = followed(&[&two(), &unseen, &unsure]).await;
+            assert_eq!(rows[5..], ["observer/changed -"]);
+            assert_eq!(note.as_deref(), Some("two"));
+            let again = [state("two", "idle", json!([])), begins("two")];
+            let (rows, ..) = followed(&[&two(), &unseen, &unsure, &again]).await;
+            let wanted = [
+                "observer/changed -",
+                "observer/changed two",
+                "observer/ready two",
+            ];
+            assert_eq!(rows[5..], wanted);
+        }
     }
 
     #[tokio::test]
@@ -1086,9 +1177,9 @@ mod tests {
         log.send(&json!(exact)).unwrap();
         assert!(log.send(&json!({})).is_err());
         let folder = tempfile::tempdir().unwrap();
-        let notes = Notes::new(folder.path(), None).unwrap();
+        let mut notes = Notes::new(folder.path(), None).unwrap();
         let mut requests = Requests::new(folder.path());
-        observe(None, &mut log, notes, &mut requests).await;
+        observe(None, &mut log, &mut notes, &mut requests).await;
         let data = std::fs::read(file.path()).unwrap();
         assert_eq!(
             data.len(),

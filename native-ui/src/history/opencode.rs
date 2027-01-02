@@ -255,3 +255,31 @@ pub(super) fn calls(row: &Value) -> impl Iterator<Item = (&str, &Value)> {
     let tools = blocks(row).iter().filter(|block| block["type"] == "tool");
     tools.filter_map(|tool| Some((tool["name"].as_str()?, &tool["state"]["input"])))
 }
+
+/// Some tool calls of a session, as OpenCode keeps them.
+pub(crate) fn tools(session: &str, ids: &[String]) -> Option<Vec<Option<Value>>> {
+    tools_in(&database(&Homes::new().opencode?)?, session, ids).ok()
+}
+
+pub(super) fn tools_in(
+    database: &Path,
+    session: &str,
+    ids: &[String],
+) -> io::Result<Vec<Option<Value>>> {
+    let database = Rc::new(Database::new(Agent::OpenCode, database.into()));
+    let session = Session::open(database, session.into())?;
+    let mut found = vec![None; ids.len()];
+    let end = session.end();
+    session.recent(0..end, &AtomicBool::new(false), |_, record| {
+        let row: Value = record
+            .and_then(|record| gladterm_control::json::parse(record).ok())
+            .unwrap_or_default();
+        for block in blocks(&row).iter().filter(|block| block["type"] == "tool") {
+            if let Some(i) = ids.iter().position(|id| block["id"] == **id) {
+                found[i] = Some(block.clone());
+            }
+        }
+        found.contains(&None)
+    })?;
+    Ok(found)
+}

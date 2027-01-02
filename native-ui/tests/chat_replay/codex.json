@@ -256,6 +256,7 @@
  ],
  "chat": [
   "You",
+  "Work: Question",
   "Codex: You chose."
  ]},
 {"name": "an approved command and a declined edit",
@@ -281,10 +282,10 @@
   {"in": {"method": "thread/status/changed", "params": {"threadId": "t", "status": {"type": "idle"}}}},
   {"in": {"method": "turn/completed", "params": {"threadId": "t", "turn": {"id": "1", "rootTurnId": "1", "items": [], "status": "completed", "error": null}}}, "idle": true}
  ],
- "tools": ["Shell command · touch x.txt", "File changes · b.txt · Failed"],
+ "tools": ["Shell command · touch x.txt", "File changes · b.txt · Declined"],
  "chat": [
   "You",
-  "Work: Ran 1 command, edited 1 file, 1 failed",
+  "Work: Ran 1 command, edited 1 file, 1 declined",
   "Codex: Ok."
  ]},
 {"name": "two requests at once",

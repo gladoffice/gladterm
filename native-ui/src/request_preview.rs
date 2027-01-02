@@ -213,6 +213,7 @@ mod tests {
                 method: method.into(),
                 params: Value::Null,
                 changes: Value::Null,
+                agent: None,
             }])
         };
         let codex = pending("item/commandExecution/requestApproval");

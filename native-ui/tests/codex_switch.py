@@ -4,6 +4,7 @@ native-ui/tests/run.sh native-ui/tests/codex_switch.py /path/to/codex
 """
 
 import os
+import re
 import sys
 import time
 
@@ -12,7 +13,7 @@ import gi
 from accessibility import accessibility_bus, descendants
 from agent_replay import composer, focus
 from crash import window
-from flow import wait, x
+from flow import count, wait, x
 from managed_shell import APP, HOME, local_agent, send
 from screen_reader import find, nodes, text
 
@@ -21,6 +22,7 @@ from tests.test_daemon import visible
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi
 
+ADDED = (21, 54, 48)
 ASKS = "Needs approval"
 
 
@@ -32,7 +34,8 @@ def main(binary):
         # Codex adds its own instructions before the first message of a user.
         requests.append([line for line in said if "environment_context" not in line])
         if "helper" in said[-1]:
-            return ask("helper.txt")
+            done = any(item.get("type") == "function_call_output" for item in messages)
+            return ("It is there.", None) if done else ask("helper.txt")
         if "slowly" in said[-1] and replies:
             time.sleep(12)
         return replies.pop(0)
@@ -83,6 +86,11 @@ def main(binary):
                 (n.get_name(), n.get_description()) for n in nodes()
             ]
 
+        def allow():
+            yes = (Atspi.Role.RADIO_BUTTON, "Yes, proceed (y)")
+            wait("yes", lambda: find(*yes)).do_action(0)
+            wait("confirm", lambda: find(Atspi.Role.BUTTON, "Confirm")).do_action(0)
+
         def say(prompt, *answers):
             replies[:] = answers
             focus("Message")
@@ -131,6 +139,18 @@ def main(binary):
         assert ["boat" in requests[-1][0], "mast" in requests[-1][1]] == [True, True]
         wait("ready", lambda: state() == "ready")
 
+        # An edit shows its changes as its transcript keeps them.
+        edit = ["*** Begin Patch", "*** Add File: sail.txt", "+canvas", "*** End Patch"]
+        edit = "\n".join(["apply_patch <<'EOF'", *edit, "EOF"])
+        say("Paint the sail", ("", {"id": "edit", "cmd": edit}), ("It is set.", None))
+        allow()
+        wait("its answer", lambda: "It is set." in chat())
+        assert (project / "sail.txt").read_text() == "canvas\n"
+        wait("its changes", lambda: count(ADDED, (30, 60, 900, 700)) > 5000)
+        logs = list(HOME.glob("gladterm-*/events-*/events.jsonl"))
+        assert logs and all("canvas" not in log.read_text() for log in logs)
+        wait("ready again", lambda: state() == "ready")
+
         # Look at the other conversation while this one works, and come back.
         say("Paint slowly", ask("slow.txt"))
         x("key", "F6", "sleep", 0.6, "key", "Left")
@@ -172,12 +192,13 @@ def main(binary):
         wait("answer", lambda: "It works on it." in chat())
         assert state() == "approval" and not sends()
         assert not (project / "helper.txt").exists()
-        x("key", "F6")
-        x("sleep", 0.6, "key", "Escape")
+        # The form names who asks, as the terminal does.
+        named = re.search(r"Thread: \w+", raw())[0]
+        wait("form", lambda: any(n.get_name() == named for n in nodes()))
+        allow()
+        wait("its file", lambda: (project / "helper.txt").exists())
         wait("answered", lambda: state() == "ready")
-    print(
-        "Chat followed /new, /resume and the Command Center and named the request of a subagent."
-    )
+    print("Chat followed /new, /resume and the Command Center and answered a subagent.")
 
 
 if __name__ == "__main__":

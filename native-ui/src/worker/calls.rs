@@ -63,6 +63,8 @@ impl Kind {
 pub struct Detail {
     /// The transcript reports an error, even if no hook did.
     pub failed: bool,
+    /// It failed because the user did not allow it.
+    declined: bool,
     /// Claude Code itself turned the call down.
     pub refused: bool,
     change: Option<Box<Change>>,
@@ -168,6 +170,7 @@ impl Detail {
     /// A result adds to what the request said.
     pub fn merge(&mut self, next: Self, tasks: &mut Tasks) {
         self.failed |= next.failed;
+        self.declined |= next.declined;
         if self.failed {
             self.change = None;
         } else if let Some(result) = next.outcome {
@@ -210,6 +213,12 @@ impl Detail {
 
     /// The call as the OpenCode helper records it.
     pub fn opencode(tool: &Tool) -> Self {
+        if tool.error == "The user declined this tool call" {
+            return Self {
+                line: clip(&tool.line, PART),
+                ..Self::declined()
+            };
+        }
         Self {
             failed: tool.status == "failed",
             line: clip(&tool.line, PART),
@@ -229,6 +238,15 @@ impl Detail {
         }
     }
 
+    /// The user did not allow the call.
+    pub fn declined() -> Self {
+        Self {
+            failed: true,
+            declined: true,
+            ..Self::default()
+        }
+    }
+
     pub fn line(&self) -> &str {
         &self.line
     }
@@ -238,6 +256,7 @@ impl Detail {
         let number = |key: &str| row[key].as_u64().unwrap_or(0).min(MOST as u64) as usize;
         Self {
             failed: row["failed"] == true,
+            declined: row["declined"] == true,
             line: clip(row["line"].as_str().unwrap_or_default(), PART),
             error: clip(row["error"].as_str().unwrap_or_default(), PART),
             kind: match row["kind"].as_str() {
@@ -306,6 +325,17 @@ pub(crate) fn claude(row: &Value) -> Vec<(Event, Detail)> {
                         row["cwd"].as_str().unwrap_or_default(),
                     ),
                 ),
+                // Claude Code gives a call that it stopped the same text.
+                ("user", "tool_result")
+                    if row["toolDenialByPerson"] == true && row["toolDenialBeforeRun"] == true =>
+                {
+                    (
+                        &block["tool_use_id"],
+                        "",
+                        "PostToolUseFailure",
+                        Detail::declined(),
+                    )
+                }
                 ("user", "tool_result") if block["is_error"] == true => (
                     &block["tool_use_id"],
                     "",
@@ -333,13 +363,7 @@ pub(crate) fn claude(row: &Value) -> Vec<(Event, Detail)> {
 fn request(name: &str, input: &Value, folder: &str) -> Detail {
     match name {
         "AskUserQuestion" => {
-            let questions = parts(&input["questions"], |question| {
-                question["question"].as_str().map(str::to_owned)
-            });
-            return Detail {
-                line: clip(&questions, PART),
-                ..Detail::default()
-            };
+            return asked(&input["questions"]);
         }
         "ExitPlanMode" => {
             let plan = input["plan"].as_str().unwrap_or_default().trim();
@@ -524,6 +548,42 @@ pub(crate) fn agy_answers(input: &Value, text: &str) -> Detail {
     result(&json!({"questions": questions, "answers": answers}))
 }
 
+/// Codex answers each question by its ID, with the chosen option and maybe a note.
+pub(crate) fn codex_answers(questions: &Value, answers: &Value) -> Detail {
+    let mut lines = Vec::new();
+    for question in questions.as_array().into_iter().flatten() {
+        let (Some(text), Some(id)) = (question["question"].as_str(), question["id"].as_str())
+        else {
+            continue;
+        };
+        let given = answers[id]["answers"].as_array().into_iter().flatten();
+        let mut given = given.filter_map(Value::as_str).peekable();
+        if given.peek().is_none() || question["isSecret"] == true {
+            continue;
+        }
+        lines.push(text.replace(char::is_control, " "));
+        lines.extend(given.map(|answer| {
+            let answer = answer.strip_prefix("user_note: ").unwrap_or(answer);
+            format!("{ANSWER}{}", answer.replace(char::is_control, " "))
+        }));
+    }
+    Detail {
+        answers: whole(&lines),
+        ..asked(questions)
+    }
+}
+
+/// The questions that a call asks the user.
+pub(crate) fn asked(questions: &Value) -> Detail {
+    let questions = parts(questions, |question| {
+        question["question"].as_str().map(str::to_owned)
+    });
+    Detail {
+        line: clip(&questions, PART),
+        ..Detail::default()
+    }
+}
+
 fn parts(list: &Value, text: impl Fn(&Value) -> Option<String>) -> String {
     let list = list.as_array().into_iter().flatten();
     list.filter_map(text).collect::<Vec<_>>().join(" · ")
@@ -600,6 +660,10 @@ fn chosen(value: &Value) -> String {
             lines.push(format!("{ANSWER}{}", rest.replace(char::is_control, " ")));
         }
     }
+    whole(&lines)
+}
+
+fn whole(lines: &[String]) -> String {
     let mut text = lines.join("\n");
     text.truncate(text.floor_char_boundary(PLAN));
     text
@@ -617,7 +681,7 @@ fn failure(content: &Value) -> Detail {
         .lines()
         .next()
         .unwrap_or_default();
-    // The rest of a declined call tells the model what to do next.
+    // The rest of it tells the model what to do next.
     let first = if first.starts_with("The user doesn't want to") {
         ""
     } else {
@@ -650,7 +714,8 @@ pub(crate) fn line(name: &str, detail: Option<&Detail>, failed: bool) -> String 
         }
     }
     if failed {
-        parts.push(tr("Failed").into());
+        let declined = detail.is_some_and(|detail| detail.declined);
+        parts.push(tr(if declined { "Declined" } else { "Failed" }).into());
         parts.extend(
             detail
                 .map(|detail| detail.error.clone())
@@ -689,6 +754,7 @@ pub(crate) struct Totals {
     removed: usize,
     pub calls: usize,
     pub failed: usize,
+    pub declined: usize,
 }
 
 impl Totals {
@@ -696,7 +762,9 @@ impl Totals {
         let kind = kind(name, detail);
         self.counts[kind as usize] += detail.map_or(1, |detail| detail.files.max(1));
         self.calls += 1;
-        self.failed += usize::from(failed);
+        let declined = failed && detail.is_some_and(|detail| detail.declined);
+        self.declined += usize::from(declined);
+        self.failed += usize::from(failed && !declined);
         if let Some(detail) = detail.filter(|_| !failed) {
             self.added += detail.added;
             self.removed += detail.removed;
@@ -730,6 +798,7 @@ impl Totals {
         part(count(agents, "Launched {} agent", "Launched {} agents"));
         part(count(others, "Used {} tool", "Used {} tools"));
         part((self.failed, msg("{} failed", &[&self.failed])));
+        part((self.declined, msg("{} declined", &[&self.declined])));
         parts.join(tr(", "))
     }
 }
@@ -896,6 +965,33 @@ mod tests {
     }
 
     #[test]
+    fn a_call_that_the_user_declined_says_so() {
+        // As Claude Code 2.1.358 writes a declined and a stopped call.
+        let claude = |declined: bool| {
+            only(json!({"type":"user","message":{"content":[
+                {"type":"tool_result","tool_use_id":"a","is_error":true,
+                 "content":"The user doesn't want to proceed with this tool use. Stop"}]},
+                "toolDenialBeforeRun":declined,"toolDenialByPerson":declined}))
+            .1
+        };
+        let codex = |declined: bool| Detail::codex(&json!({"failed":true,"declined":declined}));
+        let opencode = |error: &str| {
+            let tool = json!({"name":"edit","status":"failed","line":"a","error":error});
+            Detail::opencode(&serde_json::from_value(tool).unwrap())
+        };
+        for (detail, shown) in [
+            (claude(true), "Declined"),
+            (claude(false), "Failed"),
+            (codex(true), "Declined"),
+            (codex(false), "Failed"),
+            (opencode("The user declined this tool call"), "a · Declined"),
+            (opencode("No access"), "a · Failed · No access"),
+        ] {
+            assert_eq!(line("x", Some(&detail), true), format!("x · {shown}"));
+        }
+    }
+
+    #[test]
     fn a_title_counts_each_kind_of_call() {
         let mut totals = Totals::default();
         for _ in 0..3 {
@@ -918,15 +1014,18 @@ mod tests {
             Some(&Detail::codex(&json!({"files":2,"added":3,"removed":1}))),
             false,
         );
-        let declined = Detail::codex(&json!({"added":9,"failed":true}));
-        edits.add("fileChange", Some(&declined), true);
+        let failed = Detail::codex(&json!({"added":9,"failed":true}));
+        edits.add("fileChange", Some(&failed), true);
         assert_eq!(edits.title(), "Edited 3 files, +3 −1, 1 failed");
+        edits.add("fileChange", Some(&Detail::declined()), true);
+        assert_eq!(edits.title(), "Edited 4 files, +3 −1, 1 failed, 1 declined");
         let all = Totals {
             counts: [1, 2, 1, 2, 1, 2],
             added: 3,
             removed: 1,
             calls: 9,
             failed: 1,
+            declined: 0,
         };
         assert_eq!(
             all.title(),

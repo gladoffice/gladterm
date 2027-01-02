@@ -21,6 +21,9 @@ fn id<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
     Ok(value)
 }
 
+/// What OpenCode and our launcher of Codex call a question to the user.
+const QUESTION: &str = "question";
+
 impl EventLog {
     pub(super) fn native_record(&mut self, r: Value) -> Result<(), String> {
         let name = r["event"].as_str().unwrap_or("");
@@ -168,13 +171,21 @@ impl EventLog {
     fn codex_event(&mut self, name: &str, r: &Value) -> Result<(), String> {
         // A new activity, including an approval, withdraws the review hint.
         // Never derive it from a message or the displayed status label.
+        // Without a turn from Codex, its own state says whether one runs.
+        if self.turn.is_none() {
+            match (name, r["status"].as_str()) {
+                ("observer/ready", status) => {
+                    self.ended = matches!(status, Some("idle" | "systemError"));
+                }
+                ("thread/status/changed", Some("active")) => self.ended = false,
+                _ => {}
+            }
+        }
         // The prompt is free after every turn, however it ended.
         let over = self.ended && self.approvals.is_empty();
         self.conversation.idle = match name {
-            "turn/completed" | "error" => over,
             // The observer can join late. What the turn itself reported counts.
-            "observer/ready" if self.turn.is_some() => over,
-            "observer/ready" => r["status"] == "idle" && self.approvals.is_empty(),
+            "turn/completed" | "error" | "observer/ready" => over,
             "thread/status/changed" => (over || self.conversation.idle) && r["status"] != "active",
             _ => false,
         };
@@ -279,6 +290,7 @@ impl EventLog {
                 self.status = "Working";
             }
             "turn/completed" => {
+                self.end_questions();
                 match r["status"].as_str() {
                     Some("interrupted") => self.status_line(tr("Interrupted")),
                     Some("failed") => self.status_line(tr("Failed")),
@@ -297,11 +309,15 @@ impl EventLog {
                     return Err(tr("Missing request ID. Check permissions in Terminal.").into());
                 }
                 let id = key.to_string();
+                if let Some(call) = r["itemId"].as_str().filter(|_| r["item"] == QUESTION) {
+                    self.tool(call, Some(QUESTION), Some("Started"));
+                }
                 self.apply(if n == "serverRequest/resolved" {
                     Event::Resolved { id }
                 } else {
                     Event::Permission { id }
                 })?;
+                self.end_questions();
                 self.conversation.idle = self.ended && self.approvals.is_empty();
             }
             "error" => {
@@ -313,6 +329,21 @@ impl EventLog {
             _ => {}
         }
         Ok(())
+    }
+
+    /// A question of Codex is over once nothing waits for the user.
+    fn end_questions(&mut self) {
+        for entry in self
+            .entries
+            .iter_mut()
+            .filter(|_| self.approvals.is_empty())
+        {
+            if let Entry::Tool { name, phase, .. } = entry
+                && name == QUESTION
+            {
+                *phase = "Finished".into();
+            }
+        }
     }
 
     fn claude(&mut self, name: &str, r: &Value) -> Result<(), String> {
@@ -892,11 +923,21 @@ pub(super) fn activity<'a>(
         (Some(Source::OpenCode), "shell") => tr("Shell command"),
         (Some(Source::OpenCode), "subagent") => tr("Agent"),
         (Some(Source::OpenCode), "websearch") => tr("Web search"),
-        (Some(Source::OpenCode), "question") | (Some(Source::Claude), "AskUserQuestion") => {
-            tr("Question")
-        }
+        (Some(Source::Codex | Source::OpenCode), QUESTION)
+        | (Some(Source::Claude), "AskUserQuestion") => tr("Question"),
         (_, name) if crate::worker::caption(name, 120) => name,
         _ => tr("Tool event"),
     };
     (state, title)
+}
+
+/// The calls whose changes the program itself keeps.
+pub(super) fn edits(source: Option<Source>, name: &str) -> bool {
+    match source {
+        Some(Source::Claude) => matches!(name, "Edit" | "MultiEdit" | "Write"),
+        Some(Source::Codex) => name == "fileChange",
+        Some(Source::OpenCode) => matches!(name, "edit" | "write" | "patch"),
+        Some(Source::Agy) => matches!(name, "edit_file" | "write_file"),
+        _ => false,
+    }
 }

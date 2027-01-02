@@ -8,6 +8,7 @@ import pty
 import re
 import resource
 import select
+import shlex
 import shutil
 import socket
 import subprocess as sp
@@ -645,6 +646,41 @@ class LauncherTests(unittest.TestCase):
         while alive(server):
             self.assertLess(time.monotonic(), deadline)
             time.sleep(0.01)
+
+    def test_codex_continues_a_conversation_and_says_how_to_come_back(self):
+        # Codex itself names its server, which ends with it.
+        code = CODEX.replace(
+            'assert sys.argv[1] == "--remote"',
+            """words = sys.argv[1:]
+if words.pop(0) == "resume":
+    words.pop(0)
+words.pop(0)
+print("Words", words)""",
+        )
+        self.fake_agent("codex", code)
+        for args, words, hint in [
+            ((), "[]", "codex resume t"),
+            (("--", "resume"), "[]", "codex resume t"),
+            (("--", "resume", "old", "--search"), "['old', '--search']", "codex resume t"),
+        ]:
+            with self.subTest(args=args):
+                # Only a shell passes arguments to the program.
+                inline = shlex.join([str(ROOT / "gladterm"), "inline", "codex", *args])
+                script = f"{inline}; echo Back in the shell; read line"
+                run = self.cli("open", "--detach", "--", "/bin/sh", "-c", script)
+                sid = run.stdout.strip()
+                with closing(Connection(str(self.socket))) as control:
+                    control.call("claim", id=int(sid))
+                    self.wait_for_screen(control, sid, f"Words {words}")
+                    frame = control.call("poll", id=int(sid), after=0, wait=0)
+                    log = self.socket.parent / frame["inline"]["events"] / "events.jsonl"
+                    deadline = time.monotonic() + 15
+                    while "observer/ready" not in log.read_text():
+                        self.assertLess(time.monotonic(), deadline)
+                        time.sleep(0.01)
+                    control.call("input", id=int(sid), data=list(b"x\r"))
+                    self.wait_for_screen(control, sid, hint)
+                self.cli("close", sid)
 
     def test_a_launcher_continues_a_program_after_ctrl_z_but_not_after_a_stop(self):
         read = 'print("Read", input("Text>"), flush=True)'

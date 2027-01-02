@@ -2,6 +2,7 @@
 //! locks its conversation. Never choose a transcript by recency or directory
 //! alone, even if only one file is present.
 mod agy;
+pub(crate) mod edits;
 pub(crate) mod patch;
 pub(crate) mod picture;
 use super::{
@@ -342,6 +343,8 @@ enum Writer {
         events: PathBuf,
         thread: String,
         searched: Option<Instant>,
+        /// The questions to the user without an answer, by the ID of their call.
+        questions: BTreeMap<String, serde_json::Value>,
     },
 }
 
@@ -361,6 +364,7 @@ impl Calls {
             events: events.to_owned(),
             thread: String::new(),
             searched: None,
+            questions: BTreeMap::new(),
         })
     }
 
@@ -389,6 +393,7 @@ impl Calls {
                 events,
                 thread,
                 searched,
+                ..
             } => {
                 let note = gladterm_control::Note::read(events);
                 *thread = note.and_then(|note| note.id).context("No Codex thread")?;
@@ -417,14 +422,21 @@ impl Calls {
 
     fn follow(&mut self) -> Result<Added> {
         let mut found = Vec::new();
-        if let Writer::Codex { thread, .. } = &self.writer {
+        if let Writer::Codex {
+            thread, questions, ..
+        } = &mut self.writer
+        {
             let texts = [
                 "\"UserMessage\"",
                 "\"McpToolCall\"",
                 "\"CollabAgentToolCall\"",
+                "\"request_user_input\"",
+                // The start of the answers, as text in a string.
+                r#""{\"answers\":"#,
             ];
             tail(&self.log, &mut self.offset, &texts, |row, _| {
                 found.extend(item(&row, thread));
+                found.extend(question(&row, questions));
             })?;
             return Ok((found, Told::default()));
         }
@@ -551,6 +563,27 @@ fn item(row: &serde_json::Value, thread: &str) -> Option<(String, calls::Detail)
     }
     let text = words(&item["content"]).filter(|text| !text.is_empty())?;
     Some((calls::prompt(id), calls::Detail::written(text)))
+}
+
+/// The questions of Codex to the user, and later the answers to them.
+fn question(
+    row: &serde_json::Value,
+    open: &mut BTreeMap<String, serde_json::Value>,
+) -> Option<(String, calls::Detail)> {
+    let call = &row["payload"];
+    let id = call["call_id"].as_str()?;
+    let read =
+        |text: &serde_json::Value| serde_json::from_str::<serde_json::Value>(text.as_str()?).ok();
+    let detail = if call["name"] == "request_user_input" {
+        let questions = read(&call["arguments"])?["questions"].take();
+        let detail = calls::asked(&questions);
+        open.insert(id.to_owned(), questions);
+        detail
+    } else {
+        let questions = open.remove(id)?;
+        calls::codex_answers(&questions, &read(&call["output"])?["answers"])
+    };
+    Some((id.to_owned(), detail))
 }
 
 /// New events, what the calls in them do and queued prompts.
@@ -2221,6 +2254,35 @@ mod tests {
         assert_eq!(line(0), format!("x · {failed} · No access"));
         assert_eq!(line(1), format!("x · {failed} · No index"));
         assert_eq!(line(2), "x · Popper · Look around");
+        // Only the transcript has the answers to a question.
+        let output = |kind: &str, key: &str, value: serde_json::Value| {
+            serde_json::json!({"type":"response_item","payload":{"type":kind,
+                "name":"request_user_input","call_id":"q",key:value.to_string()}})
+        };
+        let ask = |id: &str| serde_json::json!({"id":id,"question":format!("Which {id}?")});
+        let mut secret = ask("word");
+        secret["isSecret"] = true.into();
+        let questions =
+            serde_json::json!({"questions":[ask("color"), ask("size"), ask("name"), secret]});
+        let answers = serde_json::json!({"answers":{"size":{"answers":["None of the above",
+            "user_note: big,\nor so"]},"color":{"answers":["Blue, dark"]},"name":{"answers":[]},
+            "word":{"answers":["user_note: secret"]}}});
+        let question = output("function_call", "arguments", questions);
+        let mut answer = output("function_call_output", "output", answers);
+        answer["payload"].as_object_mut().unwrap().remove("name");
+        writeln!(file, "{question}").unwrap();
+        let (id, asked) = codex.follow().unwrap().0.remove(0);
+        assert_eq!(
+            (id.as_str(), asked.line()),
+            (
+                "q",
+                "Which color? · Which size? · Which name? · Which word?"
+            )
+        );
+        writeln!(file, "{answer}").unwrap();
+        let (id, answered) = codex.follow().unwrap().0.remove(0);
+        let lines = "Which color?\n→ Blue, dark\nWhich size?\n→ None of the above\n→ big, or so";
+        assert_eq!((id.as_str(), answered.answers.as_str()), ("q", lines));
     }
 
     #[test]

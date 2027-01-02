@@ -10,6 +10,12 @@ _gladterm_interactive() {
     [[ $1 == opencode && $2 == -* ]] && return 0
     [[ $1 == codex ]] || return 1
     shift
+    # Only the list of saved conversations or one of them by its ID.
+    if [[ $1 == resume ]]; then
+        local id='^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
+        [[ $# == 1 || ( $# == 2 && $2 =~ $id ) ]]
+        return
+    fi
     while (( $# )); do
         case $1 in
             --yolo|--dangerously-bypass-approvals-and-sandbox|--search) ;;

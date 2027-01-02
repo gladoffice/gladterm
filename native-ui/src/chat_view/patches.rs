@@ -1,5 +1,12 @@
 use super::{ChatView, Client, Control, Layout, Row, form::patch_line, tr};
-use crate::{platform::transcript::patch, theme::Preferences, worker::calls::SHORT_EDIT};
+use crate::{
+    platform::transcript::{
+        edits::{self, Origin},
+        patch,
+    },
+    theme::Preferences,
+    worker::calls::SHORT_EDIT,
+};
 use gpui::{AnyElement, Context, Div, Stateful, Task, div, prelude::*, px, rgb};
 use std::collections::HashMap;
 
@@ -79,20 +86,19 @@ impl Patches {
     }
 }
 
-/// The Claude Code that this Chat belongs to.
-fn group(mode: &crate::Mode) -> Option<u32> {
+/// The program that this Chat belongs to.
+fn origin(mode: &crate::Mode) -> Option<Origin> {
     let crate::Mode::Chat(crate::Projection::Events { target, .. }) = mode else {
         return None;
     };
-    let claude = target.as_ref().filter(|t| t.program == "claude")?;
-    Some(claude.group)
+    Origin::new(target.as_ref()?)
 }
 
 impl Client {
     /// Read the changes of an edit that is on screen now. One task reads all
     /// that a redraw asks for, because each look goes through the transcript.
     pub(super) fn want_patch(&mut self, row: usize, cx: &mut Context<Self>) {
-        let group = group(&self.mode);
+        let origin = origin(&self.mode);
         let view = &mut self.conversation;
         if view.patches.calls.is_empty() {
             return;
@@ -123,7 +129,7 @@ impl Client {
                 let (ids, texts): (Vec<_>, Vec<_>) = wanted.into_iter().unzip();
                 let (ids, found) = cx
                     .background_spawn(async move {
-                        let found = patch::read(group, &session, &ids);
+                        let found = edits::read(origin, &session, &ids).await;
                         (ids, found)
                     })
                     .await;
@@ -164,7 +170,7 @@ impl ChatView {
         };
         let session = session.clone();
         let id = id.clone();
-        let group = group(mode);
+        let origin = origin(mode);
         self.rows.pause_following_tail();
         let open = self.patches.open.remove(&id).is_none();
         self.patches.chosen.insert(id.clone(), open);
@@ -174,7 +180,9 @@ impl ChatView {
             let task = cx.spawn(async move |this, cx| {
                 let key = call.clone();
                 let result = cx
-                    .background_spawn(async move { patch::read(group, &session, &[call]).pop() })
+                    .background_spawn(
+                        async move { edits::read(origin, &session, &[call]).await.pop() },
+                    )
                     .await;
                 let _ = this.update(cx, |page, cx| {
                     let view = &mut page.conversation;

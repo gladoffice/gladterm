@@ -1169,7 +1169,7 @@ impl EventLog {
             ActivityState::Attention
         } else if live.is_some() {
             ActivityState::Running
-        } else if totals.failed > 0 {
+        } else if totals.failed + totals.declined > 0 {
             ActivityState::Failed
         } else if open {
             ActivityState::Unknown
@@ -1205,10 +1205,12 @@ impl EventLog {
         let start = screen.blocks.len();
         // trim() bounds the number of entries.
         for entry in entries {
-            let failed = self.call_state(entry) == Some(ActivityState::Failed);
-            if source == Some(Source::Claude)
-                && let Entry::Tool { id, name, .. } = entry
-                && matches!(name.as_str(), "Edit" | "MultiEdit" | "Write")
+            let state = self.call_state(entry);
+            let failed = state == Some(ActivityState::Failed);
+            if let Entry::Tool { id, name, .. } = entry
+                && adapters::edits(source, name)
+                // Before its end no history has the changes.
+                && !state.is_some_and(is_open)
                 && !id.is_empty()
             {
                 self.edits.insert(screen.blocks.len(), id.clone());
@@ -2022,7 +2024,7 @@ mod tests {
             .map(|(i, name)| Event::Tool {
                 id: format!("call-{i}"),
                 name: name.into(),
-                phase: "PreToolUse".into(),
+                phase: "PostToolUse".into(),
             })
             .collect();
         let doc = reader
@@ -2032,6 +2034,47 @@ mod tests {
         assert_eq!(reader.edits.len(), 4);
         for i in [0, 2, 3, 4] {
             assert_eq!(reader.edits[&i], format!("call-{i}"));
+        }
+    }
+
+    #[test]
+    fn an_edit_of_each_program_can_show_its_changes() {
+        for (source, edit, other, [start, end]) in [
+            (
+                Source::Claude,
+                "Write",
+                "Bash",
+                ["PreToolUse", "PostToolUse"],
+            ),
+            (
+                Source::Codex,
+                "fileChange",
+                "commandExecution",
+                ["Started", "Finished"],
+            ),
+            (Source::OpenCode, "edit", "shell", ["pending", "completed"]),
+            (
+                Source::Agy,
+                "write_file",
+                "run_command",
+                ["PreToolUse", "PostToolUse"],
+            ),
+        ] {
+            let mut reader = EventLog::default();
+            reader.expect(source);
+            let mut all = |phase: &str| {
+                let events = [other, edit].map(|name| Event::Tool {
+                    id: format!("id-{name}"),
+                    name: name.into(),
+                    phase: phase.into(),
+                });
+                let events = super::super::Direct::Transcript(events.into(), vec![]);
+                reader.direct(events).unwrap();
+                std::mem::take(&mut reader.edits)
+            };
+            // Its history has nothing before the end of the call.
+            assert!(all(start).is_empty());
+            assert_eq!(all(end), [(1, format!("id-{edit}"))].into());
         }
     }
 
@@ -2144,6 +2187,41 @@ mod tests {
     }
 
     #[test]
+    fn answers_to_codex_follow_their_question() {
+        let row = |event: &str| {
+            json!({"event":event,"threadId":"t","turnId":"1","requestId":"r",
+            "item":"question","itemId":"q"})
+        };
+        let mut reader = EventLog::default();
+        reader.expect(Source::Codex);
+        let ask = row("item/permissions/requestApproval");
+        reader
+            .update(vec![row("turn/started"), ask.clone(), ask])
+            .unwrap();
+        let mut answered = row("serverRequest/resolved");
+        answered.as_object_mut().unwrap().remove("itemId");
+        let screen = reader.update(vec![answered]).unwrap();
+        let title = screen.sections.last().unwrap().title.clone();
+        assert!(title.starts_with(tr("Question")), "{title}");
+        assert!(
+            !reader
+                .entries
+                .iter()
+                .any(|entry| reader.call_state(entry).is_some_and(is_open))
+        );
+        let questions = json!([{"id":"a","question":"Which?"}]);
+        let answers = json!({"a":{"answers":["Blue"]}});
+        reader.describe(vec![(
+            "q".into(),
+            calls::codex_answers(&questions, &answers),
+        )]);
+        let screen = reader.render().unwrap();
+        let section = screen.sections.last().unwrap();
+        assert!(section.id.starts_with(ANSWERS));
+        assert_eq!(screen.blocks.last().unwrap().text, "→ Blue");
+    }
+
+    #[test]
     fn a_pasted_notice_confirms_only_its_own_draft() {
         let mut reader = EventLog::default();
         let row = json!({"event":"submitted","session_id":"s","notice":"Done"});
@@ -2202,6 +2280,29 @@ mod tests {
         assert!(end.is_err_and(|e| e.starts_with("Conversation changed")));
         let named = json!({"event":"observer/changed","threadId":"two"});
         assert!(reader.update(vec![named]).is_ok());
+    }
+
+    #[test]
+    fn a_request_of_a_subagent_leaves_the_main_turn_of_codex_as_it_was() {
+        // The conversation is shown again, so its turn is not in the log.
+        for (status, over) in [("idle", true), ("systemError", true), ("active", false)] {
+            let mut reader = EventLog::default();
+            reader.expect(Source::Codex);
+            let row = |event: &str, thread: &str| json!({"event":event,"threadId":thread,"turnId":thread,"requestId":"agent","status":status});
+            let begin = row("turn/started", "other");
+            let back = ["observer/changed", "observer/ready"].map(|event| row(event, "main"));
+            reader.update([&[begin][..], &back].concat()).unwrap();
+            assert_eq!(reader.conversation.idle, over, "{status}");
+            let ask = row("item/permissions/requestApproval", "main");
+            assert!(reader.update(vec![ask]).unwrap().readonly);
+            let answered = row("serverRequest/resolved", "main");
+            let screen = reader.update(vec![answered]).unwrap();
+            assert_eq!((reader.conversation.idle, screen.readonly), (over, !over));
+            let mut end = row("turn/completed", "main");
+            end["status"] = "completed".into();
+            reader.update(vec![end]).unwrap();
+            assert!(reader.conversation.idle);
+        }
     }
 
     #[test]

@@ -246,7 +246,7 @@ pub(crate) fn pending(group: u32) -> Vec<Call> {
 pub(super) struct Calls(VecDeque<Call>);
 
 impl Calls {
-    fn read(&mut self, row: &Value, offset: u64, folder: &str, batch: &mut Batch) {
+    pub(super) fn read(&mut self, row: &Value, offset: u64, folder: &str, batch: &mut Batch) {
         let content = row["content"].as_str().unwrap_or_default();
         let failed = row["status"] == "ERROR";
         let mut say = |id: String, text: String| {
@@ -330,12 +330,12 @@ impl Call {
         if failed {
             // What follows a refusal tells the model what to do next.
             let reason = reason(row);
-            let reason = if reason.contains("user denied permission") {
-                ""
+            let detail = if reason.contains("user denied permission") {
+                calls::Detail::declined()
             } else {
-                &reason
+                calls::Detail::failed(&reason)
             };
-            self.event("PostToolUseFailure", calls::Detail::failed(reason), batch);
+            self.event("PostToolUseFailure", detail, batch);
         } else if self.name == "ask_question" {
             let text = output(row["content"].as_str().unwrap_or_default());
             let detail = calls::agy_answers(&self.input, text);

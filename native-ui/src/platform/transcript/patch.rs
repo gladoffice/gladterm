@@ -9,8 +9,30 @@ pub(crate) struct Patch {
     pub cut: bool,
 }
 
+impl Patch {
+    /// The first lines of it.
+    pub fn new(all: impl IntoIterator<Item = String>) -> Self {
+        let mut patch = Self {
+            lines: Vec::new(),
+            cut: false,
+        };
+        let mut left = 32 * 1024;
+        for line in all {
+            if patch.lines.len() == 120 || line.len() >= left {
+                patch.cut = true;
+                break;
+            }
+            left -= line.len();
+            patch.lines.push(line);
+        }
+        patch
+    }
+}
+
+pub(super) const MISSING: &str = "Call not found in the transcript.";
+pub(super) const CUT_SHORT: &str = "Transcript search cut short. Call not found in the last 4 MiB.";
 const UNREADABLE: &str = "Cannot read the Claude Code transcript.";
-const UNKNOWN: &str = "No readable patch for this call.";
+pub(super) const UNKNOWN: &str = "No readable patch for this call.";
 
 type Found = Result<Patch, &'static str>;
 
@@ -55,9 +77,9 @@ fn find_all(log: &Path, ids: &[String]) -> Vec<Found> {
     let missing = if read.is_err() {
         UNREADABLE
     } else if offset > Some(WINDOW) {
-        "Transcript search cut short. Call not found in the last 4 MiB."
+        CUT_SHORT
     } else {
-        "Call not found in the transcript."
+        MISSING
     };
     let found = |found: Option<Found>| found.filter(|_| read.is_ok()).unwrap_or(Err(missing));
     all.into_iter().map(found).collect()

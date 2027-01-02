@@ -471,9 +471,17 @@ pub(crate) mod tests {
         }
     }
 
+    /// The locks of a process are counted, and all tests share one process.
+    #[cfg(target_os = "linux")]
+    fn alone() -> std::sync::MutexGuard<'static, ()> {
+        static LOCKS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        LOCKS.lock().unwrap_or_else(|failed| failed.into_inner())
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     fn exactly_one_held_lock_names_the_conversation() {
+        let _alone = alone();
         let data = Data::new();
         let me = std::process::id();
         let other = data.lock().with_file_name(format!("{}2.lock", &ID[..35]));
@@ -495,10 +503,10 @@ pub(crate) mod tests {
         assert!(!agy.shown_by(me, Phase::Free) && !next.same_session(&agy));
     }
 
-    #[cfg(unix)]
     #[cfg(target_os = "linux")]
     #[test]
     fn only_a_conversation_with_messages_in_the_usual_folder_continues() {
+        let _alone = alone();
         let (data, other) = (Data::new(), Data::new());
         let usual = |data: &Data| data.0.path().canonicalize().ok();
         let found = |data| Agy::conversation_in(std::process::id(), &usual(data)).unwrap();
@@ -518,6 +526,7 @@ pub(crate) mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn only_a_conversation_that_another_process_holds_is_elsewhere() {
+        let _alone = alone();
         let data = Data::new();
         let root = data.0.path().canonicalize().unwrap();
         std::fs::create_dir(root.join("conversations")).unwrap();

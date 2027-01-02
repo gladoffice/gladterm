@@ -1011,7 +1011,7 @@ impl Observer {
                     }
                     "session.tool.called" => {
                         input.clone_from(&data["input"]);
-                        tool.line = text::call(&tool.name, input);
+                        tool.line = text::call(&tool.name, input, view.directory.as_deref());
                         tool.status = "in_progress".into();
                     }
                     "session.tool.success" => {
@@ -1203,7 +1203,7 @@ fn command(id: &str, line: &str, status: &str) -> Event {
             _ => "failed",
         }
         .into(),
-        line: text::call("shell", &json!({"command": line})),
+        line: text::call("shell", &json!({"command": line}), None),
         ..Tool::default()
     })
 }
@@ -1418,7 +1418,7 @@ impl View {
     fn call(&mut self, part: Part) -> Tool {
         let state = part.state;
         let mut tool = Tool {
-            line: text::call(&part.name, &state.input),
+            line: text::call(&part.name, &state.input, self.directory.as_deref()),
             id: part.id,
             name: part.name,
             ..Tool::default()

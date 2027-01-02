@@ -9,6 +9,7 @@ use super::{
 use crate::activity::{LINE, clip, short};
 use serde::Deserialize;
 use serde_json::Value;
+use std::{env, path::PathBuf};
 
 /// The log takes one line of 1 MiB for an event. This leaves room for the rest.
 const ROOM: usize = LINE_OF_LOG / 2;
@@ -60,8 +61,9 @@ pub fn failure(reason: &str, metadata: &Value) -> String {
     }
 }
 
-/// The line that the TUI shows next to the name of a call.
-pub fn call(name: &str, input: &Value) -> String {
+/// The line that the TUI shows next to the name of a call. `folder` is the one
+/// of the conversation.
+pub fn call(name: &str, input: &Value, folder: Option<&str>) -> String {
     if name == "question" {
         let questions = input["questions"].as_array().into_iter().flatten();
         let questions: Vec<_> = questions.filter_map(|q| q["question"].as_str()).collect();
@@ -83,11 +85,26 @@ pub fn call(name: &str, input: &Value) -> String {
         ],
     };
     let line = keys.iter().find_map(|key| text(key)).unwrap_or_default();
-    match text("workdir") {
+    let other = text("workdir").filter(|_| name == "shell");
+    match other.and_then(|other| elsewhere(other, folder)) {
         // The folder matters most for a command that waits for approval.
-        Some(folder) if name == "shell" => clip(&format!("cd {} && {line}", short(folder)), LINE),
+        Some(other) => clip(&format!("cd {other} && {line}"), LINE),
         _ => clip(short(line), LINE),
     }
+}
+
+/// How `other` is named from the folder of the conversation. Nothing if it is
+/// that folder.
+fn elsewhere(other: &str, folder: Option<&str>) -> Option<String> {
+    let folder = folder
+        .map(PathBuf::from)
+        .or_else(|| env::current_dir().ok());
+    let inside = folder.and_then(|folder| {
+        let path = folder.join(other);
+        Some(path.strip_prefix(folder).ok()?.to_str()?.to_owned())
+    });
+    let name = inside.unwrap_or_else(|| other.to_owned());
+    (!name.is_empty()).then_some(name)
 }
 
 /// A message with a mark for each of its files, as the TUI shows it.
@@ -355,6 +372,23 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn a_command_names_only_another_folder_than_the_conversation() {
+        let here = env::current_dir().unwrap();
+        let here = here.to_str().unwrap();
+        for (folder, other, line) in [
+            (None, here, "ls"),
+            (Some("/work"), "/work", "ls"),
+            (Some("/work"), "/work/", "ls"),
+            (Some("/work"), ".", "ls"),
+            (Some("/work"), "/work/src", "cd src && ls"),
+            (Some("/work/src"), "/work", "cd /work && ls"),
+        ] {
+            let input = json!({"command": "ls", "workdir": other});
+            assert_eq!(call("shell", &input, folder), line, "{other}");
+        }
+    }
+
+    #[test]
     fn impossible_counts_of_files_have_a_sum() {
         let file = |n: u64| json!({"additions": n, "deletions": n});
         let mut tool = Tool::default();
@@ -477,14 +511,14 @@ mod tests {
     #[test]
     fn calls_name_what_they_work_on() {
         let input = json!({"command": "cargo\n test", "description": "Run tests"});
-        assert_eq!(call("shell", &input), "cargo test");
+        assert_eq!(call("shell", &input, None), "cargo test");
         assert_eq!(
-            call("subagent", &json!({"description": "Child work"})),
+            call("subagent", &json!({"description": "Child work"}), None),
             "Child work"
         );
-        assert_eq!(call("skill", &json!({"id": "review"})), "review");
+        assert_eq!(call("skill", &json!({"id": "review"}), None), "review");
         let input = json!({"command": "ls", "workdir": "/outside"});
-        assert_eq!(call("shell", &input), "cd /outside && ls");
+        assert_eq!(call("shell", &input, None), "cd /outside && ls");
         let mut code = Tool {
             name: "execute".into(),
             ..Tool::default()
@@ -497,7 +531,7 @@ mod tests {
             ..Tool::default()
         };
         let input = json!({"questions": [{"question": "Which?"}, {"question": "How many?"}]});
-        assert_eq!(call("question", &input), "Which? · How many?");
+        assert_eq!(call("question", &input, None), "Which? · How many?");
         result(
             &mut tool,
             &input,

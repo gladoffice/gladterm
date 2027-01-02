@@ -431,6 +431,12 @@ def exercise(api):
         plain = notice()
         x("key", "Escape")
         wait("hint to press Escape again", lambda: notice() != plain)
+        # It goes when the first press no longer counts.
+        hint = notice()
+        wait("hint gone", lambda: notice() != hint)
+        plain = notice()
+        x("key", "Escape")
+        wait("hint to press Escape again", lambda: notice() != plain)
         at_rest()
         hint, before = notice(), notes("key")
         os.kill(foreground(), signal.SIGUSR1)

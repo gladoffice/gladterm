@@ -38,6 +38,10 @@ pub(crate) const CONVERSATION_CHANGED: &str =
 pub(crate) const ANOTHER_CLAUDE: &str =
     "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.";
 
+/// Counts only for a moment, so it does not stay longer.
+const PRESS_AGAIN: &str = "Press Esc again to stop.";
+const TWICE: Duration = Duration::from_secs(1);
+
 const CLEAR_DRAFT: &str = "Clear the original draft in Terminal before sending from Chat.";
 
 pub(crate) const OPEN_COMPOSER: &str = "Ctrl+Shift+E: open the composer.";
@@ -1779,7 +1783,11 @@ impl Client {
     pub(crate) fn escape_twice(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let chat = self.chat.as_mut().unwrap();
         let first = chat.escaped.take();
-        if first.is_some_and(|at| at.elapsed() < Duration::from_secs(1)) {
+        if first.is_some_and(|at| at.elapsed() < TWICE) {
+            if self.notice == PRESS_AGAIN {
+                self.notice.clear();
+                cx.notify();
+            }
             match self.service_turn() {
                 Some(view) => self.acp_command(acp::Command::Stop { view }, window, cx),
                 None => self.press_key(true, window, cx),
@@ -1787,8 +1795,25 @@ impl Client {
             return true;
         }
         chat.escaped = Some(Instant::now());
-        self.status("Press Esc again to stop.", cx);
+        self.press_again(cx);
         false
+    }
+
+    fn press_again(&mut self, cx: &mut Context<Self>) {
+        self.status(PRESS_AGAIN, cx);
+        cx.spawn(async |this, cx| {
+            async_io::Timer::after(TWICE).await;
+            let _ = this.update(cx, |this, cx| {
+                // A later Escape shows it again and has its own time.
+                let chat = this.chat.as_ref();
+                let newer = chat.and_then(|chat| chat.escaped);
+                if this.notice == PRESS_AGAIN && newer.is_none_or(|at| at.elapsed() >= TWICE) {
+                    this.notice.clear();
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     /// Press Shift+Tab, or Escape to stop the turn, in the original program. As
@@ -1836,7 +1861,7 @@ impl Client {
             return;
         }
         if stop && self.chat.as_ref().unwrap().state.turn() != seen.turn() {
-            return self.status("Press Esc again to stop.", cx);
+            return self.press_again(cx);
         }
         // Escape rejects a request that opens right now. Shift+Tab could approve
         // it, so nothing may have been logged since.

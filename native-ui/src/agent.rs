@@ -55,6 +55,8 @@ impl From<Harness> for Source {
 pub(crate) const MAX_TEXT: usize = 65000;
 // A folded run of calls takes one line, so many more of them can stay.
 pub(crate) const MAX_ENTRIES: usize = 1000;
+/// As many as the sending tab keeps of its own.
+const WRITTEN: usize = 32;
 /// The task list of an agent.
 pub(crate) const PLAN: &str = "plan-";
 /// What the user answered to questions of an agent.
@@ -96,9 +98,6 @@ const NO_TEXT: [&str; 2] = [
     "Prompt sent · text kept in the sending tab",
     "Sent from terminal",
 ];
-
-/// How many texts of prompts to keep for hooks that are read later.
-const WRITTEN: usize = 32;
 
 pub(crate) fn is_placeholder(text: &str) -> bool {
     NO_TEXT.iter().any(|missing| text == tr(missing))
@@ -313,9 +312,11 @@ pub(super) struct EventLog {
     first_run: usize,
     // What a call does can arrive before or after the call itself.
     details: std::collections::HashMap<String, calls::Detail>,
-    /// Prompts of Claude that wait for their text, by their checks.
+    /// Prompts that wait for their text, by the key that their journal records:
+    /// the ID of an item of Codex, or the check of a message to Claude.
     unwritten: Vec<(String, usize)>,
-    /// The last texts from the transcript, which can come before their hooks are read.
+    /// The last texts from the transcript. One can come before its event is read,
+    /// and a shortened journal repeats the events.
     written: std::collections::VecDeque<(String, String)>,
     // By the name of a prompt or the ID of a message, until that goes away.
     pictures: std::collections::HashMap<String, Arc<[Picture]>>,
@@ -425,6 +426,7 @@ impl EventLog {
             sessions: claude_session::Sessions::with_left(left),
             hooks: self.hooks.take(),
             details: std::mem::take(&mut self.details),
+            written: std::mem::take(&mut self.written),
             tasks: std::mem::take(&mut self.tasks),
             expected: self.expected,
             group: self.group,
@@ -499,14 +501,27 @@ impl EventLog {
                         *text = Some(detail.written.clone());
                     }
                 }
-                self.unwritten.retain(|(check, _)| *check != id);
-                self.written.truncate(WRITTEN - 1);
-                self.written.push_front((id, detail.written));
+                self.unwritten.retain(|(key, _)| *key != id);
+                self.written.retain(|(key, _)| *key != id);
+                if self.written.len() == WRITTEN {
+                    self.written.pop_front();
+                }
+                self.written.push_back((id, detail.written));
                 continue;
             }
             let call = self.details.entry(id).or_default();
             call.merge(detail, &mut self.tasks);
         }
+    }
+
+    /// The text of a new prompt, if the transcript had it already.
+    pub(super) fn text_of(&mut self, prompt: String, number: usize) -> Option<String> {
+        let written = self.written.iter().find(|(id, _)| *id == prompt);
+        let text = written.map(|(_, text)| text.clone());
+        if text.is_none() {
+            self.unwritten.push((prompt, number));
+        }
+        text
     }
 
     /// The agents show a run of calls as one line. The progress updates of
@@ -1953,6 +1968,45 @@ mod tests {
     }
 
     #[test]
+    fn a_message_to_codex_gets_the_text_of_its_own_item() {
+        let row = |id: &str, turn: &str| {
+            json!({"event":"item/completed","item":"userMessage","threadId":"s",
+                "turnId":turn,"itemId":id})
+        };
+        let text = |id: &str, text: &str| (calls::prompt(id), calls::Detail::written(text.into()));
+        let shown = |reader: &mut EventLog| {
+            let doc = reader.render().unwrap();
+            doc.blocks.into_iter().map(|b| b.text).collect::<Vec<_>>()
+        };
+        let unknown = tr("Sent from terminal");
+        let mut reader = EventLog::default();
+        let mut automatic = row("auto", "1");
+        automatic["automatic"] = true.into();
+        // The second steers the first turn.
+        let rows = vec![row("a", "1"), automatic, row("b", "1"), row("c", "2")];
+        reader.consume(rows).unwrap();
+        assert_eq!(shown(&mut reader), [unknown; 3]);
+        // Two rows can be there before their events.
+        let texts = [
+            ("auto", "Hidden"),
+            ("c", "same"),
+            ("d", "same"),
+            ("e", "last"),
+        ];
+        reader.describe(texts.map(|(id, words)| text(id, words)).into());
+        reader.consume(vec![row("d", "2"), row("e", "2")]).unwrap();
+        let known = [unknown, unknown, "same", "same", "last"];
+        assert_eq!(shown(&mut reader), known);
+        // The journal keeps its last turn.
+        reader
+            .resume(&json!({"event":"checkpoint","prompts":2}))
+            .unwrap();
+        let rows = vec![row("c", "2"), row("d", "2"), row("f", "2")];
+        reader.consume(rows).unwrap();
+        assert_eq!(shown(&mut reader), ["same", "same", unknown]);
+    }
+
+    #[test]
     fn a_plan_stays_after_the_journal_rolls() {
         let row = json!({"event":"tool","session_id":"s","phase":"PermissionRequest",
             "name":"ExitPlanMode","id":"p"});
@@ -2490,6 +2544,13 @@ mod tests {
         let rows = vec![submit("b"), submit("c"), claude("submitted", json!({}))];
         reader.consume(rows).unwrap();
         assert_eq!(shown(&mut reader)[4..], ["three", "four", unknown]);
+        // The journal keeps its last turns, and nobody typed "x" yet.
+        reader
+            .resume(&json!({"event":"checkpoint","prompts":1}))
+            .unwrap();
+        let rows = vec![submit("q"), submit("x"), submit("c")];
+        reader.consume(rows).unwrap();
+        assert_eq!(shown(&mut reader), ["two", unknown, "four"]);
     }
 
     #[test]

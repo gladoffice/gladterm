@@ -309,7 +309,7 @@ impl Client {
                     let review = match (snapshot, previous) {
                         (Some(t), Some(Review::Transcript(old))) if !old.same_session(&t) => {
                             // After /clear or /resume the program itself names the new
-                            // one, so follow it from the start.
+                            // one, so follow it from the start, as after a /rewind.
                             (worker, replies) = Worker::start(&source.plugin, None)?;
                             reader = Reader::default();
                             last = None;
@@ -610,7 +610,7 @@ impl Client {
             self.direct_events(group, source, sender, pages, cx)
         } else {
             cx.background_spawn(async move {
-                let calls = group.filter(|_| guarded).map(Calls::new);
+                let calls = group.and_then(|group| source.calls(group));
                 if let Err(e) = source.follow(helper, group, calls, pages, &sender).await {
                     let _ = sender.send(Err(format!("{e:#}"))).await;
                 }
@@ -815,6 +815,16 @@ impl Source {
         self.plugin == "claude" && self.local_path().is_some()
     }
 
+    /// What the transcript of an agent on this computer adds to its event log.
+    fn calls(&self, group: u32) -> Option<Calls> {
+        let events = self.local_path()?.parent()?;
+        match self.plugin.as_str() {
+            "claude" => Some(Calls::claude(group)),
+            "codex" => Some(Calls::codex(events)),
+            _ => None,
+        }
+    }
+
     pub fn local_path(&self) -> Option<&Path> {
         match &self.location {
             Location::Local(path) => Some(path),
@@ -857,7 +867,7 @@ impl Source {
         let mut after = 0;
         let mut buffered = false;
         let mut replay = true;
-        // Claude can write a call to its transcript after the hook ran. Look a
+        // An agent can write to its transcript after the event was recorded. Look a
         // few more times after each event, then wait for the next one.
         let mut looks = 5;
         let mut shown = pages.count;

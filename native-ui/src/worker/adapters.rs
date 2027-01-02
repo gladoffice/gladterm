@@ -116,8 +116,11 @@ impl EventLog {
             if let Some(steers) = self.messages.read(name, r, first) {
                 // The number is also what a sending tab knows.
                 self.conversation.prompts += usize::from(steers);
-                self.entries
-                    .push(Entry::User(self.conversation.prompts - 1, None));
+                let number = self.conversation.prompts - 1;
+                // Something else can show that the message of a turn was missed.
+                let message = r["itemId"].as_str().filter(|_| r["item"] == "userMessage");
+                let text = message.and_then(|id| self.text_of(calls::prompt(id), number));
+                self.entries.push(Entry::User(number, text));
             }
             let current = self.turn.as_deref() == Some(id);
             if !current && !name.starts_with("item/") {
@@ -328,7 +331,9 @@ impl EventLog {
             }
             "submitted" => {
                 self.begin_claude();
-                let text = self.typed(r["check"].as_str());
+                let check = r["check"].as_str().map(calls::prompt);
+                let number = self.conversation.prompts;
+                let text = check.and_then(|check| self.text_of(check, number));
                 self.apply(Event::Submitted { text })?;
                 self.batch = self.end();
             }
@@ -425,16 +430,6 @@ impl EventLog {
 
     // A hook can be lost, and Esc ends a reply without its final batch. Like
     // the journal, accept late batches for one more turn.
-    /// The text of a new prompt, if the transcript had it already.
-    fn typed(&mut self, check: Option<&str>) -> Option<String> {
-        let check = calls::prompt(check?);
-        let written = self.written.iter().find(|(id, _)| *id == check);
-        if written.is_none() {
-            self.unwritten.push((check, self.conversation.prompts));
-        }
-        written.map(|(_, text)| text.clone())
-    }
-
     fn begin_claude(&mut self) {
         let previous = self.began.replace(self.end()).unwrap_or(0);
         self.close_messages(previous.saturating_sub(self.first_entry));

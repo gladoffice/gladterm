@@ -792,8 +792,9 @@ impl<V: Vt> Emulator<V> {
                             continue;
                         }
                         if !same {
-                            let web = uri.starts_with("https://") || uri.starts_with("http://");
-                            refused = !web || uri.len() > 4096 || !reports::clean(uri);
+                            let known = ["https://", "http://", "file://"];
+                            let known = known.iter().any(|scheme| uri.starts_with(scheme));
+                            refused = !known || uri.len() > 4096 || !reports::clean(uri);
                             seen.clone_from(uri);
                         }
                         if !refused && terminal.links.len() < 256 {

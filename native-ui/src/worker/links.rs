@@ -1,7 +1,7 @@
 //! Recognize visible URLs and file references without filesystem access.
 //! A match is a copy range. The UI resolves a local file only on demand.
 use super::{Link, MAX_LINKS};
-use std::ops::Range;
+use std::{borrow::Cow, ops::Range};
 
 /// The part behind a drive such as `C:` in a complete path of Windows.
 pub(crate) fn after_drive(path: &str) -> &str {
@@ -82,7 +82,74 @@ fn has_extension(name: &str, extensions: &[&str]) -> bool {
     })
 }
 
-pub(crate) fn chat_path(text: &str) -> Option<(&str, usize, usize)> {
+/// The file that a link in Chat opens, with its position. The link is a path or
+/// a `file://` address.
+pub(crate) fn chat_file(text: &str) -> Option<(Cow<'_, str>, usize, usize)> {
+    if text.starts_with(FILE) {
+        return file_address(text, Side::Local);
+    }
+    let (path, line, column) = chat_path(text)?;
+    Some((path.into(), line, column))
+}
+
+/// The `file://` address in `text` that has the character `at`.
+pub(crate) fn address_at(text: &str, at: usize, side: Side) -> Option<String> {
+    let links = detect(text, side).into_iter().map(|link| link.bounds());
+    let (start, end) = links.into_iter().find(|&(a, b)| (a..b).contains(&at))?;
+    let link: String = text.chars().skip(start).take(end - start).collect();
+    link.starts_with(FILE).then_some(link)
+}
+
+pub(crate) const FILE: &str = "file://";
+
+/// The computer whose files an address names.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Side {
+    Local,
+    /// The host of an SSH terminal. Its paths are those of Unix.
+    Host,
+}
+
+/// The decoded path of a `file://` address without the name of another computer. A position such as
+/// `:12`, `:12:4` or `#L12` can follow it.
+pub(crate) fn file_address(address: &str, side: Side) -> Option<(Cow<'_, str>, usize, usize)> {
+    let rest = address.strip_prefix(FILE)?;
+    let (host, _) = rest.split_once('/')?;
+    let same = match side {
+        Side::Local => gladterm_control::is_this_computer(host),
+        Side::Host => host.is_empty() || host.eq_ignore_ascii_case("localhost"),
+    };
+    if !same {
+        return None;
+    }
+    let windows = cfg!(windows) && side == Side::Local;
+    // Windows has the drive behind the slash: `file:///C:/src/main.rs`.
+    let path = &rest[host.len() + usize::from(windows)..];
+    let (path, line, column) = location_suffix(path).unwrap_or((path, 1, 0));
+    let escape = |s: &str| {
+        let digits = s.as_bytes().get(..2);
+        digits.is_some_and(|d| d.iter().all(u8::is_ascii_hexdigit))
+    };
+    // Only the drive has a colon that is not escaped.
+    if after_drive(path).contains([':', '?', '#']) || !path.split('%').skip(1).all(escape) {
+        return None;
+    }
+    let path = percent_encoding::percent_decode_str(path)
+        .decode_utf8()
+        .ok()?;
+    let inside = after_drive(&path);
+    // On Windows, `a.txt:b` is a hidden part of a file.
+    if windows && (inside.len() == path.len() || inside.contains(NO_NAME))
+        || path.contains(crate::chat::form::hidden)
+        || !sound(inside)
+        || inside.ends_with('/') && (line, column) != (1, 0)
+    {
+        return None;
+    }
+    Some((path, line, column))
+}
+
+pub(super) fn chat_path(text: &str) -> Option<(&str, usize, usize)> {
     if !cfg!(windows) {
         return named_file(text);
     }
@@ -97,29 +164,40 @@ pub(crate) fn chat_path(text: &str) -> Option<(&str, usize, usize)> {
     Some((&text[..text.len() - rest.len() + path.len()], line, column))
 }
 
+fn file_part(path: &str) -> &str {
+    let path = path.trim_end_matches('/');
+    path.rsplit_once('/').map_or(path, |(_, name)| name)
+}
+
+/// Characters that no name on Windows has. In plain text they end a path.
+const NO_NAME: [char; 8] = [':', '?', '|', '*', '<', '>', '"', '\\'];
+
+/// Whether a path is safe to show as a link and has the name of a file.
+fn sound(path: &str) -> bool {
+    !(path.contains("//")
+        || path.chars().any(|c| {
+            c.is_control() || matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+        || path.split('/').any(|p| p.trim() != p))
+        && file_part(path).chars().any(char::is_alphanumeric)
+}
+
 fn named_file(text: &str) -> Option<(&str, usize, usize)> {
     let (path, line, column) = if text.contains([':', '#']) {
         location_suffix(text)?
     } else {
         (text, 1, 0)
     };
-    if path.contains("//")
-        || path.contains([':', '#', '?', '=', '|', '*', '<', '>', '"', '\\', '`'])
-        || path.chars().any(|c| {
-            c.is_control() || matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-        })
-        || path.split('/').any(|p| p.trim() != p)
-    {
-        return None;
-    }
     if matches!(text, "./" | "../" | "~/") {
         return Some((path, line, column));
     }
     if path.ends_with('/') && text != path {
         return None;
     }
-    let name = path.trim_end_matches('/').rsplit('/').next()?;
-    if !name.chars().any(char::is_alphanumeric)
+    let name = file_part(path);
+    if !sound(path)
+        || path.contains(NO_NAME)
+        || path.contains(['#', '=', '`'])
         || name.ends_with(['.', ',', ';', '!', '。', '，', '；', '！', '？'])
     {
         return None;
@@ -226,10 +304,19 @@ fn destination(tail: &str) -> Option<Range<usize>> {
 
 #[test]
 fn broken_links_do_not_look_at_the_same_text_again_and_again() {
-    for part in ["](", "](<", "](a"] {
+    for part in [
+        "](",
+        "](<",
+        "](a",
+        "file://",
+        "file:///a|",
+        "](file:///a",
+        "`file:///a ",
+        "\"file:///a(",
+    ] {
         let text = part.repeat(20_000) + ".rs";
         let start = std::time::Instant::now();
-        assert!(detect(&text).len() <= MAX_LINKS);
+        assert!(detect(&text, Side::Local).len() <= MAX_LINKS);
         assert!(start.elapsed().as_secs() < 5, "{part}");
     }
 }
@@ -267,7 +354,34 @@ fn url_end(tail: &str, markdown: bool, code: bool) -> usize {
     }
 }
 
-pub(crate) fn detect(text: &str) -> Vec<Link> {
+/// The `file://` address at the start of `tail`, and where the text after it goes
+/// on. An address that opens nothing must not show a part of it as a path.
+fn file_range(before: &str, tail: &str, side: Side) -> (Option<Range<usize>>, usize) {
+    let opens = |range: &Range<usize>| file_address(&tail[range.clone()], side).is_some();
+    let all = url_end(tail, false, true);
+    let found = if before.ends_with("](") {
+        destination(tail)
+    } else if let Some(quote) = before.chars().next_back()
+        && let Some(close) = end_quote(quote)
+        && let Some(n) = tail.find([quote, close])
+        && tail[n..].starts_with(close)
+        && (matches!(quote, '`' | '<') || !tail[..n].contains(char::is_whitespace))
+    {
+        Some(0..n)
+    } else {
+        let end = url_end(tail, false, false);
+        let end = tail[..end].find('|').unwrap_or(end);
+        // A Chinese name that goes on would be cut to the name of another file.
+        let rest = tail[end..].trim_start_matches(['.', ',', ';', ':', '!', '?', '(']);
+        let cut = rest.starts_with(|c: char| is_cjk(c) && c.is_alphanumeric());
+        (!cut).then_some(0..end)
+    };
+    let found = found.filter(opens);
+    let end = found.as_ref().map_or(all, |range| range.end);
+    (found, end.max(FILE.len()))
+}
+
+pub(crate) fn detect(text: &str, side: Side) -> Vec<Link> {
     if !text.contains(['/', '.', '\\']) && !NAMES.iter().any(|&name| text.contains(name)) {
         return Vec::new();
     }
@@ -276,15 +390,37 @@ pub(crate) fn detect(text: &str) -> Vec<Link> {
     // Scan URL-free intervals for paths so a URI can never expose its path
     // or query as a second, overlapping control.
     let mut cursor = 0;
-    while let Some(at) = text[cursor..].find("http") {
-        let at = cursor + at;
-        let tail = &text[at..];
-        if !tail.starts_with("https://") && !tail.starts_with("http://") {
-            cursor = at + 4;
+    while ranges.len() < MAX_LINKS
+        && let Some(colon) = text[cursor..].find("://")
+    {
+        let colon = cursor + colon;
+        let scheme = ["https", "http", "file"].into_iter().find(|scheme| {
+            let Some(before) = text[start..colon].strip_suffix(scheme) else {
+                return false;
+            };
+            // `profile://` is another scheme.
+            *scheme != "file"
+                || !before.ends_with(|c: char| c.is_ascii_alphanumeric() || "+-.".contains(c))
+        });
+        let Some(scheme) = scheme else {
+            cursor = colon + 3;
             continue;
-        }
+        };
+        let at = colon - scheme.len();
+        let tail = &text[at..];
         paths(&text[start..at], start, &mut ranges);
         let before = &text[..at];
+        if scheme == "file" {
+            let (found, end) = file_range(before, tail, side);
+            if ranges.len() < MAX_LINKS
+                && let Some(range) = found
+            {
+                ranges.push(at + range.start..at + range.end);
+            }
+            cursor = at + end;
+            start = cursor;
+            continue;
+        }
         cursor = at + url_end(tail, before.ends_with("]("), before.ends_with(['`', '<']));
         if ranges.len() < MAX_LINKS && !text[at..cursor].ends_with("://") {
             ranges.push(at..cursor);

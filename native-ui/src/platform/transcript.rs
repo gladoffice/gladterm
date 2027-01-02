@@ -10,6 +10,7 @@ use super::{
     process::{Processes, started_at},
 };
 use crate::chat::form::claude::Call;
+use crate::history;
 use crate::i18n::tr;
 use crate::worker::{SessionKey, calls, notice, profile::Harness, summary};
 #[cfg(test)]
@@ -20,11 +21,11 @@ use gladterm_plugin::harness::Event;
 use picture::Picture;
 use serde::Deserialize;
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     env,
     io::{BufRead, BufReader, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -302,25 +303,77 @@ fn tail(
     })
 }
 
-/// Hooks only record the name and ID of a call and a check of a prompt. Read the
-/// rest from the transcript, so the event file never holds it.
+/// The launchers only record the name and ID of a call and the ID or a check of a
+/// prompt. Read the rest from the transcript, so the event file never holds it.
 pub(crate) struct Calls {
-    group: u32,
+    writer: Writer,
     log: PathBuf,
     offset: Option<u64>,
 }
 
+enum Writer {
+    /// The process group of Claude Code.
+    Claude(u32),
+    Codex {
+        /// The folder with the note of the launcher.
+        events: PathBuf,
+        thread: String,
+        searched: Option<Instant>,
+    },
+}
+
+/// The transcripts of Codex by thread. Each switch of tabs starts another reader.
+static FOUND: Mutex<BTreeMap<String, PathBuf>> = Mutex::new(BTreeMap::new());
+/// Codex can keep them in a folder that this window does not know. Do not look
+/// there again for each part of a reply.
+const SEARCH: Duration = Duration::from_millis(250);
+
 impl Calls {
-    pub fn new(group: u32) -> Self {
+    pub fn claude(group: u32) -> Self {
+        Self::new(Writer::Claude(group))
+    }
+
+    pub fn codex(events: &Path) -> Self {
+        Self::new(Writer::Codex {
+            events: events.to_owned(),
+            thread: String::new(),
+            searched: None,
+        })
+    }
+
+    fn new(writer: Writer) -> Self {
         Self {
-            group,
+            writer,
             log: PathBuf::new(),
             offset: None,
         }
     }
 
     pub fn read(&mut self) -> Result<Vec<(String, calls::Detail)>> {
-        let log = Claude::locate(self.group).context("No Claude session")?.log;
+        let log = match &mut self.writer {
+            Writer::Claude(group) => Claude::locate(*group).context("No Claude session")?.log,
+            Writer::Codex {
+                events,
+                thread,
+                searched,
+            } => {
+                let note = gladterm_control::Note::read(events);
+                *thread = note.and_then(|note| note.id).context("No Codex thread")?;
+                let found = FOUND.lock().unwrap().get(thread).cloned();
+                if let Some(log) = found {
+                    log
+                } else {
+                    // The first document of Chat does not wait for a search.
+                    let first = searched.is_none();
+                    let last = searched.get_or_insert_with(Instant::now);
+                    ensure!(!first && last.elapsed() >= SEARCH);
+                    *last = Instant::now();
+                    let log = history::codex_log(thread).context("No Codex transcript")?;
+                    FOUND.lock().unwrap().insert(thread.clone(), log.clone());
+                    log
+                }
+            }
+        };
         if self.log != log {
             self.log = log;
             self.offset = None;
@@ -330,6 +383,17 @@ impl Calls {
 
     fn follow(&mut self) -> Result<Vec<(String, calls::Detail)>> {
         let mut found = Vec::new();
+        if let Writer::Codex { thread, .. } = &self.writer {
+            tail(
+                &self.log,
+                &mut self.offset,
+                &["\"UserMessage\""],
+                |row, _| {
+                    found.extend(sent(&row, thread));
+                },
+            )?;
+            return Ok(found);
+        }
         let log: Arc<Path> = self.log.as_path().into();
         // The first also matches the ID in a result.
         let texts = [
@@ -372,6 +436,22 @@ fn typed(row: &serde_json::Value) -> Option<(String, calls::Detail)> {
     let check = notice::check(row["sessionId"].as_str().unwrap_or_default(), &text);
     let text = notice::pasted(&text);
     (!text.trim().is_empty()).then(|| (calls::prompt(check), calls::Detail::written(text)))
+}
+
+/// A message to Codex, by the ID that its launcher records too.
+fn sent(row: &serde_json::Value, thread: &str) -> Option<(String, calls::Detail)> {
+    let (event, item) = (&row["payload"], &row["payload"]["item"]);
+    if event["type"] != "item_completed"
+        || event["thread_id"] != thread
+        || item["type"] != "UserMessage"
+    {
+        return None;
+    }
+    let text = words(&item["content"]).filter(|text| !text.is_empty())?;
+    Some((
+        calls::prompt(item["id"].as_str()?),
+        calls::Detail::written(text),
+    ))
 }
 
 /// New events, what the calls in them do and queued prompts.
@@ -1774,11 +1854,8 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let log = home.path().join("f00.jsonl");
         let mut file = File::create(&log).unwrap();
-        let mut follow = Calls {
-            group: 0,
-            log: log.clone(),
-            offset: None,
-        };
+        let mut follow = Calls::claude(0);
+        follow.log = log.clone();
         let request = serde_json::json!({"type":"assistant","message":{"content":[
             {"type":"tool_use","id":"a","name":"Bash","input":{"description":"Build"}}]}});
         let result = serde_json::json!({"type":"user","message":{"content":[
@@ -1852,6 +1929,45 @@ mod tests {
             Event::Message { id, .. },
             Event::Idle,
         ] if before == "PreToolUse" && after == "PostToolUse" && id.starts_with(notice::STATUS)));
+    }
+
+    #[test]
+    fn a_message_to_codex_has_the_id_of_its_item() {
+        let home = tempfile::tempdir().unwrap();
+        let mut codex = Calls::codex(home.path());
+        // The launcher has not noted a thread yet.
+        assert!(codex.read().is_err());
+        let Writer::Codex { thread, .. } = &mut codex.writer else {
+            unreachable!()
+        };
+        "t".clone_into(thread);
+        codex.log = home.path().join("rollout.jsonl");
+        let mut file = File::create(&codex.log).unwrap();
+        let row = |thread: &str, kind: &str, id: &str, content: serde_json::Value| {
+            serde_json::json!({"type":"event_msg","payload":{"type":"item_completed",
+                "thread_id":thread,"item":{"type":kind,"id":id,"content":content}}})
+        };
+        let text = |text: &str| serde_json::json!([{"type":"text","text":text}]);
+        let picture = serde_json::json!({"type":"local_image","path":"/a.png"});
+        for row in [
+            row("t", "UserMessage", "a", text(" same")),
+            row("t", "AgentMessage", "b", text("\"UserMessage\"")),
+            row("other", "UserMessage", "c", text("same")),
+            row("t", "UserMessage", "d", serde_json::json!([picture])),
+        ] {
+            writeln!(file, "{row}").unwrap();
+        }
+        let mut last = text("same");
+        last.as_array_mut().unwrap().push(picture);
+        let last = row("t", "UserMessage", "e", last).to_string();
+        let (start, end) = last.split_at(90);
+        write!(file, "{start}").unwrap();
+        let found = |id: &str, text: &str| (calls::prompt(id), calls::Detail::written(text.into()));
+        assert_eq!(codex.follow().unwrap(), [found("a", " same")]);
+        // Codex was still writing the last row.
+        assert!(codex.follow().unwrap().is_empty());
+        writeln!(file, "{end}").unwrap();
+        assert_eq!(codex.follow().unwrap(), [found("e", "same")]);
     }
 
     #[test]

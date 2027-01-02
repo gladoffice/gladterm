@@ -44,7 +44,7 @@ pub use index::stop_indexing;
 pub use locate::locate;
 use log::{Log, Scratch};
 pub use session::{Entry, Info, Page, Reader, local_time};
-pub use transcript::{Held, Message, Shown, Transcript};
+pub use transcript::{Held, Message, Shown, Transcript, codex_log};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

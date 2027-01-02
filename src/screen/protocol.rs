@@ -1516,6 +1516,28 @@ mod tests {
     }
 
     #[test]
+    fn a_report_counts_whatever_its_texts_hold() {
+        use base64::prelude::*;
+        let long = "中".repeat(900);
+        for (text, label) in [
+            ("Done 👩\u{200d}💻\u{200f} ok", "Done 👩💻 ok"),
+            ("echo one\necho two", "echo one echo two"),
+            (&long, &long[..192]),
+        ] {
+            let (mut screen, _) = ENGINES[0].open(Size(20, 3)).unwrap();
+            let text = BASE64_STANDARD.encode(text);
+            screen.advance(b"\x1b]7501;state=working\x07");
+            screen.advance(format!("\x1b]7501;state=done:title={text}\x07").as_bytes());
+            let report = screen.frame(1, None).unwrap().terminal.report.unwrap();
+            assert_eq!((report.state, &*report.label), (State::Completed, label));
+        }
+        let (mut screen, _) = ENGINES[0].open(Size(20, 3)).unwrap();
+        screen.advance(b"\x1b]7501;state=blocked:kind=permission:msg=A\x07");
+        let report = screen.frame(1, None).unwrap().terminal.report.unwrap();
+        assert_eq!((report.state, &*report.label), (State::Approval, ""));
+    }
+
+    #[test]
     fn a_synchronized_update_places_images_and_marks_like_plain_output() {
         for &engine in ENGINES {
             let output = b"\x1b[?1049h\x1b[10;20H\x1b_Ga=T,f=24,s=1,v=1,C=1;AAAA\x1b\\";
@@ -1811,6 +1833,24 @@ mod tests {
             let frame = screen.frame(1, None).unwrap();
             assert_eq!(frame.terminal.links[0].uri, "http://a.b");
             assert!(frame.lines[0][0].1.starts_with(&format!("a{marks}")));
+        }
+    }
+
+    #[test]
+    fn only_web_and_file_addresses_become_links() {
+        for &engine in ENGINES {
+            let (mut screen, _) = engine.open(Size(20, 4)).unwrap();
+            for uri in [
+                "file:///a%20b",
+                "other-app://run",
+                "/etc/hosts",
+                "http://a.b",
+            ] {
+                screen.advance(format!("\x1b]8;;{uri}\x07x\x1b]8;;\x07 ").as_bytes());
+            }
+            let links = screen.frame(1, None).unwrap().terminal.links;
+            let links: Vec<_> = links.iter().map(|link| &*link.uri).collect();
+            assert_eq!(links, ["file:///a%20b", "http://a.b"], "{engine:?}");
         }
     }
 

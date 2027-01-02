@@ -139,6 +139,8 @@ struct Message {
     #[serde(default)]
     description: String,
     #[serde(default)]
+    metadata: Value,
+    #[serde(default)]
     content: Vec<Part>,
     #[serde(default)]
     time: Times,
@@ -242,11 +244,13 @@ struct View {
     /// What waits for its turn, and what Chat shows of it.
     inbox: Vec<(String, Item)>,
     queued: Vec<String>,
+    /// The last error of this turn that Chat shows.
+    fault: String,
 }
 
 enum Item {
     User(String),
-    /// The result of a background task and its name.
+    /// The line for the result of a background task.
     Task(String),
     Other,
 }
@@ -256,7 +260,10 @@ impl Item {
         let text = |key: &str| item["payload"][key].as_str().unwrap_or_default().to_owned();
         match item["type"].as_str() {
             Some("user") => Self::User(text("text")),
-            Some("synthetic") => Self::Task(text("description")),
+            Some("synthetic") => Self::Task(text::task(
+                &text("description"),
+                &item["payload"]["metadata"],
+            )),
             _ => Self::Other,
         }
     }
@@ -548,6 +555,15 @@ impl Observer {
         Ok(())
     }
 
+    /// The service drops the open requests of a turn that ends, without a word.
+    fn settle_all(&mut self, session: &str, log: &mut Log) -> Result<()> {
+        let ended = |_: &u64, request: &mut Pending| request.session == session;
+        for (key, _) in self.pending.extract_if(.., ended) {
+            log.append(Event::Resolved(key))?;
+        }
+        Ok(())
+    }
+
     /// Show the conversation as the service has it now, and follow it.
     async fn load(&mut self, log: &mut Log) -> Result<()> {
         let Some(session) = self.shown.clone() else {
@@ -764,8 +780,7 @@ impl Observer {
             return Ok(());
         };
         let items = view.inbox.iter().filter_map(|(_, item)| match item {
-            // Without a turn there is nothing to wait for.
-            Item::User(text) if view.running => Some(text.clone()),
+            Item::User(text) => Some(text.clone()),
             _ => None,
         });
         let queued: Vec<_> = items.collect();
@@ -784,6 +799,15 @@ impl Observer {
         let (Some(from), Some(shown)) = (from, self.shown.clone()) else {
             return Ok(());
         };
+        let ended = matches!(
+            kind,
+            "session.execution.succeeded"
+                | "session.execution.interrupted"
+                | "session.execution.failed"
+        );
+        if ended {
+            self.settle_all(from, log)?;
+        }
         match kind {
             "permission.asked" | "form.created" => {
                 if from == shown || self.related(&shown, from).await {
@@ -798,11 +822,7 @@ impl Observer {
             "form.replied" | "form.cancelled" => {
                 return self.settle(data["id"].as_str().unwrap_or_default(), log);
             }
-            "session.execution.succeeded"
-            | "session.execution.interrupted"
-            | "session.execution.failed"
-                if from != shown =>
-            {
+            _ if ended && from != shown => {
                 // Asked again if it ever starts another turn.
                 self.family.remove(from);
                 return Ok(());
@@ -828,7 +848,10 @@ impl Observer {
                 let id = word("inboxID");
                 if !view.known.contains(id) && !view.inbox.iter().any(|(old, _)| old == id) {
                     view.inbox.push((id.to_owned(), item));
-                    self.queue(log)?;
+                    // Without a turn it starts one and does not wait.
+                    if view.running {
+                        self.queue(log)?;
+                    }
                 }
             }
             "session.inbox.cancelled" => {
@@ -858,12 +881,11 @@ impl Observer {
             }
             "session.execution.started" => {
                 if !std::mem::replace(&mut view.running, true) {
+                    view.fault.clear();
                     log.append(Event::Working)?;
                 }
             }
-            "session.execution.succeeded"
-            | "session.execution.interrupted"
-            | "session.execution.failed" => {
+            _ if ended => {
                 if !std::mem::take(&mut view.running) {
                     return Ok(());
                 }
@@ -876,14 +898,17 @@ impl Observer {
                     "session.execution.succeeded" => "end_turn",
                     "session.execution.interrupted" => "cancelled",
                     _ => {
-                        fault(&data["error"], log)?;
+                        view.fault(&data["error"], log)?;
                         "failed"
                     }
                 };
-                self.queue(log)?;
                 log.append(Event::Finished(reason.into()))?;
+                // Chat empties its list there, but after Stop OpenCode keeps
+                // what still waits.
+                view.queued.clear();
+                self.queue(log)?;
             }
-            "session.retry.scheduled" if data["attempt"] == 1 => fault(&data["error"], log)?,
+            "session.retry.scheduled" => view.fault(&data["error"], log)?,
             "session.compaction.ended" => log.append(Event::Compacted)?,
             "session.step.started" => {
                 let mut status = view.status.clone();
@@ -1095,14 +1120,6 @@ fn cost(amount: f64) -> Option<String> {
     (amount.is_finite() && amount > 0.).then(|| format!("{amount:.4} USD"))
 }
 
-fn fault(error: &Value, log: &mut Log) -> Result<()> {
-    let text = text::shown(error["message"].as_str().unwrap_or_default());
-    if text.is_empty() {
-        return Ok(());
-    }
-    log.append(Event::Notice(text))
-}
-
 fn command(id: &str, line: &str, status: &str) -> Event {
     Event::Tool(Tool {
         id: id.into(),
@@ -1140,6 +1157,16 @@ impl View {
             log.append(Event::Status(self.status.clone()))?;
         }
         Ok(())
+    }
+
+    /// Show an error of this turn. Each attempt can end with the same one.
+    fn fault(&mut self, error: &Value, log: &mut Log) -> Result<()> {
+        let text = text::shown(error["message"].as_str().unwrap_or_default());
+        if text.is_empty() || text == self.fault {
+            return Ok(());
+        }
+        self.fault.clone_from(&text);
+        log.append(Event::Notice(text))
     }
 
     /// Add text to a part of a reply. `whole` replaces what Chat has.
@@ -1225,15 +1252,22 @@ fn history(view: &mut View, page: Page, revert: Option<Revert>) -> Vec<Event> {
 impl View {
     fn remember(&mut self, message: Message, records: &mut Vec<Event>) {
         let mut open = false;
-        let notice = |fault: Option<Fault>| {
+        let notice = |fault: Option<Fault>, records: &mut Vec<Event>| {
             // An interruption has a line of its own.
-            let fault = fault.filter(|fault| fault.kind != "aborted")?;
-            Some(Event::Notice(text::shown(&fault.message)))
+            let Some(fault) = fault.filter(|fault| fault.kind != "aborted") else {
+                return;
+            };
+            let notice = Event::Notice(text::shown(&fault.message));
+            // Each attempt can end with the same error.
+            if records.last() != Some(&notice) {
+                records.push(notice);
+            }
         };
         match message.kind.as_str() {
             "user" => records.push(Event::Said(message.text)),
             "synthetic" if !message.description.is_empty() => {
-                records.push(Event::Note(message.description));
+                let task = text::task(&message.description, &message.metadata);
+                records.push(Event::Note(task));
             }
             "compaction" if message.status.as_deref() == Some("completed") => {
                 records.push(Event::Compacted);
@@ -1245,7 +1279,7 @@ impl View {
             )),
             "idle" => match message.outcome.as_deref() {
                 Some("interrupted") => records.push(Event::Interrupted),
-                Some("failed") => records.extend(notice(message.error)),
+                Some("failed") => notice(message.error, records),
                 _ => {}
             },
             "assistant" => {
@@ -1286,7 +1320,7 @@ impl View {
                         records.push(Event::Tool(tool));
                     }
                 }
-                records.extend(notice(message.error));
+                notice(message.error, records);
             }
             _ => {}
         }
@@ -1444,6 +1478,153 @@ mod tests {
                 Kind::Question(question) => !question.fields.is_empty(),
             });
         assert_eq!(open.collect::<Vec<_>>(), [true, true, false, false]);
+    }
+
+    /// Record these events of a conversation that is open and idle.
+    async fn recorded(events: &[(&str, Value)]) -> Vec<Value> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("events.jsonl");
+        std::fs::File::create(&path).unwrap();
+        let mut log = log(&path);
+        let mut observer = observer(dir.path(), "ses_a");
+        observer.view = Some(view("ses_a"));
+        for (kind, data) in events {
+            let mut data = data.clone();
+            data["sessionID"] = "ses_a".into();
+            let event = json!({"type": kind, "data": data});
+            observer.event(&event, false, &mut log).await.unwrap();
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        let rows = text.lines().map(serde_json::from_str::<Value>);
+        rows.map(|row| row.unwrap()).collect()
+    }
+
+    #[tokio::test]
+    async fn a_message_that_waits_after_stop_stays_in_the_queue() {
+        let message = |id: &str| {
+            let item = json!({"type": "user", "payload": {"text": id}});
+            json!({"inboxID": id, "item": item})
+        };
+        let rows = recorded(&[
+            ("session.inbox.enqueued", message("one")),
+            ("session.execution.started", json!({})),
+            ("session.inbox.delivered", message("one")),
+            ("session.inbox.enqueued", message("two")),
+            ("session.execution.interrupted", json!({})),
+            ("session.inbox.cancelled", message("two")),
+        ])
+        .await;
+        let rows: Vec<_> = rows
+            .iter()
+            .filter(|row| ["queue", "finished"].contains(&row["event"].as_str().unwrap()))
+            .map(|row| row["data"].clone())
+            .collect();
+        let (two, none) = (json!(["two"]), json!([]));
+        assert_eq!(rows, [two.clone(), json!("cancelled"), two, none]);
+    }
+
+    #[tokio::test]
+    async fn an_error_shows_at_the_first_attempt_and_only_once() {
+        let retry = |attempt: u64, message: &str| {
+            let error = json!({"type": "provider", "message": message});
+            (
+                "session.retry.scheduled",
+                json!({"attempt": attempt, "error": error}),
+            )
+        };
+        let end = json!({"error": {"type": "provider", "message": "No credit."}});
+        let turn = [
+            ("session.execution.started", json!({})),
+            retry(2, "Busy."),
+            retry(3, "Busy."),
+            retry(4, "No credit."),
+            ("session.execution.failed", end),
+        ];
+        let rows = recorded(&[turn.clone(), turn].concat()).await;
+        let notices = rows.iter().filter(|row| row["event"] == "notice");
+        let notices: Vec<_> = notices.map(|row| row["data"].as_str().unwrap()).collect();
+        assert_eq!(notices, ["Busy.", "No credit.", "Busy.", "No credit."]);
+
+        // Chat shows the same after the window was closed.
+        let attempt = |id: &str, message: &str| {
+            json!({"id": id, "type": "assistant", "time": {"completed": 1},
+                "error": {"type": "provider", "message": message}})
+        };
+        let page = json!({"cursor": {}, "data": [
+            attempt("3", "No credit."), attempt("2", "Busy."), attempt("1", "Busy.")]});
+        let records = history(&mut view("ses_a"), Page::deserialize(&page).unwrap(), None);
+        let notice = |text: &str| Event::Notice(text.into());
+        assert_eq!(records, [notice("Busy."), notice("No credit.")]);
+    }
+
+    #[tokio::test]
+    async fn the_end_of_background_work_says_what_ended() {
+        let agent = json!({"source": "subagent", "agent": "General", "state": "completed"});
+        let shell = json!({"source": "shell", "state": "error"});
+        let tasks = [("Review the parser", agent), ("sleep 6", shell)];
+        let mut events = Vec::new();
+        let mut page = Vec::new();
+        for (name, metadata) in tasks {
+            let payload = json!({"text": "<r>", "description": name, "metadata": metadata});
+            let item = json!({"type": "synthetic", "payload": payload});
+            let data = json!({"inboxID": name, "item": item});
+            events.push(("session.inbox.enqueued", data.clone()));
+            events.push(("session.inbox.delivered", data));
+            let mut message = payload;
+            message["id"] = name.into();
+            message["type"] = "synthetic".into();
+            page.insert(0, message);
+        }
+        let lines = [
+            "General finished · Review the parser",
+            "Shell error · sleep 6",
+        ];
+        let note = |line: &str| json!({"event": "note", "data": line});
+        assert_eq!(recorded(&events).await, lines.map(note));
+        let page = Page::deserialize(json!({"cursor": {}, "data": page})).unwrap();
+        let records = history(&mut view("ses_a"), page, None);
+        assert_eq!(records, lines.map(|line| Event::Note(line.into())));
+        // Other notes of the service have no source.
+        let other = text::task("Continuing after restart", &Value::Null);
+        assert_eq!(other, "Continuing after restart");
+    }
+
+    #[tokio::test]
+    async fn a_request_ends_with_the_turn_that_asked() {
+        let ask = json!({"id": "per_1", "action": "shell", "resources": ["ls"]});
+        let rows = recorded(&[
+            ("session.execution.started", json!({})),
+            ("permission.asked", ask),
+            ("session.execution.interrupted", json!({})),
+        ])
+        .await;
+        let rows: Vec<_> = rows.iter().map(|row| row["event"].clone()).collect();
+        assert_eq!(rows, ["working", "permission", "resolved", "finished"]);
+    }
+
+    /// A subagent that is stopped asks for nothing any more, either.
+    #[tokio::test]
+    async fn a_request_ends_with_the_subagent_that_asked() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("events.jsonl");
+        std::fs::File::create(&path).unwrap();
+        let mut log = log(&path);
+        let mut observer = observer(dir.path(), "ses_a");
+        observer.view = Some(view("ses_a"));
+        observer.family.insert("ses_b".into(), true);
+        for (kind, session) in [
+            ("permission.asked", "ses_a"),
+            ("permission.asked", "ses_b"),
+            ("session.execution.interrupted", "ses_b"),
+        ] {
+            let data = json!({"id": format!("per_{session}"), "sessionID": session,
+                "action": "shell", "resources": ["ls"]});
+            let event = json!({"type": kind, "data": data});
+            observer.event(&event, false, &mut log).await.unwrap();
+        }
+        assert_eq!(names(&path), ["permission", "permission", "resolved"]);
+        let left: Vec<_> = observer.pending.values().map(|r| &r.session).collect();
+        assert_eq!(left, ["ses_a"]);
     }
 
     #[test]

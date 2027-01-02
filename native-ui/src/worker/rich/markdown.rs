@@ -1,7 +1,7 @@
 //! A deliberately local Markdown projection. Unsupported constructs leave the
 //! entire source line visible, including image syntax, HTML and unknown URLs.
 use super::{Emphasis, Gutter, Ink, Line, Marker};
-use crate::{rules, worker::chat_path};
+use crate::{rules, worker::chat_file};
 use gladterm_plugin::{Block, Link};
 use pulldown_cmark::{Alignment, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
 use std::ops::Range;
@@ -99,7 +99,7 @@ impl Marker {
 // Keep the literal address visible beside a link label. Escapes, titles
 // and decoded entities must never hide or change the destination.
 fn destination(source: &str, range: Range<usize>, dest: &str) -> Option<Range<usize>> {
-    if !dest.starts_with("https://") && !dest.starts_with("http://") && chat_path(dest).is_none() {
+    if !dest.starts_with("https://") && !dest.starts_with("http://") && chat_file(dest).is_none() {
         return None;
     }
     let raw = source[range.clone()].strip_suffix(')')?;

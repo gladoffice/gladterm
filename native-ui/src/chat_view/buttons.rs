@@ -95,6 +95,31 @@ pub(super) fn next(all: &[(usize, Control)], at: Cursor, back: bool) -> Option<C
     })
 }
 
+/// The code of a fence without the spaces that only put it into a list item.
+fn code_text(fence: &str, code: &[Block]) -> String {
+    let indent = fence.len() - fence.trim_start_matches(' ').len();
+    let lines = code.iter().map(|block| {
+        let spaces = block.text.bytes().take(indent).take_while(|b| *b == b' ');
+        &block.text[spaces.count()..]
+    });
+    lines.collect::<Vec<_>>().join("\n")
+}
+
+#[test]
+fn copied_code_leaves_the_indentation_of_its_list_item() {
+    let code = ["   def f():", "", "       return 1", " x", "\ty"];
+    let code = code.map(|text| Block {
+        text: text.into(),
+        style: "code".into(),
+        links: vec![],
+    });
+    assert_eq!(
+        code_text("   ```python", &code),
+        "def f():\n\n    return 1\nx\n\ty"
+    );
+    assert_eq!(code_text("```", &code[..1]), "   def f():");
+}
+
 /// What to do with the whole text of a message.
 #[derive(Clone)]
 enum Take {
@@ -787,7 +812,7 @@ impl Client {
             }
             (Control::CopyCode, Row::Text { block, .. }) => {
                 let code = block + 1..block + 1 + source.code_below(block);
-                let text = join(&reader.blocks[code]);
+                let text = code_text(&reader.blocks[block].text, &reader.blocks[code]);
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
                 self.status("Code copied.", cx);
             }

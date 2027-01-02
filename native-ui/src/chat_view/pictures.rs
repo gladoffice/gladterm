@@ -111,6 +111,7 @@ impl ChatView {
 
     /// Free the previews while something else is shown.
     pub(crate) fn close_pictures(&mut self, cx: &mut Context<Client>) {
+        self.twice.clear();
         if std::mem::take(&mut self.pictures_open) {
             close_chat_pictures(cx);
         }

@@ -5,7 +5,7 @@ use crate::{platform::transcript::picture::Picture, views::chat_sample};
 use gpui::{AppContext, Context, ImageId, RenderImage, Task};
 use image::{RgbaImage, imageops};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex},
 };
 
@@ -69,6 +69,14 @@ impl Twice {
     pub(super) fn changed(&mut self) {
         self.version += 1;
     }
+
+    /// Nothing is on the screen that Chat could show twice.
+    pub(super) fn clear(&mut self) {
+        *self = Self {
+            version: self.version,
+            ..Self::default()
+        };
+    }
 }
 
 /// The images that are none of these pictures. This reads each picture once, and
@@ -92,6 +100,11 @@ fn missing(images: &[Arc<RenderImage>], pictures: &[Picture], looks: &Looks) -> 
             left.retain(|(_, image)| image.as_ref().is_none_or(|image| !image.same(&look)));
         }
     }
+    let current: HashSet<_> = pictures.iter().collect();
+    looks
+        .lock()
+        .unwrap()
+        .retain(|picture, _| current.contains(picture));
     left.into_iter().map(|(id, _)| id).collect()
 }
 
@@ -108,7 +121,7 @@ impl Client {
         let images: Vec<_> = images.map(|(_, p)| p.frame(true).0.clone()).collect();
         let view = &mut self.conversation;
         if images.is_empty() {
-            return;
+            return view.twice.clear();
         }
         let ids: Vec<_> = images.iter().map(|image| image.id).collect();
         let now = Some((ids, view.twice.version));
@@ -178,6 +191,9 @@ mod tests {
             missing(&images[..1], &pictures[..1], &looks),
             [images[0].id]
         );
+        // What left the conversation is not kept.
+        assert_eq!(looks.lock().unwrap().len(), 1);
         assert_eq!(missing(&images[3..], &[], &looks), [images[3].id]);
+        assert!(looks.lock().unwrap().is_empty());
     }
 }

@@ -26,6 +26,17 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2027-01-02 · Chat compared with four terminal programs
+
+| | |
+|---|---|
+| Code read | `43107bbb..616d337e`: what the terminal programs of Claude Code, Codex, OpenCode and Antigravity show, compared with Chat in about 210 cases, and the repairs. The drawing of Markdown in replies. `3981891b`, `0fd6bbcd` and `c36df654`: links with `file://` addresses. `d7158087` and `a70533b5`: typed messages of Codex |
+| Models | Claude Opus 5.6 compared the programs and wrote the code. Codex (`gpt-6.3-astra`) read each part, then its repairs once, and at last the joined result with the conflicts that were solved by hand. |
+| Findings | 56 in the parts and two in the joined result. The worst ones: a message queued for one Codex conversation appeared in the next, an OpenCode message ran with the old agent although the terminal showed Plan, `*` and `#` of a reply disappeared, and a marker of unread messages that pointed past the end closed the window. |
+| Outcome | Repaired, except for the points below. The worst ones have tests that failed before. |
+| Known and left | Below about 44 columns OpenCode does not name its agent, so Chat cannot compare it. Progress of a queued Claude Code turn can stay after `/rewind`. Changes of an edit that arrive more than a second late need a click. Two addresses with an invisible character between them look joined. A code block that is still being written below a list marker alone on its line can take in the next item. Antigravity that ends in a hidden tab can continue after a restart. A `file://` address directly before a full-width bracket links to its folder. |
+| Not covered | The real Antigravity program. A stand-in played its screens and files. |
+
 ### 2027-01-02 · Settings asks before it drops changes
 
 | | |

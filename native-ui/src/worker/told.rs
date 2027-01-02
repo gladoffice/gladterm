@@ -269,6 +269,19 @@ impl Script {
         }
     }
 
+    /// A command without a hook is no message, also if it waited in the queue.
+    fn ran(&mut self, text: &str) {
+        let shell = text.strip_prefix("! ");
+        let waited = self.written.iter().position(|row| {
+            row.prompt.is_none()
+                && row.typed.step == Step::Queued
+                && [Some(text), shell].contains(&Some(&row.typed.text))
+        });
+        if let Some(i) = waited {
+            self.written.remove(i);
+        }
+    }
+
     /// Give each row to the message whose hook ran last before it. The same text
     /// can wait twice. Then they go in order, one each.
     fn settle(&mut self) -> Vec<(usize, u64, String)> {
@@ -321,7 +334,11 @@ impl EventLog {
         for mut row in rows {
             let past = self.script.past >= Some(row.place.end);
             if let Some(typed) = row.typed.take().filter(|_| !past) {
-                self.script.add(typed, row.place.clone());
+                if row.unreported {
+                    self.script.ran(&typed.text);
+                } else {
+                    self.script.add(typed, row.place.clone());
+                }
             }
             self.settle();
             if let Some(from) = row.back {
@@ -763,6 +780,26 @@ mod tests {
         log.open("s");
         assert_eq!(shown(&mut chat(rows, &mut log)), now);
     }
+    #[test]
+    fn a_shell_command_does_not_make_a_message_taken_back_look_sent() {
+        for queued in [false, true] {
+            let mut log = Growing::new("s");
+            let mut rows = vec![submit("go", 0)];
+            let at = log.add(typed("go", "typed")) + 1;
+            rows.push(submit("gone", at));
+            if queued {
+                log.add(queue("enqueue", "pwd"));
+            }
+            let end = log.add(json!({"type":"user"}));
+            rows.push(stop(end));
+            log.add(json!({"type":"user","sessionId":"s",
+                "message":{"content":"<bash-input>pwd</bash-input>"}}));
+            let now = shown(&mut chat(rows, &mut log));
+            let unknown = format!("Not sent: {}", tr("Sent from terminal"));
+            assert_eq!(now, ["go", &unknown, "! pwd"], "{queued}");
+        }
+    }
+
     #[test]
     fn a_typed_message_has_its_pictures() {
         let mut log = Growing::new("s");

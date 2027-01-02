@@ -37,7 +37,7 @@ L’état provient du [rapport OSC 7501](#status-of-agents-without-events) du pr
 Le [script auxiliaire](../shell/gladterm-chat.sh) se charge après les paramètres du shell et définit des fonctions pour Claude Code, Codex et OpenCode. Bash lit votre .bashrc. Zsh installe le script auxiliaire à la première invite. GladTerm ne modifie ni vos fichiers de configuration ni votre PATH.
 
 - Les alias simples tels que `alias cc=claude` et `alias cx=codex` utilisent ces raccourcis. Les alias ou fonctions existants nommés `claude`, `codex` ou `opencode` ont la priorité. Un lanceur intermédiaire qui appelle le nom seul peut lui-même faire appel au raccourci.
-- Codex utilise également le même flux d’événements privé que **Nouveau Codex** lorsque vous ne passez que des options interactives de modèle, d’environnement isolé, d’approbation ou de recherche. Les options prises en charge sont `-m`/`--model`, `-s`/`--sandbox`, `-a`/`--ask-for-approval`, `--search`, `--yolo` et `--dangerously-bypass-approvals-and-sandbox`. GladTerm transmet vos options à l’interface textuelle sans modification. Les deux dernières désactivent les protections de Codex et ne sont jamais ajoutées automatiquement. `codex resume` et `codex resume ID`, sans autre argument, fonctionnent de la même façon. Lorsque Codex se termine, le terminal affiche la commande qui permet de poursuivre la conversation.
+- Codex utilise également le même flux d’événements privé que **Nouveau Codex** lorsque vous ne passez que des options interactives de modèle, d’environnement isolé, d’approbation ou de recherche. Les options prises en charge sont `-m`/`--model`, `-s`/`--sandbox`, `-a`/`--ask-for-approval`, `--search`, `--yolo` et `--dangerously-bypass-approvals-and-sandbox`. GladTerm transmet vos options à l’interface textuelle sans modification. Les deux dernières désactivent les protections de Codex et ne sont jamais ajoutées automatiquement. `codex resume` et `codex resume ID`, sans autre argument, fonctionnent de la même façon. Lorsque Codex se termine, le terminal affiche généralement la commande qui permet de poursuivre la conversation.
 - OpenCode dispose du [chat](#opencode-in-chat) sans arguments et avec `--continue`, `--session`, `--prompt` et `--auto`. Ses sous-commandes et autres options fonctionnent comme d’habitude.
 - Les autres arguments, les pipelines, les redirections et les scripts non interactifs conservent leur comportement d’origine. Utilisez `command claude`, `command codex` ou `command opencode` pour une exécution directe. Si le démarrage échoue, vérifiez l’erreur dans le terminal avant de réessayer.
 - Définissez `GLADTERM_CHAT_SHORTCUTS=0` avant d’ouvrir le bureau pour désactiver cette intégration. Les commandes explicites, les lancements à distance, les lancements détachés et les programmes de démarrage de PTY personnalisés ignorent la configuration automatique. Après avoir connecté un shell local à un autre hôte, utilisez `command` pour contourner un raccourci dans ce shell existant.
@@ -70,7 +70,7 @@ Les commandes gardent leur signification. `gladterm agent start NAME` et `--agen
 
 **Ctrl+Shift+A** ouvre Claude Code dans un nouvel onglet et **Ctrl+Shift+D** ouvre Codex. Appuyez sur **Ctrl+PageUp** pour revenir à l’onglet d’origine. Ces raccourcis de lancement des agents nécessitent une session locale et ne sont pas disponibles avec un `--socket` explicite.
 
-Ces raccourcis de bureau reprennent le [répertoire actuel](guide/workspace.md#launch-a-tab-or-split) du processus leader de la session sélectionnée, s’il est disponible. Exécutez `gladterm agent start claude` depuis un shell pour utiliser explicitement le répertoire de ce shell. Les processus existants, l’historique du chat et les brouillons restent dans l’onglet d’origine. Une nouvelle fenêtre peut se rattacher à une session gérée existante. Mettre à jour les fichiers du programme ne modifie ni le service en cours d’exécution ni ses sessions.
+Ces raccourcis de bureau reprennent le [répertoire actuel](guide/workspace.md#launch-a-tab-or-split) du programme de la session sélectionnée, s’il est disponible. Exécutez `gladterm agent start claude` depuis un shell pour utiliser explicitement le répertoire de ce shell. Les processus existants, l’historique du chat et les brouillons restent dans l’onglet d’origine. Une nouvelle fenêtre peut se rattacher à une session gérée existante. Mettre à jour les fichiers du programme ne modifie ni le service en cours d’exécution ni ses sessions.
 
 Si vous ajoutez des [hooks d’envoi et d’affichage de messages](worker.md#add-lua-hooks-to-built-in-chat), vous devez confirmer une seconde fois toute saisie réécrite.
 
@@ -102,15 +102,15 @@ Cliquez sur l’état à côté du nom de l’agent pour voir comment GladTerm r
 Dans Claude Code, Codex, OpenCode et Antigravity, le chat présente une série d’appels d’outils sur une seule ligne, à peu près comme le programme d’origine.
 
 - Pendant que l’agent travaille, la ligne indique son activité actuelle, par exemple *Lecture des résultats des tests…*. Il s’agit du compte rendu de progression de l’agent lui-même, ou de la description, de la commande ou du chemin de son dernier appel.
-- Lorsqu’il passe à la suite, la ligne indique un total, par exemple *3 commandes exécutées, 2 fichiers lus, 1 agent lancé*. Les modifications indiquent en plus le nombre de lignes ajoutées et supprimées. Un appel isolé conserve sa propre ligne.
+- Lorsqu’il passe à la suite, la ligne indique un total, par exemple *3 commandes exécutées, 2 fichiers lus, 1 agent lancé*. Les modifications indiquent en plus le nombre de lignes ajoutées et supprimées, s’il est connu. Un appel isolé conserve sa propre ligne.
 - Cliquez sur la ligne pour afficher la liste des appels. Chacun porte son nom et sa description, sa commande ou son chemin. Les textes longs sont abrégés. La sortie reste dans le programme d’origine.
 - Dans une session sur cet ordinateur, la liste d’une série d’appels contenant une modification de fichier est ouverte dès le départ, et les changements de 40 lignes au plus s’affichent sous leur modification. Cliquez sur celle-ci pour afficher des changements plus longs, jusqu’à 120 lignes, ou masquer des changements courts. Le chat conserve votre choix. Il lit les changements dans ce que le programme conserve lui-même. OpenCode et Antigravity ne conservent pas le contenu d’un fichier avant son écrasement : le chat ne peut donc pas afficher un tel changement.
 - Un appel ayant échoué porte un avertissement, est comptabilisé dans le titre et apparaît en rouge dans la liste, avec la première ligne de l’erreur pour Claude Code. Un appel que vous n’avez pas autorisé porte la mention **Refusé** et est compté à part.
 - Vos réponses aux questions d’un agent apparaissent sous la question.
 
-La liste comprend chaque appel que le chat [conserve encore](#long-conversations-and-search). Une demande de permission d’un sous-agent figure sous **Agent** et n’est pas incluse dans le total. Les plans Codex apparaissent sous forme de liste à cocher, et seul le dernier de chaque tour est conservé. Un plan que Claude Code vous demande d’approuver apparaît sous son appel. *Interrompu*, *Échec* ou l’erreur de l’agent indique où le tour s’est terminé prématurément.
+La liste comprend chaque appel que le chat [conserve encore](#long-conversations-and-search). Une demande de permission d’un sous-agent figure sous **Agent** et n’est pas incluse dans le total. Les plans Codex apparaissent sous forme de liste à cocher. Un plan que Claude Code vous demande d’approuver apparaît sous son appel. *Interrompu*, *Échec* ou l’erreur de l’agent indique où le tour s’est terminé prématurément.
 
-Pour une session Claude Code gérée sur un autre ordinateur, le chat affiche les noms et le nombre des appels, sans leurs descriptions. Codex y affiche les mêmes détails que sur cet ordinateur. Les sessions ACP et les adaptateurs Lua conservent une carte pour chaque appel. Pour un agent ACP, la carte affiche la commande, les chemins ou le titre signalés par l’agent.
+Pour une session Claude Code gérée sur un autre ordinateur, le chat affiche les noms et le nombre des appels, sans leurs descriptions. Codex y affiche aussi la plupart des détails. Les sessions ACP et les adaptateurs Lua conservent une carte pour chaque appel. Pour un agent ACP, la carte affiche la commande, les chemins ou le titre signalés par l’agent.
 
 Après être remonté vers des réponses plus anciennes, cliquez sur **↓ Dernier message** en haut de la zone de messages pour revenir à la dernière réponse. Les volets étroits n’affichent que **↓**. Appuyez sur **Shift+Enter** pour insérer un saut de ligne. La zone de saisie s’agrandit à mesure que le texte revient à la ligne, et vous pouvez y faire défiler les longs brouillons pour les lire. Modifier un brouillon ne change pas le nombre de lignes et de colonnes du PTY d’origine. Si l’envoi est mis en pause, lisez la raison à côté de la zone de saisie puis appuyez sur **F6** pour voir le programme d’origine ou le diagnostic.
 
@@ -174,7 +174,7 @@ Cliquez sur une adresse HTTP ou HTTPS visible dans le chat pour l’ouvrir dans 
 
 Cliquer sur un nom de fichier l’ouvre dans l’Éditeur. Une archive, comme `backup.zip`, est en revanche sélectionnée dans Fichiers.
 
-Pour les sessions locales, cliquez sur un chemin comme `./src/main.rs:12:3` ou `~/notes.md#L7` pour afficher le fichier dans Fichiers et l’ouvrir dans l’Éditeur. Les répertoires s’ouvrent uniquement dans Fichiers. Les chemins relatifs sont résolus d’après le répertoire du processus au premier plan au moment du clic. Les chemins sont détectés dans le texte, et certains noms ambigus peuvent ne pas être reconnus. Une adresse `file://` de cet ordinateur, comme `file:///tmp/report.html`, fonctionne comme le chemin correspondant. Une adresse qui désigne un autre ordinateur n’est pas un lien. GladTerm ne vérifie la destination qu’au moment du clic. Les chemins distants ne sont jamais ouverts comme des fichiers locaux.
+Pour les sessions locales, cliquez sur un chemin comme `./src/main.rs:12:3` ou `~/notes.md#L7` pour afficher le fichier dans Fichiers et l’ouvrir dans l’Éditeur. Les répertoires s’ouvrent uniquement dans Fichiers. Les chemins relatifs sont résolus à partir du dossier du programme ou de la conversation. Les chemins sont détectés dans le texte, et certains noms ambigus peuvent ne pas être reconnus. Une adresse `file://` de cet ordinateur, comme `file:///tmp/report.html`, fonctionne comme le chemin correspondant. Une adresse qui désigne un autre ordinateur n’est pas un lien. GladTerm ne vérifie la destination qu’au moment du clic. Les chemins distants ne sont jamais ouverts comme des fichiers locaux.
 
 ### Répondre aux questions et aux demandes de permission dans le chat
 
@@ -278,6 +278,7 @@ Une session de terminal se termine quand son service s’arrête ou que l’ordi
 | Claude Code | `claude --resume ID` | Hooks d’événements du lanceur GladTerm, ou liste de sessions que Claude Code maintient pour ses processus en cours. Une session dont le `CLAUDE_CONFIG_DIR` diffère de celui de la fenêtre ne revient pas |
 | Codex | `codex resume ID` | Le serveur d’application utilisé par le lanceur GladTerm. Pour Codex démarré avec `--no-daemon` sous Linux ou macOS, la transcription qu’il a écrite en dernier. Sinon, uniquement l’ID dans `codex resume ID`, y compris après `/new` |
 | OpenCode, s’il a démarré avec le [chat](#opencode-in-chat) | `opencode --session ID` | La connexion du chat |
+| Antigravity, sous Linux | `agy --conversation ID` | Le verrou sur la conversation qu’il affiche |
 | [Agents ACP](#continuing-a-saved-acp-conversation) | `gladterm run NAME --acp --resume ID` | La session ACP, si l’agent peut charger ou reprendre des sessions |
 | Pi et autres agents connus qui la signalent | La commande signalée | [OSC 7577](#programs-that-report-how-to-resume-them) |
 
@@ -290,6 +291,7 @@ Une conversation que vous avez démarrée depuis le menu **+**, la palette de co
 | Claude Code | `--model`, `--fallback-model`, `--effort`, `--system-prompt`, `--append-system-prompt`, `--disable-slash-commands`, `--permission-mode`, `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, `--add-dir`, `--allowedTools`, `--disallowedTools`, `--tools`, `--mcp-config`, `--strict-mcp-config`, `--setting-sources`, `--plugin-dir`, `--restricted`, `--safe-mode`, `--ax-screen-reader`, `--chrome`, `--no-chrome`, `--ide`, `--verbose` |
 | Codex | `--model`, `--profile`, `--config`, `--strict-config`, `--enable`, `--disable`, `--sandbox`, `--ask-for-approval`, `--approve-for-me`, `--yolo`, `--dangerously-bypass-approvals-and-sandbox`, `--add-dir`, `--oss`, `--local-provider`, `--search`, `--no-alt-screen`, `--no-daemon` |
 | OpenCode | `--auto` |
+| Antigravity, sous Linux | `--dangerously-skip-permissions` |
 
 Si un autre argument est présent, comme un message, `--continue` ou `--worktree`, l’agent reprend sans aucun argument. Ainsi, un redémarrage ne répète jamais un message ni n’ouvre une autre conversation. Il en va de même si vous avez saisi la commande dans un shell, si l’entrée a été supprimée ou si elle lance maintenant un autre programme. Un agent que vous avez lancé avec `--detached`, ou qui n’avait pas encore reçu de message au moment du redémarrage, reprend aussi sans ses arguments. Si une conversation a démarré avec des demandes de permission et que son entrée les ignore désormais, elle reprend sans les arguments pour conserver les demandes.
 
@@ -338,7 +340,7 @@ Chaque PTY lancé de cette façon possède son propre serveur d’application lo
 
 **Quand vous pouvez envoyer un message**
 
-Le programme doit être prêt ou avoir terminé le tour précédent, sans approbation en attente et avec une invite vide sur l’écran d’origine. GladTerm vérifie également le programme au premier plan et que l’écran n’a pas changé entre-temps. Après l’envoi, attendez l’événement de tour du programme d’origine. S’il n’arrive jamais, appuyez d’abord sur F6 pour vérifier. Le client ne renvoie jamais automatiquement un message.
+L’envoi nécessite une invite vide sur l’écran d’origine et aucune approbation en attente. GladTerm vérifie également le programme au premier plan et que l’écran n’a pas changé entre-temps. Après l’envoi, attendez l’événement de tour du programme d’origine. S’il n’arrive jamais, appuyez d’abord sur F6 pour vérifier. Le client ne renvoie jamais automatiquement un message.
 
 **Lorsque la saisie est mise en pause**
 
@@ -373,11 +375,11 @@ sid=$(./gladterm claude --cd ~/project --detach)
 
 ### Interrompre un tour ou changer de mode dans le chat
 
-Pendant que Claude Code, Codex ou Antigravity travaille dans son terminal, cliquez sur **Arrêter** au-dessus de la conversation ou appuyez deux fois sur **Échap** en moins d’une seconde dans la zone de rédaction. GladTerm envoie une seule touche Échap au programme. Votre brouillon reste intact. Un seul appui sur **Échap** ferme seulement une liste, telle que les suggestions de commandes.
+Pendant que Claude Code, Codex, OpenCode ou Antigravity travaille dans son terminal, cliquez sur **Arrêter** au-dessus de la conversation ou appuyez deux fois sur **Échap** en moins d’une seconde dans la zone de rédaction. GladTerm envoie une seule touche Échap au programme, ou demande au service d’OpenCode de s’arrêter. Votre brouillon reste intact. Un seul appui sur **Échap** ferme seulement une liste, telle que les suggestions de commandes.
 
-Appuyez sur **Shift+Tab** dans la zone de rédaction pour transmettre cette touche au programme. Claude Code l’utilise pour changer de mode de permission. La ligne du programme sous la zone de rédaction indique le mode actuel.
+Sauf avec OpenCode, appuyez sur **Shift+Tab** dans la zone de rédaction pour transmettre cette touche au programme. Claude Code l’utilise pour changer de mode de permission. La ligne du programme sous la zone de rédaction indique le mode actuel.
 
-Les deux touches nécessitent que l’invite d’origine soit à l’écran. Tant qu’une boîte de dialogue est ouverte, utilisez son formulaire ou l’invite d’origine. Pour d’autres touches, telles que **Ctrl+O**, appuyez sur **F6**.
+Les touches que GladTerm envoie nécessitent que l’invite d’origine soit à l’écran. Tant qu’une boîte de dialogue est ouverte, utilisez son formulaire ou l’invite d’origine. Pour d’autres touches, telles que **Ctrl+O**, appuyez sur **F6**.
 
 ### Commandes natives dans le chat
 
@@ -387,7 +389,7 @@ Dans Claude Code et Codex, saisissez une ligne complète commençant par `/` ou 
 
 Pour consulter la liste complète de la CLI, y compris les commandes du projet, saisissez `/` ou un préfixe tel que `/mo` puis cliquez sur **Suggestions du terminal**. Vous pouvez aussi appuyer sur **Tab** lorsqu’aucune suggestion locale n’est visible. Le préfixe est transmis à la CLI sans la touche Entrée. La CLI d’origine contrôle les suggestions, le clavier, les permissions et les commandes disponibles.
 
-L’envoi d’une commande et l’ouverture de la complétion native utilisent les mêmes vérifications de l’invite actuelle et les mêmes hooks que les messages. Un brouillon réécrit nécessite une nouvelle action explicite. Une commande disparaît de la zone de rédaction une fois l’écriture contrôlée dans le terminal réussie. Une écriture ne confirme pas que la CLI a exécuté la commande. Ces actions nécessitent un chat natif géré. Dans le chat ACP, GladTerm conserve `/model` et les commandes shell dans le brouillon. Utilisez la CLI interactive d’origine pour les exécuter.
+L’envoi d’une commande et l’ouverture de la complétion native utilisent les mêmes vérifications de l’invite actuelle et les mêmes hooks que les messages. Un brouillon réécrit nécessite une nouvelle action explicite. Une commande disparaît de la zone de rédaction une fois l’écriture contrôlée dans le terminal réussie. Une écriture ne confirme pas que la CLI a exécuté la commande. Ces actions fonctionnent avec Claude Code et Codex. Dans le chat ACP, GladTerm conserve `/model` et les commandes shell dans le brouillon. Utilisez la CLI interactive d’origine pour les exécuter.
 
 **Limites d’affichage et d’envoi**
 
@@ -480,7 +482,7 @@ Le chat et l’interface textuelle d’OpenCode 2 affichent la même conversatio
 **Sans le chat.** OpenCode démarre alors sans modification :
 
 - avec `--standalone`, `--server`, une sous-commande ou une option inconnue de GladTerm
-- si vous saisissez un dossier comme premier argument dans un shell, comme dans `opencode ~/project`. Un dossier dans les arguments de [Paramètres → Agents](#choose-and-change-agents) conserve le chat.
+- si vous saisissez un dossier comme premier argument dans un shell, comme dans `opencode ~/project`. Un chemin absolu dans les arguments de [Paramètres → Agents](#choose-and-change-agents) conserve le chat.
 - si GladTerm ne peut pas lire ou fusionner les extensions de `cli.json` ou de votre propre `OPENCODE_CLI_CONFIG_CONTENT`, par exemple un chemin avec `~` ou une substitution
 - si vous disposez de paramètres d’OpenCode 1 mais pas encore de fichier `cli.json`. La version 2 le crée au démarrage.
 - avec `command opencode`, dans Fish, PowerShell ou un autre shell, ou si `opencode` est votre propre alias ou fonction
@@ -489,7 +491,7 @@ Le chat et l’interface textuelle d’OpenCode 2 affichent la même conversatio
 
 OpenCode démarre dès que son service répond. Si cela prend plus de 30 secondes, il démarre sans le chat. Si une conversation ne peut pas être lue, le chat réessaie pendant environ trois minutes en espaçant de plus en plus les tentatives. Appuyez sur **F5** pour recommencer. Si OpenCode n’est pas en version 2, le chat le signale sur une ligne et le terminal continue de fonctionner. OpenCode qualifie ses interfaces d’expérimentales ; une nouvelle version peut donc avoir le même effet.
 
-**Ce qui est enregistré.** Le fichier privé `events.jsonl` (0600) de la session contient le dossier de la conversation, vos messages, les réponses et une ligne par appel, par exemple une commande ou un chemin. Il omet le raisonnement, les résultats des outils et le contenu des demandes de permission. Il disparaît avec la session. OpenCode gère son propre historique.
+**Ce qui est enregistré.** Le fichier privé `events.jsonl` (0600) de la session contient en clair le dossier de la conversation, vos messages, les réponses, les questions de l’agent avec vos réponses et une ligne par appel, par exemple une commande ou un chemin. Pour un appel qui a échoué, il contient aussi le début du message d’erreur. De courtes notes signalent les erreurs, les tâches en arrière-plan, le modèle et la consommation. Il omet le raisonnement, tous les autres résultats des outils et le contenu des demandes de permission. Il disparaît avec la session. OpenCode gère son propre historique.
 
 ## Longues conversations et recherche
 

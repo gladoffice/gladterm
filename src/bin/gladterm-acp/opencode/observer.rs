@@ -989,7 +989,8 @@ impl Observer {
                         tool.status = "completed".into();
                     }
                     _ => {
-                        tool.error = text::shown(data["error"]["message"].as_str().unwrap_or(""));
+                        let reason = data["error"]["message"].as_str().unwrap_or("");
+                        tool.error = text::failure(reason, &data["metadata"]);
                         tool.status = "failed".into();
                     }
                 }
@@ -1385,7 +1386,8 @@ impl View {
                 "completed"
             }
             "error" => {
-                tool.error = text::shown(&state.error.unwrap_or_default().message);
+                let reason = state.error.unwrap_or_default().message;
+                tool.error = text::failure(&reason, &state.metadata);
                 "failed"
             }
             "running" => "in_progress",
@@ -1619,6 +1621,28 @@ mod tests {
         let page = Page::deserialize(page).unwrap();
         let records = history(&mut view("ses_a"), page, None);
         assert_eq!(records, [Event::Said(text.into())]);
+    }
+
+    #[tokio::test]
+    async fn an_interrupted_command_does_not_show_its_output_as_an_error() {
+        let message = "begin\n\n[full output saved to /home/a/x.out]\n\nCommand interrupted";
+        let end = |interrupted: bool| {
+            let metadata = json!({"interrupted": interrupted});
+            json!({"id": "c1", "error": {"message": message}, "metadata": metadata})
+        };
+        let rows = recorded(&[
+            ("session.tool.failed", end(true)),
+            ("session.tool.failed", end(false)),
+        ])
+        .await;
+        assert_eq!(rows[0]["data"]["status"], "failed");
+        assert!(rows[0]["data"]["error"].is_null());
+        assert!(rows[1]["data"]["error"].is_string());
+        let mut state = end(true);
+        state["status"] = "error".into();
+        let part = json!({"type": "tool", "id": "c1", "name": "shell", "state": state});
+        let tool = view("ses_a").call(Part::deserialize(part).unwrap());
+        assert_eq!((tool.status.as_str(), tool.error.as_str()), ("failed", ""));
     }
 
     #[tokio::test]

@@ -51,6 +51,15 @@ pub fn shown(reason: &str) -> String {
     clip(reason, 2 * LINE)
 }
 
+/// Why a call failed. The text of an interrupted command is its output, and the
+/// end of the turn already says that the user stopped it.
+pub fn failure(reason: &str, metadata: &Value) -> String {
+    match metadata["interrupted"].as_bool() {
+        Some(true) => String::new(),
+        _ => shown(reason),
+    }
+}
+
 /// The line that the TUI shows next to the name of a call.
 pub fn call(name: &str, input: &Value) -> String {
     if name == "question" {

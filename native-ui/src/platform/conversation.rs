@@ -107,6 +107,10 @@ fn claude(
         });
     }
     known?;
+    // The launcher of Claude Code can have a project with this name.
+    if all.name(pid)? == "gladterm-claude" {
+        return Ok(Running::No);
+    }
     // It gets into the list in its first moments. An older version never does.
     if starting(&all.command(pid)?) && all.age(pid)? < STARTUP {
         return Ok(Running::No);
@@ -1059,7 +1063,9 @@ fn real_processes_are_found_by_name_file_note_and_folder() {
         let program = root.join(name);
         fs::hard_link(&own, &program).unwrap();
         let mut child = Command::new(program)
-            .args(["--ignored", "--nocapture", "pretend_to_be_an_agent"])
+            // Its first name can also be that of a project.
+            .args(["--ignored", "--nocapture", "/projects/claude"])
+            .arg("pretend_to_be_an_agent")
             .current_dir(folder)
             .env(variable, value)
             .stdin(Stdio::piped())
@@ -1090,6 +1096,9 @@ fn real_processes_are_found_by_name_file_note_and_folder() {
         &root,
     );
     assert_eq!(look("codex"), Running::Elsewhere);
+    stop(agent);
+    let agent = start("gladterm-claude", &root, "UNUSED", &root);
+    assert_eq!(look("claude"), Running::No);
     stop(agent);
     assert_eq!(look("claude"), Running::No);
 }

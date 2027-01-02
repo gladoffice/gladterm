@@ -67,7 +67,6 @@ fn settings(exe: &Path, log: &Path, windows: bool) -> Result<Value> {
         "PermissionRequest",
         "PermissionDenied",
         "SubagentStop",
-        "PostCompact",
     ] {
         hooks[name] = hook.clone();
     }
@@ -225,16 +224,16 @@ fn project(h: Hook) -> Result<Option<Value>> {
             }
             event
         }
-        // Older desktops read this as an ordinary complete message.
-        "PostCompact" => json!({
+        // Claude also names a hook after compaction, but then /compact prints the
+        // command of that hook. Automatic compaction can restart the session in the
+        // middle of a turn. Older desktops read this as an ordinary message.
+        "SessionStart" if h.source.as_deref() == Some("compact") => json!({
             "event":"message",
             "message_id":format!("{}{}", notice::EVENT, UNIX_EPOCH.elapsed()?.as_nanos()),
             "index":0,
             "delta":"Context compacted",
             "final":true,
         }),
-        // Automatic compaction can restart the session in the middle of a turn.
-        "SessionStart" if h.source.as_deref() == Some("compact") => return Ok(None),
         "SessionStart" => {
             let mut event = json!({"event":"ready"});
             // Only these replace the conversation on screen. See claude_session.rs.
@@ -753,7 +752,6 @@ mod tests {
                         json!({"event":"message","message_id":"m","index":1,"delta":"","final":true,"session_id":"one"})
                     );
                 }
-                "PostCompact" => assert_eq!(event["delta"], "Context compacted"),
                 "StopFailure" => assert_eq!(event["text"], "API Error"),
                 "SessionStart" | "UserPromptSubmit" | "Stop" | "Interrupt" | "PostToolBatch" => {}
                 _ => assert_eq!(
@@ -1061,12 +1059,21 @@ mod tests {
 
     #[test]
     fn compaction_does_not_restart_the_turn() {
-        for (source, recorded) in [("startup", true), ("resume", true), ("compact", false)] {
-            let input =
-                json!({"session_id":"one","hook_event_name":"SessionStart","source":source});
-            let event = project(serde_json::from_value(input).unwrap()).unwrap();
-            assert_eq!(event.is_some(), recorded, "{source}");
+        let event = |name: &str, source: &str| {
+            let input = json!({"session_id":"one","hook_event_name":name,"source":source});
+            project(serde_json::from_value(input).unwrap()).unwrap()
+        };
+        for source in ["startup", "resume"] {
+            assert_eq!(event("SessionStart", source).unwrap()["event"], "ready");
         }
+        let compacted = event("SessionStart", "compact").unwrap();
+        assert_eq!(compacted["event"], "message");
+        assert_eq!(compacted["delta"], "Context compacted");
+        // A session from before an update still has this hook.
+        assert_eq!(event("PostCompact", ""), None);
+        // /compact would print our command.
+        let config = settings(Path::new("/opt/helper"), Path::new("/run/events"), false).unwrap();
+        assert!(config["hooks"]["PostCompact"].is_null());
     }
 
     #[test]

@@ -181,7 +181,7 @@ impl Editor {
                 .child(list)
                 .children(crate::scrollbar::vertical(&menu.scroll, cx))
                 .on_mouse_down_out(cx.listener(|tabs, _, w, cx| {
-                    if tabs.input_menu.is_none() {
+                    if tabs.input_menu.is_none() && tabs.dialog.is_none() {
                         tabs.close_languages(None, w, cx);
                     }
                 }));

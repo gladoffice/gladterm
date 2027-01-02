@@ -93,12 +93,19 @@ impl Editor {
             || self.opened.kept != self.options.kept
             || !self.edits().is_empty()
             || self.agents.as_ref().is_some_and(|form| form.edited(cx))
+            || self.dialog.as_ref().is_some_and(|dialog| dialog.edited(cx))
     }
 
     /// What the form holds, to notice another edit.
     pub(in crate::tabs) fn contents(&self, cx: &App) -> String {
         let agent = self.agents.iter().flat_map(|form| &form.fields);
-        let fields = self.font.iter().chain([&self.hex]).chain(agent);
+        let dialog = self.dialog.iter().map(|dialog| &dialog.input);
+        let fields = self
+            .font
+            .iter()
+            .chain([&self.hex])
+            .chain(agent)
+            .chain(dialog);
         let texts: Vec<_> = fields.map(|f| f.read(cx).text()).collect();
         let source = self.source.as_ref().map(|s| s.field.read(cx).file());
         let options = serde_json::to_string(&self.options).unwrap();

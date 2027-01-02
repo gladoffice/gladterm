@@ -412,7 +412,9 @@ pub(super) struct Dialog {
     // Colors have three layers. File icons have none.
     layer: Option<Layer>,
     action: Action,
-    input: Entity<Draft>,
+    pub(super) input: Entity<Draft>,
+    /// The text that the input began with.
+    offered: String,
     pub(super) error: Option<String>,
     index: usize,
     import: Option<Family>,
@@ -426,6 +428,11 @@ pub(super) struct Dialog {
     format: usize,
     // The save dialog already asked before returning an existing file.
     confirmed: Option<std::path::PathBuf>,
+}
+impl Dialog {
+    pub(super) fn edited(&self, cx: &App) -> bool {
+        self.input.read(cx).text() != self.offered
+    }
 }
 impl SettingsWindow {
     pub(super) fn show_themes(
@@ -538,7 +545,7 @@ impl SettingsWindow {
             } else {
                 tr("Theme name")
             },
-            value,
+            value.clone(),
             cx,
         );
         if matches!(a, Action::Menu | Action::Delete) {
@@ -554,6 +561,7 @@ impl SettingsWindow {
             layer,
             action: a,
             input,
+            offered: value,
             error: None,
             index: 0,
             import: None,

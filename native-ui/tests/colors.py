@@ -8,6 +8,7 @@ import classic
 from crash import serve, shell, window
 from flow import ROOT, click, count, screen, wait, x
 from preferences import settings
+from sessions import close_window
 from tab_titles import paste
 from workspace import title
 
@@ -35,6 +36,17 @@ def exercise(wid):
     screen().save(ROOT / "native-ui/target/settings-picker.png")
     x("key", "alt+Right", "Down")
     wait("keyboard preview", lambda: not shown(classic.ACCENT))
+    # The question about closing keeps the picker and the color from before.
+    child = x("getwindowfocus")
+    close_window(child)
+    x("sleep", 0.5)
+    assert not spectrum()
+    x("key", "Escape")
+    wait("the picker again", spectrum)
+    close_window(child)
+    x("sleep", 0.5)
+    click(508, 467)  # Cancel
+    wait("the picker after a click", spectrum)
     # An open spectrum still knows the color from before.
     x("key", "alt+3", "sleep", 0.3)
     x("key", "Escape")

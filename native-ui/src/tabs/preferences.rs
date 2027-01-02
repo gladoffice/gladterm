@@ -555,13 +555,6 @@ impl Editor {
         }
     }
 
-    fn close_lists(&mut self) {
-        self.menu = None;
-        self.spectrum = None;
-        self.languages = None;
-        self.picker.close();
-    }
-
     fn focus_field(&mut self, control: Control, w: &mut Window, cx: &mut Context<SettingsWindow>) {
         self.cursor = Some(control);
         let field = self.field(control);
@@ -973,7 +966,10 @@ impl SettingsWindow {
             }
             p.select_face((page == Page::Fonts).then_some(Face::Terminal), w, cx);
         }
-        p.close_lists();
+        p.menu = None;
+        p.spectrum = None;
+        p.languages = None;
+        p.picker.close();
         p.cursor = None;
         match page {
             Page::Language => p.cursor = Some(Control::Language),
@@ -999,7 +995,8 @@ impl SettingsWindow {
         f: impl FnOnce(&mut Editor, &mut Window, &mut Context<Self>),
     ) {
         let p = &mut self.editor;
-        if !p.composing(cx) {
+        // A click in a question is outside of an open list, which stays.
+        if self.dialog.is_none() && !p.composing(cx) {
             f(p, w, cx);
             cx.notify();
         }
@@ -1076,8 +1073,6 @@ impl SettingsWindow {
         if self.refused_by_dialog(cx) {
             return None;
         }
-        self.editor.close_lists();
-        cx.notify();
         let discard = Rc::new(Cell::new(false));
         let next = Cell::new(Some(next));
         let parent = cx.weak_entity();

@@ -21,6 +21,7 @@ from flow import (
     title,
     visible_windows,
     wait,
+    window_name,
     x,
 )
 from harness import plugin
@@ -321,6 +322,54 @@ def settings_form(cli):
     return_to_main(cli.wid)
     wait("plugin", lambda: cli.active() != active)
     cli.text("tab", "close", "--end", "--pane", cli.active(), *here)
+    assert file.read_bytes() == before
+
+    # A busy main window comes first. Nothing is asked in vain.
+    def rename():
+        x("windowfocus", "--sync", cli.wid, "key", "ctrl+shift+r")
+        wait("Rename tab", lambda: window_name(cli.wid) == "GladTerm · Rename tab")
+
+    def renamed():
+        x("windowfocus", "--sync", cli.wid, "key", "Escape")
+        wait("no panel", lambda: window_name(cli.wid) != "GladTerm · Rename tab")
+
+    child = form()
+    toggle()
+    x("key", "ctrl+8", "sleep", 1)
+    rename()
+    x("windowraise", child, "windowfocus", "--sync", child, "sleep", 0.3)
+    calm = screen().getpixel((190, 600))
+    x("key", "Return", "sleep", 0.6)
+    assert screen().getpixel((190, 600)) == calm
+    renamed()
+    # It can also get busy during the question. Discard still drops the change.
+    x("windowraise", child, "windowfocus", "--sync", child, "sleep", 0.3)
+    asked(child, lambda: x("key", "Return"))
+    rename()
+    x("windowraise", child, "windowfocus", "--sync", child, "sleep", 0.3)
+    x("key", "Left", "Return", "sleep", 0.6)
+    assert child in visible_windows(cli.wid)
+    renamed()
+    close_window(child)
+    return_to_main(cli.wid)
+    assert file.read_bytes() == before
+
+    # The typed name of a theme counts, an open dialog alone does not.
+    cli.text("settings", "open", "appearance", *here)
+    child = settings_window(cli.wid, "GladTerm · Settings")
+    x("sleep", 0.5, "key", "alt+8", "sleep", 0.3, "key", "Return", "sleep", 0.3)
+    x("type", "Mine")
+    error = cli.fails(FAILED, "restart", "window")
+    assert "edits" in error, error
+    close_window(child)
+    x("sleep", 0.5)
+    assert child in visible_windows(cli.wid)
+    x("windowfocus", "--sync", child)
+    check_kept_draft("Mine")
+    escape()
+    x("sleep", 0.3, "key", "alt+8", "sleep", 0.3, "key", "Return", "sleep", 0.3)
+    close_window(child)
+    return_to_main(cli.wid)
     assert file.read_bytes() == before
 
     # Save refuses a font that is not complete. The form keeps it.

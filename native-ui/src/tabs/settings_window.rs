@@ -345,6 +345,17 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
         run: impl FnOnce(&mut Tabs, &mut Window, &mut Context<Tabs>) + 'static,
     ) {
+        // An answer about the form must not be in vain.
+        let blocked = self.main.update(cx, |tabs, w, cx| {
+            let blocked = tabs.blocked(cx).is_some();
+            if blocked {
+                w.activate_window();
+            }
+            blocked
+        });
+        if !matches!(blocked, Ok(false)) {
+            return;
+        }
         let go = |s: &mut Self, w: &mut Window, cx: &mut Context<Self>| s.go_to(w, cx, run);
         if let Some(go) = self.answered(w, cx, go) {
             go(self, w, cx);
@@ -367,6 +378,11 @@ impl SettingsWindow {
         });
         if matches!(opened, Ok(true)) {
             child_window::leave(self.main, w, cx);
+        } else {
+            // The main window got busy during the question. What the user saved or
+            // discarded is settled, so the form shows what is saved.
+            self.editor = Self::preferences(cx);
+            cx.notify();
         }
     }
 
@@ -791,6 +807,10 @@ impl Render for SettingsWindow {
                         .child(gpui::deferred(dialog).priority(3)),
                 )
             })
-            .children(self.dialog.clone())
+            // Open lists and the theme dialog are below it.
+            .children(self.dialog.clone().map(|dialog| {
+                let layer = div().absolute().inset_0().child(dialog);
+                gpui::deferred(layer).priority(4)
+            }))
     }
 }

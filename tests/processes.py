@@ -39,6 +39,18 @@ def wait_for_service(process, path):
         time.sleep(0.01)
 
 
+def program(pid):
+    """The program of a session on Linux. Our launchers stay above their agent."""
+    path = Path(f"/proc/{pid}")
+    try:
+        if not (path / "comm").read_text().startswith("gladterm-"):
+            return pid
+        started = (path / f"task/{pid}/children").read_text().split()
+    except (FileNotFoundError, ProcessLookupError):
+        return None  # It has ended.
+    return int(started[0]) if started else None
+
+
 def terminal(pid):
     return subprocess.check_output(
         ["ps", "-o", "tty=", "-p", str(pid)], text=True

@@ -21,6 +21,7 @@ from flow import CLI, ROOT, Connection, capture, click, title, wait, x
 from flow import screen as picture
 from sessions import close_window
 
+from tests.processes import program
 from tests.test_daemon import visible
 
 CALLS = HOME / "calls"
@@ -367,9 +368,8 @@ def restart(project, missing):
             assert sessions() == [1, 2, 3, 4]
             # A note on a file system that hangs. Reading it never ends.
             pid = next(s["pid"] for s in api.call("list")["sessions"] if s["id"] == 1)
-            # The launcher has replaced itself with the agent and keeps its
-            # settings beside the note.
-            args = Path(f"/proc/{pid}/cmdline").read_text().split("\0")
+            # The launcher keeps the settings of the agent beside the note.
+            args = Path(f"/proc/{program(pid)}/cmdline").read_text().split("\0")
             note = Path(args[args.index("--settings") + 1]).parent / "conversation.json"
             assert json.loads(note.read_text())["id"] == FIRST
             note.unlink()

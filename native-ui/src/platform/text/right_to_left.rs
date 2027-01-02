@@ -339,27 +339,133 @@ fn every_letter_of_real_fonts_has_its_place() {
     }
 }
 
+/// The left and right side of each letter of `text`, but not of direction marks, as they
+/// should be. Most fonts place letters with vowel marks as they place the `plain` ones.
+#[cfg(not(target_os = "macos"))]
+fn places(_text: &str, plain: &str) -> Vec<(f32, f32)> {
+    let bare = lay_out(plain, None);
+    let letters = plain.char_indices();
+    letters
+        .map(|(at, c)| sides(&bare, at, c.len_utf8()))
+        .collect()
+}
+
+/// The Arabic font of macOS moves letters apart for their marks. So Core Text itself says
+/// where they are.
+#[cfg(target_os = "macos")]
+fn places(text: &str, _plain: &str) -> Vec<(f32, f32)> {
+    let line = core_text_line(text);
+    let caret = |at: usize| {
+        let at = text[..at].encode_utf16().count() as isize;
+        line.get_string_offset_for_string_index(at) as f32
+    };
+    let letters = text.grapheme_indices(true);
+    letters
+        .filter(|(_, letter)| *letter != "\u{200f}")
+        .map(|(at, letter)| (caret(at + letter.len()), caret(at)))
+        .collect()
+}
+
+#[cfg(target_os = "macos")]
+fn core_text_line(text: &str) -> core_text::line::CTLine {
+    use core_foundation::{attributed_string::*, base::*, string::CFString};
+    system(); // Registers the bundled fonts.
+    let font = core_text::font::new_from_name(crate::fonts::SANS[0], 14.).unwrap();
+    let mut string = CFMutableAttributedString::new();
+    string.replace_str(&CFString::new(text), CFRange::init(0, 0));
+    let all = CFRange::init(0, string.char_len());
+    // SAFETY: the name is a constant of Core Text, and its value is a font.
+    unsafe {
+        string.set_attribute(
+            all,
+            core_text::string_attributes::kCTFontAttributeName,
+            &font,
+        )
+    };
+    core_text::line::CTLine::new_with_attributed_string(string.as_concrete_TypeRef())
+}
+
+/// TEMPORARY: what Core Text says, also when the test passes.
+#[cfg(target_os = "macos")]
+fn print_core_text(text: &str) {
+    use core_foundation::base::{CFRange, TCFType};
+    use core_graphics::geometry::CGSize;
+    use std::io::Write;
+    unsafe extern "C" {
+        fn CTRunGetAdvances(run: core_text::run::CTRunRef, range: CFRange, buffer: *mut CGSize);
+    }
+    let line = core_text_line(text);
+    let ours = lay_out(text, None);
+    let mut out = format!(
+        "RTLDIAG {text:?} width {} ours {}\n",
+        line.get_typographic_bounds().width,
+        ours.unwrapped_layout.width
+    );
+    for run in line.glyph_runs().iter() {
+        let count = run.glyph_count();
+        let mut advances = vec![CGSize::new(0., 0.); count as usize];
+        unsafe {
+            let run = run.as_concrete_TypeRef();
+            CTRunGetAdvances(run, CFRange::init(0, count), advances.as_mut_ptr());
+        }
+        let attributes = run.attributes().unwrap();
+        // SAFETY: the name is a constant of Core Text.
+        let font = unsafe { attributes.get(core_text::string_attributes::kCTFontAttributeName) };
+        let font = font.downcast::<core_text::font::CTFont>().unwrap();
+        out += &format!("RTLDIAG  run {}\n", font.postscript_name());
+        for (i, advance) in advances.iter().enumerate() {
+            out += &format!(
+                "RTLDIAG   utf16 {} glyph {} x {:.3} advance {:.3}\n",
+                run.string_indices()[i],
+                run.glyphs()[i],
+                run.positions()[i].x,
+                advance.width
+            );
+        }
+    }
+    for (at, letter) in text.grapheme_indices(true) {
+        let caret = |at: usize| {
+            line.get_string_offset_for_string_index(text[..at].encode_utf16().count() as isize)
+        };
+        out += &format!(
+            "RTLDIAG  {letter:?} Core Text {:.3}..{:.3} ours {:?}\n",
+            caret(at + letter.len()),
+            caret(at),
+            ours.bidi_spans(&(at..at + letter.len()))
+        );
+    }
+    // Not captured by the test harness.
+    std::io::stderr().write_all(out.as_bytes()).unwrap();
+}
+
+fn sides(line: &WrappedLine, at: usize, len: usize) -> (f32, f32) {
+    let spans = line.bidi_spans(&(at..at + len)).unwrap();
+    let span = spans[0].1.clone();
+    (f32::from(span.start), f32::from(span.end))
+}
+
 /// Vowel marks and a direction mark take no room from the letters beside them.
 #[test]
 fn marks_stay_at_their_letters() {
+    #[cfg(target_os = "macos")]
+    for text in ["كَتَبَ بِنْتٌ", "كتب بنت", "שָׁלַח בַּיִת", "שלח בית"]
+    {
+        print_core_text(text);
+    }
     for (text, plain) in [
         ("שָׁלַח בַּיִת", "שלח בית"),
         ("כִּי א\u{200f} ב", "כי א ב"),
         ("كَتَبَ بِنْتٌ", "كتب بنت"),
     ] {
-        let (line, bare) = (lay_out(text, None), lay_out(plain, None));
-        let sides = |line: &WrappedLine, at: usize, len: usize| {
-            let spans = line.bidi_spans(&(at..at + len)).unwrap();
-            let span = spans[0].1.clone();
-            (f32::from(span.start), f32::from(span.end))
-        };
+        let line = lay_out(text, None);
+        let places = places(text, plain);
+        assert_eq!(places.len(), plain.chars().count());
         let letters = text
             .grapheme_indices(true)
             .filter(|(_, l)| *l != "\u{200f}");
-        for ((at, letter), (place, c)) in letters.zip(plain.char_indices()) {
+        for (((at, letter), c), wanted) in letters.zip(plain.chars()).zip(places) {
             assert!(letter.starts_with(c));
             let found = sides(&line, at, letter.len());
-            let wanted = sides(&bare, place, c.len_utf8());
             let far = (found.0 - wanted.0).abs().max((found.1 - wanted.1).abs());
             assert!(
                 far < 0.5,

@@ -179,7 +179,10 @@ fn agy(call: &Value) -> Option<Patch> {
 
 #[cfg(test)]
 mod tests {
-    use super::{super::Event, *};
+    use super::{
+        super::{Batch, Event},
+        *,
+    };
     use serde_json::json;
 
     fn lines(found: Option<Patch>) -> Vec<String> {
@@ -290,3 +293,8 @@ mod tests {
         assert_eq!(std::array::from_fn(shown), wanted);
     }
 }
+        // Without their results nothing tells what the calls did.
+        let (next, mut end) = (json!({"type":"PLANNER_RESPONSE"}), Batch::default());
+        calls.read(&next, 0, "/", &mut end);
+        assert_eq!(end.1.len(), ids.len());
+        assert!(end.1.iter().all(|(_, detail)| detail.lost));

@@ -65,6 +65,8 @@ pub struct Detail {
     pub failed: bool,
     /// It failed because the user did not allow it.
     declined: bool,
+    /// It is over, but nothing tells how it ended.
+    pub lost: bool,
     /// Claude Code itself turned the call down.
     pub refused: bool,
     change: Option<Box<Change>>,
@@ -171,6 +173,7 @@ impl Detail {
     pub fn merge(&mut self, next: Self, tasks: &mut Tasks) {
         self.failed |= next.failed;
         self.declined |= next.declined;
+        self.lost |= next.lost;
         if self.failed {
             self.change = None;
         } else if let Some(result) = next.outcome {
@@ -234,6 +237,14 @@ impl Detail {
         Self {
             failed: true,
             error: clip(reason, PART),
+            ..Self::default()
+        }
+    }
+
+    /// The call is over without a result.
+    pub fn lost() -> Self {
+        Self {
+            lost: true,
             ..Self::default()
         }
     }

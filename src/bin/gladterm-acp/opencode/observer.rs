@@ -80,6 +80,8 @@ const EVENTS: &[&str] = &[
     "session.shell.started",
     "session.shell.ended",
     "session.usage.updated",
+    "session.agent.selected",
+    "session.model.selected",
     "session.retry.scheduled",
     "session.compaction.ended",
     "session.revert.staged",
@@ -156,6 +158,9 @@ struct Message {
     model: Option<Model>,
     tokens: Option<Tokens>,
     error: Option<Fault>,
+    /// The agent or the model before a switch.
+    #[serde(default)]
+    previous: Value,
     outcome: Option<String>,
     status: Option<String>,
     command: Option<String>,
@@ -931,6 +936,14 @@ impl Observer {
             }
             "session.retry.scheduled" => view.fault(&data["error"], log)?,
             "session.compaction.ended" => log.append(Event::Compacted)?,
+            "session.agent.selected" => {
+                let agent = word("agent");
+                log.append(Event::Note(text::agent(data["previous"].as_str(), agent)))?;
+            }
+            "session.model.selected" => {
+                let model = data["model"]["id"].as_str().unwrap_or_default();
+                log.append(Event::Note(text::model(model)))?;
+            }
             "session.step.started" => {
                 let mut status = view.status.clone();
                 if let Ok(model) = Model::deserialize(&data["model"]) {
@@ -1312,6 +1325,14 @@ impl View {
                 let task = text::task(&message.description, &message.metadata);
                 records.push(Event::Note(task));
             }
+            "agent-switched" => {
+                let agent = message.agent.unwrap_or_default();
+                records.push(Event::Note(text::agent(message.previous.as_str(), &agent)));
+            }
+            "model-switched" => {
+                let model = message.model.map(|model| model.id).unwrap_or_default();
+                records.push(Event::Note(text::model(&model)));
+            }
             "compaction" if message.status.as_deref() == Some("completed") => {
                 records.push(Event::Compacted);
             }
@@ -1643,6 +1664,35 @@ mod tests {
         let part = json!({"type": "tool", "id": "c1", "name": "shell", "state": state});
         let tool = view("ses_a").call(Part::deserialize(part).unwrap());
         assert_eq!((tool.status.as_str(), tool.error.as_str()), ("failed", ""));
+    }
+
+    #[tokio::test]
+    async fn a_switch_to_another_agent_or_model_has_a_line() {
+        let agent = json!({"agent": "plan", "previous": "build"});
+        let model = json!({"model": {"id": "large", "providerID": "a"}, "previous": {"id": "b"}});
+        let lines = [
+            "Switched agent from build to plan",
+            "Switched model to large",
+        ];
+        let rows = recorded(&[
+            ("session.agent.selected", agent.clone()),
+            ("session.model.selected", model.clone()),
+        ])
+        .await;
+        let note = |line: &str| json!({"event": "note", "data": line});
+        assert_eq!(rows, lines.map(note));
+        let message = |mut data: Value, kind: &str| {
+            data["id"] = kind.into();
+            data["type"] = kind.into();
+            data
+        };
+        let page = [
+            message(model, "model-switched"),
+            message(agent, "agent-switched"),
+        ];
+        let page = Page::deserialize(json!({"cursor": {}, "data": page})).unwrap();
+        let records = history(&mut view("ses_a"), page, None);
+        assert_eq!(records, lines.map(|line| Event::Note(line.into())));
     }
 
     #[tokio::test]

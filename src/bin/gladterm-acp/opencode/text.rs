@@ -103,6 +103,17 @@ pub fn files(mut text: String, files: &[File]) -> String {
     text
 }
 
+/// The line that the TUI shows for another agent,
+pub fn agent(previous: Option<&str>, agent: &str) -> String {
+    let from = previous.map_or_else(String::new, |old| format!(" from {old}"));
+    clip(&format!("Switched agent{from} to {agent}"), LINE)
+}
+
+/// and for another model.
+pub fn model(model: &str) -> String {
+    clip(&format!("Switched model to {model}"), LINE)
+}
+
 /// The line that the TUI shows when work in the background ends.
 pub fn task(description: &str, metadata: &Value) -> String {
     let who = match metadata["source"].as_str() {

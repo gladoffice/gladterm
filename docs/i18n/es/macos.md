@@ -150,6 +150,7 @@ Para actualizar, sal de GladTerm y sustituye la aplicación en **Aplicaciones**.
 ```bash
 sudo rm /usr/local/bin/gladterm
 rm -r ~/.config/gladterm ~/.local/state/gladterm
+rm -f ~/Library/Preferences/dev.gladterm.desktop.plist
 ```
 
 Con Homebrew, ejecuta en su lugar `brew uninstall --cask gladterm`. Añade `--zap` para eliminar también los ajustes y el estado guardado.

@@ -150,6 +150,7 @@ To update, quit GladTerm and replace the application in **Applications**. Finder
 ```bash
 sudo rm /usr/local/bin/gladterm
 rm -r ~/.config/gladterm ~/.local/state/gladterm
+rm -f ~/Library/Preferences/dev.gladterm.desktop.plist
 ```
 
 With Homebrew, run `brew uninstall --cask gladterm` instead. Add `--zap` to delete the settings and saved state too.

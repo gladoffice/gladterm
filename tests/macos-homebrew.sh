@@ -212,6 +212,11 @@ brew uninstall --cask gladterm
 [[ ! -e /Applications/GladTerm.app && -e ~/.config/gladterm/kept ]]
 hash -r
 if command -v gladterm; then exit 1; fi
+# With --zap it also deletes what macOS and GladTerm saved.
+preferences=~/Library/Preferences/dev.gladterm.desktop.plist
+touch "$preferences"
+brew uninstall --cask --zap --force "$name"
+[[ ! -e ~/.config/gladterm && ! -e $preferences ]]
 brew untap gladterm-test/tap
 if ((failed)); then exit 1; fi
 echo 'The disk image and the Cask passed style, audit, livecheck, installation, update and removal.'

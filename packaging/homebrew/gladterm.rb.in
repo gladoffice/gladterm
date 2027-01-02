@@ -16,6 +16,7 @@ cask "gladterm" do
     zap trash: [
       "~/.config/gladterm",
       "~/.local/state/gladterm",
+      "~/Library/Preferences/dev.gladterm.desktop.plist",
       "~/Library/Saved Application State/dev.gladterm.desktop.savedState",
     ]
   end

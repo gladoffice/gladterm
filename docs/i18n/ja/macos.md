@@ -150,6 +150,7 @@ gladterm stop
 ```bash
 sudo rm /usr/local/bin/gladterm
 rm -r ~/.config/gladterm ~/.local/state/gladterm
+rm -f ~/Library/Preferences/dev.gladterm.desktop.plist
 ```
 
 Homebrewの場合は、代わりに`brew uninstall --cask gladterm`を実行してください。設定と保存済みの状態も削除するには`--zap`を追加します。

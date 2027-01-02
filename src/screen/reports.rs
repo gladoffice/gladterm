@@ -23,18 +23,15 @@ pub(super) fn clean(s: &str) -> bool {
     !s.chars().any(unsafe_char)
 }
 
-fn decode(value: &str, limit: usize) -> Option<String> {
-    if value.len() > limit.div_ceil(3) * 4 {
-        return None;
-    }
+/// A text of a report. It only labels the state, which counts without it too.
+fn decode(value: &str, limit: usize) -> String {
     let bytes = BASE64_STANDARD
         .decode(value)
         .or_else(|_| BASE64_STANDARD_NO_PAD.decode(value))
-        .ok()?;
-    if bytes.len() > limit {
-        return None;
-    }
-    String::from_utf8(bytes).ok().filter(|s| clean(s))
+        .unwrap_or_default();
+    let mut text = super::notices::line(&bytes);
+    text.truncate(text.floor_char_boundary(limit));
+    text
 }
 
 fn segment(s: &str) -> bool {
@@ -135,8 +132,8 @@ impl Reports {
         {
             return None;
         }
-        let title = decode(get("title").unwrap_or(""), 192)?;
-        let msg = decode(get("msg").unwrap_or(""), 2048)?;
+        let title = decode(get("title").unwrap_or(""), 192);
+        let msg = decode(get("msg").unwrap_or(""), 2048);
         let state = match get("state")? {
             "clear" => {
                 self.records.retain(|(key, _, _)| !beneath(key, id));

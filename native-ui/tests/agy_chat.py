@@ -146,7 +146,9 @@ def submit(message):
         return report("working")
     if message == "plan":
         return request("Approve plan")
-    report("done")
+    # The label is the start of the answer. This one has an invisible joiner.
+    label = base64.b64encode("Done \U0001f469\u200d\U0001f4bb".encode()).decode()
+    report("done:msg=" + label)
 
 
 def draw(*_):

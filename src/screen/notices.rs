@@ -102,7 +102,7 @@ fn closed(id: &str) -> String {
 }
 
 /// One line without controls and invisible characters that change the order.
-fn line(bytes: &[u8]) -> String {
+pub(super) fn line(bytes: &[u8]) -> String {
     let text = String::from_utf8_lossy(bytes);
     let clean: String = text
         .chars()

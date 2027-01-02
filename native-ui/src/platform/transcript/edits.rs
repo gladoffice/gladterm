@@ -26,16 +26,22 @@ impl Origin {
     }
 }
 
-/// The changes of these calls of one conversation, in the same order. A program
-/// can report the end of a call before its history has it, so look again.
+/// The changes of these calls of one conversation, in the same order.
 pub(crate) async fn read(origin: Option<Origin>, session: &str, ids: &[String]) -> Vec<Found> {
-    let mut found = look(origin, session, ids);
+    settled(|| look(origin, session, ids)).await
+}
+
+/// A program can report the end of a call before its history has it, so look
+/// again for about a second.
+async fn settled(look: impl Fn() -> Vec<Found>) -> Vec<Found> {
+    let late = |found: &Found| matches!(found, Err(MISSING | patch::CUT_SHORT));
+    let mut found = look();
     for _ in 0..5 {
-        if !found.iter().any(|found| matches!(found, Err(MISSING))) {
+        if !found.iter().any(late) {
             break;
         }
         async_io::Timer::after(Duration::from_millis(200)).await;
-        found = look(origin, session, ids);
+        found = look();
     }
     found
 }
@@ -46,8 +52,7 @@ fn look(origin: Option<Origin>, session: &str, ids: &[String]) -> Vec<Found> {
         Harness::Codex => codex(&history::codex_log(session)?, ids),
         Harness::OpenCode => {
             let calls = history::opencode_calls(session, ids)?.into_iter();
-            let read = |call: Value| opencode(&call["state"]).ok_or(patch::UNKNOWN);
-            Some(calls.map(|call| call.map_or(Err(MISSING), read)).collect())
+            Some(calls.map(opencode_call).collect())
         }
         Harness::Agy => {
             let agy = Agy::locate(group, Phase::Unknown).filter(|agy| agy.id() == Some(session))?;
@@ -86,7 +91,9 @@ fn search(
 fn codex(log: &Path, ids: &[String]) -> Option<Vec<Found>> {
     search(log, "\"FileChange\"", ids, |row, _| {
         let item = &row["payload"]["item"];
-        let id = item["id"].as_str().filter(|_| item["type"] == "FileChange");
+        // The row of its end can follow later.
+        let over = item["type"] == "FileChange" && item["status"] != "inProgress";
+        let id = item["id"].as_str().filter(|_| over);
         id.map(|id| (id.to_owned(), file_changes(item)))
             .into_iter()
             .collect()
@@ -114,6 +121,14 @@ fn file_changes(item: &Value) -> Option<Patch> {
         lines.extend(text.lines().map(|line| format!("{sign}{line}")));
     }
     Some(Patch::new(lines))
+}
+
+fn opencode_call(call: Option<Value>) -> Found {
+    let state = &call.ok_or(MISSING)?["state"];
+    if !matches!(state["status"].as_str(), Some("completed" | "error")) {
+        return Err(MISSING);
+    }
+    opencode(state).ok_or(patch::UNKNOWN)
 }
 
 fn opencode(state: &Value) -> Option<Patch> {
@@ -227,6 +242,36 @@ mod tests {
     }
 
     #[test]
+    fn a_row_that_comes_late_is_found() {
+        use std::{cell::Cell, io::Write};
+        let folder = tempfile::tempdir().unwrap();
+        let log = folder.path().join("rollout.jsonl");
+        let row = |status: &str| {
+            let item = json!({"type":"FileChange","id":"a","status":status,
+                "changes":{"/a":{"type":"add","content":"x\n"}}});
+            json!({"payload":{"item":item}}).to_string() + "\n"
+        };
+        // More than one look reads, with the start of the call before or after.
+        let much = format!("{{\"a\":\"{}\"}}\n", "x".repeat(1 << 20)).repeat(5);
+        for before in [row("inProgress") + &much, much.clone() + &row("inProgress")] {
+            std::fs::write(&log, before).unwrap();
+            let looks = Cell::new(0);
+            let found = async_io::block_on(settled(|| {
+                looks.set(looks.get() + 1);
+                if looks.get() == 3 {
+                    let mut file = std::fs::File::options().append(true).open(&log).unwrap();
+                    file.write_all(row("completed").as_bytes()).unwrap();
+                }
+                codex(&log, &["a".into()]).unwrap()
+            }));
+            assert_eq!(looks.get(), 3);
+            assert_eq!(found[0].as_ref().ok().unwrap().lines, ["+x"]);
+        }
+        let running = Some(json!({"state":{"status":"running"}}));
+        assert_eq!(opencode_call(running).err(), Some(MISSING));
+    }
+
+    #[test]
     fn opencode_keeps_a_patch_or_the_text_of_a_new_file() {
         // As OpenCode 2.6.6 wrote them.
         let text = "Index: b.txt\n=====\n--- b.txt\n+++ b.txt\n@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n";
@@ -276,6 +321,11 @@ mod tests {
                 _ => None,
             })
             .collect();
+        // Without their results nothing tells what the calls did.
+        let (next, mut end) = (json!({"type":"PLANNER_RESPONSE"}), Batch::default());
+        calls.read(&next, 0, "/", &mut end);
+        assert_eq!(end.1.len(), ids.len());
+        assert!(end.1.iter().all(|(_, detail)| detail.lost));
         ids.push("3-0".into());
         let found = agy_calls(&log, &ids).unwrap();
         let shown = |i: usize| match &found[i] {
@@ -293,8 +343,3 @@ mod tests {
         assert_eq!(std::array::from_fn(shown), wanted);
     }
 }
-        // Without their results nothing tells what the calls did.
-        let (next, mut end) = (json!({"type":"PLANNER_RESPONSE"}), Batch::default());
-        calls.read(&next, 0, "/", &mut end);
-        assert_eq!(end.1.len(), ids.len());
-        assert!(end.1.iter().all(|(_, detail)| detail.lost));

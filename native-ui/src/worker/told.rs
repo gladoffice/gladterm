@@ -37,6 +37,15 @@ pub(crate) struct Row {
     pub back: Option<u64>,
 }
 
+impl Row {
+    /// The pictures of a message that a hook reports.
+    fn pictures(&mut self) -> Vec<Picture> {
+        let message = |(event, _): &&mut (Event, _)| matches!(event, Event::Submitted { .. });
+        let shown = self.shown.iter_mut().find(message);
+        shown.map_or_else(Vec::new, |(_, detail)| std::mem::take(&mut detail.pictures))
+    }
+}
+
 /// The messages of a conversation. Each row names the one before it, so one that
 /// follows an earlier row shows that the user went back. Nothing tells this before
 /// the next message, or if the user went back to the very start.
@@ -100,6 +109,8 @@ struct Written {
     /// Where Claude took it from the queue.
     read: Option<u64>,
     typed: Typed,
+    /// Until the message is known.
+    pictures: Vec<Picture>,
     prompt: Option<usize>,
 }
 
@@ -250,7 +261,7 @@ impl Script {
         passed && !(self.written.iter()).any(|row| row.prompt.is_none() && row.place.start >= at)
     }
 
-    fn add(&mut self, typed: Typed, place: Range<u64>) {
+    fn add(&mut self, typed: Typed, pictures: Vec<Picture>, place: Range<u64>) {
         let waits =
             |row: &&mut Written| row.typed.check == typed.check && row.typed.step == Step::Queued;
         let queued = self.written.iter_mut().find(waits);
@@ -258,12 +269,14 @@ impl Script {
             (Step::Read | Step::Withdrawn, Some(row)) => {
                 row.typed.step = typed.step;
                 row.read = (typed.step == Step::Read).then_some(place.end);
+                row.pictures = pictures;
             }
             (Step::Withdrawn, None) => {}
             _ => self.written.push(Written {
                 place,
                 read: None,
                 typed,
+                pictures,
                 prompt: None,
             }),
         }
@@ -337,34 +350,16 @@ impl EventLog {
                 if row.unreported {
                     self.script.ran(&typed.text);
                 } else {
-                    self.script.add(typed, row.place.clone());
+                    let pictures = row.pictures();
+                    self.script.add(typed, pictures, row.place.clone());
                 }
             }
             self.settle();
             if let Some(from) = row.back {
                 self.go_back(from, row.place.end);
             }
-            if !past {
-                self.add_pictures(&row);
-            }
             self.show(row, past);
             self.trim();
-        }
-    }
-
-    /// The pictures of a message whose hook ran.
-    fn add_pictures(&mut self, row: &Row) {
-        let end = row.place.end;
-        let own = |row: &&Written| row.place.end == end || row.read == Some(end);
-        let written = self.script.written.iter().find(own);
-        let Some(prompt) = written.and_then(|row| row.prompt) else {
-            return;
-        };
-        for (event, detail) in &row.shown {
-            if matches!(event, Event::Submitted { .. }) && !detail.pictures.is_empty() {
-                let pictures = detail.pictures.as_slice().into();
-                self.pictures.insert(format!("user-{prompt}"), pictures);
-            }
         }
     }
 
@@ -395,6 +390,17 @@ impl EventLog {
             self.script.places.insert(i, end);
             for (_, place) in self.script.places.range_mut(i..) {
                 *place = end.max(*place);
+            }
+        }
+        for row in &mut self.script.written {
+            let Some(prompt) = row.prompt.filter(|_| !row.pictures.is_empty()) else {
+                continue;
+            };
+            let pictures = std::mem::take(&mut row.pictures);
+            let shown = |e: &Entry| matches!(e, Entry::User(n, _) if *n == prompt);
+            if self.entries.iter().any(shown) {
+                self.pictures
+                    .insert(format!("user-{prompt}"), pictures.into());
             }
         }
     }
@@ -850,6 +856,25 @@ mod tests {
             assert_eq!(shown(&mut reader), ["[Image #9]"]);
             assert_eq!(reader.shown["user-0"].len(), 1);
         }
+    }
+
+    #[test]
+    fn a_picture_can_come_before_the_event_of_its_message() {
+        let mut log = Growing::new("s");
+        let mut rows = vec![submit("one", 0)];
+        log.add(typed("one", "typed"));
+        let mut reader = chat(rows.clone(), &mut log);
+        let mut row = typed("", "typed");
+        row["message"]["content"] = json!([{"type":"text","text":"[Image #1] look"},
+            {"type":"image","source":{"data":"AA=="}}]);
+        row["imagePasteIds"] = json!([1]);
+        let at = log.add(row);
+        tell(&mut reader, &mut log);
+        rows.push(submit("[Image #1] look", at));
+        reader.consume(rows.split_off(1)).unwrap();
+        reader.tell(Told::default());
+        assert_eq!(shown(&mut reader), ["one", "[Image #1] look"]);
+        assert_eq!(reader.shown["user-1"].len(), 1);
     }
 
     #[test]

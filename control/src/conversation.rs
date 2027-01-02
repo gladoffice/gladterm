@@ -10,6 +10,9 @@ use std::{
 /// The file next to the event log with what the agent waits for right now.
 pub const REQUESTS: &str = "requests.json";
 
+/// The names of the Antigravity program.
+pub const ANTIGRAVITY: [&str; 3] = ["agy", "antigravity", "antigravity-cli"];
+
 /// A small file next to the event log of one launch. It holds no messages.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Note {

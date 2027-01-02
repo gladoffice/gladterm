@@ -7,7 +7,7 @@ use super::{
     process::{Processes, arguments},
     transcript::Claude,
 };
-use gladterm_control::{Conversation, Note};
+use gladterm_control::{ANTIGRAVITY, Conversation, Note};
 #[cfg(test)]
 use std::fs;
 use std::{
@@ -53,13 +53,15 @@ fn scan(
         let mine = all.own(pid);
         visible |= mine;
         let found = shows(all, pid, conversation).and_then(|found| {
-            if found != Running::No || !mine {
+            let agent = conversation.agent.as_str();
+            // Only Antigravity can prove that its arguments are out of date.
+            if !mine || found != Running::No && agent != "agy" {
                 return Ok(found);
             }
-            match conversation.agent.as_str() {
+            match agent {
                 "claude" => claude(all, pid, conversation, registered),
                 "codex" => codex.look(all, pid, conversation),
-                "agy" => agy(all, pid, conversation),
+                "agy" => agy(all, pid, conversation, found),
                 "program" if !reported.contains(&pid) => program(all, pid, conversation),
                 _ => match conversation.acp() {
                     Some(agent) => acp(all, pid, agent, conversation),
@@ -114,34 +116,57 @@ fn claude(
 
 /// Antigravity locks the conversation it shows. One that is open in two
 /// terminals is locked only by the first, and the other keeps its database open.
+/// After a switch the arguments still name the old one (`named`), so they count
+/// only without a lock.
 #[cfg(target_os = "linux")]
-fn agy(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result<Running> {
-    if all.name(pid)? != "agy" && !runs(&all.command(pid)?, b"agy") {
-        return Ok(Running::No);
+fn agy(
+    all: &Processes,
+    pid: u32,
+    conversation: &Conversation,
+    named: Running,
+) -> io::Result<Running> {
+    if !ANTIGRAVITY.contains(&all.name(pid)?.as_str()) && !is_agy(&all.command(pid)?) {
+        return Ok(named);
     }
-    let locks = all.locked(pid, |path| locked_id(path).is_some())?;
+    let locks = match all.locked(pid, |path| locked_id(path).is_some()) {
+        Err(_) if named != Running::No => return Ok(named),
+        locks => locks?,
+    };
     if locks
         .iter()
         .any(|lock| locked_id(lock) == Some(&conversation.id))
     {
         return Ok(Running::Elsewhere);
     }
+    if !locks.is_empty() {
+        return Ok(Running::No);
+    }
+    if named != Running::No {
+        return Ok(named);
+    }
     let database = format!("conversations/{}.db", conversation.id);
-    let open = || Ok::<_, io::Error>(all.files(pid)?.iter().any(|path| path.ends_with(&database)));
-    Ok(if locks.is_empty() && open()? {
-        Running::Unknown
-    } else {
-        Running::No
-    })
+    let open = all.files(pid)?.iter().any(|path| path.ends_with(&database));
+    Ok(if open { Running::Unknown } else { Running::No })
 }
 
 /// Other systems do not tell who holds a lock.
 #[cfg(not(target_os = "linux"))]
-fn agy(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result<Running> {
-    if !runs(&all.command(pid)?, b"agy") {
-        return Ok(Running::No);
+fn agy(
+    all: &Processes,
+    pid: u32,
+    conversation: &Conversation,
+    named: Running,
+) -> io::Result<Running> {
+    if named != Running::No || !is_agy(&all.command(pid)?) {
+        return Ok(named);
     }
     same_folder(all, pid, conversation)
+}
+
+fn is_agy(command: &[u8]) -> bool {
+    ANTIGRAVITY
+        .iter()
+        .any(|name| runs(command, name.as_bytes()))
 }
 
 /// A program can switch to another conversation than its arguments name.
@@ -536,45 +561,89 @@ fn only_a_program_that_continues_the_conversation_counts() {
     assert!(!repeats(b"pi\0--session\0A B\0", &argv));
 }
 
+/// A process of Antigravity with these arguments.
+#[cfg(all(test, target_os = "linux"))]
+struct Antigravity(tempfile::TempDir);
+
+#[cfg(all(test, target_os = "linux"))]
+impl Antigravity {
+    const IDS: [&str; 2] = [
+        "0c1d2e3f-0000-4000-8000-000000000001",
+        "0c1d2e3f-0000-4000-8000-000000000002",
+    ];
+
+    fn new(program: &str, arguments: &str) -> Self {
+        let proc = tempfile::tempdir().unwrap();
+        let folder = proc.path().join("7");
+        for dir in ["fd", "fdinfo"] {
+            fs::create_dir_all(folder.join(dir)).unwrap();
+        }
+        fs::write(folder.join("comm"), format!("{program}\n")).unwrap();
+        fs::write(folder.join("cmdline"), format!("{program}\0{arguments}")).unwrap();
+        std::os::unix::fs::symlink("/work", folder.join("cwd")).unwrap();
+        Self(proc)
+    }
+
+    fn open(&self, file: u32, path: String, info: &str) {
+        let folder = self.0.path().join("7");
+        let link = folder.join(format!("fd/{file}"));
+        let _ = fs::remove_file(&link);
+        std::os::unix::fs::symlink(path, link).unwrap();
+        fs::write(folder.join(format!("fdinfo/{file}")), info).unwrap();
+    }
+
+    fn lock(&self, id: &str) {
+        let info = "lock:\t1: FLOCK  ADVISORY  WRITE 7 00:2d:815 0 EOF\n";
+        self.open(4, format!("/data/presence/{id}.lock"), info);
+    }
+
+    /// Whether the first conversation runs.
+    fn running(&self) -> Running {
+        let conversation = Conversation {
+            agent: "agy".into(),
+            entry: String::new(),
+            unasked: false,
+            id: Self::IDS[0].into(),
+            argv: vec![],
+            directory: "/work".into(),
+            launcher: false,
+        };
+        let all = Processes::in_folder(self.0.path());
+        scan(&all, &conversation, &[], &|_| None)
+    }
+}
+
 #[cfg(all(test, target_os = "linux"))]
 #[test]
 fn an_antigravity_tells_by_its_lock_what_it_shows() {
-    use std::os::unix::fs::symlink;
-    let ids = [1, 2].map(|n| format!("0c1d2e3f-0000-4000-8000-00000000000{n}"));
-    let conversation = Conversation {
-        agent: "agy".into(),
-        entry: String::new(),
-        unasked: false,
-        id: ids[0].clone(),
-        argv: vec![],
-        directory: "/work".into(),
-        launcher: false,
-    };
-    let proc = tempfile::tempdir().unwrap();
-    let folder = proc.path().join("7");
-    for dir in ["fd", "fdinfo"] {
-        fs::create_dir_all(folder.join(dir)).unwrap();
+    let [first, second] = Antigravity::IDS;
+    for program in ["agy", "antigravity", "antigravity-cli"] {
+        let agy = Antigravity::new(program, "");
+        // It shows only the welcome, also in the same folder.
+        assert_eq!(agy.running(), Running::No);
+        agy.open(3, format!("/data/conversations/{first}.db"), "");
+        assert_eq!(agy.running(), Running::Unknown, "{program}");
+        agy.lock(second);
+        assert_eq!(agy.running(), Running::No);
+        agy.lock(first);
+        assert_eq!(agy.running(), Running::Elsewhere, "{program}");
     }
-    fs::write(folder.join("comm"), "agy\n").unwrap();
-    fs::write(folder.join("cmdline"), "agy\0").unwrap();
-    symlink("/work", folder.join("cwd")).unwrap();
-    let running = || {
-        let all = Processes::in_folder(proc.path());
-        scan(&all, &conversation, &[], &|_| None)
-    };
-    // It shows only the welcome, also in the same folder.
-    assert_eq!(running(), Running::No);
-    let database = format!("/data/conversations/{}.db", ids[0]);
-    symlink(database, folder.join("fd/3")).unwrap();
-    fs::write(folder.join("fdinfo/3"), "").unwrap();
-    assert_eq!(running(), Running::Unknown);
-    for (id, expected) in [(&ids[1], Running::No), (&ids[0], Running::Elsewhere)] {
-        let _ = fs::remove_file(folder.join("fd/4"));
-        symlink(format!("/data/presence/{id}.lock"), folder.join("fd/4")).unwrap();
-        let lock = "lock:\t1: FLOCK  ADVISORY  WRITE 7 00:2d:815 0 EOF\n";
-        fs::write(folder.join("fdinfo/4"), lock).unwrap();
-        assert_eq!(running(), expected);
-    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn the_lock_of_an_antigravity_counts_more_than_its_arguments() {
+    let [first, second] = Antigravity::IDS;
+    let agy = Antigravity::new("agy", &format!("--conversation\0{first}\0"));
+    // It starts, or another terminal holds the lock.
+    assert_eq!(agy.running(), Running::Elsewhere);
+    agy.lock(second);
+    assert_eq!(agy.running(), Running::No);
+    agy.lock(first);
+    assert_eq!(agy.running(), Running::Elsewhere);
+    // Nobody can read its files.
+    fs::remove_dir_all(agy.0.path().join("7/fd")).unwrap();
+    assert_eq!(agy.running(), Running::Elsewhere);
 }
 
 #[cfg(all(test, target_os = "linux"))]

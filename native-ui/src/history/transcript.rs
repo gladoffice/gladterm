@@ -85,6 +85,32 @@ impl Held {
     }
 }
 
+fn saved_as(homes: Homes, agent: Agent, id: &str) -> Option<Source> {
+    let never = AtomicBool::new(false);
+    sources(&homes.only(agent), &never, &mut Report::default())
+        .into_iter()
+        .find(|source| match agent {
+            Agent::Codex => {
+                source.name().ends_with(id)
+                    && source
+                        .open()
+                        .and_then(|mut log| codex_header(&mut log))
+                        .is_ok_and(|header| header["id"] == id)
+            }
+            _ => source.name() == id,
+        })
+}
+
+/// The file in which Codex saves this conversation.
+pub fn codex_log(id: &str) -> Option<PathBuf> {
+    let source = saved_as(Homes::new(), Agent::Codex, id)?;
+    // Codex unpacks an old one beside it before it writes more.
+    Some(match source.path() {
+        path if source.packed() => path.with_extension(""),
+        path => path,
+    })
+}
+
 impl Transcript {
     pub fn find(held: Held) -> Self {
         Self::find_in(held, Homes::new())
@@ -96,21 +122,7 @@ impl Transcript {
         }
         let id = held.session.as_str();
         let agent = held.native.filter(|_| !id.is_empty());
-        let saved = agent.and_then(|agent| {
-            let never = AtomicBool::new(false);
-            sources(&homes.only(agent), &never, &mut Report::default())
-                .into_iter()
-                .find(|source| match agent {
-                    Agent::Codex => {
-                        source.name().ends_with(id)
-                            && source
-                                .open()
-                                .and_then(|mut log| codex_header(&mut log))
-                                .is_ok_and(|header| header["id"] == id)
-                    }
-                    _ => source.name() == id,
-                })
-        });
+        let saved = agent.and_then(|agent| saved_as(homes, agent, id));
         saved.map_or_else(|| Self::Held(held.into()), Self::Saved)
     }
 

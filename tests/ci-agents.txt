@@ -5,6 +5,7 @@
 8 native-ui/tests/run.sh native-ui/tests/codex_chat.py target/agents/codex --no-color
 7 native-ui/tests/run.sh native-ui/tests/inline_codex.py target/agents/codex
 7 native-ui/tests/run.sh native-ui/tests/inline_codex.py target/agents/codex --yolo
+14 native-ui/tests/run.sh native-ui/tests/typed_codex.py target/agents/codex
 5 native-ui/tests/run.sh native-ui/tests/managed_shell.py codex target/agents/codex
 3 native-ui/tests/run.sh native-ui/tests/managed_shell.py codex target/agents/codex --approval
 52 native-ui/tests/run.sh native-ui/tests/agent_replay.py codex target/agents/codex

@@ -312,27 +312,27 @@ impl Views {
     }
 
     /// Play the video that the user pressed in Chat when it is drawn first.
-    pub(super) fn play_clicked(&mut self, w: &Window, cx: &mut Context<Self>) {
-        let loading = matches!(self.page, None | Some(super::Load::Pending { .. }));
-        if loading || !self.picture_ready() {
+    pub(super) fn play_clicked(&self, w: &Window, cx: &mut Context<Self>) {
+        if self.documents.plays.is_none() {
             return;
         }
-        let here = w.is_window_active() && self.editor_focus.is_focused(w);
-        let click = self.documents.plays.take();
-        if click.is_some_and(|click| plays(click.elapsed(), here)) && self.track().is_some() {
-            // Starting changes other Editors, which can be drawn already. A key that
-            // was waiting for this drawing can lead elsewhere before.
-            let document = self.editor_focus.clone();
-            cx.defer_in(w, move |views, w, cx| {
-                if views.check_shown(&document).is_ok()
-                    && document.is_focused(w)
-                    && views.set_preview(true, cx).is_ok()
-                    && views.viewport.player.playing.is_none()
-                {
-                    views.start_sound(cx);
-                }
-            });
-        }
+        // Starting changes other Editors, which can be drawn already. A key that was
+        // waiting for this drawing comes before and can use up the click.
+        cx.defer_in(w, |views, w, cx| {
+            let loading = matches!(views.page, None | Some(super::Load::Pending { .. }));
+            if loading || !views.picture_ready() {
+                return;
+            }
+            let here = w.is_window_active() && views.editor_focus.is_focused(w);
+            let click = views.documents.plays.take();
+            if click.is_some_and(|click| plays(click.elapsed(), here))
+                && views.track().is_some()
+                && views.set_preview(true, cx).is_ok()
+                && views.viewport.player.playing.is_none()
+            {
+                views.start_sound(cx);
+            }
+        });
     }
 
     /// The length can be unknown. Fails if this Editor shows no sound file.

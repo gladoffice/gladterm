@@ -746,7 +746,8 @@ impl EventLog {
             Wire::Note(text) => self.event_line(&text),
             Wire::Compacted => self.event_line(tr("Context compacted")),
             Wire::Interrupted => self.status_line(tr("Interrupted")),
-            Wire::Notice(text) => self.status_line(&text),
+            // The observer leaves out repetitions, and the last one says why.
+            Wire::Notice(text) => self.line(notice::STATUS, &text),
             Wire::Permission(key) => self.apply(Event::Permission {
                 id: key.to_string(),
             })?,

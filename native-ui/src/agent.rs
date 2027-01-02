@@ -3026,6 +3026,26 @@ mod tests {
     }
 
     #[test]
+    fn another_error_of_opencode_shows_below_the_first() {
+        use super::super::opencode::Event::{Finished, Notice, Working};
+        let mut reader = EventLog {
+            live: Some(Live::default()),
+            ..Default::default()
+        };
+        reader.expect(Source::OpenCode);
+        let errors = ["Busy.", "No credit."];
+        reader.opencode_event(Working).unwrap();
+        for text in errors {
+            reader.opencode_event(Notice(text.into())).unwrap();
+        }
+        // They already say that the turn failed.
+        reader.opencode_event(Finished("failed".into())).unwrap();
+        let screen = reader.render().unwrap();
+        let shown: Vec<_> = screen.blocks.iter().map(|b| b.text.trim()).collect();
+        assert_eq!(shown, errors);
+    }
+
+    #[test]
     fn earlier_pages_end_at_the_limit_or_with_what_chat_holds() {
         let mut reader = EventLog::default();
         let text = "line\n".repeat(MAX_BLOCKS * (super::super::MAX_PAGES + 1));

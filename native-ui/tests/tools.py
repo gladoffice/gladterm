@@ -14,6 +14,7 @@ from editor import clipboard
 from flow import (
     ROOT,
     Desktop,
+    area,
     capture,
     click,
     count,
@@ -51,12 +52,13 @@ def popup(left, top, right, bottom):
 
 def notice_links():
     """The columns of the links in the notice, which grows with the path."""
-    row = screen().convert("RGB").crop((150, 90, 930, 106))
+    # A link in the terminal beside the notice is blue too.
+    edge = area(classic.TOOLBAR, (150, 62, 930, 88))[0]
     # Thin letters are not in full color, but nothing else here is blue.
-    r, _, b = row.split()
+    r, _, b = screen().convert("RGB").crop((edge, 90, 930, 106)).split()
     blue = ImageChops.subtract(b, r).point(lambda v: 255 * (v > 50))
     left, _, right, _ = blue.getbbox()
-    return 150 + left, 150 + right
+    return edge + left, edge + right
 
 
 # Inside the first menu and its submenu, clear of any row's text.

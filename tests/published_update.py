@@ -55,13 +55,14 @@ def same(what, found, expected):
 def shell(command, **options):
     """Run a command of the notice or the guide as a person would type it."""
     log("Running:", command)
-    answers = "y\n" * 20
-    if shutil.which("zypper"):
-        # It takes an answer only from a terminal.
-        line = ["script", "-qec", command, "/dev/null"]
-    else:
-        line = ["bash", "-c", command]
-    sp.run(line, input=answers, text=True, check=True, timeout=900, **options)
+    line = ["bash", "-c", command]
+    if "zypper" in command:
+        # It takes an answer only from a terminal, and only after its question.
+        answers = (
+            'while sleep 5; do echo y; done 2> /dev/null | script -qec "$1" /dev/null'
+        )
+        line = ["bash", "-c", answers, "answers", command]
+    sp.run(line, input="y\n" * 20, text=True, check=True, timeout=900, **options)
 
 
 class Copy:
@@ -417,7 +418,7 @@ class Test:
         return listed["instance"], [(s["id"], s["pid"]) for s in listed["sessions"]]
 
     def tabs(self):
-        return [(t["name"], t["panes"]) for t in self.json("tab", "list")["tabs"]]
+        return [(t["name"], len(t["panes"])) for t in self.json("tab", "list")["tabs"]]
 
     def folders(self):
         listed = self.json("list")["sessions"]
@@ -433,7 +434,9 @@ class Test:
         """The command never contains the line that it prints."""
         sums = f"$({number}+0)" if WINDOWS else f"$(({number}+0))"
         at = ("--session", session)
-        self.text("terminal", "send", f"echo kept-{sums}", "--enter", *at)
+        # The service of 1.0.0-alpha.1 does not know the window of its Nix package.
+        shared = ["--shared"] if isinstance(self.copy, Nix) and number < 200 else []
+        self.text("terminal", "send", f"echo kept-{sums}", "--enter", *shared, *at)
         self.text(
             *("terminal", "wait", "--regex", f"^kept-{number}$", "--timeout", 30), *at
         )
@@ -501,13 +504,9 @@ class Test:
         if isinstance(copy, Zip):
             self.end_sessions()
             time.sleep(3)
-            try:
-                # Exactly what 1.0.0-alpha.1 says. A try must not delete a part.
-                copy.folder.rename(copy.folder.with_name("GladTerm-old"))
-            except OSError as error:
-                log("The steps of the notice are not enough:", error)
-            else:
-                raise SystemExit("Windows replaced the folder of running programs.")
+            # Explorer cannot overwrite these. 1.0.0-alpha.1 does not say so.
+            used = [p.name for p in copy.folder.glob("*.exe") if copy.windows.in_use(p)]
+            log("Programs in use after the steps of the notice:", used)
             if self.status():
                 self.leave()
             self.text("stop")

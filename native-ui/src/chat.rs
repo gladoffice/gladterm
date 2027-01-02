@@ -468,14 +468,16 @@ fn opencode_prompt(f: &Frame) -> bool {
 
 /// The agent that the TUI of OpenCode has selected, from the line below its
 /// prompt, such as `┃  Plan · Model Provider`. It tells others only when the user
-/// sends there. A dialog or a narrow pane can hide the line.
+/// sends there. A dialog can hide the line, and a narrow pane the agent or the
+/// model.
 fn opencode_agent(f: &Frame) -> Option<String> {
     let row = |i: usize| run_text(&f.lines[i]);
     let edge = (1..f.lines.len()).rfind(|i| row(*i).trim_start().starts_with("╹▀"))?;
     let line = row(edge - 1);
-    let (agent, model) = line.trim().strip_prefix('┃')?.split_once(" · ")?;
+    let (agent, model) = line.trim().strip_prefix('┃')?.split_once(" ·")?;
     let agent = agent.trim();
-    (!agent.is_empty() && !model.trim().is_empty()).then(|| agent.to_owned())
+    let whole = model.is_empty() || model.starts_with(' ');
+    (whole && !agent.is_empty()).then(|| agent.to_owned())
 }
 
 // Only copy visible, single-line text up to an end caret. A terminal row
@@ -3191,11 +3193,14 @@ pub(crate) mod tests {
             edge,
         ];
         assert_eq!(agent(&plan).as_deref(), Some("Front Door"));
+        // A narrow pane without room for the model.
+        let narrow = ["  ┃  Front Door ·  ", edge];
+        assert_eq!(agent(&narrow).as_deref(), Some("Front Door"));
         // Shell mode, a narrow pane, and a dialog over the prompt.
         for hidden in [
             &["  ┃  Shell", edge][..],
             &["  ┃  Front Do", edge],
-            &["  ┃  Front Door ·", edge],
+            &["  ┃ Model", edge],
             &["    Front Door · Model", edge],
             &["  ┃  Front Door · Model"],
             &[edge],

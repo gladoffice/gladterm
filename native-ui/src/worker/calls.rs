@@ -24,8 +24,7 @@ const PLAN: usize = 32 * 1024;
 /// The files of one call. The program shows all, but a call has few.
 const FILES: usize = 100;
 
-/// The key of what one batch says about its prompt with this number.
-/// By its number in a batch, or by its turn.
+/// The key of what a batch says about a prompt, by its number there or by its check.
 pub(crate) fn prompt(name: impl std::fmt::Display) -> String {
     format!("{PROMPT}{name}")
 }
@@ -77,7 +76,7 @@ pub struct Detail {
     said: Option<Box<Said>>,
     /// A picture that the agent looks at.
     looks: Option<PathBuf>,
-    /// The text of a prompt that was named by its turn.
+    /// The text of a prompt that was named by its check.
     pub written: String,
     /// Pictures of a prompt, or those that a call returned.
     pub pictures: Vec<Picture>,

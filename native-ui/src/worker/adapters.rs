@@ -344,7 +344,9 @@ impl EventLog {
             }
             "submitted" => {
                 self.begin_claude();
-                let text = self.typed(r["turn"].as_str());
+                let check = r["check"].as_str().map(calls::prompt);
+                let number = self.conversation.prompts;
+                let text = check.and_then(|check| self.text_of(check, number));
                 self.apply(Event::Submitted { text })?;
                 self.batch = self.end();
             }
@@ -437,17 +439,6 @@ impl EventLog {
             _ => unreachable!(),
         }
         Ok(())
-    }
-
-    /// The text of a new prompt, if the transcript had it already. A queued message
-    /// names the turn that runs, which belongs to the prompt before it. Nobody knows
-    /// that one where a shortened journal starts.
-    fn typed(&mut self, turn: Option<&str>) -> Option<String> {
-        let turn = turn.map(calls::prompt);
-        let last = std::mem::replace(&mut self.named, turn.clone());
-        let own = turn != last && (last.is_some() || self.conversation.prompts == 0);
-        let turn = turn.filter(|_| own)?;
-        self.text_of(turn, self.conversation.prompts)
     }
 
     // A hook can be lost, and Esc ends a reply without its final batch. Like

@@ -824,6 +824,52 @@ fn bold_text_can_touch_chinese_letters_with_its_punctuation() {
 }
 
 #[test]
+fn only_an_unknown_link_or_picture_stays_source() {
+    for (source, visible, address) in [
+        (
+            "**a** [b](https://a.example/x \"The title\") `c`",
+            "a b  https://a.example/x c",
+            Some("https://a.example/x"),
+        ),
+        (
+            "- [b](<https://a.example> 'it') c",
+            "•  b  https://a.example c",
+            Some("https://a.example"),
+        ),
+        ("- [b](#top) **c**", "•  [b](#top) c", None),
+        (
+            "[**b**](mailto:a@b.example) *c*",
+            "[**b**](mailto:a@b.example) c",
+            None,
+        ),
+        (
+            "![b *d*](https://a.example/p.png) **c**",
+            "![b *d*](https://a.example/p.png) c",
+            Some("https://a.example/p.png"),
+        ),
+        // The address differs from what it opens, so all of it shows.
+        (
+            r"[b](https://a.example/\_x) **c**",
+            r"[b](https://a.example/\_x) c",
+            None,
+        ),
+        (
+            "**a** [b](https://a.example \"x\\\"y\")",
+            "a [b](https://a.example \"x\\\"y\")",
+            Some("https://a.example"),
+        ),
+    ] {
+        let doc = message(&[source]);
+        assert_eq!(copied(&doc), visible);
+        let lines = Painter::default().chat(&doc);
+        let shown = link_texts(lines[0].display.as_ref().unwrap());
+        if let Some(address) = address {
+            assert_eq!(shown, [address], "{source}");
+        }
+    }
+}
+
+#[test]
 fn html_in_a_line_stays_visible_beside_formatted_text() {
     for (source, visible) in [
         ("**Map** is a Map<String, `T`>", "Map is a Map<String, T>"),

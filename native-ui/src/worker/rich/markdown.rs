@@ -1,6 +1,6 @@
 //! A deliberately local Markdown projection. Unsupported constructs leave the
-//! entire source line visible, including image syntax and unknown URLs. HTML
-//! inside a line stays visible as it was written.
+//! entire source line visible. Pictures, links to unknown addresses and HTML
+//! inside a line stay visible as they were written.
 use super::{Above, Emphasis, Gutter, Ink, Inset, Line, Marker, Slot, indentation};
 use crate::{
     rules,
@@ -101,22 +101,30 @@ impl Marker {
     }
 }
 
-// Keep the literal address visible beside a link label. Escapes, titles
-// and decoded entities must never hide or change the destination.
-fn destination(source: &str, range: Range<usize>, dest: &str) -> Option<Range<usize>> {
+// Keep the literal address visible beside a link label. Escapes and decoded
+// entities must never hide or change the destination. A title is left out.
+fn destination(source: &str, range: Range<usize>, dest: &str, title: &str) -> Option<Range<usize>> {
     if !dest.starts_with("https://") && !dest.starts_with("http://") && chat_file(dest).is_none() {
         return None;
     }
-    let raw = source[range.clone()].strip_suffix(')')?;
+    let mut raw = source[range.clone()].strip_suffix(')')?;
+    if !title.is_empty() {
+        let untitled = |quote| {
+            let rest = raw.strip_suffix(quote)?.strip_suffix(title)?;
+            Some(rest.strip_suffix(quote)?.trim_end())
+        };
+        raw = untitled('"').or_else(|| untitled('\''))?;
+    }
+    let end = range.start + raw.len();
     let end = if raw
         .strip_suffix('>')
         .and_then(|s| s.strip_suffix(dest))
         .is_some_and(|s| s.ends_with("](<"))
     {
-        range.end - 2
+        end - 1
     } else {
         raw.strip_suffix(dest)?.strip_suffix("](")?;
-        range.end - 1
+        end
     };
     Some(end - dest.len()..end)
 }
@@ -285,7 +293,7 @@ pub(super) fn project(block: &Block, above: Above) -> Option<Line> {
     }
     let mut inline = Inline::default();
     let mut link = None;
-    for (event, range) in parsed {
+    while let Some((event, range)) = parsed.next() {
         if inline.consume(&event) {
             continue;
         }
@@ -352,17 +360,33 @@ pub(super) fn project(block: &Block, above: Above) -> Option<Line> {
                 start..start + code.len()
             }
             Event::Start(Tag::Link {
-                link_type: LinkType::Inline,
-                dest_url,
-                ..
-            }) => {
-                link = Some(destination(&marked, range, &dest_url)?);
-                continue;
-            }
-            Event::Start(Tag::Link {
                 link_type: LinkType::Autolink | LinkType::Email,
                 ..
             }) => continue,
+            Event::Start(tag @ (Tag::Link { .. } | Tag::Image { .. })) => {
+                if let Tag::Link {
+                    link_type: LinkType::Inline,
+                    dest_url,
+                    title,
+                    ..
+                } = tag
+                {
+                    link = destination(&marked, range.clone(), &dest_url, &title);
+                }
+                if link.is_some() {
+                    continue;
+                }
+                // Only this part stays as its source.
+                let mut depth = 1;
+                while depth > 0 {
+                    match parsed.next()?.0 {
+                        Event::Start(_) => depth += 1,
+                        Event::End(_) => depth -= 1,
+                        _ => {}
+                    }
+                }
+                range
+            }
             Event::End(TagEnd::Link) => {
                 let Some(dest) = link.take() else { continue };
                 text.push_str("  ");
@@ -501,9 +525,10 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
                 Event::Start(Tag::Link {
                     link_type: LinkType::Inline,
                     dest_url,
+                    title,
                     ..
                 }) => {
-                    link = destination(&marked, range, &dest_url);
+                    link = destination(&marked, range, &dest_url, &title);
                     supported &= link.is_some();
                 }
                 Event::Start(Tag::Link {

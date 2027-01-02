@@ -5,7 +5,7 @@ use super::{ChatView, Client, Layout, buttons::Control, buttons::Cursor};
 use gpui::{
     AnyElement, App, AvailableSpace, Bounds, ClickEvent, Context, Div, Edges, Element, ElementId,
     Entity, GlobalElementId, InspectorElementId, LayoutId, MouseButton, Pixels, Role, SharedString,
-    Stateful, StyledText, TextLayout, Window, div, point, prelude::*, px,
+    Stateful, StyledText, TextLayout, Window, accesskit::Action, div, point, prelude::*, px,
 };
 use std::{
     hash::{DefaultHasher, Hash, Hasher},
@@ -152,9 +152,16 @@ impl Link {
         });
         let area = match part {
             0 if opens => area.role(Role::Link).aria_label(self.address.clone()),
-            0 => area
-                .role(Role::Button)
-                .aria_label(crate::i18n::tr("Copy link")),
+            0 => {
+                let (client, source) = (self.client.clone(), self.source.clone());
+                let area = area.role(Role::Button);
+                let area = area.aria_label(crate::i18n::tr("Copy link"));
+                area.on_a11y_action(Action::Click, move |_, w, cx| {
+                    client.update(cx, |client, cx| {
+                        client.press_control(&source, row, control, w, cx);
+                    });
+                })
+            }
             _ => area,
         };
         if !self.current {

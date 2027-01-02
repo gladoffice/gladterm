@@ -187,6 +187,13 @@ def side_by_side():
         # A space parts the two links.
         report, file = places[4:]
         assert file.x - report.x - report.width >= 3, (report.x, report.width, file.x)
+        # The one that opens nothing can be copied by a screen reader and by key.
+        sp.run(["xclip", "-selection", "clipboard"], input=b"-", check=True)
+        assert shown("button", "Copy link")[0].do_action(0)
+        until("copied by the screen reader", lambda: clipboard() == PRIVATE)
+        click(700, 620)
+        xdo("key", "Up", "sleep", 0.3, "key", "shift+Tab")
+        copies("Copy link", PRIVATE)
 
 
 def exercise():

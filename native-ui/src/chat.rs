@@ -461,6 +461,18 @@ fn opencode_prompt(f: &Frame) -> bool {
         && before.next().is_none()
 }
 
+/// The agent that the TUI of OpenCode has selected, from the line below its
+/// prompt, such as `┃  Plan · Model Provider`. It tells others only when the user
+/// sends there. A dialog or a narrow pane can hide the line.
+fn opencode_agent(f: &Frame) -> Option<String> {
+    let row = |i: usize| run_text(&f.lines[i]);
+    let edge = (1..f.lines.len()).rfind(|i| row(*i).trim_start().starts_with("╹▀"))?;
+    let line = row(edge - 1);
+    let (agent, model) = line.trim().strip_prefix('┃')?.split_once(" · ")?;
+    let agent = agent.trim();
+    (!agent.is_empty() && !model.trim().is_empty()).then(|| agent.to_owned())
+}
+
 // Only copy visible, single-line text up to an end caret. A terminal row
 // cannot recover hidden paste buffers, attachments or an application's model.
 fn original_draft(f: &Frame, h: Harness) -> Option<String> {
@@ -756,11 +768,19 @@ impl Profile {
     /// How to send this through our helper, if that takes messages. It compares
     /// the view or the turn itself, so nothing else that the agent reports in
     /// the meantime, such as its usage, holds a message back.
-    fn helper_command(&self, state: &Conversation, text: &str) -> Option<acp::Command> {
+    fn helper_command(
+        &self,
+        state: &Conversation,
+        text: &str,
+        frame: &Frame,
+    ) -> Option<acp::Command> {
         let text = text.to_owned();
         if self.sends_directly(state) {
-            let view = state.view;
-            return Some(acp::Command::Send { view, text });
+            return Some(acp::Command::Send {
+                view: state.view,
+                text,
+                agent: opencode_agent(frame),
+            });
         }
         self.is_acp().then_some(acp::Command::Prompt {
             after: state.prompts,
@@ -2152,7 +2172,10 @@ impl Client {
             return;
         };
         let chat = self.chat.as_ref().unwrap();
-        if let Some(command) = chat.harness.helper_command(&chat.state, &message.text) {
+        if let Some(command) = chat
+            .harness
+            .helper_command(&chat.state, &message.text, &self.frame)
+        {
             return self.acp_command(command, window, cx);
         }
         if chat.unsettled() && Instant::now() < message.until {
@@ -2500,7 +2523,7 @@ pub(crate) mod tests {
 
     #[test]
     fn our_helper_checks_a_message_itself() {
-        let command = |chat: &Chat| chat.harness.helper_command(&chat.state, "Hi");
+        let command = |chat: &Chat| chat.harness.helper_command(&chat.state, "Hi", &idle());
         let mut chat = Chat::new("acp:kimi", None).unwrap();
         chat.state.prompts = 2;
         // A reported usage cannot refuse it, because no log is compared.
@@ -3126,6 +3149,35 @@ pub(crate) mod tests {
         loading.lines[2] = row(vec![run(3, "Build · No provider selected", 1)]);
         assert!(!opencode_prompt(&loading));
         assert!(Harness::OpenCode.prompt_blocker(&loading).is_some());
+    }
+
+    #[test]
+    fn the_line_below_the_prompt_of_opencode_names_its_agent() {
+        let agent = |rows: &[&str]| {
+            let mut f = idle();
+            let run = |text: &str| Run(0, text.into(), 1, 0, 0, text.chars().count(), [None; 2]);
+            f.lines = rows.iter().map(|text| vec![run(text)].into()).collect();
+            opencode_agent(&f)
+        };
+        let edge = "  ╹▀▀▀▀▀▀▀▀";
+        let plan = [
+            "  ┃  Build · A reply",
+            "  ┃",
+            "  ┃  Front Door · Model Provider  ",
+            edge,
+        ];
+        assert_eq!(agent(&plan).as_deref(), Some("Front Door"));
+        // Shell mode, a narrow pane, and a dialog over the prompt.
+        for hidden in [
+            &["  ┃  Shell", edge][..],
+            &["  ┃  Front Do", edge],
+            &["  ┃  Front Door ·", edge],
+            &["    Front Door · Model", edge],
+            &["  ┃  Front Door · Model"],
+            &[edge],
+        ] {
+            assert_eq!(agent(hidden), None, "{hidden:?}");
+        }
     }
 
     #[test]

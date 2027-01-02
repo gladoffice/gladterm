@@ -184,6 +184,28 @@ def exercise(api, sid, project, provider, log):
     wait("ready", lambda: state() == "ready")
     wait_ready()
 
+    # The TUI keeps another agent to itself until its own next message. Chat
+    # does not send with the old one, and keeps the draft.
+    def switch(name):
+        x("key", "F6")
+        wait("Terminal", terminal_active)
+        x("key", "shift+Tab")
+        wait(name, lambda: f"{name} · OfflineDemo" in raw().splitlines()[-4])
+        x("key", "F6")
+        wait("Chat", chat_active)
+
+    switch("Plan")
+    sent = len(provider.prompts)
+    x("type", "with the right agent")
+    x("key", "Return", "sleep", 2)
+    screen().save(ROOT / "native-ui/target/chat-opencode-agent.png")
+    assert len(provider.prompts) == sent, "sent with another agent"
+    switch("Build")
+    x("key", "Return")
+    wait("sent after all", lambda: provider.prompts[-1] == "with the right agent")
+    wait("ready", lambda: state() == "ready")
+    wait_ready()
+
     # Escape twice stops the turn. What waits stays in the queue, and the next
     # message takes it along.
     provider.go.clear()

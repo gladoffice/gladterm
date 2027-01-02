@@ -342,6 +342,7 @@
   "Context": "컨텍스트",
   "Control allowed. This device can run commands as you.": "제어를 허용했습니다. 이 기기는 내 권한으로 명령을 실행할 수 있습니다.",
   "Conversation changed. Check the latest message before sending.": "대화가 변경되었습니다. 보내기 전에 최신 메시지를 확인하세요.",
+  "Terminal has another agent or model selected. Send once in Terminal or switch back.": "터미널에서 다른 에이전트나 모델이 선택되어 있습니다. 터미널에서 한 번 보내거나 이전 선택으로 되돌리세요.",
   "Conversation changed. Search again to read the latest message.": "대화가 변경되었습니다. 최신 메시지를 읽으려면 다시 검색하세요.",
   "Conversation changed. Use Terminal or start another gladterm codex session.": "대화가 변경되었습니다. 터미널을 사용하거나 다른 gladterm codex 세션을 시작하세요.",
   "Convert": "변환",

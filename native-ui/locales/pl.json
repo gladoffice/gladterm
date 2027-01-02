@@ -342,6 +342,7 @@
   "Context": "Kontekst",
   "Control allowed. This device can run commands as you.": "Zezwolono na sterowanie. Urządzenie może wykonywać polecenia w Twoim imieniu.",
   "Conversation changed. Check the latest message before sending.": "Rozmowa się zmieniła. Przed wysłaniem sprawdź ostatnią wiadomość.",
+  "Terminal has another agent or model selected. Send once in Terminal or switch back.": "W terminalu wybrano innego agenta lub model. Wyślij jedną wiadomość w terminalu albo wróć do poprzedniego wyboru.",
   "Conversation changed. Search again to read the latest message.": "Rozmowa się zmieniła. Wyszukaj ponownie, aby przeczytać najnowszą wiadomość.",
   "Conversation changed. Use Terminal or start another gladterm codex session.": "Rozmowa się zmieniła. Użyj terminala lub uruchom kolejną sesję gladterm codex.",
   "Convert": "Konwertuj",

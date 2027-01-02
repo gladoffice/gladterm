@@ -24,10 +24,13 @@ pub enum Command {
         allow: bool,
     },
     /// Only for the TUI of OpenCode, where others can change the conversation.
-    /// `view` is the number of the view that the user saw.
+    /// `view` is the number of the view that the user saw, and `agent` the one
+    /// that the TUI has selected, if its screen shows it.
     Send {
         view: usize,
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        agent: Option<String>,
     },
     Stop {
         view: usize,

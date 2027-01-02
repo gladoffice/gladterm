@@ -29,6 +29,12 @@ export default Plugin.define({
         if (process.platform === "win32" && tries) again = setTimeout(tell, 20, row, tries - 1)
       }
     }
+    const model = () => {
+      try {
+        const { providerID, modelID } = context.ui.model.current()
+        return { providerID, modelID }
+      } catch {}
+    }
     createEffect(() => {
       const route = context.ui.router.current()
       const row = {
@@ -36,6 +42,7 @@ export default Plugin.define({
         version: context.app.version,
         type: route.type,
         session: route.sessionID,
+        model: model(),
       }
       tell(row, 10)
     })

@@ -6,7 +6,9 @@ use super::{
     event::{Event, Tool},
     http::{Status as Refused, Strange},
     local_socket::{UnixListener, UnixStream},
-    permission, text,
+    permission,
+    route::{Picked, Row},
+    text,
 };
 use gladterm_control::json;
 use serde::Deserialize;
@@ -32,6 +34,8 @@ const HISTORY: usize = 100;
 /// The log keeps this much text of them.
 const KEPT: usize = 512 * 1024;
 const CHANGED: &str = "Conversation changed. Check the latest message before sending.";
+const OTHER: &str =
+    "Terminal has another agent or model selected. Send once in Terminal or switch back.";
 const CHILD: &str = "Open the main conversation in Terminal to send a message.";
 const CHILD_TURN: &str = "Stop this turn in Terminal.";
 const BUSY: &str = "OpenCode is busy. Nothing was sent. Try again.";
@@ -98,6 +102,8 @@ struct Data<T> {
 struct Session {
     #[serde(rename = "parentID")]
     parent: Option<String>,
+    agent: Option<String>,
+    model: Option<Picked>,
     #[serde(default)]
     cost: f64,
     revert: Option<Revert>,
@@ -410,6 +416,8 @@ pub struct Observer {
     reader: Option<Task>,
     /// Requests by the number that Chat uses.
     pending: BTreeMap<u64, Pending>,
+    /// The model that the TUI has selected.
+    picked: Option<Picked>,
     /// Whether another conversation is a subagent of this one.
     family: HashMap<String, bool>,
     next_key: u64,
@@ -453,6 +461,7 @@ impl Observer {
             updates: mpsc::channel(1).1,
             reader: None,
             pending: BTreeMap::new(),
+            picked: None,
             family: HashMap::new(),
             next_key: 0,
             failures: 0,
@@ -502,7 +511,7 @@ impl Observer {
         self.reader.is_none() && self.shown.is_some()
     }
 
-    async fn follow(&mut self, row: super::route::Row, first: bool, log: &mut Log) -> Result<()> {
+    async fn follow(&mut self, row: Row, first: bool, log: &mut Log) -> Result<()> {
         if !row.version.starts_with(MAJOR) {
             return Err(STRANGE.into());
         }
@@ -513,6 +522,7 @@ impl Observer {
             _ if !first => return Ok(()),
             _ => None,
         };
+        self.picked = row.model;
         if !first && session == self.shown {
             return Ok(());
         }
@@ -1010,7 +1020,7 @@ impl Observer {
             self.follow(row, false, log).await?;
         }
         let (service, method, path, body) = match command {
-            Command::Send { view, text } => {
+            Command::Send { view, text, agent } => {
                 if text.trim().is_empty() || text.len() > 65536 {
                     return rejected("Enter a non-empty message up to 64 KiB.");
                 }
@@ -1019,6 +1029,9 @@ impl Observer {
                 };
                 if shown.readonly {
                     return rejected(CHILD);
+                }
+                if self.differs(&shown.session, &service, agent).await {
+                    return rejected(OTHER);
                 }
                 // This also starts a turn if none runs, and never steers one.
                 let body = json!({"text": text, "delivery": "queue"});
@@ -1106,6 +1119,24 @@ impl Observer {
             }
             _ => return Ok(Reply::Unknown),
         })
+    }
+
+    /// Whether the TUI has an agent or a model selected that a message from here
+    /// would not use. What is unknown does not hold it back.
+    async fn differs(&self, session: &str, service: &Service, agent: Option<String>) -> bool {
+        if agent.is_none() && self.picked.is_none() {
+            return false;
+        }
+        let path = format!("/api/session/{session}");
+        let info = timeout(LEAST, service.get::<Data<Session>>(&path)).await;
+        let Ok(Ok(Data { data: info })) = info else {
+            return false;
+        };
+        // The TUI writes the name with capitals.
+        let agents = agent.zip(info.agent);
+        let models = self.picked.as_ref().zip(info.model.as_ref());
+        agents.is_some_and(|(shown, used)| shown.to_lowercase() != used.to_lowercase())
+            || models.is_some_and(|(shown, used)| shown != used)
     }
 
     /// The view that a command was meant for, if the TUI still shows it.
@@ -1756,7 +1787,11 @@ mod tests {
         });
         let mut send = async |observer: &mut Observer, view| {
             let text = "hello".into();
-            let command = Command::Send { view, text };
+            let command = Command::Send {
+                view,
+                text,
+                agent: None,
+            };
             let until = Instant::now() + SETTLE;
             match observer
                 .command(command, until, &Claim::default(), &mut log)
@@ -1792,6 +1827,56 @@ mod tests {
         assert!(names(&path).is_empty());
     }
 
+    /// The TUI tells the service its choice only with its own next message.
+    #[tokio::test]
+    async fn a_message_never_runs_with_another_agent_or_model_than_the_tui_shows() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("events.jsonl");
+        std::fs::File::create(&path).unwrap();
+        let mut log = log(&path);
+        let mut observer = observer(dir.path(), "ses_a");
+        let (service, server) = silent().await;
+        observer.service = Some(service);
+        observer.view = Some(view("ses_a"));
+        tokio::spawn(async move {
+            loop {
+                let mut stream = BufReader::new(server.accept().await.unwrap().0);
+                let mut line = String::new();
+                while !line.ends_with("\r\n\r\n") {
+                    stream.read_line(&mut line).await.unwrap();
+                }
+                let model = json!({"id": "small", "providerID": "p", "variant": "default"});
+                let body = json!({"data": {"agent": "my-build", "model": model}}).to_string();
+                let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", body.len());
+                stream.write_all((head + &body).as_bytes()).await.unwrap();
+            }
+        });
+        let model = |model: &str| json!({"providerID": "p", "modelID": model});
+        for (agent, model, sent) in [
+            (Some("My-Build"), model("small"), true),
+            (None, Value::Null, true),
+            (Some("Plan"), model("small"), false),
+            (Some("My-Build"), model("large"), false),
+            (None, model("large"), false),
+        ] {
+            observer.picked = Deserialize::deserialize(&model).unwrap();
+            let command = Command::Send {
+                view: 1,
+                text: "hello".into(),
+                agent: agent.map(str::to_owned),
+            };
+            let until = Instant::now() + SETTLE;
+            let claim = Claim::default();
+            let reply = observer.command(command, until, &claim, &mut log).await;
+            match reply.unwrap() {
+                Reply::Accepted => assert!(sent, "{agent:?} {model}"),
+                Reply::Rejected(text) => assert!(!sent && text == OTHER, "{text}"),
+                _ => panic!("{agent:?} {model}"),
+            }
+        }
+    }
+
     /// A service that takes a request and never answers.
     async fn silent() -> (Service, tokio::net::TcpListener) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1801,7 +1886,11 @@ mod tests {
 
     fn send() -> Command {
         let text = "hello".into();
-        Command::Send { view: 1, text }
+        Command::Send {
+            view: 1,
+            text,
+            agent: None,
+        }
     }
 
     #[tokio::test]

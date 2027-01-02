@@ -139,6 +139,8 @@ struct Message {
     #[serde(default)]
     description: String,
     #[serde(default)]
+    metadata: Value,
+    #[serde(default)]
     content: Vec<Part>,
     #[serde(default)]
     time: Times,
@@ -248,7 +250,7 @@ struct View {
 
 enum Item {
     User(String),
-    /// The result of a background task and its name.
+    /// The line for the result of a background task.
     Task(String),
     Other,
 }
@@ -258,7 +260,10 @@ impl Item {
         let text = |key: &str| item["payload"][key].as_str().unwrap_or_default().to_owned();
         match item["type"].as_str() {
             Some("user") => Self::User(text("text")),
-            Some("synthetic") => Self::Task(text("description")),
+            Some("synthetic") => Self::Task(text::task(
+                &text("description"),
+                &item["payload"]["metadata"],
+            )),
             _ => Self::Other,
         }
     }
@@ -1249,7 +1254,8 @@ impl View {
         match message.kind.as_str() {
             "user" => records.push(Event::Said(message.text)),
             "synthetic" if !message.description.is_empty() => {
-                records.push(Event::Note(message.description));
+                let task = text::task(&message.description, &message.metadata);
+                records.push(Event::Note(task));
             }
             "compaction" if message.status.as_deref() == Some("completed") => {
                 records.push(Event::Compacted);
@@ -1537,6 +1543,38 @@ mod tests {
         let records = history(&mut view("ses_a"), Page::deserialize(&page).unwrap(), None);
         let notice = |text: &str| Event::Notice(text.into());
         assert_eq!(records, [notice("Busy."), notice("No credit.")]);
+    }
+
+    #[tokio::test]
+    async fn the_end_of_background_work_says_what_ended() {
+        let agent = json!({"source": "subagent", "agent": "General", "state": "completed"});
+        let shell = json!({"source": "shell", "state": "error"});
+        let tasks = [("Review the parser", agent), ("sleep 6", shell)];
+        let mut events = Vec::new();
+        let mut page = Vec::new();
+        for (name, metadata) in tasks {
+            let payload = json!({"text": "<r>", "description": name, "metadata": metadata});
+            let item = json!({"type": "synthetic", "payload": payload});
+            let data = json!({"inboxID": name, "item": item});
+            events.push(("session.inbox.enqueued", data.clone()));
+            events.push(("session.inbox.delivered", data));
+            let mut message = payload;
+            message["id"] = name.into();
+            message["type"] = "synthetic".into();
+            page.insert(0, message);
+        }
+        let lines = [
+            "General finished · Review the parser",
+            "Shell error · sleep 6",
+        ];
+        let note = |line: &str| json!({"event": "note", "data": line});
+        assert_eq!(recorded(&events).await, lines.map(note));
+        let page = Page::deserialize(json!({"cursor": {}, "data": page})).unwrap();
+        let records = history(&mut view("ses_a"), page, None);
+        assert_eq!(records, lines.map(|line| Event::Note(line.into())));
+        // Other notes of the service have no source.
+        let other = text::task("Continuing after restart", &Value::Null);
+        assert_eq!(other, "Continuing after restart");
     }
 
     #[test]

@@ -77,6 +77,21 @@ pub fn call(name: &str, input: &Value) -> String {
     clip(short(text), LINE)
 }
 
+/// The line that the TUI shows when work in the background ends.
+pub fn task(description: &str, metadata: &Value) -> String {
+    let who = match metadata["source"].as_str() {
+        Some("subagent") => metadata["agent"].as_str().unwrap_or("Agent"),
+        Some("shell") => "Shell",
+        _ => return description.to_owned(),
+    };
+    let state = match metadata["state"].as_str() {
+        None | Some("completed") => "finished",
+        Some(other) => other,
+    };
+    let line = format!("{who} {state} · {description}");
+    line.trim_end_matches(" · ").to_owned()
+}
+
 /// Add what a finished call says about files and answers.
 pub fn result(tool: &mut Tool, input: &Value, metadata: &Value) {
     for file in metadata["files"].as_array().into_iter().flatten() {

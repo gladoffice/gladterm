@@ -612,6 +612,38 @@ fn unusual_glyphs_keep_their_characters() {
         }
     }
 
+    // "ba", "nu" and "tun" of Core Text: a mark has its own index and hangs over either side.
+    let layout = LineLayout {
+        width: px(17.272),
+        len: 12,
+        runs: vec![ShapedRun {
+            font_id: FontId(1),
+            glyphs: [
+                glyph(10, 1.835),
+                glyph(8, 0.),
+                glyph(6, 8.462),
+                glyph(4, 8.968),
+                glyph(2, 13.627),
+                glyph(0, 13.12),
+            ]
+            .into_iter()
+            .collect(),
+        }],
+        ..Default::default()
+    };
+    let text = "ب\u{650}ن\u{652}ت\u{64c}";
+    let (line, _, order) = arrange(&layout, text, None, |_, _| SmallVec::new()).unwrap();
+    let close = |a: Pixels, b: f32| (f32::from(a) - b).abs() < 0.001;
+    assert!(close(line.width, 17.272), "{:?}", line.width);
+    for (at, x) in [(0, 17.272), (4, 13.12), (8, 8.968), (12, 0.)] {
+        assert!(close(order.caret(at).1, x), "{at}: {:?}", order.caret(at));
+    }
+    // Letters come first, and each glyph stays where Core Text put it.
+    let places = glyphs(&line).into_iter().map(|glyph| glyph.3);
+    let wanted = [0., 1.835, 8.968, 8.462, 13.12, 13.627];
+    assert_eq!(places.len(), wanted.len());
+    assert!(places.zip(wanted).all(|(x, wanted)| close(x, wanted)));
+
     let empty = LineLayout::default();
     let (_, _, order) = arrange(&empty, "ש", None, |_, _| SmallVec::new()).unwrap();
     assert_eq!(order.caret(0), (0, px(0.)));

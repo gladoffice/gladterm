@@ -37,16 +37,20 @@ struct Cluster {
     glyphs: SmallVec<[(FontId, ShapedGlyph); 1]>,
 }
 
-/// The clusters in the order of the text.
-fn clusters(layout: &LineLayout) -> Vec<Cluster> {
+/// The clusters in the order of the text. Core Text gives a mark the index of its own
+/// character, and the others that of its letter. Here it always belongs to its letter.
+fn clusters(layout: &LineLayout, text: &str) -> Vec<Cluster> {
+    let characters: Vec<_> = text.grapheme_indices(true).map(|(at, _)| at).collect();
     let mut clusters: Vec<Cluster> = Vec::new();
     for run in &layout.runs {
         for glyph in &run.glyphs {
+            let character = characters.partition_point(|at| *at <= glyph.index);
+            let start = characters[character - 1];
             let glyph = (run.font_id, glyph.clone());
             match clusters.last_mut() {
-                Some(last) if last.start == glyph.1.index => last.glyphs.push(glyph),
+                Some(last) if last.start == start => last.glyphs.push(glyph),
                 _ => clusters.push(Cluster {
-                    start: glyph.1.index,
+                    start,
                     advance: px(0.),
                     glyphs: SmallVec::from_iter([glyph]),
                 }),
@@ -55,9 +59,13 @@ fn clusters(layout: &LineLayout) -> Vec<Cluster> {
     }
     let mut end = layout.width;
     for cluster in clusters.iter_mut().rev() {
-        // A mark can stand in front of its letter. GPUI takes the first glyph for the
-        // left end.
-        (cluster.glyphs).sort_by(|a, b| a.1.position.x.0.total_cmp(&b.1.position.x.0));
+        // A mark can stand in front of its letter, and hang over either side of it. GPUI
+        // takes the first glyph for the left end.
+        let start = cluster.start;
+        cluster.glyphs.sort_by(|(_, a), (_, b)| {
+            let marks = (a.index != start).cmp(&(b.index != start));
+            marks.then(a.position.x.0.total_cmp(&b.position.x.0))
+        });
         let left = cluster.glyphs[0].1.position.x;
         for (_, glyph) in &mut cluster.glyphs {
             glyph.position.x -= left;
@@ -140,7 +148,7 @@ pub(super) fn arrange(
         width: px(0.),
         ..*layout
     };
-    let clusters = clusters(layout);
+    let clusters = clusters(layout, text);
     let mut line = empty();
     for cluster in &clusters {
         let x = line.width;

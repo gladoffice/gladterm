@@ -60,8 +60,14 @@ fn file_name(path: &Path) -> String {
     crate::views::display_path(Path::new(path.file_name().unwrap_or_default()))
 }
 
-pub(super) fn label(number: u64) -> String {
+fn label(number: u64) -> String {
     format!("[Image #{number}]")
+}
+
+/// What Claude Code calls the pictures of a message in its prompt.
+pub(super) fn labels(row: &Value) -> String {
+    let labels: Vec<_> = numbers(row).into_iter().map(label).collect();
+    labels.join(" ")
 }
 
 impl Picture {

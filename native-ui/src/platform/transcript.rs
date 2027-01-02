@@ -519,6 +519,11 @@ fn typed(row: &serde_json::Value) -> Option<Typed> {
         }
         _ => return None,
     };
+    let text = if text.is_empty() {
+        picture::labels(row)
+    } else {
+        text
+    };
     let check = notice::check(row["sessionId"].as_str().unwrap_or_default(), &text);
     let text = notice::pasted(&text);
     let typed = row["promptSource"] == "typed";
@@ -1417,11 +1422,7 @@ fn visible_message(row: &serde_json::Value) -> Option<(&str, String, bool)> {
     let (role, content) = content(row)?;
     let mut text = words(content)?;
     if text.is_empty() && role == "user" {
-        let labels: Vec<_> = picture::numbers(row)
-            .into_iter()
-            .map(picture::label)
-            .collect();
-        text = labels.join(" ");
+        text = picture::labels(row);
     }
     // The tags around a paste say that the user wrote what is between them.
     let automatic = role == "user" && notice::automatic(row, &text);

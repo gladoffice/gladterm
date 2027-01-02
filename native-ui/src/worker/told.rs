@@ -835,6 +835,24 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_without_text_reaches_its_message() {
+        let image = json!({"type":"image","source":{"data":"AA=="}});
+        let waiting = json!({"type":"attachment","uuid":"a","sessionId":"s","attachment":{
+            "type":"queued_command","commandMode":"prompt","humanTurn":true,
+            "origin":{"kind":"human"},"imagePasteIds":[9],"prompt":[image.clone()]}});
+        let mut sent = typed("", "typed");
+        sent["message"]["content"] = json!([image]);
+        sent["imagePasteIds"] = json!([9]);
+        for row in [waiting, sent] {
+            let mut log = Growing::new("s");
+            log.add(row);
+            let mut reader = chat(vec![submit("[Image #9]", 0)], &mut log);
+            assert_eq!(shown(&mut reader), ["[Image #9]"]);
+            assert_eq!(reader.shown["user-0"].len(), 1);
+        }
+    }
+
+    #[test]
     fn a_typed_message_has_its_pictures() {
         let mut log = Growing::new("s");
         let mut row = typed("[Image #1] look", "typed");

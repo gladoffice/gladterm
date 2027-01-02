@@ -1,10 +1,13 @@
 //! A deliberately local Markdown projection. Unsupported constructs leave the
 //! entire source line visible, including image syntax, HTML and unknown URLs.
 use super::{Emphasis, Gutter, Ink, Line, Marker};
-use crate::{rules, worker::chat_file};
+use crate::{
+    rules,
+    worker::{chat_file, links::is_cjk},
+};
 use gladterm_plugin::{Block, Link};
 use pulldown_cmark::{Alignment, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
-use std::ops::Range;
+use std::{borrow::Cow, ops::Range};
 
 // Remap an inline range only if its complete source text survives inside
 // one literal and the new endpoints are still grapheme boundaries.
@@ -117,6 +120,41 @@ fn destination(source: &str, range: Range<usize>, dest: &str) -> Option<Range<us
     Some(end - dest.len()..end)
 }
 
+/// Markdown needs a space or punctuation beside the asterisks in `**注意：**中文`,
+/// which Chinese and Japanese text does not have. For the parser only, replace
+/// such a letter by punctuation of the same length. All offsets stay the same.
+fn spaced(source: &str) -> Cow<'_, str> {
+    // The parser can return a changed copy of a text with these escapes.
+    if source.is_ascii() || !source.contains('*') || source.contains("\\|") || source.contains('&')
+    {
+        return source.into();
+    }
+    let mut text = Cow::from(source);
+    for (at, letter) in source.char_indices() {
+        let end = at + letter.len_utf8();
+        if end - at != '。'.len_utf8() || !is_cjk(letter) || !letter.is_alphanumeric() {
+            continue;
+        }
+        let (before, after) = (&source[..at], &source[end..]);
+        let left = before.trim_end_matches('*');
+        let right = after.trim_start_matches('*');
+        // What is on the other side of the asterisks that touch the letter.
+        let mut others = [
+            (left.len() < before.len()).then(|| left.chars().next_back()),
+            (right.len() < after.len()).then(|| right.chars().next()),
+        ]
+        .into_iter()
+        .flatten()
+        .peekable();
+        let punctuation =
+            |c: Option<char>| c.is_some_and(|c| !c.is_alphanumeric() && !c.is_whitespace());
+        if others.peek().is_some() && others.all(punctuation) {
+            text.to_mut().replace_range(at..end, "。");
+        }
+    }
+    text
+}
+
 /// `column` is where the text of the list item above starts, or 0. Dashes below
 /// a `paragraph` underline it and are no rule.
 pub(super) fn project(block: &Block, column: usize, paragraph: bool) -> Option<Line> {
@@ -139,8 +177,9 @@ pub(super) fn project(block: &Block, column: usize, paragraph: bool) -> Option<L
     // A fence can follow in a quote inside an item, which stays literal.
     let nested = column > 0 && indent <= column + 3 && !content.starts_with('>');
     let skipped = if nested { indent } else { 0 };
+    let marked = spaced(source);
     let parsed = Parser::new_ext(
-        &source[skipped..],
+        &marked[skipped..],
         Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS,
     )
     .into_offset_iter();
@@ -229,14 +268,14 @@ pub(super) fn project(block: &Block, column: usize, paragraph: bool) -> Option<L
                 continue;
             }
             Event::Text(s) => {
-                if source[range.clone()] != *s {
+                if marked[range.clone()] != *s {
                     return None;
                 }
                 range
             }
             Event::Code(code) => {
                 ink.code = true;
-                let start = range.start + source[range.clone()].find(code.as_ref())?;
+                let start = range.start + marked[range.clone()].find(code.as_ref())?;
                 start..start + code.len()
             }
             Event::Start(Tag::Link {
@@ -244,7 +283,7 @@ pub(super) fn project(block: &Block, column: usize, paragraph: bool) -> Option<L
                 dest_url,
                 ..
             }) => {
-                link = Some(destination(source, range, &dest_url)?);
+                link = Some(destination(&marked, range, &dest_url)?);
                 continue;
             }
             Event::Start(Tag::Link {
@@ -306,10 +345,15 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
         .map(|b| b.text.as_str())
         .collect::<Vec<_>>()
         .join("\n");
+    let marked = blocks
+        .iter()
+        .map(|b| spaced(&b.text))
+        .collect::<Vec<_>>()
+        .join("\n");
     let mut starts = vec![0];
     starts.extend(source.match_indices('\n').map(|(i, _)| i + 1));
     let mut parsed = Parser::new_ext(
-        &source,
+        &marked,
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH,
     )
     .into_offset_iter();
@@ -356,12 +400,14 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
                 }
                 Event::Text(s) | Event::Code(s) => {
                     let offset = text.len();
-                    if let Some(at) = source[range.clone()].find(s.as_ref()) {
+                    let mut shown = s.as_ref();
+                    if let Some(at) = marked[range.clone()].find(shown) {
                         let line = starts[starts.partition_point(|i| *i <= range.start) - 1];
-                        let at = range.start + at - line;
-                        keep(&mut pieces, at..at + s.len(), offset);
+                        let at = range.start + at;
+                        shown = &source[at..at + s.len()];
+                        keep(&mut pieces, at - line..at - line + s.len(), offset);
                     }
-                    text.extend(s.chars().map(|c| if c == '\t' { ' ' } else { c }));
+                    text.extend(shown.chars().map(|c| if c == '\t' { ' ' } else { c }));
                     if ink != Emphasis::default() && text.len() > offset {
                         row.spans.push((offset..text.len(), Ink::Inline(ink)));
                     }
@@ -369,21 +415,21 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
                 // A cell has no other way to start a new line. All other HTML
                 // stays visible as it was written.
                 Event::InlineHtml(s) if line_break(&s) => text.push('\n'),
-                Event::InlineHtml(s) => {
+                Event::InlineHtml(_) => {
                     let line = starts[starts.partition_point(|i| *i <= range.start) - 1];
                     keep(
                         &mut pieces,
                         range.start - line..range.end - line,
                         text.len(),
                     );
-                    text.push_str(&s.replace('\t', " "));
+                    text.push_str(&source[range].replace('\t', " "));
                 }
                 Event::Start(Tag::Link {
                     link_type: LinkType::Inline,
                     dest_url,
                     ..
                 }) => {
-                    link = destination(&source, range, &dest_url);
+                    link = destination(&marked, range, &dest_url);
                     supported &= link.is_some();
                 }
                 Event::Start(Tag::Link {

@@ -716,6 +716,24 @@ fn a_rule_keeps_its_source_for_copying() {
 }
 
 #[test]
+fn bold_text_can_touch_chinese_letters_with_its_punctuation() {
+    for (source, visible) in [
+        ("**注意：**中文", "注意：中文"),
+        ("以及**“引号”**后面", "以及“引号”后面"),
+        ("运行**`cargo test`**即可", "运行cargo test即可"),
+        ("*（斜体）*中文", "（斜体）中文"),
+        ("| a |\n|---|\n| **注意：**中文 |", "a\n注意：中文"),
+        // These are no pairs.
+        ("2 ** 3：**中文", "2 ** 3：**中文"),
+        ("`**注意：**中文`", "**注意：**中文"),
+        (r"\*\*注意：\*\*中文", "**注意：**中文"),
+    ] {
+        let source: Vec<_> = source.split('\n').collect();
+        assert_eq!(copied(&message(&source)), visible);
+    }
+}
+
+#[test]
 #[ignore = "manual timing"]
 fn long_reply_cost() {
     use std::{hint::black_box, time::Instant};

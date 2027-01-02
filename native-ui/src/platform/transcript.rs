@@ -49,6 +49,11 @@ struct Advert {
     /// one, which it does not name.
     #[serde(default)]
     parked_job_id: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+    /// Claude Code also names a conversation itself.
+    #[serde(default)]
+    name_source: String,
 }
 
 impl Advert {
@@ -84,6 +89,8 @@ pub struct Claude {
     revision: Option<Revision>,
     status: String,
     waiting_for: String,
+    /// The name that the user gave the conversation.
+    name: Option<String>,
     parked: bool,
 }
 
@@ -186,6 +193,8 @@ pub(crate) struct Queue {
     /// The program waits in a dialog that a hook may not report. It can ask for
     /// the input of an MCP server or for access to the network.
     pub dialog: bool,
+    /// The name that the user gave the conversation.
+    pub name: Option<String>,
 }
 
 impl Queue {
@@ -213,12 +222,14 @@ impl Queue {
         }
         match found {
             Ok(Some(claude)) => {
+                self.name.clone_from(&claude.name);
                 let (idle, parked) = (claude.idle(), claude.parked);
                 if self.log != claude.log {
                     *self = Self {
                         log: claude.log.clone(),
                         home: claude.home().map(Into::into),
                         dialog: self.dialog,
+                        name: self.name.take(),
                         ..Default::default()
                     };
                 }
@@ -1082,6 +1093,11 @@ impl Claude {
         Ok(found.map(|(claude, _)| claude))
     }
 
+    /// The name that the user gave the conversation of this process.
+    pub fn name(group: u32) -> Result<Option<String>> {
+        Ok(Self::advertised(group)?.and_then(|(claude, _)| claude.name))
+    }
+
     /// The configuration folder of this Claude Code.
     pub fn home(&self) -> Option<&Path> {
         self.session.parent()?.parent()
@@ -1131,9 +1147,12 @@ impl Claude {
         };
         let project = info.cwd.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
         let (log, revision) = project_log(&home.join("projects"), &project, &info.session_id);
+        let named = info.name.filter(|_| info.name_source == "user");
+        let name = named.map(|name| name.split_whitespace().collect::<Vec<_>>().join(" "));
         let claude = Self {
             session,
             stamp,
+            name: name.filter(|name| !name.is_empty()),
             log,
             revision,
             status: info.status,
@@ -1425,6 +1444,7 @@ pub(crate) fn read_log(log: &Path, offset: &mut Option<u64>) -> Result<Batch> {
         revision: Some(stamp),
         status: "idle".into(),
         waiting_for: String::new(),
+        name: None,
         parked: false,
     };
     claude.events(offset, &mut Vec::new(), &mut Chain::default())
@@ -1601,6 +1621,7 @@ mod tests {
                     revision,
                     status: "idle".into(),
                     waiting_for: String::new(),
+                    name: None,
                     parked: false,
                 };
                 claude
@@ -1867,6 +1888,7 @@ mod tests {
             revision: Some(stamp),
             status: "busy".into(),
             waiting_for: String::new(),
+            name: None,
             parked: false,
         };
         let found = || Ok(Some((claude.clone(), String::new())));
@@ -2108,6 +2130,7 @@ mod tests {
             revision: Some(stamp),
             status: "idle".into(),
             waiting_for: String::new(),
+            name: None,
             parked: false,
         };
         let (events, details, _) = claude
@@ -2332,6 +2355,7 @@ mod tests {
             revision: Some(stamp),
             status: "idle".into(),
             waiting_for: String::new(),
+            name: None,
             parked: false,
         };
         let (events, ..) = claude
@@ -2365,6 +2389,7 @@ mod tests {
                 revision: Some(stamp),
                 status: status.into(),
                 waiting_for: String::new(),
+                name: None,
                 parked: false,
             };
             let mut offset = None;
@@ -2395,6 +2420,7 @@ mod tests {
                 revision: Some(stamp),
                 status: "busy".into(),
                 waiting_for: String::new(),
+                name: None,
                 parked: false,
             })
         };
@@ -2444,6 +2470,7 @@ mod tests {
             revision: Some(stamp),
             status: "busy".into(),
             waiting_for: String::new(),
+            name: None,
             parked: false,
         };
         let (.., queued) = claude
@@ -2545,6 +2572,7 @@ mod tests {
                 revision: Some(stamp),
                 status: status.into(),
                 waiting_for: waiting_for.into(),
+                name: None,
                 parked: false,
             };
             assert_eq!(claude.dialog(), dialog, "{status} {waiting_for}");

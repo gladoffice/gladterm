@@ -871,6 +871,8 @@ pub(crate) struct Chat {
     pub retrying: bool,
     /// Claude Code says that it waits in a dialog that a hook may not report.
     pub other_dialog: bool,
+    /// The name that the user gave the conversation in Claude Code.
+    pub named: Option<String>,
     pub sending: bool,
     pub starting: Option<Task<()>>,
     /// A request was just logged. Its dialog may not be on screen yet.
@@ -949,6 +951,7 @@ impl Chat {
             answered: None,
             retrying: false,
             other_dialog: false,
+            named: None,
             sending: false,
             starting: None,
             asking: None,
@@ -1510,6 +1513,15 @@ impl Client {
             "Sent   ·   F6   Original terminal"
         };
         self.status(notice, cx);
+    }
+
+    pub(super) fn note_name(&mut self, name: Option<String>, cx: &mut Context<Self>) {
+        if let Some(chat) = &mut self.chat
+            && chat.named != name
+        {
+            chat.named = name;
+            cx.notify();
+        }
     }
 
     pub(super) fn receive_queue(&mut self, items: Vec<String>, cx: &mut Context<Self>) {

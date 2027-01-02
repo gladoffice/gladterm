@@ -267,6 +267,8 @@ impl Client {
                     if queue.parked {
                         anyhow::bail!(crate::chat::CONVERSATION_CHANGED);
                     }
+                    let named = queue.name.clone();
+                    this.update(cx, |page, cx| page.note_name(named, cx))?;
                     if let Some(items) = waiting {
                         this.update(cx, |page, cx| page.receive_queue(items, cx))?;
                     }
@@ -577,8 +579,9 @@ impl Client {
                             break;
                         }
                     }
-                    let dialog = queue.dialog;
+                    let (dialog, named) = (queue.dialog, queue.name.clone());
                     let _ = this.update(cx, |page, cx| {
+                        page.note_name(named, cx);
                         if let Some(chat) = &mut page.chat
                             && std::mem::replace(&mut chat.other_dialog, dialog) != dialog
                         {
@@ -811,7 +814,7 @@ impl Source {
     /// Whether Claude Code runs on this computer, so that its session file can
     /// be read. `Queue::parked` and `Claude::strays` learn from it that Terminal
     /// shows another conversation. Else Chat stops at any copy.
-    fn guarded(&self) -> bool {
+    pub(crate) fn guarded(&self) -> bool {
         self.plugin == "claude" && self.local_path().is_some()
     }
 

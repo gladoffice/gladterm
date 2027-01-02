@@ -242,6 +242,8 @@ struct View {
     /// What waits for its turn, and what Chat shows of it.
     inbox: Vec<(String, Item)>,
     queued: Vec<String>,
+    /// The last error of this turn that Chat shows.
+    fault: String,
 }
 
 enum Item {
@@ -860,6 +862,7 @@ impl Observer {
             }
             "session.execution.started" => {
                 if !std::mem::replace(&mut view.running, true) {
+                    view.fault.clear();
                     log.append(Event::Working)?;
                 }
             }
@@ -878,7 +881,7 @@ impl Observer {
                     "session.execution.succeeded" => "end_turn",
                     "session.execution.interrupted" => "cancelled",
                     _ => {
-                        fault(&data["error"], log)?;
+                        view.fault(&data["error"], log)?;
                         "failed"
                     }
                 };
@@ -888,7 +891,7 @@ impl Observer {
                 view.queued.clear();
                 self.queue(log)?;
             }
-            "session.retry.scheduled" if data["attempt"] == 1 => fault(&data["error"], log)?,
+            "session.retry.scheduled" => view.fault(&data["error"], log)?,
             "session.compaction.ended" => log.append(Event::Compacted)?,
             "session.step.started" => {
                 let mut status = view.status.clone();
@@ -1100,14 +1103,6 @@ fn cost(amount: f64) -> Option<String> {
     (amount.is_finite() && amount > 0.).then(|| format!("{amount:.4} USD"))
 }
 
-fn fault(error: &Value, log: &mut Log) -> Result<()> {
-    let text = text::shown(error["message"].as_str().unwrap_or_default());
-    if text.is_empty() {
-        return Ok(());
-    }
-    log.append(Event::Notice(text))
-}
-
 fn command(id: &str, line: &str, status: &str) -> Event {
     Event::Tool(Tool {
         id: id.into(),
@@ -1145,6 +1140,16 @@ impl View {
             log.append(Event::Status(self.status.clone()))?;
         }
         Ok(())
+    }
+
+    /// Show an error of this turn. Each attempt can end with the same one.
+    fn fault(&mut self, error: &Value, log: &mut Log) -> Result<()> {
+        let text = text::shown(error["message"].as_str().unwrap_or_default());
+        if text.is_empty() || text == self.fault {
+            return Ok(());
+        }
+        self.fault.clone_from(&text);
+        log.append(Event::Notice(text))
     }
 
     /// Add text to a part of a reply. `whole` replaces what Chat has.
@@ -1230,10 +1235,16 @@ fn history(view: &mut View, page: Page, revert: Option<Revert>) -> Vec<Event> {
 impl View {
     fn remember(&mut self, message: Message, records: &mut Vec<Event>) {
         let mut open = false;
-        let notice = |fault: Option<Fault>| {
+        let notice = |fault: Option<Fault>, records: &mut Vec<Event>| {
             // An interruption has a line of its own.
-            let fault = fault.filter(|fault| fault.kind != "aborted")?;
-            Some(Event::Notice(text::shown(&fault.message)))
+            let Some(fault) = fault.filter(|fault| fault.kind != "aborted") else {
+                return;
+            };
+            let notice = Event::Notice(text::shown(&fault.message));
+            // Each attempt can end with the same error.
+            if records.last() != Some(&notice) {
+                records.push(notice);
+            }
         };
         match message.kind.as_str() {
             "user" => records.push(Event::Said(message.text)),
@@ -1250,7 +1261,7 @@ impl View {
             )),
             "idle" => match message.outcome.as_deref() {
                 Some("interrupted") => records.push(Event::Interrupted),
-                Some("failed") => records.extend(notice(message.error)),
+                Some("failed") => notice(message.error, records),
                 _ => {}
             },
             "assistant" => {
@@ -1291,7 +1302,7 @@ impl View {
                         records.push(Event::Tool(tool));
                     }
                 }
-                records.extend(notice(message.error));
+                notice(message.error, records);
             }
             _ => {}
         }
@@ -1492,6 +1503,40 @@ mod tests {
             .collect();
         let (two, none) = (json!(["two"]), json!([]));
         assert_eq!(rows, [two.clone(), json!("cancelled"), two, none]);
+    }
+
+    #[tokio::test]
+    async fn an_error_shows_at_the_first_attempt_and_only_once() {
+        let retry = |attempt: u64, message: &str| {
+            let error = json!({"type": "provider", "message": message});
+            (
+                "session.retry.scheduled",
+                json!({"attempt": attempt, "error": error}),
+            )
+        };
+        let end = json!({"error": {"type": "provider", "message": "No credit."}});
+        let turn = [
+            ("session.execution.started", json!({})),
+            retry(2, "Busy."),
+            retry(3, "Busy."),
+            retry(4, "No credit."),
+            ("session.execution.failed", end),
+        ];
+        let rows = recorded(&[turn.clone(), turn].concat()).await;
+        let notices = rows.iter().filter(|row| row["event"] == "notice");
+        let notices: Vec<_> = notices.map(|row| row["data"].as_str().unwrap()).collect();
+        assert_eq!(notices, ["Busy.", "No credit.", "Busy.", "No credit."]);
+
+        // Chat shows the same after the window was closed.
+        let attempt = |id: &str, message: &str| {
+            json!({"id": id, "type": "assistant", "time": {"completed": 1},
+                "error": {"type": "provider", "message": message}})
+        };
+        let page = json!({"cursor": {}, "data": [
+            attempt("3", "No credit."), attempt("2", "Busy."), attempt("1", "Busy.")]});
+        let records = history(&mut view("ses_a"), Page::deserialize(&page).unwrap(), None);
+        let notice = |text: &str| Event::Notice(text.into());
+        assert_eq!(records, [notice("Busy."), notice("No credit.")]);
     }
 
     #[test]

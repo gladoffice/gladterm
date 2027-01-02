@@ -1209,8 +1209,9 @@ impl EventLog {
             let failed = state == Some(ActivityState::Failed);
             if let Entry::Tool { id, name, .. } = entry
                 && adapters::edits(source, name)
-                // Before its end no history has the changes.
-                && !state.is_some_and(is_open)
+                // Only a call that succeeded changed anything.
+                && state == Some(ActivityState::Finished)
+                && !self.details.get(id).is_some_and(|detail| detail.lost)
                 && !id.is_empty()
             {
                 self.edits.insert(screen.blocks.len(), id.clone());
@@ -2039,42 +2040,50 @@ mod tests {
 
     #[test]
     fn an_edit_of_each_program_can_show_its_changes() {
-        for (source, edit, other, [start, end]) in [
+        for (source, edit, other, [start, end, failed]) in [
             (
                 Source::Claude,
                 "Write",
                 "Bash",
-                ["PreToolUse", "PostToolUse"],
+                ["PreToolUse", "PostToolUse", "PostToolUseFailure"],
             ),
             (
                 Source::Codex,
                 "fileChange",
                 "commandExecution",
-                ["Started", "Finished"],
+                ["Started", "Finished", "Failed"],
             ),
-            (Source::OpenCode, "edit", "shell", ["pending", "completed"]),
+            (
+                Source::OpenCode,
+                "edit",
+                "shell",
+                ["pending", "completed", "failed"],
+            ),
             (
                 Source::Agy,
                 "write_file",
                 "run_command",
-                ["PreToolUse", "PostToolUse"],
+                ["PreToolUse", "PostToolUse", "PostToolUseFailure"],
             ),
         ] {
             let mut reader = EventLog::default();
             reader.expect(source);
-            let mut all = |phase: &str| {
+            let mut all = |phase: &str, details| {
                 let events = [other, edit].map(|name| Event::Tool {
                     id: format!("id-{name}"),
                     name: name.into(),
                     phase: phase.into(),
                 });
-                let events = super::super::Direct::Transcript(events.into(), vec![]);
+                let events = super::super::Direct::Transcript(events.into(), details);
                 reader.direct(events).unwrap();
                 std::mem::take(&mut reader.edits)
             };
-            // Its history has nothing before the end of the call.
-            assert!(all(start).is_empty());
-            assert_eq!(all(end), [(1, format!("id-{edit}"))].into());
+            // Nothing changed before the end of the call, or if it failed.
+            assert!(all(start, vec![]).is_empty());
+            assert!(all(failed, vec![]).is_empty());
+            assert_eq!(all(end, vec![]), [(1, format!("id-{edit}"))].into());
+            let lost = vec![(format!("id-{edit}"), calls::Detail::lost())];
+            assert!(all(end, lost).is_empty());
         }
     }
 

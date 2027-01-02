@@ -309,7 +309,7 @@ impl Calls {
     fn settle(&mut self, batch: &mut Batch) {
         for mut call in self.0.drain(..) {
             call.name.clear();
-            call.event("PostToolUse", calls::Detail::default(), batch);
+            call.event("PostToolUse", calls::Detail::lost(), batch);
         }
     }
 }

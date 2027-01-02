@@ -16,6 +16,7 @@ mod paint;
 mod patches;
 mod pictures;
 mod sections;
+mod twice;
 pub(crate) mod unread;
 use crate::speech::Spoken;
 use buttons::{Control, Cursor, opens};
@@ -553,6 +554,7 @@ pub struct ChatView {
     unread: Unread,
     patches: patches::Patches,
     pictures: crate::worker::Pictures,
+    twice: twice::Twice,
     /// Files that had another time than in their message when the user opened them.
     newer: std::collections::HashMap<Picture, std::time::SystemTime>,
     /// Looks for the file of the picture that was clicked last.
@@ -629,6 +631,7 @@ impl ChatView {
         Self {
             unread: Unread::default(),
             pictures: Default::default(),
+            twice: Default::default(),
             newer: Default::default(),
             opening: None,
             pictures_open: false,

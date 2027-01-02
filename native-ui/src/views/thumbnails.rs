@@ -68,6 +68,19 @@ pub(crate) fn chat<V: 'static>(picture: &Picture, side: u32, cx: &mut Context<V>
     }
 }
 
+/// Enough of a picture of a message to compare it with others. This reads files.
+pub(crate) fn chat_sample(picture: &Picture, side: u32) -> Option<RenderImage> {
+    match picture {
+        Picture::File { path, modified } => Request {
+            path: path.clone(),
+            modified: *modified,
+            side,
+        }
+        .load(),
+        Picture::Kept { .. } => Kept(picture.clone(), side).load(),
+    }
+}
+
 /// All pixels of a picture of a message, or of the first frame of an animation.
 pub(crate) fn whole_chat(picture: &Picture) -> anyhow::Result<Arc<RenderImage>> {
     match picture {

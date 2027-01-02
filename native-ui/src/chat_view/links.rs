@@ -1,0 +1,222 @@
+//! Links of messages. They are ranges of one flowing text. An area without
+//! content above each of them takes the pointer and has the name for a screen
+//! reader.
+use super::{ChatView, Client, Layout, buttons::Control, buttons::Cursor};
+use gpui::{
+    AnyElement, App, AvailableSpace, Bounds, ClickEvent, Context, Div, Edges, Element, ElementId,
+    Entity, GlobalElementId, InspectorElementId, LayoutId, MouseButton, Pixels, Role, Stateful,
+    StyledText, TextLayout, Window, div, point, prelude::*, px,
+};
+use std::{ops::Range, rc::Rc};
+
+/// A text with its links.
+pub(super) struct Linked {
+    text: StyledText,
+    links: Vec<Link>,
+}
+
+struct Link {
+    /// Its place in this text.
+    range: Range<usize>,
+    address: String,
+    row: usize,
+    control: Control,
+    /// Whether the keyboard is on it.
+    current: bool,
+    source: Rc<Layout>,
+    client: Entity<Client>,
+}
+
+/// The parts of the rows that a range of a drawn text covers.
+pub(super) fn areas(text: &TextLayout, range: &Range<usize>) -> Vec<Bounds<Pixels>> {
+    let (origin, height) = (text.bounds().origin, text.line_height());
+    let (mut top, mut first) = (px(0.), 0);
+    let mut found = vec![];
+    for line in text.line_layouts() {
+        let end = range.end.saturating_sub(first).min(line.len());
+        let range = range.start.saturating_sub(first).min(end)..end;
+        let spans = line.bidi_spans(&range).unwrap_or_else(|| {
+            let glyphs = &line.unwrapped_layout;
+            let wraps = line.wrap_boundaries.iter();
+            let starts = wraps.map(|at| glyphs.runs[at.run_ix].glyphs[at.glyph_ix].index);
+            let mut from = 0;
+            let rows = starts.chain([line.len()]).enumerate().map(|(row, to)| {
+                let left = glyphs.x_for_index(from);
+                let part = range.start.max(from)..range.end.min(to);
+                from = to;
+                (!part.is_empty()).then(|| {
+                    let x = |at| glyphs.x_for_index(at) - left;
+                    (row, x(part.start)..x(part.end))
+                })
+            });
+            rows.flatten().collect()
+        });
+        found.extend(spans.into_iter().map(|(row, span)| {
+            let start = point(span.start, top + height * row);
+            Bounds::new(origin + start, gpui::size(span.end - span.start, height))
+        }));
+        top += line.size(height).height;
+        first += line.len() + 1;
+    }
+    found
+}
+
+impl ChatView {
+    /// `start` is where the text begins in its row.
+    pub(super) fn linked(
+        &self,
+        row: usize,
+        start: usize,
+        text: StyledText,
+        links: &[Range<usize>],
+        cx: &Context<Client>,
+    ) -> Linked {
+        let shown = &self.layout.visible(&self.blocks, row).unwrap().text;
+        let links = links.iter().map(|range| {
+            let control = Control::of_link(&shown[range.clone()], range.start);
+            Link {
+                range: range.start - start..range.end - start,
+                address: shown[range.clone()].to_owned(),
+                row,
+                control,
+                current: self.cursor
+                    == Some(Cursor {
+                        row,
+                        control: Some(control),
+                    }),
+                source: self.layout.clone(),
+                client: cx.entity(),
+            }
+        });
+        Linked {
+            links: links.collect(),
+            text,
+        }
+    }
+}
+
+impl Link {
+    /// The area above one row of the link. Only the first one has a name.
+    fn area(&self, part: usize, bounds: Bounds<Pixels>, cx: &App) -> Stateful<Div> {
+        let (row, control) = (self.row, self.control);
+        let id = ElementId::from(("open-link", self.range.start));
+        let area = match part {
+            0 => div().id(id),
+            _ => div().id((id, part.to_string())),
+        };
+        let (client, source) = (self.client.clone(), self.source.clone());
+        let area = area
+            .w(bounds.size.width)
+            .h(bounds.size.height)
+            .on_mouse_down(MouseButton::Right, move |e, w, cx| {
+                client.update(cx, |client, cx| {
+                    client.link_menu(&source, row, control, e.position, w, cx);
+                });
+            });
+        let opens = matches!(control, Control::Open(_));
+        let (client, source) = (self.client.clone(), self.source.clone());
+        let area = area.when(opens, |s| {
+            s.cursor_pointer()
+                .tooltip(crate::tabs::tip(self.address.clone()))
+                .on_click(move |event, w, cx| {
+                    let dragged = matches!(event, ClickEvent::Mouse(e) if
+                        (e.down.position.x - e.up.position.x).abs() > px(3.) ||
+                        (e.down.position.y - e.up.position.y).abs() > px(3.));
+                    // Shift+click extends the selection.
+                    if !dragged && !event.modifiers().shift && event.click_count() == 1 {
+                        client.update(cx, |client, cx| {
+                            client.press_control(&source, row, control, w, cx);
+                        });
+                    }
+                })
+        });
+        let area = match part {
+            0 if opens => area.role(Role::Link).aria_label(self.address.clone()),
+            0 => area
+                .role(Role::Button)
+                .aria_label(crate::i18n::tr("Copy link")),
+            _ => area,
+        };
+        if !self.current {
+            return area;
+        }
+        let area = crate::button::ring(area, cx);
+        if part > 0 {
+            return area;
+        }
+        let spot = self.client.read(cx).conversation.spot.clone();
+        area.aria_active_descendant()
+            .child(super::buttons::probe(spot))
+    }
+}
+
+impl Element for Linked {
+    type RequestLayoutState = ();
+    type PrepaintState = Vec<AnyElement>;
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        id: Option<&GlobalElementId>,
+        inspector: Option<&InspectorElementId>,
+        w: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        self.text.request_layout(id, inspector, w, cx)
+    }
+
+    fn prepaint(
+        &mut self,
+        id: Option<&GlobalElementId>,
+        inspector: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        state: &mut (),
+        w: &mut Window,
+        cx: &mut App,
+    ) -> Vec<AnyElement> {
+        self.text.prepaint(id, inspector, bounds, state, w, cx);
+        let mut drawn = vec![];
+        for link in &self.links {
+            let parts = areas(self.text.layout(), &link.range);
+            for (part, bounds) in parts.into_iter().enumerate() {
+                // The ring leaves the first and the last letter free.
+                let room = if link.current { px(3.) } else { px(0.) };
+                let bounds = bounds.extend(Edges {
+                    left: room,
+                    right: room,
+                    ..Edges::default()
+                });
+                let mut area = link.area(part, bounds, cx).into_any();
+                let size = bounds.size.map(AvailableSpace::Definite);
+                area.prepaint_as_root(bounds.origin, size, w, cx);
+                drawn.push(area);
+            }
+        }
+        drawn
+    }
+
+    fn paint(
+        &mut self,
+        id: Option<&GlobalElementId>,
+        inspector: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        state: &mut (),
+        drawn: &mut Vec<AnyElement>,
+        w: &mut Window,
+        cx: &mut App,
+    ) {
+        // The ring is below the letters.
+        for area in drawn {
+            area.paint(w, cx);
+        }
+        self.text
+            .paint(id, inspector, bounds, state, &mut (), w, cx);
+    }
+}

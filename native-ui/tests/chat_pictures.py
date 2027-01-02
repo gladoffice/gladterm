@@ -288,9 +288,9 @@ def video(home, work, log):
 
     # The keys work as for pictures.
     heard.unlink(missing_ok=True)
-    # From the message: heading, Markdown, Copy, two links with Copy, video.
+    # From the message: heading, Markdown, Copy, two links, video.
     click(900, 600)
-    x("key", "Up", "sleep", 0.3, "key", *["Tab"] * 8, "sleep", 0.5)
+    x("key", "Up", "sleep", 0.3, "key", *["Tab"] * 6, "sleep", 0.5)
     capture("chat-video-keys")
     x("key", "Menu")
     choose(2)

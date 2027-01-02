@@ -84,6 +84,70 @@ def file_address():
         wait("editor on line two", lambda: clipboard() == "<p>second</p>")
 
 
+# The link goes on in the second row, and the last one is in a row with Hebrew.
+LONG_URL = "https://example.test/" + "/".join(f"part-{n}" for n in range(9))
+FLOW = f"{'Some words ' * 6}[the guide]({LONG_URL}) and **then** more words."
+MIXED = f"שלום {URL} עולם"
+
+
+def copy_link(x, y):
+    xdo("mousemove", x, y, "click", 3)
+    keys("Down", "Return")
+
+
+def blue_rows():
+    """The underlines of links, as rows with their first and last column."""
+    image = screen()
+    rows = []
+    for y in range(180, 680):
+        blue = [x for x in range(30, 880) if image.getpixel((x, y)) == (130, 186, 255)]
+        if len(blue) > 40 and (not rows or y > rows[-1][0] + 3):
+            rows.append((y, blue[0], blue[-1]))
+    return rows
+
+
+def flowing():
+    """A link is a part of the text around it, also where it wraps."""
+    opened = Path.home() / "browser"
+    cli = [CLI[0], "run", "python3", "--acp", "--", "-c", agent(f"{FLOW}\n\n{MIXED}")]
+    with window(cli=cli):
+        wait("Chat open", ready)
+        send("show links")
+        found = wait(
+            "a link in two rows and one below",
+            lambda: len(rows := blue_rows()) == 3 and rows,
+        )
+        (first, left, _), (second, start, end), (mixed, a, b) = found
+        if os.getenv("GLADTERM_CAPTURE"):
+            xdo("mousemove", left + 30, first - 5, "sleep", 1)
+            screen().save(ROOT / "native-ui/target/chat-links-flow.png")
+        # It starts in the row of the words before it and ends at the left edge's row.
+        assert left > 200 and start < 60 and second - first < 30, found
+        for x, y in ((left + 20, first), (end - 10, second)):
+            copy_link(x, y - 5)
+            wait("copy the whole address", lambda: clipboard() == LONG_URL)
+            sp.run(["xclip", "-selection", "clipboard"], input=b"-", check=True)
+        copy_link((a + b) // 2, mixed - 5)
+        wait("copy the address between Hebrew words", lambda: clipboard() == URL)
+        # The selection goes through the link.
+        drag(37, first - 5, 870, second - 5)
+        keys("ctrl+c")
+        text = f"{'Some words ' * 6}the guide  {LONG_URL} and then more words."
+        wait("copy the text with its link", lambda: clipboard() == text)
+        xdo("mousemove", end - 10, second - 5, "click", 2, "sleep", 0.5)
+        assert not opened.exists()
+        click(end - 10, second - 5)
+        wait("the browser got the address", opened.is_file)
+        assert opened.read_text().strip() == LONG_URL
+        opened.unlink()
+        xdo("keydown", "ctrl")
+        click((a + b) // 2, mixed - 5)
+        xdo("keyup", "ctrl")
+        wait("the browser got the other address", opened.is_file)
+        assert opened.read_text().strip() == URL
+        opened.unlink()
+
+
 def exercise():
     home = Path.home()
     project = home / "example"
@@ -108,9 +172,9 @@ def exercise():
         assert abs(top - (icon.height - bottom)) <= 2, (top, icon.height - bottom)
         click(749, y)
         wait("copy code without fence", lambda: clipboard() == CODE)
-        click(280, 270)
+        copy_link(86, 269)
         wait("copy displayed URL", lambda: clipboard() == URL)
-        click(156, 305)
+        copy_link(86, 305)
         wait("copy reference including position", lambda: clipboard() == REFERENCE)
         opened = home / "browser"
         drag(60, 269, 184, 269)
@@ -151,7 +215,7 @@ def exercise():
         # Open the file by keyboard: past the buttons of the header and the URL.
         # The held key types nothing into the file.
         click(700, 305)
-        keys(*["Tab"] * 7)
+        keys(*["Tab"] * 6)
         xdo("keydown", "Return", "sleep", 1.5, "keyup", "Return")
         editor_at_right()
         wait(
@@ -225,6 +289,11 @@ def nodes(wanted):
         if error.domain != "atspi_error":
             raise
         return []
+
+
+def names():
+    """The names of everything on screen."""
+    return [name for _, name in nodes(Atspi.StateType.SHOWING)]
 
 
 def focused():
@@ -337,18 +406,26 @@ def by_keyboard():
         xdo("key", "Return")
         until("the browser got the URL", (home / "browser").is_file)
         assert (home / "browser").read_text().strip() == URL
-        xdo("key", "Tab")
-        copies("Copy", URL, "space")
         picture("link")
-        # Out of sight, the first press only shows the button again.
-        sp.run(["xclip", "-selection", "clipboard"], input=b"-", check=True)
+        # Its menu copies the address.
+        # Shift+F10. xdotool adds Alt if it gets the name of the key.
+        for key in ("Menu", "shift+76"):
+            sp.run(["xclip", "-selection", "clipboard"], input=b"-", check=True)
+            xdo("key", key)
+            until("the menu", lambda: "Copy link" in names())
+            xdo("key", "Down", "Return")
+            until("copied the URL", lambda: clipboard() == URL)
+            on(URL, "link")
+        # Out of sight, the first press only shows the link again.
+        (home / "browser").unlink()
         xdo("key", "Next", "Next")
-        until("scrolled away", lambda: focused()[1] != "Copy")
+        until("scrolled away", lambda: focused()[1] != URL)
         xdo("key", "Return")
-        on("Copy")
+        on(URL)
         sleep(0.5)
-        assert clipboard() == "-"
-        copies("Copy", URL)
+        assert not (home / "browser").exists()
+        xdo("key", "Return")
+        until("the browser got the URL again", (home / "browser").is_file)
 
         # The next button is some screens below. New output moves nothing.
         xdo("key", "Tab")
@@ -365,11 +442,13 @@ def by_keyboard():
         xdo("key", "Tab")
         on(REFERENCE, "link")
         xdo("key", "Tab")
-        copies("Copy", REFERENCE)
-        xdo("key", "Tab")
         on(agent_name, "button")
         xdo("key", "shift+Tab")
-        copies("Copy", REFERENCE)
+        on(REFERENCE, "link")
+        xdo("key", "Menu")
+        until("the menu of a file", lambda: "Copy path" in names())
+        xdo("key", "Down", "Return")
+        until("copied the reference", lambda: clipboard() == REFERENCE)
 
         # The other message. Its buttons need no mouse either.
         # Plain text has no other view.
@@ -441,6 +520,7 @@ if __name__ == "__main__":
     with local_service():
         exercise()
         (Path.home() / "browser").unlink()
+        flowing()
         bus = accessibility_bus()
         Atspi.init()
         try:

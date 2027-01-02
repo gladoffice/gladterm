@@ -2,6 +2,7 @@
 //! nothing moves when its picture arrives.
 use super::{ChatView, Client, Control, Row, buttons::is_work, tr};
 use crate::{
+    context_menu::Target,
     i18n::msg,
     platform::transcript::picture::Picture,
     tabs::{Action, PictureSource, PictureUse},
@@ -281,7 +282,8 @@ impl Client {
         cx.notify();
         let uses = uses(&picture, preview);
         if !uses.is_empty() && self.has_pictures(cx) {
-            self.selection_menu(Some((PictureSource::Chat(picture), uses)), at, w, cx);
+            let target = Target::Picture(PictureSource::Chat(picture), uses);
+            self.selection_menu(target, at, w, cx);
         }
     }
 

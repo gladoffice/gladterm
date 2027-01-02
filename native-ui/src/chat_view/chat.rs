@@ -296,9 +296,7 @@ impl ChatView {
                 ..run
             };
             let text = system.layout_line(&block.text, size, &[run], None).width;
-            // Each link has a button to copy it.
-            let buttons = super::buttons::links(block, false).len();
-            widest = widest.max(text + px(30.) * buttons as f32);
+            widest = widest.max(text);
         }
         // The padding of the row and of the bubble, and room for rounding.
         Some(widest.ceil() + px(24. + 16. + 2.))
@@ -635,7 +633,7 @@ impl ChatView {
             cells = cells.flex_col();
         }
         let mut start = 0;
-        let parts = super::fragments(b, &[]);
+        let links = super::buttons::links(b, true);
         for ((text, align), width) in b.text.split('\t').zip(alignment).zip(widths) {
             let end = start + text.len();
             let mut spans = vec![];
@@ -653,13 +651,9 @@ impl ChatView {
                 .when(align == Alignment::Right, |s| s.justify_end())
                 .px_3()
                 .py_1();
-            for (part, kind) in &parts {
-                let range = part.start.max(start)..part.end.min(end);
-                if range.is_empty() {
-                    continue;
-                }
-                let mut from = range.start;
-                for (n, line) in b.text[range].split('\n').enumerate() {
+            if !text.is_empty() {
+                let mut from = start;
+                for (n, line) in text.split('\n').enumerate() {
                     let range = from..from + line.len();
                     from = range.end + 1;
                     if n > 0 {
@@ -677,26 +671,28 @@ impl ChatView {
                         .selection
                         .as_ref()
                         .map_or(0..0, |s| s.within(row, range.clone()));
+                    let inside = |link: &&std::ops::Range<usize>| {
+                        range.start <= link.start && link.end <= range.end
+                    };
+                    let links: Vec<_> = links.iter().filter(inside).cloned().collect();
                     let shaped = super::paint::fragment(
                         &b.text,
                         range.clone(),
                         marks,
+                        &links,
                         selected,
                         surface.is_light(),
                         false,
                         None,
                     );
                     spans.push((range.start, shaped.layout().clone()));
-                    let item = div()
-                        .min_w_0()
-                        .max_w_full()
-                        .whitespace_normal()
-                        .child(shaped);
-                    cell = if matches!(kind, super::Fragment::Link(_)) {
-                        self.link(row, cell, item, range, surface.is_light(), cx)
-                    } else {
-                        cell.child(item)
-                    };
+                    cell = cell.child(
+                        div()
+                            .min_w_0()
+                            .max_w_full()
+                            .whitespace_normal()
+                            .child(self.linked(row, range.start, shaped, &links, cx)),
+                    );
                 }
             }
             if spans.is_empty() {

@@ -60,7 +60,8 @@ def exercise():
         link = max(
             x for x in range(30, 910) if image.getpixel((x, first)) == (130, 186, 255)
         )
-        click(link + 15, first - 7)
+        x("mousemove", link - 15, first - 7, "click", 3)
+        keys("Down", "Return")
         wait("copy the URL from a cell", lambda: clipboard() == "https://www.baidu.com")
         # Shift+click selects from the last click, and opens no link.
         click(37, first - 7)

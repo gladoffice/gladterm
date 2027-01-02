@@ -7,6 +7,7 @@ mod chat;
 mod editor;
 mod form;
 mod layout;
+mod links;
 mod original;
 pub(crate) use adapter::PermissionKeys;
 pub(crate) use form::{FormView, Lookup};
@@ -18,7 +19,7 @@ mod pictures;
 mod sections;
 pub(crate) mod unread;
 use crate::speech::Spoken;
-use buttons::{Control, Cursor, opens};
+use buttons::{Control, Cursor};
 use gladterm_plugin::{Composer, Section, SectionKind};
 use layout::{Layout, Place, Row};
 
@@ -243,15 +244,12 @@ fn selected_text(text: String, selected: Range<usize>, light: bool) -> StyledTex
 #[derive(Debug, PartialEq)]
 enum Fragment {
     Text,
-    Link(usize),
     Marker(Marker),
     Slot(Slot),
 }
 
-// Plugin offsets count Unicode scalar values. Convert monotonically, only
-// splitting around visible controls. No per-word or per-character elements.
-fn fragments(block: &Block, marks: &[(Range<usize>, Ink)]) -> Vec<(Range<usize>, Fragment)> {
-    let mut result = Vec::new();
+/// The links of a text in bytes. Their offsets count Unicode scalar values.
+fn links(block: &Block) -> Vec<Range<usize>> {
     let mut chars = block.text.char_indices();
     let mut scalar = 0;
     let mut at = |target| {
@@ -261,6 +259,13 @@ fn fragments(block: &Block, marks: &[(Range<usize>, Ink)]) -> Vec<(Range<usize>,
         }
         chars.offset()
     };
+    let bounds = block.links.iter().map(|link| link.bounds());
+    bounds.map(|(start, end)| at(start)..at(end)).collect()
+}
+
+/// What draws a text. Its links are a part of it.
+fn fragments(block: &Block, marks: &[(Range<usize>, Ink)]) -> Vec<(Range<usize>, Fragment)> {
+    let mut result = Vec::new();
     let mut end = 0;
     // Markdown markers precede all prose and links in a paragraph.
     for (range, ink) in marks {
@@ -274,15 +279,6 @@ fn fragments(block: &Block, marks: &[(Range<usize>, Ink)]) -> Vec<(Range<usize>,
         }
         result.push((range.clone(), part));
         end = range.end;
-    }
-    for (i, link) in block.links.iter().enumerate() {
-        let (a, b) = link.bounds();
-        let start = at(a);
-        if end < start {
-            result.push((end..start, Fragment::Text));
-        }
-        end = at(b);
-        result.push((start..end, Fragment::Link(i)));
     }
     if end < block.text.len() {
         result.push((end..block.text.len(), Fragment::Text));
@@ -1271,63 +1267,6 @@ impl ChatView {
             )
     }
 
-    fn link(
-        &self,
-        row: usize,
-        line: Div,
-        text: Div,
-        range: Range<usize>,
-        light: bool,
-        cx: &Context<Client>,
-    ) -> Div {
-        use gpui::ClickEvent;
-        let shown = &self.layout.visible(&self.blocks, row).unwrap().text;
-        let visible = &shown[range.clone()];
-        let closing = [
-            '.', ',', ';', ':', '!', '?', ')', '。', '，', '；', '：', '、', '）',
-        ];
-        let tight = shown[range.end..].starts_with(closing);
-        let line = if opens(visible) {
-            let source = self.layout.clone();
-            let open = Control::Open(range.start);
-            let text = text
-                .id(("open-link", range.start))
-                .role(gpui::Role::Link)
-                .aria_label(visible.to_owned())
-                .cursor_pointer()
-                .text_color(rgb(if light { 0x07598c } else { 0x82baff }))
-                .underline()
-                .on_click(cx.listener(move |client, event: &ClickEvent, w, cx| {
-                    let dragged = matches!(event, ClickEvent::Mouse(e) if
-                        (e.down.position.x - e.up.position.x).abs() > px(3.) ||
-                        (e.down.position.y - e.up.position.y).abs() > px(3.));
-                    // Shift+click extends the selection.
-                    if !dragged && !event.modifiers().shift && event.click_count() == 1 {
-                        client.press_control(&source, row, open, w, cx);
-                    }
-                }));
-            line.child(self.control(text, row, open, cx))
-        } else {
-            line.child(text)
-        };
-        let source = self.layout.clone();
-        let copy = Control::CopyLink(range.start);
-        let button = chat::copy_icon("Copy", range.start, light)
-            .ml(px(2.))
-            // Punctuation follows the icon without the empty side of the button.
-            .map(|s| {
-                if tight {
-                    s.w(px(20.)).justify_end()
-                } else {
-                    s.mr(px(2.))
-                }
-            })
-            .on_click(cx.listener(move |client, _, w, cx| {
-                client.press_control(&source, row, copy, w, cx);
-            }));
-        line.child(self.control(button, row, copy, cx))
-    }
-
     /// Who wrote a message, or what a run of tools or a notice is about.
     fn speaker<'a>(&self, section: &'a Section, agent: &'a str) -> &'a str {
         let id = &section.id;
@@ -1470,6 +1409,7 @@ impl ChatView {
         let mut spans = Vec::new();
         // Text after a list or quote marker wraps beside it.
         let mut beside = None;
+        let links = links(block);
         for (range, part) in fragments(block, marks) {
             let selected = self
                 .selection
@@ -1512,13 +1452,18 @@ impl ChatView {
                 continue;
             }
             let code = matches!(style, "code" | "added" | "removed");
-            // A link shows an address or a path.
-            let prose = prose && matches!(part, Fragment::Text);
             let family = prose.then_some(prefs.chat_family.as_str());
+            // A marker has no links.
+            let links = if part == Fragment::Text {
+                &links[..]
+            } else {
+                &[]
+            };
             let styled = paint::fragment(
                 &block.text,
                 range.clone(),
                 marks,
+                links,
                 selected,
                 light,
                 code,
@@ -1530,7 +1475,7 @@ impl ChatView {
                 .max_w_full()
                 .whitespace_normal()
                 .when(prose, |s| s.font_features(crate::fonts::Face::prose(prefs)))
-                .child(styled);
+                .child(self.linked(row, range.start, styled, links, cx));
             if let Fragment::Slot(slot) = part {
                 let text = text.whitespace_nowrap();
                 line = line.child(match slot {
@@ -1542,16 +1487,9 @@ impl ChatView {
                 beside = Some(div().flex_1().min_w_0().flex().flex_wrap().items_center());
                 continue;
             }
-            let add = |to: Div| {
-                if matches!(part, Fragment::Link(_)) {
-                    self.link(row, to, text, range, light, cx)
-                } else {
-                    to.child(text)
-                }
-            };
             match beside.take() {
-                Some(text) => beside = Some(add(text)),
-                None => line = add(line),
+                Some(rest) => beside = Some(rest.child(text)),
+                None => line = line.child(text),
             }
         }
         if let Some(text) = beside {
@@ -2067,11 +2005,11 @@ mod tests {
             (4, Control::Fold),
             (4, Control::Copy),
             (6, Control::Open(2)),
-            (6, Control::CopyLink(2)),
+            (6, Control::CopyLink(9)),
         ];
         let at = |row, control| Cursor { row, control };
         let step = |from, back| buttons::next(&all, from, back).map(|c| (c.row, c.control));
-        let last = (6, Some(Control::CopyLink(2)));
+        let last = (6, Some(Control::CopyLink(9)));
         assert_eq!(step(at(4, None), false), Some((4, Some(Control::Fold))));
         assert_eq!(step(at(4, None), true), Some(last));
         assert_eq!(
@@ -2103,15 +2041,8 @@ mod tests {
                 links: vec![],
             },
         ];
-        let pieces = fragments(&blocks[0], &[]);
-        assert_eq!(
-            pieces,
-            vec![
-                (0..7, Fragment::Text),
-                (7..9, Fragment::Link(0)),
-                (9..11, Fragment::Link(1))
-            ]
-        );
+        assert_eq!(fragments(&blocks[0], &[]), [(0..11, Fragment::Text)]);
+        assert_eq!(links(&blocks[0]), [7..9, 9..11]);
         let selected = Selection {
             head: (0, 3),
             anchor: (1, 3),

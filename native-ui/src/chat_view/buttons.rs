@@ -1,7 +1,8 @@
 //! Press the buttons of messages with the keyboard. The list draws only the rows
 //! on screen, so the messages keep the focus and one of their buttons is
 //! current. That button has the ring, and a screen reader follows it.
-use super::{Block, ChatView, Client, Fragment, Layout, Place, Rc, Row, Section, fragments};
+use super::{Block, ChatView, Client, Layout, Place, Rc, Row, Section};
+use crate::context_menu::Target;
 use crate::i18n::tr;
 use crate::theme::{Preferences, Theme};
 use crate::worker::{
@@ -12,10 +13,10 @@ use crate::{Mode, Projection};
 use gladterm_plugin::SectionKind;
 use gpui::{
     AnyElement, App, Bounds, ClipboardItem, Context, Div, HitboxBehavior, KeyDownEvent, Modifiers,
-    MouseDownEvent, MouseMoveEvent, Pixels, Role, Stateful, Window, canvas, div, point, prelude::*,
-    px, rgb,
+    MouseDownEvent, MouseMoveEvent, Pixels, Point, Role, Stateful, Window, canvas, div, point,
+    prelude::*, px, rgb,
 };
-use std::ops::Range;
+use std::{cell::Cell, ops::Range};
 
 /// A button of a message. The number is the first byte of its link.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -25,6 +26,7 @@ pub(super) enum Control {
     Copy,
     Quote,
     Open(usize),
+    /// A link that opens nothing.
     CopyLink(usize),
     CopyCode,
     Patch,
@@ -53,18 +55,20 @@ pub(super) fn is_tool(section: &Section) -> bool {
     matches!(section.kind, SectionKind::Activity { .. }) && !is_work(section)
 }
 
-/// Whether a link opens something. Others can only be copied.
-pub(super) fn opens(text: &str) -> bool {
-    crate::grid::web_url(text).is_some() || crate::worker::chat_file(text).is_some()
+impl Control {
+    pub(super) fn of_link(text: &str, start: usize) -> Self {
+        if crate::grid::web_url(text).is_some() || crate::worker::chat_file(text).is_some() {
+            Self::Open(start)
+        } else {
+            Self::CopyLink(start)
+        }
+    }
 }
 
 /// The links of a row as they are drawn. A table splits one at a line break.
 pub(super) fn links(block: &Block, table: bool) -> Vec<Range<usize>> {
     let mut found = vec![];
-    for (range, part) in fragments(block, &[]) {
-        if !matches!(part, Fragment::Link(_)) {
-            continue;
-        }
+    for range in super::links(block) {
         if !table {
             found.push(range);
             continue;
@@ -96,6 +100,15 @@ pub(super) fn next(all: &[(usize, Control)], at: Cursor, back: bool) -> Option<C
         row,
         control: Some(control),
     })
+}
+
+/// Record where the current button, or the header of the message, is drawn.
+pub(super) fn probe(spot: Rc<Cell<Option<Bounds<Pixels>>>>) -> impl IntoElement {
+    canvas(move |bounds, _, _| spot.set(Some(bounds)), |_, _, _, _| ())
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
 }
 
 /// The code of a fence without the indentation that only puts it into a list item.
@@ -220,6 +233,12 @@ impl ChatView {
         links(block, matches!(gutter, Some(Gutter::Table(..))))
     }
 
+    fn link_text(&self, row: usize, start: usize) -> String {
+        let mut links = self.links(row).into_iter();
+        let range = links.find(|range| range.start == start).unwrap();
+        self.layout.visible(&self.blocks, row).unwrap().text[range].to_owned()
+    }
+
     /// The buttons of a row in the order in which they are drawn.
     fn controls(&self, row: usize) -> Vec<Control> {
         let (index, section) = match self.layout.row(row) {
@@ -238,10 +257,7 @@ impl ChatView {
         }
         let mut controls = vec![];
         for range in self.links(row) {
-            if opens(&block.text[range.clone()]) {
-                controls.push(Control::Open(range.start));
-            }
-            controls.push(Control::CopyLink(range.start));
+            controls.push(Control::of_link(&block.text[range.clone()], range.start));
         }
         let gutter = self.layout.line(index, section).and_then(|l| l.gutter);
         if block.style == "label" && gutter.is_none() && self.layout.code_below(index) > 0 {
@@ -423,22 +439,12 @@ impl ChatView {
         }
         crate::button::ring(button, cx)
             .aria_active_descendant()
-            .child(self.probe())
+            .child(probe(self.spot.clone()))
     }
 
     /// Whether the keyboard is on the message with this header.
     pub(super) fn on_message(&self, row: usize) -> bool {
         self.reading && self.cursor == Some(Cursor { row, control: None })
-    }
-
-    /// Record where the current button, or the header of the message, is drawn.
-    fn probe(&self) -> impl IntoElement + use<> {
-        let spot = self.spot.clone();
-        canvas(move |bounds, _, _| spot.set(Some(bounds)), |_, _, _, _| ())
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
     }
 
     /// Mark the rows of the current message while the messages have the keyboard.
@@ -452,7 +458,7 @@ impl ChatView {
             .relative()
             .w_full()
             .child(line)
-            .when(self.on_message(row), |s| s.child(self.probe()))
+            .when(self.on_message(row), |s| s.child(probe(self.spot.clone())))
             .child(
                 div()
                     .absolute()
@@ -681,9 +687,16 @@ impl Client {
         }) = reader.cursor
         {
             self.picture_menu(row, number, at, w, cx);
+        } else if let Some(Cursor {
+            row,
+            control: Some(control @ (Control::Open(_) | Control::CopyLink(_))),
+        }) = reader.cursor
+        {
+            let source = reader.layout.clone();
+            self.link_menu(&source, row, control, at, w, cx);
         }
         if self.menu.is_none() {
-            self.selection_menu(None, at, w, cx);
+            self.selection_menu(Target::Text, at, w, cx);
         }
     }
 
@@ -724,6 +737,26 @@ impl Client {
         }
     }
 
+    /// The menu of a link, and of the text that is selected.
+    pub(super) fn link_menu(
+        &mut self,
+        source: &Rc<Layout>,
+        row: usize,
+        control: Control,
+        at: Point<Pixels>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let reader = &self.conversation;
+        if let Control::Open(start) | Control::CopyLink(start) = control
+            && Rc::ptr_eq(source, &reader.layout)
+            && reader.controls(row).contains(&control)
+        {
+            let link = reader.link_text(row, start);
+            self.selection_menu(Target::Link(link), at, w, cx);
+        }
+    }
+
     /// Press a button of a message, with the mouse or the keyboard.
     pub(super) fn press_control(
         &mut self,
@@ -738,11 +771,6 @@ impl Client {
         if !Rc::ptr_eq(source, &reader.layout) || !reader.controls(row).contains(&control) {
             return;
         }
-        let link = |start: usize| {
-            let mut links = reader.links(row).into_iter();
-            let range = links.find(|range| range.start == start).unwrap();
-            source.visible(&reader.blocks, row).unwrap().text[range].to_owned()
-        };
         let join = |blocks: &[Block]| {
             let texts: Vec<_> = blocks.iter().map(|b| b.text.as_str()).collect();
             texts.join("\n")
@@ -817,7 +845,7 @@ impl Client {
                 self.status("Code copied.", cx);
             }
             (Control::CopyLink(start), _) => {
-                cx.write_to_clipboard(ClipboardItem::new_string(link(start)));
+                cx.write_to_clipboard(ClipboardItem::new_string(reader.link_text(row, start)));
                 self.status("Copied visible text to clipboard.", cx);
             }
             (Control::Picture(number), _) => {
@@ -827,7 +855,7 @@ impl Client {
                 }
             }
             (Control::Open(start), _) => {
-                let text = link(start);
+                let text = reader.link_text(row, start);
                 if let Some(url) = crate::grid::web_url(&text) {
                     cx.open_url(url.as_str());
                 } else if let Some((path, line, column)) = crate::worker::chat_file(&text) {

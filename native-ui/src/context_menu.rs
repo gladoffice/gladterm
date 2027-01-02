@@ -97,15 +97,22 @@ enum Command {
     Copy,
     Quote,
     Paste,
+    Link,
     Picture(PictureUse),
 }
 
 type Entry<C> = (&'static str, &'static str, Option<C>);
 
+/// What was clicked. It can scroll away or change under the menu.
+pub(crate) enum Target {
+    Text,
+    Picture(PictureSource, &'static [PictureUse]),
+    Link(String),
+}
+
 pub(crate) struct Menu {
     selection: String,
-    /// The clicked picture. It can scroll away or change under the menu.
-    picture: Option<PictureSource>,
+    target: Target,
     actions: Actions<Command>,
 }
 
@@ -286,7 +293,7 @@ impl Client {
     fn open_menu(
         &mut self,
         selection: String,
-        picture: Option<(PictureSource, &[PictureUse])>,
+        target: Target,
         items: Vec<Entry<Command>>,
         at: Point<Pixels>,
         w: &mut Window,
@@ -298,15 +305,22 @@ impl Client {
             return self.status(crate::COMPOSING, cx);
         }
         let mut actions = Actions::new(at, vec![]);
-        let picture = picture.map(|(picture, uses)| {
-            let entry = |how: &PictureUse| (how.label(), "", Some(Command::Picture(*how)));
-            actions.group(uses.iter().map(entry));
-            picture
-        });
+        match &target {
+            Target::Text => {}
+            Target::Picture(_, uses) => {
+                let entry = |how: &PictureUse| (how.label(), "", Some(Command::Picture(*how)));
+                actions.group(uses.iter().map(entry));
+            }
+            Target::Link(link) => {
+                let address = link.contains("://");
+                let label = if address { "Copy link" } else { "Copy path" };
+                actions.group([(label, "", Some(Command::Link))]);
+            }
+        }
         actions.group(items);
         self.menu = Some(Box::new(Menu {
             selection,
-            picture,
+            target,
             actions,
         }));
         cx.notify();
@@ -330,8 +344,10 @@ impl Client {
             items.push(("Paste", "Ctrl+Shift+V", Some(Command::Paste)));
         }
         let selected = selected.unwrap_or_default();
-        let picture = picture.map(|image| (PictureSource::Shown(image), PictureUse::ALL));
-        self.open_menu(selected, picture, items, e.position, w, cx);
+        let target = picture.map_or(Target::Text, |image| {
+            Target::Picture(PictureSource::Shown(image), PictureUse::ALL)
+        });
+        self.open_menu(selected, target, items, e.position, w, cx);
     }
 
     pub(crate) fn document_menu(
@@ -340,13 +356,13 @@ impl Client {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.selection_menu(None, e.position, w, cx);
+        self.selection_menu(Target::Text, e.position, w, cx);
     }
 
-    /// The menu of a picture and of the text that is selected in Chat.
+    /// The menu of a picture or a link and of the text that is selected in Chat.
     pub(crate) fn selection_menu(
         &mut self,
-        picture: Option<(PictureSource, &[PictureUse])>,
+        target: Target,
         at: Point<Pixels>,
         w: &mut Window,
         cx: &mut Context<Self>,
@@ -359,8 +375,8 @@ impl Client {
                 items.push(("Quote", "", Some(Command::Quote)));
             }
         }
-        if picture.is_some() || !items.is_empty() {
-            self.open_menu(text, picture, items, at, w, cx);
+        if !matches!(target, Target::Text) || !items.is_empty() {
+            self.open_menu(text, target, items, at, w, cx);
         }
     }
 
@@ -390,6 +406,12 @@ impl Client {
                 cx.write_to_clipboard(ClipboardItem::new_string(menu.selection));
                 self.status("Copied selected text.", cx);
             }
+            Some(Command::Link) => {
+                if let Target::Link(link) = menu.target {
+                    cx.write_to_clipboard(ClipboardItem::new_string(link));
+                    self.status("Copied visible text to clipboard.", cx);
+                }
+            }
             Some(Command::Quote) => {
                 if let Err(e) = self.conversation.insert_quote(&menu.selection, window, cx) {
                     self.status(e, cx);
@@ -400,15 +422,15 @@ impl Client {
                     self.paste(item, window, cx);
                 }
             }
-            Some(Command::Picture(how)) => match (menu.picture, how) {
+            Some(Command::Picture(how)) => match (menu.target, how) {
                 // The same as a click, except that a video does not play.
-                (Some(PictureSource::Chat(picture)), PictureUse::Open) => {
+                (Target::Picture(PictureSource::Chat(picture), _), PictureUse::Open) => {
                     self.open_picture(picture, false, cx);
                 }
-                (Some(picture), how) => {
+                (Target::Picture(picture, _), how) => {
                     cx.emit(crate::tabs::Action::UsePicture(picture, how));
                 }
-                (None, _) => {}
+                _ => {}
             },
             _ => {}
         }

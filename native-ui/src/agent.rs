@@ -2136,6 +2136,29 @@ mod tests {
     }
 
     #[test]
+    fn a_request_of_a_subagent_leaves_the_main_turn_of_codex_as_it_was() {
+        // The conversation is shown again, so its turn is not in the log.
+        for (status, over) in [("idle", true), ("systemError", true), ("active", false)] {
+            let mut reader = EventLog::default();
+            reader.expect(Source::Codex);
+            let row = |event: &str, thread: &str| json!({"event":event,"threadId":thread,"turnId":thread,"requestId":"agent","status":status});
+            let begin = row("turn/started", "other");
+            let back = ["observer/changed", "observer/ready"].map(|event| row(event, "main"));
+            reader.update([&[begin][..], &back].concat()).unwrap();
+            assert_eq!(reader.conversation.idle, over, "{status}");
+            let ask = row("item/permissions/requestApproval", "main");
+            assert!(reader.update(vec![ask]).unwrap().readonly);
+            let answered = row("serverRequest/resolved", "main");
+            let screen = reader.update(vec![answered]).unwrap();
+            assert_eq!((reader.conversation.idle, screen.readonly), (over, !over));
+            let mut end = row("turn/completed", "main");
+            end["status"] = "completed".into();
+            reader.update(vec![end]).unwrap();
+            assert!(reader.conversation.idle);
+        }
+    }
+
+    #[test]
     fn a_late_codex_observer_does_not_end_a_running_turn() {
         let mut reader = EventLog::default();
         reader.expect(Source::Codex);

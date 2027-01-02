@@ -164,13 +164,21 @@ impl EventLog {
     fn codex_event(&mut self, name: &str, r: &Value) -> Result<(), String> {
         // A new activity, including an approval, withdraws the review hint.
         // Never derive it from a message or the displayed status label.
+        // Without a turn from Codex, its own state says whether one runs.
+        if self.turn.is_none() {
+            match (name, r["status"].as_str()) {
+                ("observer/ready", status) => {
+                    self.ended = matches!(status, Some("idle" | "systemError"));
+                }
+                ("thread/status/changed", Some("active")) => self.ended = false,
+                _ => {}
+            }
+        }
         // The prompt is free after every turn, however it ended.
         let over = self.ended && self.approvals.is_empty();
         self.conversation.idle = match name {
-            "turn/completed" | "error" => over,
             // The observer can join late. What the turn itself reported counts.
-            "observer/ready" if self.turn.is_some() => over,
-            "observer/ready" => r["status"] == "idle" && self.approvals.is_empty(),
+            "turn/completed" | "error" | "observer/ready" => over,
             "thread/status/changed" => (over || self.conversation.idle) && r["status"] != "active",
             _ => false,
         };

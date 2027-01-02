@@ -172,7 +172,7 @@ Click a visible HTTP or HTTPS address in Chat to open it in your default browser
 
 A click on a file name opens it in Editor. An archive, such as `backup.zip`, is selected in Files instead.
 
-For local sessions, click a path such as `./src/main.rs:12:3` or `~/notes.md#L7` to reveal it in Files and open it in Editor. Directories open in Files alone. Relative paths use the foreground process's directory at click time. Paths are detected from text, so ambiguous names may be missed. GladTerm checks the target only when you click. Remote paths are never opened as local files.
+For local sessions, click a path such as `./src/main.rs:12:3` or `~/notes.md#L7` to reveal it in Files and open it in Editor. Directories open in Files alone. Relative paths use the foreground process's directory at click time. Paths are detected from text, so ambiguous names may be missed. A `file://` address of this computer, such as `file:///tmp/report.html`, works like its path. One that names another computer is not a link. GladTerm checks the target only when you click. Remote paths are never opened as local files.
 
 ### Answer questions and permission requests in Chat
 

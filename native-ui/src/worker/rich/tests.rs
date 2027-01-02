@@ -68,7 +68,8 @@ fn unsupported_markdown_or_conflicting_copy_ranges_remain_literal() {
     for s in [
         "**unfinished",
         "![title](https://example.org/x)",
-        "[hidden](file:///tmp/x)",
+        "[hidden](file://example.test/tmp/x)",
+        "[hidden](file:///tmp/%zz)",
         "a <b>**tag**</b>",
         "    **indented**",
         "  **aligned**",
@@ -731,7 +732,7 @@ fn link_texts(block: &Block) -> Vec<String> {
 
 #[test]
 fn chat_paths_distinguish_locations_from_prose_and_uris() {
-    use crate::worker::chat_path;
+    use crate::worker::links::chat_path;
     for (text, path, line, col) in [
         ("./", "./", 1, 0),
         ("../", "../", 1, 0),
@@ -813,6 +814,152 @@ fn chat_links_copy_exact_paths_and_urls_after_markdown_projection() {
     assert_eq!(
         link_texts(&shown),
         ["src/my file.rs:3", "./logs/latest build"]
+    );
+}
+
+#[test]
+fn file_addresses_name_local_files_only() {
+    use crate::worker::chat_file;
+    // The path behind `file://` and the path of this system.
+    let root = if cfg!(windows) { "/C:" } else { "" };
+    let drive = root.trim_start_matches('/');
+    for (path, file, line, column) in [
+        ("/home/ada/page.html", "/home/ada/page.html", 1, 0),
+        ("/home/ada/", "/home/ada/", 1, 0),
+        ("/model", "/model", 1, 0),
+        ("/src/main.rs:12", "/src/main.rs", 12, 0),
+        ("/src/main.rs:12:4", "/src/main.rs", 12, 3),
+        ("/src/main.rs#L12", "/src/main.rs", 12, 0),
+        ("/a%20b/%E6%96%87.md#L3", "/a b/文.md", 3, 0),
+        ("/文档/报告.md", "/文档/报告.md", 1, 0),
+        ("/100%25.txt", "/100%.txt", 1, 0),
+    ] {
+        for host in ["", "localhost"] {
+            let address = format!("file://{host}{root}{path}");
+            let (found, l, c) = chat_file(&address).expect(&address);
+            assert_eq!(
+                (&*found, l, c),
+                (&*format!("{drive}{file}"), line, column),
+                "{address}"
+            );
+        }
+    }
+    for path in [
+        "/a%zz.txt",
+        "/a%2",
+        "/a%",
+        "/a%+1.txt",
+        "/%ff.txt",
+        "/a%00.txt",
+        "/a%0Ab.txt",
+        "/%E2%80%AEa.txt",
+        "/a.rs%3A12",
+        "/a.rs%23L12",
+        "/a.rs:0",
+        "/a.html#part",
+        "/a.html?x",
+        "/a/:7",
+        "/%2Fserver/a.txt",
+        "/",
+    ] {
+        let address = format!("file://{root}{path}");
+        assert!(chat_file(&address).is_none(), "{address}");
+    }
+    for address in [
+        "file://example.test/tmp/a.txt",
+        "file://localhost.example.test/tmp/a.txt",
+        "file://localhost:80/tmp/a.txt",
+        "file://ada@localhost/tmp/a.txt",
+        "file://127.0.0.1/tmp/a.txt",
+        "file:////server/share/a.txt",
+        "file://tmp",
+        "file://",
+        "file:/tmp/a.txt",
+        "ftp:///tmp/a.txt",
+    ] {
+        assert!(chat_file(address).is_none(), "{address}");
+    }
+    #[cfg(windows)]
+    for address in ["file:///tmp/a.txt", "file:///C:a.txt"] {
+        assert!(chat_file(address).is_none(), "{address}");
+    }
+    #[cfg(windows)]
+    assert_eq!(chat_file("file:///c%3A/a.rs:2").unwrap().0, "c:/a.rs");
+}
+
+#[cfg(unix)]
+#[test]
+fn file_addresses_are_links_in_text_lists_and_tables() {
+    for (text, links) in [
+        (
+            "See file:///tmp/a.html, or (file:///tmp/b%20c.rs:12:4).",
+            &["file:///tmp/a.html", "file:///tmp/b%20c.rs:12:4"][..],
+        ),
+        (
+            "src/a.rs file://localhost/tmp/b.rs#L2 https://example.org/c",
+            &[
+                "src/a.rs",
+                "file://localhost/tmp/b.rs#L2",
+                "https://example.org/c",
+            ],
+        ),
+        ("打开file:///tmp/a.html。", &["file:///tmp/a.html"]),
+        ("`file:///tmp/我的 报告.md`", &["file:///tmp/我的 报告.md"]),
+        ("\"file:///tmp/报告.md\"", &["file:///tmp/报告.md"]),
+        ("<file:///tmp/报告.md>", &["file:///tmp/报告.md"]),
+        ("**file:///tmp/a.md**", &["file:///tmp/a.md"]),
+        ("|file:///tmp/a.md|b.md|", &["file:///tmp/a.md", "b.md"]),
+        // No part of any other address is a link.
+        ("file:///tmp/项目/src/main.rs b.md", &["b.md"]),
+        ("file://example.test/项目/src/main.rs b.md", &["b.md"]),
+        ("file:///tmp/a%zz/src/main.rs", &[]),
+        ("profile:///tmp/a.md", &[]),
+        ("file://", &[]),
+    ] {
+        assert_eq!(link_texts(&paragraph(text.into(), "body")), links, "{text}");
+    }
+    for (source, shown, address) in [
+        (
+            "[Try the questions](file:///home/ada/page-1.html)",
+            "Try the questions  file:///home/ada/page-1.html",
+            "file:///home/ada/page-1.html",
+        ),
+        (
+            "- **[报告](file:///home/ada/%E6%96%87.md:3)**。",
+            "•  报告  file:///home/ada/%E6%96%87.md:3。",
+            "file:///home/ada/%E6%96%87.md:3",
+        ),
+        (
+            "1. [a](<file:///home/ada/我的 (1).md>) b",
+            "1.  a  file:///home/ada/我的 (1).md b",
+            "file:///home/ada/我的 (1).md",
+        ),
+    ] {
+        let block = paragraph(source.into(), "body");
+        assert_eq!(link_texts(&block), [address]);
+        let display = markdown::project(&block).unwrap().display.unwrap();
+        assert_eq!(display.text, shown);
+        assert_eq!(link_texts(&display), [address]);
+    }
+    let doc = message(&[
+        "| File | Note |",
+        "|---|---|",
+        "| [页](file:///tmp/%E6%96%87.html) | file:///tmp/a.rs:3 |",
+        "| <file:///tmp/b.md> | [c](<file:///tmp/c d.md>) |",
+    ]);
+    let lines = Painter::default().chat(&doc);
+    let row = |i: usize| lines[i].display.as_ref().unwrap();
+    assert_eq!(
+        row(2).text,
+        "页  file:///tmp/%E6%96%87.html\tfile:///tmp/a.rs:3"
+    );
+    assert_eq!(
+        link_texts(row(2)),
+        ["file:///tmp/%E6%96%87.html", "file:///tmp/a.rs:3"]
+    );
+    assert_eq!(
+        link_texts(row(3)),
+        ["file:///tmp/b.md", "file:///tmp/c d.md"]
     );
 }
 

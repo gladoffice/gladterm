@@ -172,7 +172,7 @@ Haz clic en una dirección HTTP o HTTPS visible en el chat para abrirla en tu na
 
 Al hacer clic en un nombre de archivo, este se abre en el Editor. Si se trata de un archivo comprimido como `backup.zip`, se selecciona en Archivos.
 
-Para sesiones locales, haz clic en una ruta como `./src/main.rs:12:3` o `~/notes.md#L7` para localizarla en Archivos y abrirla en el Editor. Los directorios solo se abren en Archivos. Las rutas relativas usan el directorio del proceso en primer plano en el momento del clic. Se detectan las rutas a partir del texto, por lo que es posible que no se reconozcan los nombres ambiguos. GladTerm comprueba el destino solo cuando haces clic. Las rutas remotas nunca se abren como archivos locales.
+Para sesiones locales, haz clic en una ruta como `./src/main.rs:12:3` o `~/notes.md#L7` para localizarla en Archivos y abrirla en el Editor. Los directorios solo se abren en Archivos. Las rutas relativas usan el directorio del proceso en primer plano en el momento del clic. Se detectan las rutas a partir del texto, por lo que es posible que no se reconozcan los nombres ambiguos. Una dirección `file://` de este equipo, como `file:///tmp/report.html`, funciona igual que su ruta. Si indica otro equipo, no es un enlace. GladTerm comprueba el destino solo cuando haces clic. Las rutas remotas nunca se abren como archivos locales.
 
 ### Responder a preguntas y solicitudes de permiso en el chat
 

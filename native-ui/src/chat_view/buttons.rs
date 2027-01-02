@@ -52,7 +52,7 @@ pub(super) fn is_tool(section: &Section) -> bool {
 
 /// Whether a link opens something. Others can only be copied.
 pub(super) fn opens(text: &str) -> bool {
-    crate::grid::web_url(text).is_some() || crate::worker::chat_path(text).is_some()
+    crate::grid::web_url(text).is_some() || crate::worker::chat_file(text).is_some()
 }
 
 /// The links of a row as they are drawn. A table splits one at a line break.
@@ -805,9 +805,9 @@ impl Client {
                 let text = link(start);
                 if let Some(url) = crate::grid::web_url(&text) {
                     cx.open_url(url.as_str());
-                } else if let Some((path, line, column)) = crate::worker::chat_path(&text) {
+                } else if let Some((path, line, column)) = crate::worker::chat_file(&text) {
                     if self.in_chat() && self.local_terminal(cx) && !self.view.watching() {
-                        self.open_chat_path(path.into(), line, column, cx);
+                        self.open_chat_path(path.into_owned().into(), line, column, cx);
                     } else {
                         self.status(
                             "Cannot read the working folder. Choose a running local terminal.",

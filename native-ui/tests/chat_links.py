@@ -56,6 +56,34 @@ read()
     )
 
 
+def file_address():
+    """A Markdown link to a file address opens the file with the decoded name."""
+    page = Path.home() / "my page.html"
+    page.write_text("<p>first</p>\n<p>second</p>\n")
+    address = f"file://{page.parent}/my%20page.html:2"
+    reply = f"[Read the page]({address})"
+    cli = [CLI[0], "run", "python3", "--acp", "--", "-c", agent(reply)]
+    with window(cli=cli):
+        wait("Chat open", ready)
+        send("show links")
+        shown = Atspi.StateType.SHOWING
+        until("link to the file", lambda: ("link", address) in nodes(shown))
+        if os.getenv("GLADTERM_CAPTURE"):
+            screen().save(ROOT / "native-ui/target/chat-links-file.png")
+        image = screen()
+        blue = [
+            (x, y)
+            for y in range(180, 610)
+            for x in range(30, 880)
+            if (p := image.getpixel((x, y)))[2] > 180 and p[2] - p[0] > 80
+        ]
+        x, y = blue[-1]
+        click(x - 10, y - 5)
+        editor_at_right()
+        keys("Home", "shift+End", "ctrl+c")
+        wait("editor on line two", lambda: clipboard() == "<p>second</p>")
+
+
 def exercise():
     home = Path.home()
     project = home / "example"
@@ -417,6 +445,7 @@ if __name__ == "__main__":
         Atspi.init()
         try:
             by_keyboard()
+            file_address()
         finally:
             Atspi.exit()
             bus.down()

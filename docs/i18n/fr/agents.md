@@ -172,7 +172,7 @@ Cliquez sur une adresse HTTP ou HTTPS visible dans le chat pour l’ouvrir dans 
 
 Cliquer sur un nom de fichier l’ouvre dans l’Éditeur. Une archive, comme `backup.zip`, est en revanche sélectionnée dans Fichiers.
 
-Pour les sessions locales, cliquez sur un chemin comme `./src/main.rs:12:3` ou `~/notes.md#L7` pour afficher le fichier dans Fichiers et l’ouvrir dans l’Éditeur. Les répertoires s’ouvrent uniquement dans Fichiers. Les chemins relatifs sont résolus d’après le répertoire du processus au premier plan au moment du clic. Les chemins sont détectés dans le texte, et certains noms ambigus peuvent ne pas être reconnus. GladTerm ne vérifie la destination qu’au moment du clic. Les chemins distants ne sont jamais ouverts comme des fichiers locaux.
+Pour les sessions locales, cliquez sur un chemin comme `./src/main.rs:12:3` ou `~/notes.md#L7` pour afficher le fichier dans Fichiers et l’ouvrir dans l’Éditeur. Les répertoires s’ouvrent uniquement dans Fichiers. Les chemins relatifs sont résolus d’après le répertoire du processus au premier plan au moment du clic. Les chemins sont détectés dans le texte, et certains noms ambigus peuvent ne pas être reconnus. Une adresse `file://` de cet ordinateur, comme `file:///tmp/report.html`, fonctionne comme le chemin correspondant. Une adresse qui désigne un autre ordinateur n’est pas un lien. GladTerm ne vérifie la destination qu’au moment du clic. Les chemins distants ne sont jamais ouverts comme des fichiers locaux.
 
 ### Répondre aux questions et aux demandes de permission dans le chat
 

@@ -13,6 +13,8 @@ use crate::chat::form::claude::Call;
 use crate::history;
 use crate::i18n::tr;
 use crate::worker::{SessionKey, calls, notice, profile::Harness, summary};
+#[cfg(target_os = "linux")]
+pub(crate) use agy::locked_id;
 #[cfg(test)]
 pub(crate) use agy::tests as agy_rows;
 pub(crate) use agy::{Agy, Phase, pending as agy_pending};

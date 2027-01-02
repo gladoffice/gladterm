@@ -117,7 +117,7 @@ pub fn resumed(
     conversation: &Conversation,
     resolve: impl Fn(&str) -> Option<Agent>,
 ) -> Option<Agent> {
-    let mut agent = resolve(&conversation.entry).filter(|_| conversation.launcher)?;
+    let mut agent = resolve(&conversation.entry).filter(|_| conversation.has_entry())?;
     let family = family(&agent.program).filter(|name| *name == conversation.agent)?;
     let looser = agent.looser() && !conversation.unasked;
     if looser || !options::repeatable(Some(family), &agent.args) {

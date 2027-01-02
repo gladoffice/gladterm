@@ -53,6 +53,11 @@ fn transcript(lock: &Path) -> Option<PathBuf> {
     })
 }
 
+/// The conversation whose lock this is.
+pub(crate) fn locked_id(lock: &Path) -> Option<&str> {
+    transcript(lock).and(lock.file_stem()?.to_str())
+}
+
 /// The only lock of a conversation that this process holds.
 fn lock(group: u32) -> Option<PathBuf> {
     let locks = process::locked_files(group, |path| transcript(path).is_some()).ok()?;
@@ -99,6 +104,31 @@ impl Agy {
             revision,
             phase,
         })
+    }
+
+    /// The conversation that the process shows and where it runs. There is
+    /// nothing to continue before its first message. An error means that nobody
+    /// can tell.
+    pub fn conversation(pid: u32) -> std::io::Result<Option<(String, PathBuf)>> {
+        let usual = std::env::home_dir().map(|home| home.join(".gemini/antigravity-cli"));
+        Self::conversation_in(pid, &usual.and_then(|dir| dir.canonicalize().ok()))
+    }
+
+    fn conversation_in(
+        pid: u32,
+        usual: &Option<PathBuf>,
+    ) -> std::io::Result<Option<(String, PathBuf)>> {
+        let locks = process::locked_files(pid, |path| locked_id(path).is_some())?;
+        let folder = process::working_directory(pid)?;
+        // `agy --conversation` looks only in the usual folder.
+        let found = <[_; 1]>::try_from(locks)
+            .ok()
+            .map(|[lock]| lock)
+            .filter(|lock| lock.ancestors().nth(2) == usual.as_deref());
+        let found = found.and_then(|lock| Self::open(lock, String::new(), Phase::Unknown));
+        Ok(found
+            .filter(|agy| agy.revision.is_some())
+            .and_then(|agy| Some((agy.id()?.to_owned(), folder))))
     }
 
     /// Whether the program still has no conversation, whatever its screen shows.
@@ -438,6 +468,25 @@ pub(crate) mod tests {
     }
 
     #[cfg(unix)]
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_a_conversation_with_messages_in_the_usual_folder_continues() {
+        let (data, other) = (Data::new(), Data::new());
+        let usual = |data: &Data| data.0.path().canonicalize().ok();
+        let found = |data| Agy::conversation_in(std::process::id(), &usual(data)).unwrap();
+        assert_eq!(found(&data), None);
+        let lock = std::fs::File::create(data.lock()).unwrap();
+        lock.lock().unwrap();
+        assert_eq!(found(&data), None);
+        data.write("{}\n");
+        let here = std::env::current_dir().unwrap();
+        assert_eq!(found(&data), Some((ID.to_owned(), here)));
+        assert_eq!(found(&other), None);
+        // The program of another conversation that is open elsewhere too.
+        drop(lock);
+        assert_eq!(found(&data), None);
+    }
+
     #[test]
     fn a_link_to_another_conversation_is_never_read() {
         let data = Data::new();

@@ -1,5 +1,7 @@
 //! Find a live process that already shows a conversation. Two programs must
 //! never write to the same one.
+#[cfg(target_os = "linux")]
+use super::transcript::locked_id;
 use super::{
     files::{self, Inspect as _},
     process::{Processes, arguments},
@@ -57,6 +59,7 @@ fn scan(
             match conversation.agent.as_str() {
                 "claude" => claude(all, pid, conversation, registered),
                 "codex" => codex.look(all, pid, conversation),
+                "agy" => agy(all, pid, conversation),
                 "program" if !reported.contains(&pid) => program(all, pid, conversation),
                 _ => match conversation.acp() {
                     Some(agent) => acp(all, pid, agent, conversation),
@@ -104,6 +107,38 @@ fn claude(
     known?;
     // It gets into the list in its first moments. An older version never does.
     if starting(&all.command(pid)?) && all.age(pid)? < STARTUP {
+        return Ok(Running::No);
+    }
+    same_folder(all, pid, conversation)
+}
+
+/// Antigravity locks the conversation it shows. One that is open in two
+/// terminals is locked only by the first, and the other keeps its database open.
+#[cfg(target_os = "linux")]
+fn agy(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result<Running> {
+    if all.name(pid)? != "agy" && !runs(&all.command(pid)?, b"agy") {
+        return Ok(Running::No);
+    }
+    let locks = all.locked(pid, |path| locked_id(path).is_some())?;
+    if locks
+        .iter()
+        .any(|lock| locked_id(lock) == Some(&conversation.id))
+    {
+        return Ok(Running::Elsewhere);
+    }
+    let database = format!("conversations/{}.db", conversation.id);
+    let open = || Ok::<_, io::Error>(all.files(pid)?.iter().any(|path| path.ends_with(&database)));
+    Ok(if locks.is_empty() && open()? {
+        Running::Unknown
+    } else {
+        Running::No
+    })
+}
+
+/// Other systems do not tell who holds a lock.
+#[cfg(not(target_os = "linux"))]
+fn agy(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result<Running> {
+    if !runs(&all.command(pid)?, b"agy") {
         return Ok(Running::No);
     }
     same_folder(all, pid, conversation)
@@ -441,10 +476,17 @@ fn named(command: &[u8]) -> impl Iterator<Item = &[u8]> {
                 .is_some_and(|start| start.eq_ignore_ascii_case(b"gladterm"));
         let after = matches!(
             name,
-            b"resume" | b"--resume" | b"-r" | b"--session-id" | b"--session" | b"-s"
+            b"resume"
+                | b"--resume"
+                | b"-r"
+                | b"--session-id"
+                | b"--session"
+                | b"-s"
+                | b"--conversation"
         );
         argument
             .strip_prefix(b"--resume=")
+            .or(argument.strip_prefix(b"--conversation="))
             .or((after && !ours).then_some(argument))
     })
 }
@@ -465,6 +507,8 @@ fn only_a_program_that_continues_the_conversation_counts() {
         format!("/usr/bin/agent\0resume\0{id}\0"),
         format!("node\0/opt/agent\0resume\0{id}\0"),
         format!("opencode\0--session\0{id}\0"),
+        format!("agy\0--conversation\0{id}\0"),
+        format!("agy\0--conversation={id}\0"),
     ] {
         assert!(continues(command.as_bytes(), id), "{command:?}");
     }
@@ -490,6 +534,47 @@ fn only_a_program_that_continues_the_conversation_counts() {
     assert_eq!(repeats(shouted, &argv), cfg!(windows));
     assert_eq!(runs(shouted, b"pi"), cfg!(windows));
     assert!(!repeats(b"pi\0--session\0A B\0", &argv));
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn an_antigravity_tells_by_its_lock_what_it_shows() {
+    use std::os::unix::fs::symlink;
+    let ids = [1, 2].map(|n| format!("0c1d2e3f-0000-4000-8000-00000000000{n}"));
+    let conversation = Conversation {
+        agent: "agy".into(),
+        entry: String::new(),
+        unasked: false,
+        id: ids[0].clone(),
+        argv: vec![],
+        directory: "/work".into(),
+        launcher: false,
+    };
+    let proc = tempfile::tempdir().unwrap();
+    let folder = proc.path().join("7");
+    for dir in ["fd", "fdinfo"] {
+        fs::create_dir_all(folder.join(dir)).unwrap();
+    }
+    fs::write(folder.join("comm"), "agy\n").unwrap();
+    fs::write(folder.join("cmdline"), "agy\0").unwrap();
+    symlink("/work", folder.join("cwd")).unwrap();
+    let running = || {
+        let all = Processes::in_folder(proc.path());
+        scan(&all, &conversation, &[], &|_| None)
+    };
+    // It shows only the welcome, also in the same folder.
+    assert_eq!(running(), Running::No);
+    let database = format!("/data/conversations/{}.db", ids[0]);
+    symlink(database, folder.join("fd/3")).unwrap();
+    fs::write(folder.join("fdinfo/3"), "").unwrap();
+    assert_eq!(running(), Running::Unknown);
+    for (id, expected) in [(&ids[1], Running::No), (&ids[0], Running::Elsewhere)] {
+        let _ = fs::remove_file(folder.join("fd/4"));
+        symlink(format!("/data/presence/{id}.lock"), folder.join("fd/4")).unwrap();
+        let lock = "lock:\t1: FLOCK  ADVISORY  WRITE 7 00:2d:815 0 EOF\n";
+        fs::write(folder.join("fdinfo/4"), lock).unwrap();
+        assert_eq!(running(), expected);
+    }
 }
 
 #[cfg(all(test, target_os = "linux"))]

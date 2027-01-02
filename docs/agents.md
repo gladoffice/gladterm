@@ -301,12 +301,13 @@ An agent can switch to another conversation in its own list, so its command line
 
 - **Claude Code** lists the current conversation of each running process. GladTerm asks only if a Claude Code in the same folder is missing from that list, for example an older version.
 - **Codex** keeps the files of its open conversations open. Plain Codex terminals can share one background server, which keeps them open even after a terminal closes or switches. GladTerm asks if this server has the conversation open while a plain Codex terminal runs, or if the saved pane used the GladTerm launcher, which starts its own server. It also asks if a Codex in the same folder shows no sign of its conversation.
+- **Antigravity** locks the conversation that it shows, on Linux. GladTerm asks only if an Antigravity without a lock has the files of this conversation open. A conversation in another data folder than the usual one does not come back.
 - **ACP agents** are known if GladTerm started them. GladTerm asks if the original program of the agent runs in the same folder, because it does not tell which conversation it shows.
 - **Programs that report how to resume them** tell the service their current conversation. GladTerm asks if the same program runs in the same folder without a report, for example in another terminal app.
 
 If the folder or program is missing, or the agent reports an error, the pane explains why. Fix the cause and choose **Try again** or press **Enter**. **Open a shell** opens a separate tab. The saved pane stays until you close it.
 
-The continued agent runs directly in the pane, even if you first typed `claude`, `codex` or `opencode` in a shell. The pane keeps the last screen when the agent exits. OpenCode comes back if it started with [Chat](#opencode-in-chat). Terminal programs that do not report how to resume them, such as Gemini CLI, do not come back. This includes those started from the **+** menu. GladTerm cannot learn their conversation ID without changing their settings. Sessions on SSH hosts do not come back either.
+The continued agent runs directly in the pane, even if you first typed `claude`, `codex`, `opencode` or `agy` in a shell. The pane keeps the last screen when the agent exits. OpenCode comes back if it started with [Chat](#opencode-in-chat). Antigravity comes back on Linux, also if you typed `agy`, once its conversation has a message. Terminal programs that do not report how to resume them, such as Gemini CLI, do not come back. This includes those started from the **+** menu. GladTerm cannot learn their conversation ID without changing their settings. Sessions on SSH hosts do not come back either.
 
 To turn this off, clear **Settings → Terminal → Startup → Continue agent conversations**.
 

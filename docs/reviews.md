@@ -26,6 +26,16 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ## Reviews
 
+### 2027-01-02 · Settings asks before it drops changes
+
+| | |
+|---|---|
+| Code read | `588d01e3`: closing Settings with changes in its form asks to save or discard them. `36a52d5b`: the repairs |
+| Models | Claude Opus 5.6 wrote the code. Codex (`gpt-6.3-astra`) read it once and the repairs once. |
+| Findings | Three. A discarded change could stay in the form when the main window was busy, and a later Save wrote it. The question took away the color of **Restore** in the color picker. A restart lost a theme name that was being typed. |
+| Outcome | The first and the third were repaired, and the second where the window frame closes Settings. |
+| Known and left | A click outside the color picker closes it, also a click on Close. When you open it again, **Restore** brings back the color it then shows, not the one before. |
+
 ### 2027-01-02 · Messages typed in the terminal, and marks of Arabic letters
 
 | | |

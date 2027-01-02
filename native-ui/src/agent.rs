@@ -590,6 +590,7 @@ impl EventLog {
         self.times
             .extend(later.into_iter().map(|(i, t)| (i + 1, t)));
         self.timed += usize::from(i < self.timed);
+        self.script.insert(i);
         self.batch += usize::from(i < self.batch);
         self.began = self.began.map(|n| n + usize::from(i < n));
     }
@@ -725,6 +726,7 @@ impl EventLog {
         }
         self.first_entry += count;
         self.times = self.times.split_off(&self.first_entry);
+        self.script.discard(self.first_entry);
     }
 
     // An attached window can outlive many journal rotations. Reclaim old
@@ -991,7 +993,9 @@ impl EventLog {
         if !self.initial {
             let now = jiff::Timestamp::now();
             let first = self.timed.max(self.first_entry);
-            self.times.extend((first..end).map(|i| (i, now)));
+            for i in first..end {
+                self.times.entry(i).or_insert(now);
+            }
         }
         self.timed = end;
     }

@@ -869,7 +869,9 @@ impl Source {
         let mut replay = true;
         // An agent can write to its transcript after the event was recorded. Look a
         // few more times after each event, then wait for the next one.
-        let mut looks = 5;
+        let mut looks: u8 = 5;
+        // Commands of Claude Code run no hook, so nothing else tells of them.
+        let watched = self.plugin == "claude";
         let mut shown = pages.count;
         loop {
             let (records, revision) = match &mut stream {
@@ -915,14 +917,14 @@ impl Source {
             }
             let (details, told) = calls
                 .as_mut()
-                .filter(|_| looks > 0)
+                .filter(|_| looks > 0 || watched)
                 .and_then(|calls| calls.read().ok())
                 .unwrap_or_default();
             if initial
                 || buffered
                 || !records.is_empty()
                 || !details.is_empty()
-                || told != Default::default()
+                || !told.session.is_empty()
                 || pages.count != shown
             {
                 shown = pages.count;
@@ -993,9 +995,10 @@ impl Source {
             }
             match &mut stream {
                 Stream::Local(tail) => pages.or(tail.changed()).await?,
-                Stream::Managed(file) if calls.is_some() && looks > 0 => {
-                    looks -= 1;
-                    let timer = async_io::Timer::after(std::time::Duration::from_millis(300));
+                Stream::Managed(file) if calls.is_some() && (looks > 0 || watched) => {
+                    let wait = if looks > 0 { 300 } else { 1000 };
+                    looks = looks.saturating_sub(1);
+                    let timer = async_io::Timer::after(std::time::Duration::from_millis(wait));
                     let event = futures_lite::future::or(file.changed(), async {
                         timer.await;
                         Ok(())

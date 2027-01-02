@@ -92,7 +92,10 @@ impl EventLog {
         }
         self.bind(source, session)?;
         match source {
-            Source::Claude => self.claude(name, &r)?,
+            Source::Claude => {
+                self.claude(name, &r)?;
+                self.note_places(r["at"].as_u64());
+            }
             Source::Codex => self.codex(name, &r)?,
             Source::Adapter | Source::OpenCode | Source::Agy => unreachable!(),
             Source::Acp => self.acp(&r["params"]["update"])?,
@@ -329,6 +332,7 @@ impl EventLog {
         }
         match name {
             "ready" => {
+                self.script.ready(r);
                 self.apply(Event::Idle)?;
                 self.status = "Session started";
             }

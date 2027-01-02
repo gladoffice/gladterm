@@ -60,6 +60,8 @@ impl Kind {
 pub struct Detail {
     /// The transcript reports an error, even if no hook did.
     pub failed: bool,
+    /// Claude Code itself turned the call down.
+    pub refused: bool,
     change: Option<Box<Change>>,
     outcome: Option<Outcome>,
     line: String,
@@ -579,7 +581,10 @@ fn failure(content: &Value) -> Detail {
     } else {
         first
     };
-    Detail::failed(first.trim_end_matches("</tool_use_error>"))
+    Detail {
+        refused: text.starts_with("<tool_use_error>"),
+        ..Detail::failed(first.trim_end_matches("</tool_use_error>"))
+    }
 }
 
 /// The name a person knows. Claude joins a server and its tool with underscores.

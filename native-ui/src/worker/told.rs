@@ -1,15 +1,21 @@
 //! What the hooks of Claude Code cannot report, from its transcript. The event
 //! file only names a message by a check, and nothing in it tells of one that the
-//! user took back.
+//! user took back. Commands of Claude Code and calls that it refuses run no hook.
 use super::*;
-use std::ops::Range;
+use std::{
+    collections::{BTreeMap, HashMap},
+    ops::Range,
+};
 
 /// Messages without an event. One can be read before its event, and commands of
 /// Claude Code never have one.
 const LOOSE: usize = 32;
+/// Messages that no hook counted have numbers from here on, by their place in the
+/// transcript. Nothing that a tab sent has such a number.
+const UNCOUNTED: usize = usize::MAX / 2;
 
 /// The new rows of a transcript.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Debug, Default)]
 pub(crate) struct Told {
     pub session: String,
     /// What was read so far. Nobody knows what stands before it.
@@ -17,15 +23,20 @@ pub(crate) struct Told {
     pub rows: Vec<Row>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, Default)]
 pub(crate) struct Row {
-    /// Its first byte in the file.
-    pub start: u64,
-    pub typed: Typed,
+    /// Its bytes in the file.
+    pub place: Range<u64>,
+    pub time: Option<jiff::Timestamp>,
+    pub typed: Option<Typed>,
+    /// What Chat shows for this row without an event file.
+    pub shown: Vec<(Event, calls::Detail)>,
+    /// No hook ran for this message of the user.
+    pub unreported: bool,
 }
 
 /// A message to Claude.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug)]
 pub(crate) struct Typed {
     pub check: String,
     /// The turn that this message started. An older launcher records only that.
@@ -44,7 +55,7 @@ pub(crate) enum Step {
 }
 
 struct Written {
-    start: u64,
+    place: Range<u64>,
     typed: Typed,
     prompt: Option<usize>,
 }
@@ -82,6 +93,15 @@ pub(super) struct Script {
     waiting: Vec<Waiting>,
     /// The size of the transcript and the number of prompts when a turn ended.
     over: Option<(u64, usize)>,
+    /// The size of the transcript when an entry came, by its absolute number. The
+    /// rows that it has in the transcript tell more.
+    places: BTreeMap<usize, u64>,
+    /// Entries below this number have their place.
+    placed: usize,
+    /// What stands before this is older than the entries.
+    floor: Option<u64>,
+    /// Calls that no hook reported, with their names and places.
+    unheard: HashMap<String, (String, u64)>,
 }
 
 impl Script {
@@ -118,6 +138,29 @@ impl Script {
         self.over = record["at"].as_u64().map(|at| (at, prompts));
     }
 
+    /// The conversation was this long when it came on screen.
+    pub fn ready(&mut self, record: &Value) {
+        self.floor = self.floor.or(record["at"].as_u64());
+    }
+
+    /// The first entries go away.
+    pub fn discard(&mut self, first_entry: usize) {
+        let kept = self.places.split_off(&first_entry);
+        let gone = std::mem::replace(&mut self.places, kept);
+        self.floor = self.floor.max(gone.into_values().max());
+    }
+
+    /// Another entry gets this number.
+    pub fn insert(&mut self, number: usize) {
+        let later = self.places.split_off(&number);
+        if let Some(&at) = later.get(&number) {
+            self.places.insert(number, at);
+        }
+        self.places
+            .extend(later.into_iter().map(|(n, at)| (n + 1, at)));
+        self.placed += usize::from(number < self.placed);
+    }
+
     pub fn forget(&mut self, prompt: usize) {
         self.written.retain(|row| row.prompt != Some(prompt));
         self.waiting.retain(|waits| waits.prompt != prompt);
@@ -143,10 +186,10 @@ impl Script {
             || (self.over)
                 .is_some_and(|(end, prompts)| waits.prompt < prompts && end <= self.read.end);
         // A row that no message has could still be this one.
-        passed && !(self.written.iter()).any(|row| row.prompt.is_none() && row.start >= at)
+        passed && !(self.written.iter()).any(|row| row.prompt.is_none() && row.place.start >= at)
     }
 
-    fn add(&mut self, typed: Typed, start: u64) {
+    fn add(&mut self, typed: Typed, place: Range<u64>) {
         let waits =
             |row: &&mut Written| row.typed.check == typed.check && row.typed.step == Step::Queued;
         let queued = self.written.iter_mut().find(waits);
@@ -154,7 +197,7 @@ impl Script {
             (Step::Read | Step::Withdrawn, Some(row)) => row.typed.step = typed.step,
             (Step::Withdrawn, None) => {}
             _ => self.written.push(Written {
-                start,
+                place,
                 typed,
                 prompt: None,
             }),
@@ -163,11 +206,11 @@ impl Script {
 
     /// Give each row to the message whose hook ran last before it. The same text
     /// can wait twice. Then they go in order, one each.
-    fn settle(&mut self) -> Vec<(usize, String)> {
+    fn settle(&mut self) -> Vec<(usize, u64, String)> {
         let mut found = Vec::new();
         for row in self.written.iter_mut().filter(|row| row.prompt.is_none()) {
             let fits = |waits: &Waiting| {
-                waits.name.fits(&row.typed) && waits.at.is_none_or(|at| at <= row.start)
+                waits.name.fits(&row.typed) && waits.at.is_none_or(|at| at <= row.place.start)
             };
             let last = (self.waiting.iter().filter(|w| fits(w)))
                 .map(|w| w.at)
@@ -176,7 +219,8 @@ impl Script {
             if let Some(i) = first {
                 let prompt = self.waiting.remove(i).prompt;
                 row.prompt = Some(prompt);
-                found.push((prompt, std::mem::take(&mut row.typed.text)));
+                let text = std::mem::take(&mut row.typed.text);
+                found.push((prompt, row.place.end, text));
             }
         }
         let loose = self.written.iter().filter(|row| row.prompt.is_none());
@@ -208,21 +252,110 @@ impl EventLog {
         let rows = std::mem::take(&mut new.rows);
         // The event of an earlier row can be here now.
         self.settle();
-        for row in rows {
-            self.script.add(row.typed, row.start);
+        self.find_calls(&rows);
+        for mut row in rows {
+            if let Some(typed) = row.typed.take() {
+                self.script.add(typed, row.place.clone());
+            }
             self.settle();
+            self.show(row);
+            self.trim();
+        }
+    }
+
+    /// The hook of a call can run before Claude writes down the calls before it.
+    fn find_calls(&mut self, rows: &[Row]) {
+        for row in rows {
+            for (event, _) in &row.shown {
+                if let Event::Tool { id, phase, .. } = event
+                    && phase == "PreToolUse"
+                    && let Some(i) = self.entries.iter().position(|entry| entry.is_call(id))
+                {
+                    let number = self.first_entry + i;
+                    self.script.places.insert(number, row.place.end);
+                }
+            }
         }
     }
 
     fn settle(&mut self) {
-        for (prompt, written) in self.script.settle() {
-            for entry in &mut self.entries {
-                if let Entry::User(n, text) = entry
-                    && *n == prompt
-                {
-                    *text = Some(written.clone());
-                }
+        for (prompt, end, written) in self.script.settle() {
+            let number = |e: &Entry| matches!(e, Entry::User(n, _) if *n == prompt);
+            let Some(i) = self.entries.iter().position(number) else {
+                continue;
+            };
+            self.entries[i] = Entry::User(prompt, Some(written));
+            // Claude can write the message later than the next hook runs.
+            let i = self.first_entry + i;
+            self.script.places.insert(i, end);
+            for (_, place) in self.script.places.range_mut(i..) {
+                *place = end.max(*place);
             }
+        }
+    }
+
+    /// Entries that came with an event stand where the transcript ended then.
+    pub(super) fn note_places(&mut self, at: Option<u64>) {
+        let end = self.end();
+        let script = &mut self.script;
+        if let Some(at) = at {
+            let new = script.placed.max(self.first_entry)..end;
+            script.places.extend(new.map(|i| (i, at)));
+        }
+        script.placed = end;
+    }
+
+    fn show(&mut self, row: Row) {
+        let end = row.place.end;
+        for (event, detail) in row.shown {
+            match event {
+                Event::Tool { id, name, .. } => {
+                    let known = self.entries.iter().position(|entry| entry.is_call(&id));
+                    if known.is_some() {
+                        continue;
+                    }
+                    if !name.is_empty() {
+                        if self.script.unheard.len() > MAX_ENTRIES {
+                            self.script.unheard.clear();
+                        }
+                        self.script.unheard.insert(id, (name, end));
+                    } else if detail.refused
+                        && let Some((name, end)) = self.script.unheard.remove(&id)
+                    {
+                        let phase = "PostToolUseFailure".into();
+                        self.place(Entry::Tool { id, name, phase }, end, row.time);
+                    }
+                }
+                Event::Submitted { text } if row.unreported => {
+                    let number = UNCOUNTED + end as usize;
+                    self.place(Entry::User(number, text), end, row.time);
+                }
+                Event::Message { id, text }
+                    if [notice::OUTPUT, notice::EVENT]
+                        .iter()
+                        .any(|kind| id.starts_with(kind)) =>
+                {
+                    let entry = self.new_message(id, &text, None);
+                    self.place(entry, end, row.time);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Put an entry before the first one that came later.
+    fn place(&mut self, entry: Entry, end: u64, time: Option<jiff::Timestamp>) {
+        let first = self.script.places.values().min().copied();
+        if self.script.floor.or(first).is_none_or(|floor| end <= floor) {
+            return;
+        }
+        let later = self.script.places.iter().find(|(_, place)| **place >= end);
+        let number = later.map_or(self.end(), |(number, _)| *number);
+        self.insert(number - self.first_entry, entry);
+        self.script.places.insert(number, end);
+        self.script.placed = self.script.placed.max(number + 1);
+        if let Some(time) = time {
+            self.times.insert(number, time);
         }
     }
 }
@@ -328,13 +461,14 @@ mod tests {
     #[test]
     fn one_name_of_several_messages_gives_each_its_own_text() {
         let row = |start, text: &str| Row {
-            start,
-            typed: Typed {
+            place: start..start + 9,
+            typed: Some(Typed {
                 check: "c".into(),
                 turn: None,
                 text: text.into(),
                 step: Step::Queued,
-            },
+            }),
+            ..Row::default()
         };
         let submit = || event("submitted", 0, json!({"check":"c"}));
         let mut reader = EventLog::default();
@@ -398,5 +532,98 @@ mod tests {
         assert_eq!(shown(&mut reader)[5], tr("Sent from terminal"));
         reader.consume(vec![stop(end)]).unwrap();
         assert_eq!(shown(&mut reader)[5], unknown);
+    }
+    fn output(text: &str) -> Value {
+        let text = format!("<local-command-stdout>{text}</local-command-stdout>");
+        json!({"type":"system","subtype":"local_command","sessionId":"s","content":text})
+    }
+
+    #[test]
+    fn commands_and_refused_calls_stand_where_they_ran() {
+        let mut log = Growing::new("s");
+        let call = |id: &str, name: &str| {
+            json!({"type":"assistant","message":{"content":[
+                {"type":"tool_use","id":id,"name":name,"input":{"description":"Build"}}]}})
+        };
+        let result = |id: &str, text: &str, failed: bool| {
+            json!({"type":"user","message":{"content":[{"type":"tool_result",
+                "tool_use_id":id,"is_error":failed,"content":text}]}})
+        };
+        let refused = "<tool_use_error>Error: No such tool available: Nope</tool_use_error>";
+        let tool = |id: &str, phase: &str, at: u64| {
+            event("tool", at, json!({"phase":phase,"name":"Bash","id":id}))
+        };
+        let message = |id: &str, at: u64| {
+            let text = format!("Reply {id}");
+            event(
+                "message",
+                at,
+                json!({"message_id":id,"index":0,"delta":text,"final":true}),
+            )
+        };
+        // This came before Claude started here.
+        log.add(output("old"));
+        let mut rows = Vec::new();
+        let at = log.add(typed("one", "typed"));
+        rows.extend([event("ready", at, json!({})), submit("one", at)]);
+        // The hook of a call can run before Claude writes the calls down.
+        rows.push(tool("b", "PreToolUse", at));
+        log.add(call("a", "Nope"));
+        log.add(result("a", refused, true));
+        log.add(call("b", "Bash"));
+        let at = log.add(result("b", "ok", false));
+        rows.push(tool("b", "PostToolUse", at));
+        let at = log.add(json!({"type":"user"}));
+        rows.extend([message("1", at), stop(at)]);
+        log.add(json!({"type":"user","message":{"content":"<bash-input>ls</bash-input>"}}));
+        let out = "<bash-stdout>a\nb</bash-stdout><bash-stderr></bash-stderr>";
+        log.add(json!({"type":"user","message":{"content":out}}));
+        let at = log.add(json!({"type":"user"}));
+        rows.extend([message("2", at), stop(at)]);
+        log.add(json!({"type":"system","subtype":"local_command",
+            "content":"<command-name>/model</command-name><command-args>opus</command-args>"}));
+        let long = "x\n".repeat(900);
+        log.add(output(&long));
+
+        let mut reader = chat(rows.clone(), &mut log);
+        let chat_lines = shown(&mut reader);
+        let (last, before) = chat_lines.split_last().unwrap();
+        assert_eq!(before[0], "one");
+        let failed = "Nope · Build · Failed · Error: No such tool available: Nope\nBash · Build";
+        assert!(before[1].ends_with(failed), "{before:?}");
+        assert_eq!(
+            before[2..],
+            [
+                "Reply 1",
+                "! ls",
+                &format!("{}: a\nb", tr("Command output")),
+                "Reply 2",
+                "/model opus"
+            ]
+        );
+        assert!(last.ends_with(" …") && last.len() < 200, "{last}");
+        assert_eq!(reader.conversation.prompts, 1);
+
+        // One that comes while nothing else happens, and then another message.
+        log.add(output("Set model to **x**"));
+        tell(&mut reader, &mut log);
+        let at = log.add(typed("two", "typed"));
+        rows.push(submit("two", at));
+        reader.consume(vec![submit("two", at)]).unwrap();
+        tell(&mut reader, &mut log);
+        let now = shown(&mut reader);
+        assert_eq!(
+            now[now.len() - 2..],
+            ["Set model to **x**: Set model to **x**", "two"]
+        );
+        // The same after the event file became shorter, and in another window.
+        reader
+            .resume(&json!({"event":"checkpoint","prompts":0}))
+            .unwrap();
+        reader.consume(rows[1..].to_vec()).unwrap();
+        reader.tell(log.again().1);
+        assert_eq!(shown(&mut reader), now);
+        log.open("s");
+        assert_eq!(shown(&mut chat(rows, &mut log)), now);
     }
 }

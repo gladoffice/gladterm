@@ -196,7 +196,7 @@ Substitute `/usr/bin/gladterm` for system packages or the path to your AppImage 
 
 ## Remove or roll back
 
-[Stop the daemon](#switch-the-daemon) before removing a working installation. For a system package, run `sudo apt remove gladterm`, `sudo dnf remove gladterm` or `sudo pacman -R gladterm`. User configuration stays in your home directory. To go back to an older version, then install its [verified](#verify-the-download) package file. For an AppImage, start the older file.
+[Stop the daemon](#switch-the-daemon) before removing a working installation. For a system package, run `sudo apt remove gladterm`, `sudo dnf remove gladterm`, `sudo zypper remove gladterm` or `sudo pacman -R gladterm`. User configuration stays in your home directory. To go back to an older version, then install its [verified](#verify-the-download) package file. For an AppImage, start the older file.
 
 For a per-user install, run the uninstaller from the extracted directory or checkout that installed the **current** build.
 

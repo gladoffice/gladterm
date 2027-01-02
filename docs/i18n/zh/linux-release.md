@@ -196,7 +196,7 @@ cargo build --release --locked
 
 ## 卸载或回退版本
 
-卸载正常工作的版本前，请[停止服务](#switch-the-daemon)。若是系统软件包，请运行`sudo apt remove gladterm`、`sudo dnf remove gladterm`或`sudo pacman -R gladterm`。用户配置仍保存在主目录。若要回退到早期版本，接着安装该版本[已验证](#verify-the-download)的软件包文件。如果使用AppImage，则启动较早的文件。
+卸载正常工作的版本前，请[停止服务](#switch-the-daemon)。若是系统软件包，请运行`sudo apt remove gladterm`、`sudo dnf remove gladterm`、`sudo zypper remove gladterm`或`sudo pacman -R gladterm`。用户配置仍保存在主目录。若要回退到早期版本，接着安装该版本[已验证](#verify-the-download)的软件包文件。如果使用AppImage，则启动较早的文件。
 
 对于按用户安装的版本，请从安装**当前**构建版本时使用的解压目录或源码目录运行卸载程序。
 

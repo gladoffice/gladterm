@@ -6,7 +6,6 @@ use super::{
 };
 use crate::{
     agents::{Agent, Kind, Launch},
-    chat::Harness,
     feed::Location,
     i18n::{msg, tr},
     platform::{
@@ -59,11 +58,10 @@ impl Sleeping {
             program_name(&conversation)
         } else if let Some(name) = Kind::Tui.name(&conversation.entry) {
             name
-        } else if let Some(harness) = Harness::find(&conversation.agent) {
-            harness.title().to_owned()
-        } else {
-            let name = conversation.acp().unwrap_or(&conversation.agent);
+        } else if let Some(name) = conversation.acp() {
             Kind::Acp.name(name).unwrap_or_else(|| name.to_owned())
+        } else {
+            terminal_name(&conversation.agent)
         };
         Self {
             conversation,
@@ -89,6 +87,11 @@ impl Sleeping {
         };
         crate::icons::agent_mark(name, size).unwrap_or_else(|| crate::icon!("bot", size))
     }
+}
+
+/// The title of an agent that continues in its own interface.
+fn terminal_name(agent: &str) -> String {
+    launcher::terminal::title(agent).unwrap_or(agent).to_owned()
 }
 
 /// The name with which the agent is known here.
@@ -192,6 +195,8 @@ impl Check {
                 } else if agent == "codex" {
                     conversation::codex_thread(pid)?.zip(process::working_directory(pid).ok())
                 } else if agent == "agy" {
+                    // Only Linux tells its conversation. Windows and macOS save
+                    // none, so nothing of it continues there.
                     Agy::conversation(pid).ok()?
                 } else {
                     None
@@ -607,12 +612,11 @@ fn command(
         launcher::terminal::resumed(conversation, |id| resolve(Kind::Tui, id))
     {
         (agent.name, agent.program, agent.args)
-    } else if let Some(harness) = Harness::find(&conversation.agent) {
-        (
-            harness.title().to_owned(),
-            harness.program().to_owned(),
-            vec![],
-        )
+    } else if conversation.acp().is_none() {
+        // Never ask which agents have Chat here. That differs between systems,
+        // and the entry of an ACP agent can have the same name.
+        let agent = &conversation.agent;
+        (terminal_name(agent), agent.clone(), vec![])
     } else {
         let resolve = |id: &str| resolve(Kind::Acp, id);
         let (agent, noted) = launcher::terminal::resumed_acp(conversation, resolve);
@@ -1518,6 +1522,29 @@ mod tests {
             for entry in ["", "gone"] {
                 assert_eq!(argv(agent, entry, options), plain);
             }
+        }
+    }
+
+    #[test]
+    fn a_terminal_conversation_never_gets_acp_arguments() {
+        let bin = tempfile::tempdir().unwrap();
+        let paths = AgentPath::only(bin.path());
+        // The others have no Chat for their terminal on any system, like
+        // Antigravity outside Linux.
+        for agent in ["agy", "cline", "cursor-agent"] {
+            install(bin.path(), &[agent]);
+            let saved = Conversation {
+                agent: agent.into(),
+                launcher: false,
+                ..conversation("0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01")
+            };
+            let entry = Kind::Acp.preset(agent).unwrap();
+            assert!(!entry.args.is_empty());
+            let resolve = |kind, _: &str| (kind == Kind::Acp).then(|| entry.clone());
+            let (argv, known) = command(&saved, bin.path(), &paths, resolve).unwrap();
+            let [option, id] = saved.arguments();
+            assert_eq!(argv, [&*installed(bin.path(), agent), option, id]);
+            assert!(known);
         }
     }
 

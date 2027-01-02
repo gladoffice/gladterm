@@ -57,8 +57,10 @@ pub fn call(name: &str, input: &Value) -> String {
         let questions: Vec<_> = questions.filter_map(|q| q["question"].as_str()).collect();
         return clip(&questions.join(" · "), LINE);
     }
+    let text = |key: &str| input[key].as_str().filter(|text| !text.trim().is_empty());
     let keys: &[&str] = match name {
         "shell" | "bash" => &["command"],
+        "skill" => &["id", "name"],
         _ => &[
             "description",
             "filePath",
@@ -70,11 +72,12 @@ pub fn call(name: &str, input: &Value) -> String {
             "name",
         ],
     };
-    let text = keys
-        .iter()
-        .find_map(|key| input[*key].as_str().filter(|text| !text.trim().is_empty()))
-        .unwrap_or_default();
-    clip(short(text), LINE)
+    let line = keys.iter().find_map(|key| text(key)).unwrap_or_default();
+    match text("workdir") {
+        // The folder matters most for a command that waits for approval.
+        Some(folder) if name == "shell" => clip(&format!("cd {} && {line}", short(folder)), LINE),
+        _ => clip(short(line), LINE),
+    }
 }
 
 /// The line that the TUI shows when work in the background ends.
@@ -103,6 +106,12 @@ pub fn result(tool: &mut Tool, input: &Value, metadata: &Value) {
     }
     if tool.name == "write" && metadata["files"].is_null() {
         tool.added = input["content"].as_str().map_or(0, |s| s.lines().count());
+    }
+    // Code of the agent calls these, such as the tools of an MCP server.
+    if tool.name == "execute" {
+        let calls = metadata["toolCalls"].as_array().into_iter().flatten();
+        let calls: Vec<_> = calls.filter_map(|call| call["tool"].as_str()).collect();
+        tool.line = clip(&calls.join(", "), LINE);
     }
     let answers = metadata["answers"].as_array().into_iter().flatten();
     let questions = input["questions"].as_array().into_iter().flatten();
@@ -439,6 +448,16 @@ mod tests {
             call("subagent", &json!({"description": "Child work"})),
             "Child work"
         );
+        assert_eq!(call("skill", &json!({"id": "review"})), "review");
+        let input = json!({"command": "ls", "workdir": "/outside"});
+        assert_eq!(call("shell", &input), "cd /outside && ls");
+        let mut code = Tool {
+            name: "execute".into(),
+            ..Tool::default()
+        };
+        let calls = json!({"toolCalls": [{"tool": "notes.add"}, {"tool": "notes.list"}]});
+        result(&mut code, &json!({"code": "…"}), &calls);
+        assert_eq!(code.line, "notes.add, notes.list");
         let mut tool = Tool {
             name: "question".into(),
             ..Tool::default()

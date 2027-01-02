@@ -172,16 +172,16 @@ Pour comparer les versions, les CLI non modifiées ont exécuté le même script
 | Avertissements de Codex | — | Une ligne pour chacun de ceux que Codex ajoute à sa conversation après le début d’un tour, comme un refus de sa vérification automatique |
 | Compaction | Oui | Oui |
 | Sous-agents et tâches en arrière-plan | Une ligne par résultat. Arrêter un sous-agent met aussi fin à sa demande. | Démarrage de chaque agent |
-| Images | Petits aperçus des images que le programme a lues ou envoyées. Celles que vous avez collées, seulement si `claude` a été saisi dans un shell. | Nom de l’appel |
+| Images | Dans une session locale, petits aperçus des images que le programme a lues ou envoyées, ou que vous avez collées | Nom de l’appel |
 | Longues sorties | Nom de l’appel. La sortie reste dans le programme. | Idem |
 | Retours à la ligne dans les messages et les réponses | Conservés, comme dans le programme | Idem |
-| Conversation reprise | Nouveaux messages. Les précédents seulement si `claude` a été saisi dans un shell. | Nouveaux messages |
-| `/compact`, `/init` et `/review` | Oui. Une commande comme `/context` n’affiche sa sortie que si `claude` a été saisi dans un shell. | Oui |
-| Commandes shell `!` | Seulement si `claude` a été saisi dans un shell | Oui |
+| Conversation reprise | Nouveaux messages. Les précédents seulement dans une session locale. | Nouveaux messages |
+| `/compact`, `/init` et `/review` | Oui. Une commande comme `/context` n’affiche sa sortie que dans une session locale. | Oui |
+| Commandes shell `!` | Seulement dans une session locale | Oui |
 | Rotation du journal et entrées partielles | Oui | Oui |
 
 Les [conversations longues](../native-ui/tests/long_agents.py) s’exécutent avec les vrais programmes et un modèle de test local. Claude Code 2.1.357 et Codex 0.179.0 ont chacun effectué 300 tours, dont un sur trois avec plus de 1 000 lignes de sortie. Le test défile jusqu’à la ligne la plus ancienne, copie, recherche, découpe un enregistrement de Claude Code en morceaux et redémarre la fenêtre pendant qu’une approbation est en attente.
 
-Claude Code 2.1.353 ne dispose que des brouillons et de l’échantillon d’approbation ci-dessus. Claude Code n’exécute aucun point d’entrée pour un appel qu’il refuse avant de demander : une session gérée omet donc cet appel. Codex signale `sleep` et des appels entre agents que le chat omet également.
+Claude Code 2.1.353 ne dispose que des brouillons et de l’échantillon d’approbation ci-dessus. Claude Code n’exécute aucun point d’entrée pour un appel qu’il refuse avant de demander : le chat reprend donc cet appel dans la transcription, uniquement dans une session locale. Codex signale `sleep` et des appels entre agents que le chat omet également.
 
 Les ordres d’arrivée laissent de côté OpenCode, dont le journal n’a qu’un seul rédacteur, et Antigravity, qui n’a pas de journal. Pour OpenCode, seul l’ordre enregistré est vérifié. Les enregistrements ne couvrent pas les touches qui répondent à un dialogue, un dialogue qui s’ouvre plus d’une seconde après son événement, ni un programme qui change de conversation à l’écran avant de signaler le changement. Quand `claude` a été saisi dans un shell, seule la transcription est rejouée. Des tests distincts vérifient les invites qui passent à la ligne, ou qu’un programme redimensionné n’a pas redessinées. L’envoi attend dans les deux cas.

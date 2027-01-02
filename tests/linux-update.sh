@@ -33,7 +33,7 @@ case $kind in
     rpm) dnf install -yq sudo python3 xorg-x11-server-Xvfb xdotool ImageMagick mesa-vulkan-drivers \
         dejavu-sans-mono-fonts jq which procps-ng ;;
     zypper) zypper -nq install sudo python3 xorg-x11-server-Xvfb xdotool ImageMagick libvulkan_lvp \
-        dejavu-fonts jq which procps util-linux ;;
+        dejavu-fonts jq which procps util-linux findutils ;;
     arch) pacman -Syu --noconfirm --needed sudo python xorg-server-xvfb xdotool imagemagick vulkan-swrast \
         ttf-dejavu jq > /dev/null ;;
 esac

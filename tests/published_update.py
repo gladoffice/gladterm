@@ -33,6 +33,8 @@ if WINDOWS:
 else:
     CONFIG, STATE = HOME / ".config/gladterm", HOME / ".local/state/gladterm"
 CACHE = HOME / ".cache/gladterm"
+# macOS writes it for every application.
+PREFERENCES = HOME / "Library/Preferences/dev.gladterm.desktop.plist"
 SETTINGS = {"font_size": 17, "close_window": "keep", "notification_sound": "off"}
 COMMAND = "Run this command in a terminal."
 
@@ -642,7 +644,13 @@ class Test:
         same("settings stay", (CONFIG / "settings.json").exists(), True)
         left = sorted(self.names() - names)
         log("Left after the removal:", *(f"\n   {name}" for name in left))
-        allowed = (CONFIG, STATE, *([] if MAC or WINDOWS else [Path("/run")]))
+        same("search finds the settings", str(CONFIG) in left, True)
+        allowed = (
+            CONFIG,
+            STATE,
+            PREFERENCES,
+            *([] if MAC or WINDOWS else [Path("/run")]),
+        )
         foreign = [
             p for p in map(Path, left) if not any(p.is_relative_to(a) for a in allowed)
         ]
@@ -653,6 +661,7 @@ class Test:
         same("other files", foreign, [])
         for folder in (CONFIG, STATE):
             shutil.rmtree(folder)
+        PREFERENCES.unlink(missing_ok=True)
 
     def names(self):
         """Files with our name outside of the downloads and this test."""
@@ -662,12 +671,13 @@ class Test:
                 str(p)
                 for place in places
                 for p in Path(place).rglob("*gladterm*")
-                if "Temp" not in p.parts
+                # The second one is a link of Windows to its own folder.
+                if not {"Temp", "Application Data"} & {*p.parts}
             }
         places = (
             ["/Applications", "/Library", "/usr/local", HOME, "/opt"] if MAC else ["/"]
         )
-        skipped = ["/proc", "/sys", "/nix/store", "/tmp", "/work", "/var/tmp"]
+        skipped = ["/proc", "/sys", "/nix", "/tmp", "/work", "/var/tmp"]
         skipped += [HOME / "downloads", HOME / "apps", HOME / "work", HOME / "runners"]
         skipped += ["/home/runner/work", self.pictures]
         skip = [x for s in skipped for x in ("-path", str(s), "-o")][:-1]

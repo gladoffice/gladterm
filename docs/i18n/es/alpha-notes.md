@@ -25,20 +25,20 @@ Lee primero [Antes de actualizar](#before-you-upgrade) si usas scripts o tienes 
 
 Instalar archivos nuevos no cambia las ventanas abiertas ni el servicio en ejecución. Siguen en la versión anterior hasta que los reinicies. Reinicia ambos, las ventanas y el servicio: solo entonces se aplican por completo las nuevas reglas de permisos.
 
-1. Guarda tu trabajo y tus cambios en Ajustes. Envía o copia tus borradores de Chat.
+1. Guarda tu trabajo y todo lo que hayas editado en Ajustes, también los hosts nuevos. Envía tus borradores de Chat o cópialos en un archivo, también los que guardaste con **Ctrl+S**: se pierden cuando una ventana se reinicia o se cierra. Si elegiste **Finalizar sesiones** en **Ajustes → Terminal → Al cerrar una ventana**, cámbialo a **Preguntar siempre** y guarda. Si no, al cerrar una ventana terminan sus programas, quizá sin preguntar.
 2. Haz una copia privada de `~/.config/gladterm` y `~/.local/state/gladterm`. En Windows, copia `%APPDATA%\gladterm` y `%LOCALAPPDATA%\gladterm`. Si has definido `XDG_CONFIG_HOME` o `XDG_STATE_HOME`, copia en su lugar la carpeta `gladterm` que hay allí.
-3. Instala la nueva versión como se describe abajo para tu paquete. Tus terminales siguen, salvo con Homebrew y el ZIP de Windows.
+3. Instala la nueva versión como se describe abajo para tu paquete. El script del sitio web y Nix la reciben unos minutos después de la publicación. Tus terminales siguen, salvo con Homebrew y el ZIP de Windows.
 4. Cuando tus programas hayan terminado, elige **Reiniciar servicio** en **Ajustes → Acerca de y actualizaciones**. **Esto termina todas las terminales y borra su historial.** Hasta entonces, las nuevas reglas de permisos no se aplican por completo y algunos otros cambios no funcionan. Tras actualizar con Homebrew o el ZIP de Windows, no necesitas este paso.
 
 Cómo hacer el paso 3:
 
 - **deb, rpm, paquete de Arch, tar.gz o script del sitio web:** instálalo y elige **Reiniciar ventana** en **Ajustes → Acerca de y actualizaciones**.
 - **AppImage:** descarga el archivo nuevo y hazlo ejecutable. Cierra todas las ventanas con **Mantener en ejecución** y abre el archivo nuevo.
-- **Nix:** ejecuta `nix profile upgrade gladterm`. Cierra todas las ventanas con **Mantener en ejecución** y vuelve a abrir GladTerm.
+- **Nix:** ejecuta `nix profile upgrade gladterm`, o `nix run --refresh github:gladoffice/gladterm` si lo inicias así. Cierra todas las ventanas con **Mantener en ejecución** y vuelve a abrir GladTerm.
 - **Homebrew en macOS o Linux:** termina tus sesiones, sal de GladTerm y ejecuta `gladterm stop` en otra terminal. Después ejecuta allí `brew update && brew upgrade --cask gladterm`.
 - **Imagen de disco de macOS:** cierra todas las ventanas con **Mantener en ejecución** y sal de GladTerm. Sustitúyelo en **Aplicaciones** y vuelve a abrirlo.
 - **Instalador de Windows:** ejecútalo y mantén la opción **Keep all sessions running** (mantener todas las sesiones en ejecución). Después elige **Reiniciar ventana** en **Ajustes → Acerca de y actualizaciones**.
-- **ZIP de Windows:** termina tus terminales y cierra todas las ventanas. Ejecuta `gladterm stop` en otra terminal, sustituye la carpeta y abre GladTerm.
+- **ZIP de Windows:** termina tus terminales y cierra todas las ventanas. Ejecuta `.\gladterm.exe stop` en la carpeta de GladTerm con otra terminal, sustituye la carpeta y abre GladTerm.
 
 `gladterm stop` se niega mientras `gladterm list` muestre una sesión, aunque su programa haya terminado. Guarda la salida que necesites y después elimina cada una con `gladterm close ID`. **Esto finaliza su programa y borra su historial.**
 
@@ -48,9 +48,11 @@ En macOS tienes que volver a [permitir el primer lanzamiento](macos.md#open-an-a
 
 **Hosts remotos:** actualiza también GladTerm en cada host SSH. Ambos lados necesitan la misma versión, y un reinicio aquí no reinicia el servicio allí. **Archivos en el host** solo funciona después de que el servicio del host haya arrancado con la nueva versión.
 
-Para volver atrás, termina tus terminales, cierra todas las ventanas y ejecuta `gladterm stop` en otra terminal. Después instala de nuevo la versión anterior. En Windows, el instalador de v1.0.0-alpha.1 borra en su carpeta los archivos con nombres como `gladterm.exe.old-1`. Si guardas allí tus propias copias con esos nombres, muévelas antes. La v1.0.0-alpha.1 se abre con ajustes más nuevos y usa sus valores predeterminados para los que no conoce. Las versiones anteriores necesitan tu copia.
+Para volver atrás, termina tus terminales, cierra todas las ventanas y ejecuta `gladterm stop` en otra terminal. Después instala de nuevo la versión anterior. La v1.0.0-alpha.1 sustituye FFmpeg y 7-Zip en su carpeta, aunque hayas puesto allí los tuyos. En Windows, también borra los archivos con nombres como `gladterm.exe.old-1`. Mueve antes tus propias copias. La v1.0.0-alpha.1 se abre con ajustes más nuevos y usa sus valores predeterminados para los que no conoce. Las versiones anteriores necesitan tu copia.
 
 ### Qué se comporta de otra forma
+
+Los atajos que figuran aquí son los de Linux y Windows. macOS usa **Command** en la mayoría. **Ajustes → Atajos de teclado** muestra los tuyos.
 
 - **Han cambiado los números de las páginas de Ajustes.** La nueva página Modo de chat tiene **Ctrl+4**. Agentes es ahora **Ctrl+5**, Idioma **Ctrl+6**, Hosts **Ctrl+7**, Complementos **Ctrl+8**, Atajos de teclado **Ctrl+9** y Buscar **Ctrl+0**. Herramientas y notificaciones ya no tiene número.
 - **Sin historial de borradores en Chat.** **Ctrl+S** y **Ctrl+R** ya no guardan ni buscan borradores en el cuadro de mensaje, y el botón ha desaparecido. Para los mensajes que enviaste, usa la lupa de Chat o **Conversaciones con IA** (**Ctrl+Alt+A**).
@@ -64,7 +66,7 @@ Para volver atrás, termina tus terminales, cierra todas las ventanas y ejecuta 
 - **Permitir siempre dura hasta que lo quites en Ajustes.** Después de quitarlo y guardar, también se vuelve a preguntar por los agentes que ya están en ejecución.
 - **En Linux y macOS, la carpeta predeterminada del servicio debe ser privada.** Los comandos `gladterm` solo se conectan si te pertenece y los demás usuarios no tienen acceso a ella, como con el modo 0700. El error indica la carpeta. Un socket de otra carpeta elegido con `--socket` no se ve afectado.
 - **Las variables de otras terminales no llegan a tus programas.** Esto incluye `TERM_PROGRAM`, `TMUX`, `VTE_VERSION`, `WT_SESSION` y similares. Si defines una a propósito, hazlo en el archivo de inicio de tu shell. `startup.lua` también sirve, pero entonces las pestañas nuevas no tienen marcas de prompt ni atajos del shell.
-- **Ajustes permanece abierto mientras un agente, un host o un archivo JSON tiene cambios sin guardar.** Elige primero **Guardar** o **Descartar**. Esto también se aplica antes de guardar otra página.
+- **Ajustes permanece abierto mientras un agente, un host o un archivo JSON tiene cambios sin guardar.** Guárdalos o descártalos primero. Esto también se aplica antes de guardar otra página.
 - **El Editor conserva un documento cuyo archivo ya no está,** por ejemplo después de que otro programa lo borrara. **Guardar** no vuelve a crear el archivo.
 - **Windows y GNOME preguntan por el trabajo sin guardar** antes de cerrar sesión, reiniciar o apagar. Si continúas de todos modos, el trabajo sin guardar se pierde. GNOME sigue adelante por sí solo al cabo de aproximadamente un minuto si no cancelas. Solo pregunta si GladTerm está en el menú de aplicaciones, cosa que una AppImage no hace por sí sola. Un apagado o reinicio forzado, por ejemplo por una actualización nocturna, no pregunta.
 - **Dos archivos con el mismo nombre en un archivo ZIP, 7z o RAR se conservan ambos.** El segundo recibe un número, como en `name_1.txt`. En macOS y Windows, esto incluye `README` y `readme`.
@@ -77,14 +79,14 @@ Para volver atrás, termina tus terminales, cierra todas las ventanas y ejecuta 
 
 ### Para scripts y agentes
 
-- **`gladterm wait` termina con el código de salida 3** unos cinco segundos después de que el agente se haya ido, salvo que también esperes `exited`. Antes podía tomar el estado del shell por el estado del agente.
+- **`gladterm wait` y `gladterm agent wait` terminan con el código de salida 3** unos cinco segundos después de que el agente se haya ido, salvo que también esperes `exited`. Antes podía tomar el estado del shell por el estado del agente.
 - **`gladterm agent message --wait` termina con el código de salida 4** si GladTerm no puede saber qué respuesta corresponde a tu mensaje. Revisa la terminal y no lo vuelvas a enviar.
 - **`gladterm agent message` ejecuta tus hooks de prompt** también cuando no hay ningún Chat abierto. Si un hook cambia o bloquea el texto, no se envía nada.
 - **`gladterm agent draft` se rechaza** mientras el cuadro de mensaje tiene el foco del teclado, aunque esté vacío. `--replace` también se niega si Deshacer no pudiera recuperar el borrador anterior.
 - **`gladterm terminal close` necesita `--force`** también mientras el propio shell espera una entrada, por ejemplo en `read`. Esto funciona en los shells que marcan sus comandos, como hacen las pestañas nuevas de Bash, Zsh y PowerShell salvo que uses `startup.lua`. `gladterm pane close --end` también lo necesita con trabajos en segundo plano.
 - **`gladterm editor find` necesita el permiso Lectura.** De forma predeterminada, GladTerm te pregunta antes de que un agente lo use.
 - **`gladterm cli send-text` y `gladterm.send_text` en Lua se rechazan** mientras el agente de esa terminal espera una aprobación.
-- **Dos números distintos para un mismo destino son un error** con el código de salida 6. Repetir el mismo número sigue funcionando.
+- **Dos números distintos para un mismo destino son un error** con el código de salida 6. Repetir el mismo número sigue funcionando. `--tab` también es un error si la pestaña tiene varias terminales posibles. Usa entonces `--pane`.
 - **`gladterm terminal wait --text` y `--regex`** devuelven una posición detrás de la línea que coincidió. La misma coincidencia no vuelve a contar. Para un programa que sigue en esa línea, usa la posición menos 1.
 - **Los scripts de Lua** deben volver a listar las terminales o abrir una nueva después de que el servicio se reinicie. Los números de sesión antiguos se rechazan.
 - **`gladterm file checksum --save`** no escribe en un enlace simbólico.
@@ -125,13 +127,13 @@ Los cambios de [Qué se comporta de otra forma](#what-behaves-differently) no se
 #### Terminal y pestañas
 
 - **Imágenes en Claude Code.** Sus vistas previas necesitan Claude Code 2.1.346 o posterior con renderizado a pantalla completa, en Linux o macOS. Inícialo desde el menú **+**, con `gladterm claude` o en una pestaña de Bash o Zsh.
-- **Usa en otro sitio una imagen de la terminal.** Haz clic derecho en ella para abrirla en el Editor o en tu aplicación predeterminada, copiarla o copiar su ruta, o guardarla. En un programa que usa el ratón, como Claude Code, mantén **Shift** mientras haces clic derecho.
-- **Reabre también paneles y vistas cerrados.** **Ctrl+Alt+Shift+T** recupera la pestaña, el panel o la vista que cerraste en último lugar, como Archivos o Git. Púlsalo otra vez para el anterior, hasta diez. Los paneles y las vistas se olvidan cuando se cierra su ventana.
+- **Usa en otro sitio una imagen de la terminal.** Haz clic derecho en ella para abrirla en el Editor o en tu aplicación predeterminada, copiarla o copiar su ruta, o guardarla. Mantén **Shift** mientras haces clic derecho en un programa que usa el ratón, como Claude Code, o si el clic derecho pega.
+- **Reabre también paneles y vistas cerrados.** **Ctrl+Alt+Shift+T** recupera la pestaña, el panel o la vista que cerraste en último lugar, como Archivos o Git, pero no Archivos en el host. Púlsalo otra vez para el anterior, hasta diez. Los paneles y las vistas se olvidan cuando se cierra su ventana.
 - **Un mensaje claro cuando no se pueden abrir más terminales.** Te pide que cierres algunas que no necesites.
 
 #### Archivos y Editor
 
-- **Archivos en el host.** Elígelo en el menú de la pestaña de una terminal SSH o en la paleta de comandos. Muestra textos de hasta 4 MiB e imágenes de hasta 8 MiB y busca por texto o por nombre. **Ctrl+S** guarda tus cambios. Los cambios y el historial de Git son solo de lectura. GladTerm no guarda encima de un archivo que haya cambiado entretanto. Si la conexión se corta mientras se guarda, avisa cuando no puede saber el resultado.
+- **Archivos en el host.** Elígelo en el menú de la pestaña de una terminal SSH o en la paleta de comandos. Muestra textos de hasta 4 MiB e imágenes de hasta 8 MiB y busca por texto o por nombre. **Ctrl+S** guarda tus cambios. Los cambios y el historial de Git son solo de lectura. GladTerm comprueba justo antes de guardar si el archivo ha cambiado entretanto y, en ese caso, no guarda encima. Si la conexión se corta mientras se guarda, avisa cuando no puede saber el resultado.
 - **Marcadores** para hasta 100 carpetas y 100 archivos, compartidos por todas las ventanas. Siguen a un archivo que renombres o muevas en GladTerm.
 - **Archivos abiertos recientemente.** Haz clic en la dirección del Editor o pulsa **Ctrl+L**. Escribe parte de un nombre para filtrar la lista. **Borrar historial** la vacía para todas las ventanas y conserva tus marcadores.
 - **Tareas en Markdown.** Haz clic en una casilla de la vista previa para marcarla o desmarcarla. **Guardar**, **Descartar** y **Ctrl+Z** funcionan como después de escribir. Las casillas dentro de una tabla no reaccionan.
@@ -272,7 +274,7 @@ Los cambios de [Qué se comporta de otra forma](#what-behaves-differently) no se
 - **Ctrl+S** mientras aún dibujas en una imagen guarda también el trazo.
 - Al cerrar una imagen se pregunta por un recorte o un tamaño que aún no has aplicado.
 - Con un archivo en dos Editores, una edición en uno ya no altera el texto que estás componiendo en el otro.
-- Dos ventanas ya no pueden guardar el mismo archivo en NFS en el mismo instante y perder una versión.
+- Dos ventanas de un mismo equipo ya no pueden guardar el mismo archivo en NFS en el mismo instante y perder una versión.
 - Se pueden guardar archivos en unidades de red sin bloqueos de archivos.
 - Cambiar solo las mayúsculas y minúsculas de un nombre funciona en discos que no las distinguen.
 - En Linux, las líneas largas en árabe, hebreo o persa muestran todo su texto al ajustarse.
@@ -316,7 +318,7 @@ Los cambios de [Qué se comporta de otra forma](#what-behaves-differently) no se
 - `gladterm terminal get` y `terminal list` conservan el título que puso un programa.
 - `gladterm terminal read --wrapped` ya no omite el resto de una línea larga.
 - `gladterm terminal run` detecta texto sin terminar en el prompt también cuando el cursor está al principio.
-- `gladterm search` con `--context` ya no devuelve un resultado vacío cuando hay muchas coincidencias.
+- `gladterm search terminals` y `gladterm search files` con `--context` ya no devuelven un resultado vacío cuando hay muchas coincidencias.
 - Un límite de tiempo incorrecto se rechaza antes de ejecutar un comando, no después.
 - Un error de un complemento o script es una sola línea corta que nombra lo que falló.
 - Si un complemento no se puede eliminar por completo, se queda la versión instalada o el mensaje nombra la carpeta que queda.

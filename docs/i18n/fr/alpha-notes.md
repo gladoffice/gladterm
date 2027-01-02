@@ -25,20 +25,20 @@ Lisez d’abord [Avant la mise à niveau](#before-you-upgrade) si vous utilisez 
 
 L’installation de nouveaux fichiers ne change ni les fenêtres ouvertes ni le service en cours d’exécution. Ils gardent l’ancienne version jusqu’à leur redémarrage. Redémarrez les deux, les fenêtres et le service : ce n’est qu’alors que les nouvelles règles d’autorisation s’appliquent entièrement.
 
-1. Enregistrez votre travail et vos modifications dans les Paramètres. Envoyez ou copiez vos brouillons du chat.
+1. Enregistrez votre travail et tout ce que vous avez modifié dans les Paramètres, y compris les nouveaux hôtes. Envoyez vos brouillons du chat ou copiez-les dans un fichier, même ceux enregistrés avec **Ctrl+S** : ils sont perdus quand une fenêtre redémarre ou se ferme. Si vous avez choisi **Terminer les sessions** sous **Paramètres → Terminal → À la fermeture d’une fenêtre**, mettez **Toujours demander** et enregistrez. Sinon, fermer une fenêtre met fin à ses programmes, parfois sans question.
 2. Faites une copie privée de `~/.config/gladterm` et `~/.local/state/gladterm`. Sous Windows, copiez `%APPDATA%\gladterm` et `%LOCALAPPDATA%\gladterm`. Si vous avez défini `XDG_CONFIG_HOME` ou `XDG_STATE_HOME`, copiez plutôt le dossier `gladterm` qui s’y trouve.
-3. Installez la nouvelle version comme décrit ci-dessous pour votre paquet. Vos terminaux continuent, sauf avec Homebrew et le ZIP Windows.
+3. Installez la nouvelle version comme décrit ci-dessous pour votre paquet. Le script du site web et Nix la reçoivent quelques minutes après la publication. Vos terminaux continuent, sauf avec Homebrew et le ZIP Windows.
 4. Quand vos programmes ont terminé, choisissez **Redémarrer le service** dans **Paramètres → À propos et mises à jour**. **Cela met fin à tous les terminaux et supprime leur historique.** D’ici là, les nouvelles règles d’autorisation ne s’appliquent pas entièrement et certains autres changements ne fonctionnent pas. Après une mise à jour avec Homebrew ou le ZIP Windows, cette étape est inutile.
 
 Comment faire l’étape 3 :
 
 - **deb, rpm, paquet Arch, tar.gz ou script du site web :** installez-le, puis choisissez **Redémarrer la fenêtre** dans **Paramètres → À propos et mises à jour**.
 - **AppImage :** téléchargez le nouveau fichier et rendez-le exécutable. Fermez toutes les fenêtres avec **Laisser tourner** et ouvrez le nouveau fichier.
-- **Nix :** exécutez `nix profile upgrade gladterm`. Fermez toutes les fenêtres avec **Laisser tourner** et rouvrez GladTerm.
+- **Nix :** exécutez `nix profile upgrade gladterm`, ou `nix run --refresh github:gladoffice/gladterm` si vous le lancez ainsi. Fermez toutes les fenêtres avec **Laisser tourner** et rouvrez GladTerm.
 - **Homebrew sous macOS ou Linux :** terminez vos sessions, quittez GladTerm et exécutez `gladterm stop` dans un autre terminal. Exécutez-y ensuite `brew update && brew upgrade --cask gladterm`.
 - **Image disque macOS :** fermez toutes les fenêtres avec **Laisser tourner** et quittez GladTerm. Remplacez-le dans **Applications** et rouvrez-le.
 - **Programme d’installation Windows :** lancez-le et conservez le choix **Keep all sessions running** (laisser tourner toutes les sessions). Choisissez ensuite **Redémarrer la fenêtre** dans **Paramètres → À propos et mises à jour**.
-- **ZIP Windows :** terminez vos terminaux et fermez toutes les fenêtres. Exécutez `gladterm stop` dans un autre terminal, remplacez le dossier et ouvrez GladTerm.
+- **ZIP Windows :** terminez vos terminaux et fermez toutes les fenêtres. Exécutez `.\gladterm.exe stop` dans le dossier de GladTerm avec un autre terminal, remplacez le dossier et ouvrez GladTerm.
 
 `gladterm stop` refuse tant que `gladterm list` affiche une session, même si son programme est terminé. Enregistrez la sortie dont vous avez besoin, puis supprimez chaque session avec `gladterm close ID`. **Cela met fin à son programme et supprime son historique.**
 
@@ -48,9 +48,11 @@ Sous macOS, vous devez de nouveau [autoriser le premier lancement](macos.md#open
 
 **Hôtes distants :** mettez aussi à jour GladTerm sur chaque hôte SSH. Les deux côtés doivent avoir la même version, et un redémarrage ici ne redémarre pas le service là-bas. **Fichiers sur l’hôte** ne fonctionne qu’après le démarrage du service de l’hôte avec la nouvelle version.
 
-Pour revenir en arrière, terminez vos terminaux, fermez toutes les fenêtres et exécutez `gladterm stop` dans un autre terminal. Réinstallez ensuite l’ancienne version. Sous Windows, le programme d’installation de la v1.0.0-alpha.1 supprime dans son dossier les fichiers aux noms tels que `gladterm.exe.old-1`. Si vous y gardez vos propres copies sous de tels noms, déplacez-les d’abord. La v1.0.0-alpha.1 s’ouvre avec des paramètres plus récents et utilise ses valeurs par défaut pour ceux qu’elle ne connaît pas. Les versions plus anciennes ont besoin de votre copie.
+Pour revenir en arrière, terminez vos terminaux, fermez toutes les fenêtres et exécutez `gladterm stop` dans un autre terminal. Réinstallez ensuite l’ancienne version. La v1.0.0-alpha.1 remplace FFmpeg et 7-Zip dans son dossier, même si vous y avez mis les vôtres. Sous Windows, elle supprime aussi les fichiers aux noms tels que `gladterm.exe.old-1`. Déplacez d’abord vos propres copies. La v1.0.0-alpha.1 s’ouvre avec des paramètres plus récents et utilise ses valeurs par défaut pour ceux qu’elle ne connaît pas. Les versions plus anciennes ont besoin de votre copie.
 
 ### Ce qui se comporte différemment
+
+Les raccourcis donnés ici sont ceux de Linux et Windows. macOS utilise **Command** pour la plupart. **Paramètres → Raccourcis clavier** montre les vôtres.
 
 - **Les numéros des pages des paramètres ont changé.** La nouvelle page Mode chat a **Ctrl+4**. Agents est désormais **Ctrl+5**, Langue **Ctrl+6**, Hôtes **Ctrl+7**, Extensions **Ctrl+8**, Raccourcis clavier **Ctrl+9** et Rechercher **Ctrl+0**. Outils et notifications n’a plus de numéro.
 - **Plus d’historique des brouillons dans le chat.** **Ctrl+S** et **Ctrl+R** n’enregistrent plus et ne retrouvent plus les brouillons de la zone de message, et le bouton a disparu. Pour les messages envoyés, utilisez la loupe du chat ou **Conversations avec l’IA** (**Ctrl+Alt+A**).
@@ -64,7 +66,7 @@ Pour revenir en arrière, terminez vos terminaux, fermez toutes les fenêtres et
 - **Toujours autoriser dure jusqu’à ce que vous le retiriez dans les Paramètres.** Une fois retiré et enregistré, les agents déjà en cours sont eux aussi de nouveau soumis à la question.
 - **Sous Linux et macOS, le dossier par défaut du service doit être privé.** Les commandes `gladterm` ne se connectent que s’il vous appartient et que les autres utilisateurs n’y ont aucun accès, comme avec le mode 0700. L’erreur nomme le dossier. Un socket choisi avec `--socket` dans un autre dossier n’est pas concerné.
 - **Les variables des autres terminaux n’atteignent pas vos programmes.** Cela concerne `TERM_PROGRAM`, `TMUX`, `VTE_VERSION`, `WT_SESSION` et d’autres semblables. Si vous en définissez une volontairement, faites-le dans le fichier de démarrage de votre shell. `startup.lua` fonctionne aussi, mais les nouveaux onglets n’ont alors ni marques d’invite ni raccourcis du shell.
-- **Les Paramètres restent ouverts tant qu’un agent, un hôte ou un fichier JSON a des modifications non enregistrées.** Choisissez d’abord **Enregistrer** ou **Abandonner**. Cela vaut aussi avant d’enregistrer une autre page.
+- **Les Paramètres restent ouverts tant qu’un agent, un hôte ou un fichier JSON a des modifications non enregistrées.** Enregistrez-les ou abandonnez-les d’abord. Cela vaut aussi avant d’enregistrer une autre page.
 - **L’Éditeur garde un document dont le fichier a disparu,** par exemple après sa suppression par un autre programme. **Enregistrer** ne recrée pas le fichier.
 - **Windows et GNOME signalent le travail non enregistré** avant une déconnexion, un redémarrage ou un arrêt. Si vous continuez quand même, ce travail est perdu. GNOME poursuit de lui-même après environ une minute si vous n’annulez pas. Il ne demande que si GladTerm figure dans le menu des applications, ce qu’une AppImage ne fait pas d’elle-même. Un arrêt ou un redémarrage forcé, par exemple pour une mise à jour pendant la nuit, ne demande rien.
 - **Deux fichiers de même nom dans une archive ZIP, 7z ou RAR sont tous deux conservés.** Le second reçoit un numéro, comme dans `name_1.txt`. Sous macOS et Windows, cela inclut `README` et `readme`.
@@ -77,14 +79,14 @@ Pour revenir en arrière, terminez vos terminaux, fermez toutes les fenêtres et
 
 ### Pour les scripts et les agents
 
-- **`gladterm wait` se termine avec le code de sortie 3** environ cinq secondes après le départ de l’agent, sauf si vous attendez aussi `exited`. Auparavant, il pouvait prendre l’état du shell pour celui de l’agent.
+- **`gladterm wait` et `gladterm agent wait` se terminent avec le code de sortie 3** environ cinq secondes après le départ de l’agent, sauf si vous attendez aussi `exited`. Auparavant, il pouvait prendre l’état du shell pour celui de l’agent.
 - **`gladterm agent message --wait` se termine avec le code de sortie 4** si GladTerm ne peut pas savoir quelle réponse correspond à votre message. Vérifiez le terminal et ne le renvoyez pas.
 - **`gladterm agent message` exécute vos hooks d’invite** même quand aucun chat n’est ouvert. Si un hook modifie ou bloque le texte, rien n’est envoyé.
 - **`gladterm agent draft` est refusé** tant que la zone de message a le focus clavier, même si elle est vide. `--replace` refuse aussi si Annuler ne pouvait pas rétablir l’ancien brouillon.
 - **`gladterm terminal close` exige `--force`** également quand le shell lui-même attend une saisie, par exemple dans `read`. Cela fonctionne dans les shells qui marquent leurs commandes, comme les nouveaux onglets Bash, Zsh et PowerShell, sauf si vous utilisez `startup.lua`. `gladterm pane close --end` l’exige aussi pour les tâches en arrière-plan.
 - **`gladterm editor find` nécessite l’autorisation Lecture.** Par défaut, GladTerm vous demande votre accord avant qu’un agent l’utilise.
 - **`gladterm cli send-text` et `gladterm.send_text` en Lua sont refusés** tant que l’agent de ce terminal attend une approbation.
-- **Deux numéros différents pour une même cible provoquent une erreur** avec le code de sortie 6. Répéter le même numéro fonctionne toujours.
+- **Deux numéros différents pour une même cible provoquent une erreur** avec le code de sortie 6. Répéter le même numéro fonctionne toujours. `--tab` est aussi une erreur si l’onglet a plusieurs terminaux possibles. Utilisez alors `--pane`.
 - **`gladterm terminal wait --text` et `--regex`** renvoient une position après la ligne qui correspond. La même correspondance n’est pas comptée de nouveau. Pour un programme qui continue sur cette ligne, utilisez la position moins 1.
 - **Les scripts Lua** doivent lister de nouveau les terminaux ou en ouvrir un après le redémarrage du service. Les anciens numéros de session sont refusés.
 - **`gladterm file checksum --save`** n’écrit pas dans un lien symbolique.
@@ -125,13 +127,13 @@ Les changements de [Ce qui se comporte différemment](#what-behaves-differently)
 #### Terminal et onglets
 
 - **Des images dans Claude Code.** Ses aperçus demandent Claude Code 2.1.346 ou une version ultérieure avec le rendu plein écran, sous Linux ou macOS. Lancez-le depuis le menu **+**, avec `gladterm claude` ou dans un onglet Bash ou Zsh.
-- **Utilisez ailleurs une image du terminal.** Faites un clic droit dessus pour l’ouvrir dans l’Éditeur ou votre application par défaut, la copier ou copier son chemin, ou l’enregistrer. Dans un programme qui utilise la souris, comme Claude Code, maintenez **Shift** pendant le clic droit.
-- **Rouvrez aussi les volets et les vues fermés.** **Ctrl+Alt+Shift+T** rétablit l’onglet, le volet ou la vue que vous avez fermé en dernier, comme Fichiers ou Git. Appuyez de nouveau pour le précédent, jusqu’à dix. Les volets et les vues sont oubliés quand leur fenêtre se ferme.
+- **Utilisez ailleurs une image du terminal.** Faites un clic droit dessus pour l’ouvrir dans l’Éditeur ou votre application par défaut, la copier ou copier son chemin, ou l’enregistrer. Maintenez **Shift** pendant le clic droit dans un programme qui utilise la souris, comme Claude Code, ou si un clic droit colle.
+- **Rouvrez aussi les volets et les vues fermés.** **Ctrl+Alt+Shift+T** rétablit l’onglet, le volet ou la vue que vous avez fermé en dernier, comme Fichiers ou Git, mais pas Fichiers sur l’hôte. Appuyez de nouveau pour le précédent, jusqu’à dix. Les volets et les vues sont oubliés quand leur fenêtre se ferme.
 - **Un message clair quand on ne peut plus ouvrir de terminaux.** Il vous demande de fermer certains terminaux dont vous n’avez pas besoin.
 
 #### Fichiers et Éditeur
 
-- **Fichiers sur l’hôte.** Choisissez cette entrée dans le menu de l’onglet d’un terminal SSH ou dans la palette de commandes. La vue montre les textes jusqu’à 4 MiB et les images jusqu’à 8 MiB, et cherche par texte ou par nom. **Ctrl+S** enregistre vos modifications. Les modifications et l’historique Git sont en consultation seule. GladTerm n’écrase pas un fichier modifié entre-temps. Si la connexion s’arrête pendant l’enregistrement, il vous le dit quand il ne peut pas connaître le résultat.
+- **Fichiers sur l’hôte.** Choisissez cette entrée dans le menu de l’onglet d’un terminal SSH ou dans la palette de commandes. La vue montre les textes jusqu’à 4 MiB et les images jusqu’à 8 MiB, et cherche par texte ou par nom. **Ctrl+S** enregistre vos modifications. Les modifications et l’historique Git sont en consultation seule. Juste avant d’enregistrer, GladTerm vérifie si le fichier a changé entre-temps, et dans ce cas ne l’écrase pas. Si la connexion s’arrête pendant l’enregistrement, il vous le dit quand il ne peut pas connaître le résultat.
 - **Signets** pour un maximum de 100 dossiers et 100 fichiers, partagés par toutes les fenêtres. Ils suivent un fichier que vous renommez ou déplacez dans GladTerm.
 - **Fichiers ouverts récemment.** Cliquez sur l’adresse dans l’Éditeur ou appuyez sur **Ctrl+L**. Tapez une partie d’un nom pour filtrer la liste. **Effacer l’historique** la vide pour toutes les fenêtres et conserve vos signets.
 - **Tâches dans Markdown.** Cliquez sur une case de l’aperçu pour la cocher ou la décocher. **Enregistrer**, **Abandonner** et **Ctrl+Z** fonctionnent comme après une saisie. Les cases dans un tableau ne réagissent pas.
@@ -272,7 +274,7 @@ Les changements de [Ce qui se comporte différemment](#what-behaves-differently)
 - **Ctrl+S** pendant que vous dessinez encore sur une image enregistre aussi le trait.
 - La fermeture d’une image interroge sur un recadrage ou une taille pas encore appliqués.
 - Avec un fichier dans deux Éditeurs, une modification dans l’un ne perturbe plus le texte que vous composez dans l’autre.
-- Deux fenêtres ne peuvent plus enregistrer le même fichier sur NFS au même instant et perdre une version.
+- Deux fenêtres d’un même ordinateur ne peuvent plus enregistrer le même fichier sur NFS au même instant et perdre une version.
 - Les fichiers peuvent être enregistrés sur des lecteurs réseau sans verrous de fichiers.
 - Changer seulement la casse d’un nom fonctionne sur les disques qui l’ignorent.
 - Sous Linux, les longues lignes en arabe, en hébreu ou en persan affichent tout leur texte lorsqu’elles passent à la ligne.
@@ -316,7 +318,7 @@ Les changements de [Ce qui se comporte différemment](#what-behaves-differently)
 - `gladterm terminal get` et `terminal list` conservent le titre qu’un programme a défini.
 - `gladterm terminal read --wrapped` ne saute plus le reste d’une longue ligne.
 - `gladterm terminal run` remarque un texte inachevé à l’invite même quand le curseur est à son début.
-- `gladterm search` avec `--context` ne renvoie plus un résultat vide quand il y a beaucoup de correspondances.
+- `gladterm search terminals` et `gladterm search files` avec `--context` ne renvoient plus un résultat vide quand il y a beaucoup de correspondances.
 - Une limite de temps incorrecte est refusée avant l’exécution d’une commande, pas après.
 - Une erreur d’extension ou de script tient en une courte ligne qui nomme ce qui a échoué.
 - Si une extension ne peut pas être entièrement supprimée, la version installée reste ou le message nomme le dossier restant.

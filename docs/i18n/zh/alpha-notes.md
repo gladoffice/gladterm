@@ -19,7 +19,7 @@ GladTerm是一款终端，适合同时打开多个Shell和编程智能体的人�
 - **重新打开最后关闭的内容**。**Ctrl+Alt+Shift+T**现在不仅能恢复标签页，还能恢复窗格，以及文件视图或Git等视图。
 - **保护措施更加严格**。多项保护有改动，建议你更新。重启已打开的窗口和服务之后，新的权限规则才会完全生效。
 
-如果你使用脚本，或在对话视图中保存过草稿，请先阅读[更新前须知](#更新前须知)。
+如果你使用脚本，或在对话视图中保存过草稿，请先阅读[更新前须知](#before-you-upgrade)。
 
 ## 更新前须知
 
@@ -42,7 +42,7 @@ GladTerm是一款终端，适合同时打开多个Shell和编程智能体的人�
 
 只要`gladterm list`仍显示某个会话，`gladterm stop`就会拒绝执行，即使该会话的程序已经结束。请保存需要的输出，然后用`gladterm close ID`逐个移除会话。**这会结束其程序并删除其历史记录**。
 
-在macOS上，需要再次[允许首次启动](../../macos.md#open-an-application-that-is-not-notarized)。
+在macOS上，需要再次[允许首次启动](macos.md#open-an-application-that-is-not-notarized)。
 
 如果某个窗口中有未保存的修改、草稿、其他主机的标签页或插件视图，**重启窗口**会被拒绝。请先处理或关闭它们。
 
@@ -93,7 +93,7 @@ GladTerm是一款终端，适合同时打开多个Shell和编程智能体的人�
 
 ## beta.1有哪些更新
 
-[行为变化](#行为变化)中的内容不在此重复。
+[行为变化](#what-behaves-differently)中的内容不在此重复。
 
 ### 新增
 
@@ -146,11 +146,11 @@ GladTerm是一款终端，适合同时打开多个Shell和编程智能体的人�
 
 #### 命令行和插件
 
-- **文件夹插件（实验功能）**。插件可以在标签页、工具栏、状态栏、对话视图和面板中显示内容。`gladterm plugin install FOLDER`安装插件，但在你开启之前保持关闭。插件的按钮可以执行GladTerm命令，但只在你按下时执行。[智能体的权限规则](../../cli.md#permissions-of-agents)同样适用于它。只安装你信任的插件。
+- **文件夹插件（实验功能）**。插件可以在标签页、工具栏、状态栏、对话视图和面板中显示内容。`gladterm plugin install FOLDER`安装插件，但在你开启之前保持关闭。插件的按钮可以执行GladTerm命令，但只在你按下时执行。[智能体的权限规则](cli.md#permissions-of-agents)同样适用于它。只安装你信任的插件。
 - **插件可以替换窗口的部分内容**：空窗口、对话欢迎页、标签页标题和状态栏左侧。插件出错或关闭时，由GladTerm自己显示。
 - **插件可以保存少量状态，也可以替你起草**。插件的按钮可以把文字填入对话视图的空消息框。如果消息框无法显示全部文字，会先询问你。它从不发送。
 - **关闭插件**：使用`gladterm plugin off`，或在命令面板中选择**关闭所有插件**，也可以用`gladterm --no-plugins`启动。
-- **Fish补全**。从源代码中[加载一次补全文件](../../cli.md#shell-completion)后，按**Tab**即可补全GladTerm命令。
+- **Fish补全**。从源代码中[加载一次补全文件](cli.md#shell-completion)后，按**Tab**即可补全GladTerm命令。
 - **`gladterm permission list`**还会列出智能体在哪些会话中拥有直到会话结束的权限。
 - **[新增兼容性页面](compatibility.md)**。它说明支持哪些系统、更新会改变什么，以及脚本可以依赖什么。
 
@@ -262,7 +262,7 @@ GladTerm是一款终端，适合同时打开多个Shell和编程智能体的人�
 - 更换网络后，按**F5**可重新连接标签页并取回控制权。如果你已关闭该标签页，请用**旁观**打开它的会话，再选择**接管**。在退出GladTerm之前都可以这样做。两台计算机都需要新版本。
 - SSH设置中的端口转发失败，或其中有`ClearAllForwardings yes`时，不再妨碍连接。
 - 确认SSH密钥或触碰安全密钥的时间为一分钟。按**Esc**可取消。
-- 与以前相比，粘贴的长文字能在更慢的连接上送达。特别长的内容见[已知限制](#已知限制)。
+- 与以前相比，粘贴的长文字能在更慢的连接上送达。特别长的内容见[已知限制](#known-limits)。
 - 系统清理临时文件夹后，GladTerm能重新连接。
 - 主机拒绝某项操作时，GladTerm会说明原因，而不是报告连接失败。
 
@@ -372,4 +372,4 @@ GladTerm是一款终端，适合同时打开多个Shell和编程智能体的人�
 - **用已有的名称保存终端中的图片**，在macOS 15及更高版本上可能被拒绝。请换一个名称。
 - **对话视图中的图片**。远程对话中的图片不会显示。如果Claude Code是由GladTerm启动的，你自己消息中的图片不会显示。
 - 智能体程序需要单独安装。安装包不含手机应用。
-- **内含的程序。**安装包包含[FFmpeg 8.0.4](https://github.com/FFmpeg/FFmpeg/commit/254f19d922331abe208bd4f0b7df0fb0d493fd4a)和[7-Zip 26.06](https://github.com/ip7z/7zip/commit/d3296e39e1f1f92c7b41c0c3848e65640428d42d)。链接指向这两个版本的源码。许可证和FFmpeg的构建方法见[NOTICE.md](../../../NOTICE.md)。
+- **内含的程序。**安装包包含[FFmpeg 8.0.4](https://github.com/FFmpeg/FFmpeg/commit/254f19d922331abe208bd4f0b7df0fb0d493fd4a)和[7-Zip 26.06](https://github.com/ip7z/7zip/commit/d3296e39e1f1f92c7b41c0c3848e65640428d42d)。链接指向这两个版本的源码。许可证和FFmpeg的构建方法见[NOTICE.md](../NOTICE.md)。

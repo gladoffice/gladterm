@@ -19,7 +19,7 @@ Nouveautés de cette version :
 - **Rouvrez ce que vous avez fermé en dernier.** **Ctrl+Alt+Shift+T** ramène désormais aussi les volets et les vues comme Fichiers ou Git, et pas seulement les onglets.
 - **Des protections plus strictes.** Plusieurs d’entre elles ont changé, nous vous recommandons donc de mettre à jour. Les nouvelles règles d’autorisation ne s’appliquent entièrement qu’après le redémarrage des fenêtres ouvertes et du service.
 
-Lisez d’abord [Avant la mise à niveau](#avant-la-mise-à-niveau) si vous utilisez des scripts ou si vous avez des brouillons enregistrés dans le chat.
+Lisez d’abord [Avant la mise à niveau](#before-you-upgrade) si vous utilisez des scripts ou si vous avez des brouillons enregistrés dans le chat.
 
 ## Avant la mise à niveau
 
@@ -42,7 +42,7 @@ Comment faire l’étape 3 :
 
 `gladterm stop` refuse tant que `gladterm list` affiche une session, même si son programme est terminé. Enregistrez la sortie dont vous avez besoin, puis supprimez chaque session avec `gladterm close ID`. **Cela met fin à son programme et supprime son historique.**
 
-Sous macOS, vous devez de nouveau [autoriser le premier lancement](../../macos.md#open-an-application-that-is-not-notarized).
+Sous macOS, vous devez de nouveau [autoriser le premier lancement](macos.md#open-an-application-that-is-not-notarized).
 
 **Redémarrer la fenêtre** refuse tant qu’une fenêtre contient des modifications non enregistrées, un brouillon, un onglet d’un autre hôte ou une vue d’extension. Fermez-les d’abord.
 
@@ -93,7 +93,7 @@ Pour revenir en arrière, terminez vos terminaux, fermez toutes les fenêtres et
 
 ## Ce qui change dans beta.1
 
-Les changements de [Ce qui se comporte différemment](#ce-qui-se-comporte-différemment) ne sont pas répétés ici.
+Les changements de [Ce qui se comporte différemment](#what-behaves-differently) ne sont pas répétés ici.
 
 ### Nouveautés
 
@@ -146,11 +146,11 @@ Les changements de [Ce qui se comporte différemment](#ce-qui-se-comporte-diffé
 
 #### Ligne de commande et extensions
 
-- **Des extensions dans des dossiers, à titre expérimental.** Une extension peut dessiner dans les onglets, la barre d’outils, la barre d’état, le chat et un panneau. `gladterm plugin install FOLDER` en installe une et la laisse désactivée tant que vous ne l’activez pas. Un bouton d’extension peut exécuter une commande GladTerm, mais seulement quand vous appuyez dessus. Les [autorisations des agents](../../cli.md#permissions-of-agents) s’y appliquent. N’installez que des extensions de confiance.
+- **Des extensions dans des dossiers, à titre expérimental.** Une extension peut dessiner dans les onglets, la barre d’outils, la barre d’état, le chat et un panneau. `gladterm plugin install FOLDER` en installe une et la laisse désactivée tant que vous ne l’activez pas. Un bouton d’extension peut exécuter une commande GladTerm, mais seulement quand vous appuyez dessus. Les [autorisations des agents](cli.md#permissions-of-agents) s’y appliquent. N’installez que des extensions de confiance.
 - **Les extensions peuvent remplacer des parties de la fenêtre :** la fenêtre vide, la page d’accueil du chat, le titre d’un onglet et la gauche de la barre d’état. Si l’extension échoue ou est désactivée, GladTerm les dessine lui-même.
 - **Les extensions peuvent enregistrer un petit état et préparer un brouillon pour vous.** Un bouton peut placer du texte dans la zone de message vide du chat. Il demande d’abord si la zone ne peut pas tout afficher, et il n’envoie jamais.
 - **Désactivez les extensions** avec `gladterm plugin off`, avec **Désactiver toutes les extensions** dans la palette de commandes, ou démarrez avec `gladterm --no-plugins`.
-- **Complétion pour Fish.** Chargez [une fois](../../cli.md#shell-completion) le fichier du code source, et **Tab** complète les commandes GladTerm.
+- **Complétion pour Fish.** Chargez [une fois](cli.md#shell-completion) le fichier du code source, et **Tab** complète les commandes GladTerm.
 - **`gladterm permission list`** nomme aussi les sessions dans lesquelles un agent a une autorisation jusqu’à leur fin.
 - **[Une page sur la compatibilité](compatibility.md).** Elle indique les systèmes pris en charge, ce qu’une mise à jour change et ce sur quoi les scripts peuvent compter.
 
@@ -262,7 +262,7 @@ Les changements de [Ce qui se comporte différemment](#ce-qui-se-comporte-diffé
 - Après un changement de réseau, **F5** reconnecte un onglet et reprend le contrôle. Si vous avez fermé l’onglet, ouvrez sa session avec **Observer** et choisissez **Contrôler**. Cela fonctionne jusqu’à ce que vous quittiez GladTerm. Les deux ordinateurs ont besoin de la nouvelle version.
 - Une redirection de port qui échoue ou `ClearAllForwardings yes` dans vos paramètres SSH n’empêche plus la connexion.
 - Vous avez une minute pour confirmer une clé SSH ou toucher une clé de sécurité. **Esc** annule.
-- Un long collage arrive sur des connexions plus lentes qu’auparavant. Voir les [limites connues](#limites-connues) pour les très longs.
+- Un long collage arrive sur des connexions plus lentes qu’auparavant. Voir les [limites connues](#known-limits) pour les très longs.
 - GladTerm peut se reconnecter après que le système a nettoyé son dossier temporaire.
 - Si l’hôte refuse quelque chose, GladTerm donne la raison au lieu de signaler un échec de connexion.
 
@@ -372,4 +372,4 @@ Les paquets ne contiennent pas d’application pour téléphone. Si vous la comp
 - **L’enregistrement d’une image du terminal sous un nom existant** peut être refusé sur macOS 15 et les versions suivantes. Choisissez un autre nom.
 - **Images dans le chat.** Le chat n’en affiche aucune pour les conversations distantes. Si GladTerm a lancé Claude Code, il omet les images de vos propres messages.
 - Installez les programmes d’agents séparément. Les paquets ne contiennent pas d’application pour téléphone.
-- **Programmes inclus.** Les paquets contiennent [FFmpeg 8.0.4](https://github.com/FFmpeg/FFmpeg/commit/254f19d922331abe208bd4f0b7df0fb0d493fd4a) et [7-Zip 26.06](https://github.com/ip7z/7zip/commit/d3296e39e1f1f92c7b41c0c3848e65640428d42d). Les liens mènent au code source de ces versions exactes. [NOTICE.md](../../../NOTICE.md) donne les licences et la manière dont FFmpeg a été compilé.
+- **Programmes inclus.** Les paquets contiennent [FFmpeg 8.0.4](https://github.com/FFmpeg/FFmpeg/commit/254f19d922331abe208bd4f0b7df0fb0d493fd4a) et [7-Zip 26.06](https://github.com/ip7z/7zip/commit/d3296e39e1f1f92c7b41c0c3848e65640428d42d). Les liens mènent au code source de ces versions exactes. [NOTICE.md](../NOTICE.md) donne les licences et la manière dont FFmpeg a été compilé.

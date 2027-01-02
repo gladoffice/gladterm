@@ -19,7 +19,7 @@ Novedades de esta versión:
 - **Vuelve a abrir lo último que cerraste.** **Ctrl+Alt+Shift+T** ahora recupera también paneles y vistas como Archivos o Git, no solo pestañas.
 - **Protecciones más estrictas.** Varias han cambiado, así que te recomendamos actualizar. Las nuevas reglas de permisos solo se aplican por completo después de reiniciar las ventanas abiertas y el servicio.
 
-Lee primero [Antes de actualizar](#antes-de-actualizar) si usas scripts o tienes borradores guardados en Chat.
+Lee primero [Antes de actualizar](#before-you-upgrade) si usas scripts o tienes borradores guardados en Chat.
 
 ## Antes de actualizar
 
@@ -42,7 +42,7 @@ Cómo hacer el paso 3:
 
 `gladterm stop` se niega mientras `gladterm list` muestre una sesión, aunque su programa haya terminado. Guarda la salida que necesites y después elimina cada una con `gladterm close ID`. **Esto finaliza su programa y borra su historial.**
 
-En macOS tienes que volver a [permitir el primer lanzamiento](../../macos.md#open-an-application-that-is-not-notarized).
+En macOS tienes que volver a [permitir el primer lanzamiento](macos.md#open-an-application-that-is-not-notarized).
 
 **Reiniciar ventana** se niega mientras una ventana tiene cambios sin guardar, un borrador, una pestaña de otro host o una vista de un complemento. Ciérralos primero.
 
@@ -93,7 +93,7 @@ Para volver atrás, termina tus terminales, cierra todas las ventanas y ejecuta 
 
 ## Qué cambia en beta.1
 
-Los cambios de [Qué se comporta de otra forma](#qué-se-comporta-de-otra-forma) no se repiten aquí.
+Los cambios de [Qué se comporta de otra forma](#what-behaves-differently) no se repiten aquí.
 
 ### Novedades
 
@@ -146,11 +146,11 @@ Los cambios de [Qué se comporta de otra forma](#qué-se-comporta-de-otra-forma)
 
 #### Línea de comandos y complementos
 
-- **Complementos en carpetas, como experimento.** Un complemento puede dibujar en pestañas, la barra de herramientas, la barra de estado, Chat y un panel. `gladterm plugin install FOLDER` instala uno y lo deja desactivado hasta que lo actives. Un botón de un complemento puede ejecutar un comando de GladTerm, pero solo cuando lo pulsas. Se le aplican los [permisos de los agentes](../../cli.md#permissions-of-agents). Instala solo complementos en los que confíes.
+- **Complementos en carpetas, como experimento.** Un complemento puede dibujar en pestañas, la barra de herramientas, la barra de estado, Chat y un panel. `gladterm plugin install FOLDER` instala uno y lo deja desactivado hasta que lo actives. Un botón de un complemento puede ejecutar un comando de GladTerm, pero solo cuando lo pulsas. Se le aplican los [permisos de los agentes](cli.md#permissions-of-agents). Instala solo complementos en los que confíes.
 - **Los complementos pueden sustituir partes de la ventana:** la ventana vacía, la página de bienvenida de Chat, el título de una pestaña y la parte izquierda de la barra de estado. Si el complemento falla o está desactivado, GladTerm las dibuja por sí mismo.
 - **Los complementos pueden guardar un pequeño estado y redactar borradores por ti.** Un botón puede poner texto en el cuadro de mensaje vacío de Chat. Pregunta primero si el cuadro no puede mostrarlo todo, y nunca envía.
 - **Desactiva los complementos** con `gladterm plugin off`, con **Desactivar todos los complementos** en la paleta de comandos, o arranca con `gladterm --no-plugins`.
-- **Autocompletado para Fish.** Carga [una vez](../../cli.md#shell-completion) el archivo del código fuente, y **Tab** completa los comandos de GladTerm.
+- **Autocompletado para Fish.** Carga [una vez](cli.md#shell-completion) el archivo del código fuente, y **Tab** completa los comandos de GladTerm.
 - **`gladterm permission list`** también nombra las sesiones en las que un agente tiene un permiso hasta que terminen.
 - **[Una página sobre compatibilidad](compatibility.md).** Dice qué sistemas se admiten, qué cambia una actualización y en qué pueden confiar los scripts.
 
@@ -262,7 +262,7 @@ Los cambios de [Qué se comporta de otra forma](#qué-se-comporta-de-otra-forma)
 - Tras un cambio de red, **F5** vuelve a conectar una pestaña y recupera el control. Si cerraste la pestaña, abre su sesión con **Observar** y elige **Tomar el control**. Esto funciona hasta que salgas de GladTerm. Ambos equipos necesitan la nueva versión para esto.
 - Un reenvío de puertos fallido o `ClearAllForwardings yes` en tus ajustes de SSH ya no impide la conexión.
 - Tienes un minuto para confirmar una clave SSH o tocar una llave de seguridad. **Esc** cancela.
-- Un pegado largo llega por conexiones más lentas que antes. Consulta los [límites conocidos](#límites-conocidos) para los muy largos.
+- Un pegado largo llega por conexiones más lentas que antes. Consulta los [límites conocidos](#known-limits) para los muy largos.
 - GladTerm puede volver a conectar después de que el sistema limpie su carpeta temporal.
 - Si el host rechaza algo, GladTerm da el motivo en lugar de informar de una conexión fallida.
 
@@ -372,4 +372,4 @@ Los paquetes no incluyen una aplicación para el teléfono. Si la compilas tú, 
 - **Guardar una imagen de la terminal con un nombre que ya existe** se puede rechazar en macOS 15 y posteriores. Elige otro nombre.
 - **Imágenes en Chat.** Chat no muestra ninguna en las conversaciones remotas. Si GladTerm inició Claude Code, omite las imágenes de tus propios mensajes.
 - Instala los programas de agentes por separado. Los paquetes no incluyen una aplicación para el teléfono.
-- **Programas incluidos.** Los paquetes contienen [FFmpeg 8.0.4](https://github.com/FFmpeg/FFmpeg/commit/254f19d922331abe208bd4f0b7df0fb0d493fd4a) y [7-Zip 26.06](https://github.com/ip7z/7zip/commit/d3296e39e1f1f92c7b41c0c3848e65640428d42d). Los enlaces llevan al código fuente de exactamente esas versiones. [NOTICE.md](../../../NOTICE.md) tiene las licencias y cómo se compiló FFmpeg.
+- **Programas incluidos.** Los paquetes contienen [FFmpeg 8.0.4](https://github.com/FFmpeg/FFmpeg/commit/254f19d922331abe208bd4f0b7df0fb0d493fd4a) y [7-Zip 26.06](https://github.com/ip7z/7zip/commit/d3296e39e1f1f92c7b41c0c3848e65640428d42d). Los enlaces llevan al código fuente de exactamente esas versiones. [NOTICE.md](../NOTICE.md) tiene las licencias y cómo se compiló FFmpeg.

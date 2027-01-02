@@ -370,71 +370,119 @@ fn conversation(id: &str, info: &Value) -> Result<bool> {
     Ok(info["ephemeral"] == false && info["parentThreadId"].is_null())
 }
 
+async fn join(ws: &mut Socket, id: &str) -> Result<()> {
+    send(ws, json!({"id":format!("join-{id}"),"method":"thread/resume","params":{"threadId":id,"excludeTurns":true}})).await
+}
+
+/// The conversation that the TUI shows.
+#[derive(Default)]
+struct Shown {
+    thread: Option<String>,
+    joined: bool,
+    /// Every thread that works now. Only the thread on screen can begin a turn, so
+    /// a beginning tells more than a change of a thread that works unseen.
+    working: HashSet<String>,
+    /// These can also begin a turn unseen, to reach their goal.
+    goals: HashSet<String>,
+    /// Threads that began a turn and whose details are on their way.
+    asked: HashSet<String>,
+}
+
+impl Shown {
+    /// Chat leaves the conversation that it followed.
+    fn switch(&mut self, id: &str, log: &mut Log, requests: &mut Requests) -> Result<()> {
+        if self.thread.as_deref().is_some_and(|old| old != id) {
+            requests.clear();
+            log.send(&json!({"event":"observer/changed","threadId":id}))?;
+        }
+        self.thread = Some(id.to_owned());
+        self.joined = false;
+        Ok(())
+    }
+}
+
 async fn follow(
     mut ws: Socket,
     log: &mut Log,
     mut notes: Notes,
     requests: &mut Requests,
 ) -> Result<()> {
-    // The TUI creates the thread. A fresh thread may not have a persisted
-    // rollout yet, so only join when its first turn becomes active.
-    let mut thread: Option<String> = None;
-    // Chat follows one thread. After a switch only the note goes on.
-    let mut changed = false;
+    let mut shown = Shown::default();
     let mut warnings = Warnings::default();
     loop {
-        let msg = match read(&mut ws).await {
-            Err(_) if changed => return Ok(()),
-            result => result?,
-        };
+        let msg = read(&mut ws).await?;
         let p = &msg["params"];
-        if msg["method"] == "thread/status/changed" && p["status"]["type"] == "active" {
+        // `/new`, `/clear` and `/fork` show their thread at once. The first thread
+        // may not have a persisted rollout yet, so wait for its first turn.
+        if msg["method"] == "thread/started" && shown.thread.is_some() {
+            let info = &p["thread"];
+            let id = info["id"].as_str().unwrap_or_default();
+            if info["threadSource"] == "user" && conversation(id, info)? {
+                shown.asked.clear();
+                shown.switch(id, log, requests)?;
+                warnings.turn = None;
+            }
+            continue;
+        }
+        if msg["method"] == "thread/status/changed" {
             let id = p["threadId"]
                 .as_str()
                 .filter(|s| !s.is_empty())
                 .ok_or("Missing thread ID")?;
-            if thread.as_deref() != Some(id) {
+            if p["status"]["type"] != "active" {
+                shown.working.remove(id);
+            } else if shown.working.insert(id.to_owned())
+                && !(shown.joined && shown.thread.as_deref() == Some(id))
+            {
+                // `/resume` reports nothing before the first turn.
+                shown.asked.insert(id.to_owned());
                 send(&mut ws, json!({"method":"thread/read","id":format!("inspect-{id}"),"params":{"threadId":id,"includeTurns":false}})).await?;
                 continue;
             }
         }
+        match (msg["method"].as_str(), p["threadId"].as_str()) {
+            (Some("thread/goal/updated"), Some(id)) => shown.goals.insert(id.to_owned()),
+            (Some("thread/goal/cleared"), Some(id)) => shown.goals.remove(id),
+            _ => false,
+        };
+        let answer = |kind| msg["id"].as_str().and_then(|s| s.strip_prefix(kind));
         if msg.get("method").is_none()
-            && let Some(id) = msg["id"].as_str().and_then(|s| s.strip_prefix("inspect-"))
+            && let Some(id) = answer("inspect-")
         {
-            let info = &msg["result"]["thread"];
             // Codex can start ephemeral background work with the same
             // source label as the main TUI. A subagent is also not a reply.
-            if !conversation(id, info)? {
-                continue;
-            }
-            notes.show(id);
-            if let Some(first) = &thread {
-                if first != id {
-                    requests.clear();
-                    if !changed {
-                        log.send(&json!({"event":"observer/changed"}))?;
-                    }
-                    changed = true;
-                    thread = Some(id.to_owned());
+            if conversation(id, &msg["result"]["thread"])? && shown.asked.remove(id) {
+                notes.show(id);
+                if shown.thread.as_deref().is_some_and(|old| old != id) && shown.goals.contains(id)
+                {
+                    // Nobody can tell which one is on screen. Chat ends.
+                    return log.send(&json!({"event":"observer/changed"}));
                 }
-            } else {
-                thread = Some(id.to_owned());
-                send(&mut ws, json!({"id":2,"method":"thread/resume","params":{"threadId":id,"excludeTurns":true}})).await?;
+                shown.switch(id, log, requests)?;
+                join(&mut ws, id).await?;
             }
             continue;
         }
-        let Some(id) = thread.as_deref().filter(|_| !changed) else {
+        let Some(id) = shown.thread.as_deref() else {
             continue;
         };
-        if msg["id"] == 2 && msg.get("method").is_none() {
+        if msg.get("method").is_none()
+            && let Some(asked) = answer("join-")
+        {
             let joined = &msg["result"]["thread"];
-            if joined["id"] != id {
+            if joined["id"] != asked {
                 return Err("Cannot join this Codex thread".into());
             }
+            if asked != id {
+                continue;
+            }
+            shown.joined = true;
             log.send(
                 &json!({"event":"observer/ready","threadId":id,"status":joined["status"]["type"]}),
             )?;
-        } else if let Some(event) = project(id, &msg).and_then(|event| warnings.complete(event)) {
+        } else if shown.joined
+            && let Some(event) = project(id, &msg).and_then(|event| warnings.complete(event))
+        {
             // The event tells Chat to look here.
             requests.note(&msg);
             log.send(&event)?;
@@ -494,6 +542,32 @@ mod tests {
             send("turn/started", turn, 0);
             send("item/completed", turn - 1, 0);
             send("item/completed", turn, 700 * 1024);
+        }
+        let data = std::fs::read_to_string(file.path()).unwrap();
+        assert!(data.len() < 4 * 1024 * 1024);
+        let header: Value = serde_json::from_str(data.lines().next().unwrap()).unwrap();
+        let kept = data.matches("turn/started").count();
+        assert_eq!(header["prompts"].as_u64().unwrap() as usize + kept, 11);
+    }
+
+    #[test]
+    fn a_journal_with_another_conversation_still_rolls() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let mut log = Log::open(file.path()).unwrap();
+        for turn in 1..12 {
+            let thread = format!("t{}", turn / 4);
+            if turn % 4 == 0 {
+                log.send(&json!({"event":"observer/changed","threadId":thread}))
+                    .unwrap();
+            }
+            for event in ["turn/started", "item/completed", "turn/completed"] {
+                let text = if event == "item/completed" { 700 } else { 0 };
+                log.send(
+                    &json!({"event":event,"threadId":thread,"turnId":turn.to_string(),
+                    "item":"agentMessage","itemId":"a","text":"x".repeat(text * 1024)}),
+                )
+                .unwrap();
+            }
         }
         let data = std::fs::read_to_string(file.path()).unwrap();
         assert!(data.len() < 4 * 1024 * 1024);
@@ -673,6 +747,118 @@ mod tests {
         };
         assert_eq!(error(false).unwrap()["text"], "Usage limit");
         assert!(error(true).is_none());
+    }
+
+    /// What the launcher logs while an app-server sends these messages.
+    #[cfg(unix)]
+    async fn followed(script: Vec<Value>) -> (Vec<Value>, Option<String>) {
+        use tokio_tungstenite::tungstenite::protocol::Role;
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let (client, server) = UnixStream::pair().unwrap();
+        let client = WebSocketStream::from_raw_socket(client, Role::Client, None).await;
+        let mut server = WebSocketStream::from_raw_socket(server, Role::Server, None).await;
+        let mut log = Log::open(file.path()).unwrap();
+        let notes = Notes::new(folder.path(), None).unwrap();
+        let mut requests = Requests::new(folder.path());
+        let play = async move {
+            for message in script {
+                let asks = message["method"] == "thread/status/changed"
+                    && message["params"]["asks"] == true;
+                if send(&mut server, message).await.is_err() {
+                    return; // The launcher stopped looking.
+                }
+                // A thread that begins to work is looked up, and joined if it is shown.
+                for _ in 0..if asks { 2 } else { 0 } {
+                    let wait = Duration::from_millis(500);
+                    let Ok(Ok(question)) = tokio::time::timeout(wait, read(&mut server)).await
+                    else {
+                        break;
+                    };
+                    let id = &question["params"]["threadId"];
+                    let child = (id == "child").then_some("one");
+                    let thread = json!({"id":id,"ephemeral":id == "title",
+                        "parentThreadId":child,"status":{"type":"active"}});
+                    let answer = json!({"id":question["id"],"result":{"thread":thread}});
+                    send(&mut server, answer).await.unwrap();
+                }
+            }
+        };
+        let (_, end) = tokio::join!(play, follow(client, &mut log, notes, &mut requests));
+        drop(end);
+        let text = std::fs::read_to_string(file.path()).unwrap();
+        let rows = text.lines().map(|line| serde_json::from_str(line).unwrap());
+        (rows.collect(), Note::read(folder.path()).unwrap().id)
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn chat_follows_the_conversation_on_screen() {
+        let begins = |id: &str| {
+            json!({"method":"thread/status/changed","params":
+            {"threadId":id,"asks":true,"status":{"type":"active"}}})
+        };
+        let state = |id: &str, kind: &str| {
+            json!({"method":"thread/status/changed","params":
+            {"threadId":id,"status":{"type":kind}}})
+        };
+        let started = |id: &str, source: &str, parent: Option<&str>| {
+            json!({"method":"thread/started","params":{"thread":
+            {"id":id,"ephemeral":source != "user","parentThreadId":parent,"threadSource":source}}})
+        };
+        let turn = |id: &str| {
+            json!({"method":"turn/started","params":
+            {"threadId":id,"turn":{"id":id,"status":"inProgress"}}})
+        };
+        let seen = |rows: &[Value]| -> Vec<String> {
+            let text = |row: &Value, key: &str| row[key].as_str().unwrap_or("-").to_owned();
+            rows.iter()
+                .map(|row| text(row, "event") + " " + &text(row, "threadId"))
+                .collect()
+        };
+        let first = [started("one", "user", None), begins("one"), turn("one")];
+        // Its title, a subagent and its own progress are no other conversation.
+        let same = [
+            started("title", "thread_title", None),
+            begins("title"),
+            started("child", "user", Some("one")),
+            begins("child"),
+            state("one", "active"),
+        ];
+        // `/new` while the first one works. It goes on unseen.
+        let new = [
+            started("two", "user", None),
+            state("one", "active"),
+            turn("one"),
+            state("one", "idle"),
+            begins("two"),
+            turn("two"),
+        ];
+        let script = [&first[..], &same, &new, &[begins("one"), turn("one")]].concat();
+        let (rows, note) = followed(script).await;
+        let wanted = [
+            "observer/ready one",
+            "turn/started one",
+            "thread/status/changed one",
+            "observer/changed two",
+            "observer/ready two",
+            "turn/started two",
+            // `/resume` shows with its first turn.
+            "observer/changed one",
+            "observer/ready one",
+            "turn/started one",
+        ];
+        assert_eq!(seen(&rows), wanted);
+        assert_eq!(note.as_deref(), Some("one"));
+        // A thread with a goal can begin a turn while another one is on screen.
+        let goal = json!({"method":"thread/goal/updated","params":{"threadId":"one"}});
+        let script = [
+            &first[..],
+            &[goal, state("one", "idle"), started("two", "user", None)],
+            &[begins("two"), begins("one"), turn("one")],
+        ];
+        let (rows, _) = followed(script.concat()).await;
+        assert_eq!(seen(&rows).last().unwrap(), "observer/changed -");
     }
 
     #[tokio::test]

@@ -1170,7 +1170,7 @@ impl ChatView {
     ) -> Div {
         // A projection may be replaced between painting and event dispatch.
         let spans = Rc::new(spans);
-        let hit = move |source: &Source, reader: &ChatView, p: Point<Pixels>| {
+        let hit = move |source: &Source, reader: &ChatView, p: Point<Pixels>, clicks: usize| {
             if let Source::Message(_, layout) = source
                 && !Rc::ptr_eq(layout, &reader.layout)
             {
@@ -1187,7 +1187,7 @@ impl ChatView {
             // Above or below its text a layout ignores the column.
             let b = layout.bounds();
             let p = point(p.x, p.y.min(b.bottom() - px(1.)).max(b.top()));
-            let index = layout.index_for_position(p).unwrap_or_else(|i| i);
+            let index = crate::platform::text::clicked(layout, p, clicks);
             Some(match source {
                 Source::Message(row, _) => (*row, start + index),
                 Source::Status(rows) => {
@@ -1206,7 +1206,7 @@ impl ChatView {
                 cx.listener(move |client, event: &MouseDownEvent, window, cx| {
                     let reader = &mut client.conversation;
                     if !reader.composing(cx)
-                        && let Some(pos) = hit(&source, reader, event.position)
+                        && let Some(pos) = hit(&source, reader, event.position, event.click_count)
                     {
                         // Selecting in the document ends the old selection
                         // in the draft. Quoting must not overwrite it later.
@@ -1239,7 +1239,7 @@ impl ChatView {
                     if event.dragging()
                         && !cx.has_active_drag()
                         && reader.focus.is_focused(window)
-                        && let Some(pos) = drag(&moving, reader, event.position)
+                        && let Some(pos) = drag(&moving, reader, event.position, 1)
                         && let Some(mut selection) = reader.selected_in(&moving)
                     {
                         selection.head = pos;

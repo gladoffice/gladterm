@@ -627,6 +627,12 @@ impl DirectWriteState {
                     f32::INFINITY,
                     f32::INFINITY,
                 )?;
+                if gpui::starts_from_right(text) {
+                    // Brackets and numbers depend on it. The line still starts at zero:
+                    // the trailing side is then the left one.
+                    layout.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT)?;
+                    layout.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING)?;
+                }
                 let current_text = &text[utf8_offset..(utf8_offset + first_run.len)];
                 utf8_offset += first_run.len;
                 let current_text_utf16_length = current_text.encode_utf16().count() as u32;
@@ -1645,12 +1651,7 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
             });
             let glyphs = if is_rtl {
                 let mut glyphs: Vec<_> = glyphs.collect();
-                glyphs.sort_by(|a, b| {
-                    a.position
-                        .x
-                        .partial_cmp(&b.position.x)
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                });
+                glyphs.reverse();
                 ShapedGlyphs::from_vec(glyphs)
             } else {
                 glyphs.collect()

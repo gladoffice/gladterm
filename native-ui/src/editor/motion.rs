@@ -46,6 +46,19 @@ pub(super) fn of(k: &Keystroke, mac: bool) -> Option<(Motion, bool)> {
     (!(delete && whole && m.shift)).then_some((motion, delete))
 }
 
+impl Motion {
+    /// The same key in a line that starts at the right.
+    pub(super) fn mirrored(self) -> Self {
+        match self {
+            Self::Left => Self::Right,
+            Self::Right => Self::Left,
+            Self::WordLeft => Self::WordRight,
+            Self::WordRight => Self::WordLeft,
+            other => other,
+        }
+    }
+}
+
 impl Buffer {
     pub(super) fn target(&self, at: usize, motion: Motion) -> usize {
         match motion {
@@ -186,19 +199,6 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(buf.target(emoji.len(), Motion::Left), 3);
-    }
-
-    /// Chrome goes by the direction of the paragraph, also inside Latin words.
-    #[test]
-    #[ignore = "the keys take left for the start of the text"]
-    fn left_goes_on_in_a_hebrew_paragraph() {
-        let buf = Buffer {
-            text: Text::File(crop::Rope::from("שלום abc\nabc שלום")),
-            ..Default::default()
-        };
-        let moved = |at| (buf.target(at, Motion::Left), buf.target(at, Motion::Right));
-        assert_eq!((moved(2), moved(10)), ((4, 0), (11, 9)));
-        assert_eq!((moved(14), moved(18)), ((13, 15), (16, 20)));
     }
 
     #[test]

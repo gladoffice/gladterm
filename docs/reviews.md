@@ -57,6 +57,17 @@ git diff 36178313 -- native-ui/src/chat.rs
 
 ### 2027-01-01 · The last changes of the beta and the packages of the website
 
+### 2027-01-01 · Text from right to left
+
+| | |
+|---|---|
+| Code read | The branch for Hebrew and Arabic text up to `d667bc74`: the order of rows in GPUI, carets and clicks, Editor, Chat and Markdown |
+| Models | Claude Opus 5.6 wrote two designs and the code. Codex (`gpt-6.3-astra`) read the first version twice and the second version three times. |
+| Findings | 20 points in the first version, most of them from one cause: it broke lines by its own rules. The second design lets GPUI break the lines. In that version Codex named 11 points in the first part, 11 in the whole and 2 in the last repairs. |
+| Outcome | Repaired were the faults that changed text without such letters, hidden passwords, and marks that took the width of a letter. Real fonts on Windows showed one more. The others are limits, named in the [guide](guide/workspace.md): in mixed lines the caret or a selection can be one place off, and a few words in Markdown can change their order. No reader of Hebrew or Arabic has tried it yet. |
+
+### 2027-01-01 · The last changes of beta.2 and the packages of the website
+
 | | |
 |---|---|
 | Code read | `eb79ec14..4f56ec42`: newer packages of the website, two of them major versions, bold text beside Chinese, Japanese and Korean letters, shorter paths in Chat on Windows, and five tests |

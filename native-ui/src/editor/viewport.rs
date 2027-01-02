@@ -1,6 +1,6 @@
 //! Only shape the blocks near the viewport. Block boundaries are derived
 //! from the rope, so inserting a line does not rebuild a document-wide map.
-use super::{Buffer, Draft, Text, code, fold::Fold};
+use super::{Buffer, Draft, Text, code, fold::Fold, motion::Motion};
 use crate::views::mark_directions;
 use crop::{Rope, RopeSlice};
 use gpui::{
@@ -399,6 +399,29 @@ impl Draft {
         }
     }
 
+    /// The motion of an arrow key. Left goes on in a line that starts at the right, also
+    /// inside its Latin words. Backspace and Delete follow the text instead. Only a layout
+    /// with such letters is a reason to look for the line. A hidden password has none.
+    pub(super) fn arrow(&self, motion: Motion) -> Motion {
+        let shown = match &self.viewport {
+            Some(view) => (view.frames.borrow().iter()).any(|frame| frame.layout.has_rtl()),
+            None => self.layout.as_ref().is_some_and(TextLayout::has_rtl),
+        };
+        if !shown || self.stage.is_some() {
+            return motion;
+        }
+        let line = match &self.viewport {
+            Some(view) => view.regions.part(&self.buffer, self.buffer.head),
+            None => self.buffer.whole_line(self.buffer.head),
+        };
+        // The layout asks the same about the same text.
+        if gpui::starts_from_right(&mark_directions(&self.buffer.text.slice(line))) {
+            motion.mirrored()
+        } else {
+            motion
+        }
+    }
+
     /// The caret position one display row up or down and its wanted distance
     /// from the left edge. GPUI paints only blocks inside the view, so there is no
     /// layout past its edge or around a caret that was scrolled away.
@@ -420,7 +443,9 @@ impl Draft {
                     (bounds.top()..bounds.bottom()).contains(&point.y)
                 })
             }) {
-                let index = self.hit(point)?;
+                let index = self.find(point, |layout, p| {
+                    layout.caret_for_position(p).unwrap_or_else(|end| end)
+                })?;
                 let (base, _, len) = self.layout_at(point)?;
                 let text = &self.buffer.text;
                 let row = |at| {
@@ -517,7 +542,7 @@ impl Draft {
             (part, line, row)
         };
         let point = gpui::point(x + ROUNDING, height * (row as f32 + 0.5));
-        let index = line.index_for_position(point, height).unwrap_or_else(|i| i);
+        let index = line.caret_for_position(point, height).unwrap_or_else(|i| i);
         let text = &self.buffer.text;
         let index = self.caret_boundary(text.floor_char_boundary(part.start + index));
         let row = |at: usize| {

@@ -215,7 +215,7 @@ impl Draft {
         &self,
         point: gpui::Point<gpui::Pixels>,
     ) -> Option<(usize, usize)> {
-        Some(self.buffer.line_reference(self.hit(point)?))
+        Some(self.buffer.line_reference(self.letter(point)?))
     }
 
     pub(crate) fn find_selection(&self) -> Option<String> {

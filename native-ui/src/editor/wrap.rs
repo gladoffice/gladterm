@@ -69,9 +69,14 @@ impl Element for WrappedCode {
         let layout = self.styled.layout();
         let draft = self.draft.read(cx);
         let source = draft.file();
+        let lines = layout.line_layouts();
+        // The rows of such a line are not pieces of the text that can be shaped alone.
+        if lines.iter().any(|line| line.has_rtl()) {
+            return None;
+        }
         let mut breaks = Vec::new();
         let mut start = 0;
-        for line in layout.line_layouts() {
+        for line in lines {
             for at in line.wrap_boundaries() {
                 breaks.push(start + line.runs()[at.run_ix].glyphs[at.glyph_ix].index);
             }

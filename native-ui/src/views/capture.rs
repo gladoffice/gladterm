@@ -255,7 +255,7 @@ impl Line {
                 }
                 let end = glyphs.peek().map_or(layout.width, |next| next.3.position.x);
                 visit(
-                    offset + glyph.index,
+                    offset + part.text_index(glyph.index),
                     f32::from(glyph.position.x - origin)..f32::from(end - origin),
                     top..top + f32::from(line),
                     font,
@@ -362,8 +362,9 @@ impl Style {
             .iter()
             .map(|w| whole.runs()[w.run_ix].glyphs[w.glyph_ix].index)
             .collect();
-        let split =
-            self.ligatures && splits_operator(&breaks, |at| text.as_bytes().get(at).copied());
+        let split = self.ligatures
+            && !whole.has_rtl()
+            && splits_operator(&breaks, |at| text.as_bytes().get(at).copied());
         let parts = if split {
             // Like the editor, shape each row again if a break divides an operator.
             let starts = [0].into_iter().chain(breaks.iter().copied());

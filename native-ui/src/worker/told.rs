@@ -796,7 +796,11 @@ mod tests {
     }
     #[test]
     fn a_shell_command_does_not_make_a_message_taken_back_look_sent() {
-        for queued in [false, true] {
+        let printed = "<bash-stdout>/tmp</bash-stdout><bash-stderr></bash-stderr>";
+        let silent = "<bash-stdout></bash-stdout><bash-stderr></bash-stderr>";
+        let input = "<bash-input>pwd</bash-input>";
+        let user = |text: &str| json!({"type":"user","sessionId":"s","message":{"content":text}});
+        for (queued, out) in [(false, printed), (true, printed), (false, silent)] {
             let mut log = Growing::new("s");
             let mut rows = vec![submit("go", 0)];
             let at = log.add(typed("go", "typed")) + 1;
@@ -806,11 +810,13 @@ mod tests {
             }
             let end = log.add(json!({"type":"user"}));
             rows.push(stop(end));
-            log.add(json!({"type":"user","sessionId":"s",
-                "message":{"content":"<bash-input>pwd</bash-input>"}}));
+            log.add(user(input));
+            log.add(user(out));
             let now = shown(&mut chat(rows, &mut log));
             let unknown = format!("Not sent: {}", tr("Sent from terminal"));
-            assert_eq!(now, ["go", &unknown, "! pwd"], "{queued}");
+            let all = ["go", &unknown, "! pwd", "/tmp: /tmp"];
+            let count = if out == printed { 4 } else { 3 };
+            assert_eq!(now, all[..count], "{queued} {out}");
         }
     }
 

@@ -30,7 +30,7 @@
   [{"added":0,"event":"item/started","files":0,"item":"fileChange","itemId":"e","line":"","removed":0,"threadId":"t","turnId":"1"}],
   [{"added":2,"event":"item/completed","files":1,"item":"fileChange","itemId":"e","line":"notes.txt","removed":1,"threadId":"t","turnId":"1"}],
   [{"event":"item/started","item":"commandExecution","itemId":"f","line":"exit 3","threadId":"t","turnId":"1"}],
-  [{"event":"item/completed","failed":true,"item":"commandExecution","itemId":"f","line":"exit 3","threadId":"t","turnId":"1"}],
+  [{"error":"exit 3","event":"item/completed","failed":true,"item":"commandExecution","itemId":"f","line":"exit 3","threadId":"t","turnId":"1"}],
   [{"event":"item/started","item":"agentMessage","itemId":"r2","threadId":"t","turnId":"1"}],
   [{"event":"item/agentMessage/delta","item":"agentMessage","itemId":"r2","text":"好了。","threadId":"t","turnId":"1"}],
   [{"event":"item/completed","item":"agentMessage","itemId":"r2","text":"好了。","threadId":"t","turnId":"1"}],

@@ -170,8 +170,8 @@ fn without_shell(command: &str, windows: bool) -> String {
     }
 }
 
-// Record the line that Codex shows for a call. Never record its output, the
-// arguments of an MCP tool or the text of a change.
+// Record the line that Codex shows for a call. Never record the output of a
+// command, the arguments of an MCP tool or the text of a change.
 fn describe(item: &Value, fields: &mut Value) {
     let text = |key: &str| item[key].as_str().unwrap_or_default();
     let failed = matches!(text("status"), "failed" | "declined");
@@ -223,7 +223,27 @@ fn describe(item: &Value, fields: &mut Value) {
     fields["line"] = activity::clip(&line, LINE).into();
     if failed {
         fields["failed"] = true.into();
+        if let Some(reason) = reason(item) {
+            fields["error"] = activity::clip(&reason, LINE).into();
+        }
     }
+}
+
+/// Why a call failed: the status that Codex shows beside a command, without its
+/// output, or what an MCP server answered. A chain of causes ends with the first one.
+fn reason(item: &Value) -> Option<String> {
+    if let Some(code) = item["exitCode"].as_i64() {
+        return Some(format!("exit {code}"));
+    }
+    let mut error = item["error"]["message"]
+        .as_str()
+        .unwrap_or_default()
+        .lines();
+    let result = item["result"]["content"][0]["text"].as_str();
+    error
+        .rfind(|line| !line.trim().is_empty())
+        .or_else(|| result?.lines().find(|line| !line.trim().is_empty()))
+        .map(str::to_owned)
 }
 
 fn project(thread: &str, message: &Value) -> Option<Value> {
@@ -593,12 +613,12 @@ mod tests {
         };
         let run = call(
             json!({"type":"commandExecution","command":"/bin/bash -lc 'make  test'",
-            "status":"failed","aggregatedOutput":"private",
+            "status":"failed","exitCode":2,"aggregatedOutput":"private",
             "commandActions":[{"type":"unknown","command":"make test"}]}),
         );
         assert_eq!(
-            (&run["line"], &run["failed"]),
-            (&json!("make test"), &json!(true))
+            (&run["line"], &run["failed"], &run["error"]),
+            (&json!("make test"), &json!(true), &json!("exit 2"))
         );
         let read = call(json!({"type":"commandExecution","command":"cat a.rs b.rs",
             "status":"completed","commandActions":[
@@ -621,6 +641,24 @@ mod tests {
         let tool = call(json!({"type":"mcpToolCall","server":"docs","tool":"search",
             "arguments":{"query":"private"},"status":"completed","result":"private"}));
         assert_eq!(tool["line"], "docs.search");
+        assert!(tool["error"].is_null());
+        for (answer, error) in [
+            (
+                json!({"result":{"content":[{"type":"text","text":"\nNo access\nprivate"}]}}),
+                "No access",
+            ),
+            (
+                json!({"error":{"message":"tool call failed\n\nCaused by:\n    Mcp error: -32000: No index"}}),
+                "Mcp error: -32000: No index",
+            ),
+        ] {
+            let mut item = json!({"type":"mcpToolCall","server":"docs","tool":"search",
+                "status":"failed"});
+            item.as_object_mut()
+                .unwrap()
+                .extend(answer.as_object().unwrap().clone());
+            assert_eq!(call(item)["error"], error);
+        }
         let plan = json!({"method":"turn/plan/updated","params":{"threadId":"t","turnId":"x",
             "explanation":"private","plan":[{"step":"Read","status":"completed"}]}});
         assert_eq!(

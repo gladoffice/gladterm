@@ -41,14 +41,14 @@
   {"in": {"method": "item/started", "params": {"threadId": "t", "item": {"type": "fileChange", "id": "e", "status": "inProgress", "changes": []}, "turnId": "1"}}},
   {"in": {"method": "item/completed", "params": {"threadId": "t", "item": {"type": "fileChange", "id": "e", "status": "completed", "changes": [{"path": "notes.txt", "kind": {"type": "update", "move_path": null}, "diff": "@@ -1 +1,2 @@\n-PRIVATE\n+PRIVATE\n+PRIVATE"}]}, "turnId": "1"}}},
   {"in": {"method": "item/started", "params": {"threadId": "t", "item": {"type": "commandExecution", "id": "f", "command": "/bin/bash -lc 'exit 3'", "cwd": "/work/app", "source": "unifiedExecStartup", "status": "inProgress", "commandActions": [{"type": "unknown", "command": "exit 3"}], "aggregatedOutput": null}, "turnId": "1"}}},
-  {"in": {"method": "item/completed", "params": {"threadId": "t", "item": {"type": "commandExecution", "id": "f", "command": "/bin/bash -lc 'exit 3'", "cwd": "/work/app", "source": "unifiedExecStartup", "status": "failed", "commandActions": [{"type": "unknown", "command": "exit 3"}], "aggregatedOutput": "PRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATE"}, "turnId": "1"}}},
+  {"in": {"method": "item/completed", "params": {"threadId": "t", "item": {"type": "commandExecution", "id": "f", "command": "/bin/bash -lc 'exit 3'", "cwd": "/work/app", "source": "unifiedExecStartup", "status": "failed", "exitCode": 3, "commandActions": [{"type": "unknown", "command": "exit 3"}], "aggregatedOutput": "PRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATEPRIVATE"}, "turnId": "1"}}},
   {"in": {"method": "item/started", "params": {"threadId": "t", "item": {"type": "agentMessage", "id": "r2", "text": ""}, "turnId": "1"}}},
   {"in": {"method": "item/agentMessage/delta", "params": {"threadId": "t", "turnId": "1", "itemId": "r2", "delta": "好了。"}}},
   {"in": {"method": "item/completed", "params": {"threadId": "t", "item": {"type": "agentMessage", "id": "r2", "text": "好了。"}, "turnId": "1"}}},
   {"in": {"method": "thread/status/changed", "params": {"threadId": "t", "status": {"type": "idle"}}}},
   {"in": {"method": "turn/completed", "params": {"threadId": "t", "turn": {"id": "1", "rootTurnId": "1", "items": [], "status": "completed", "error": null}}}, "idle": true}
  ],
- "tools": ["Shell command · notes.txt", "Shell command · .", "File changes · notes.txt · +2 −1", "Shell command · exit 3 · Failed"],
+ "tools": ["Shell command · notes.txt", "Shell command · .", "File changes · notes.txt · +2 −1", "Shell command · exit 3 · Failed · exit 3"],
  "chat": [
   "You",
   "Codex: 先看看。\n\n- **a**",

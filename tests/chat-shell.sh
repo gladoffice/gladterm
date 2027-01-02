@@ -66,6 +66,12 @@ codex -m 'my model' -s read-only
 codex --remote unix://
 codex --yolo exec hello
 codex --model
+codex resume
+codex resume 01a2d71a-3085-7000-8749-d5574759f1f6
+codex resume 01a2d71a-3085-7000-8749-d5574759f1f6 hello
+codex resume 'my task'
+codex resume --last
+codex --yolo resume
 opencode
 opencode --session ses_1
 opencode acp
@@ -135,6 +141,12 @@ SH
 <codex><--remote><unix://>
 <codex><--yolo><exec><hello>
 <codex><--model>
+<gladterm><inline><codex><--><resume>
+<gladterm><inline><codex><--><resume><01a2d71a-3085-7000-8749-d5574759f1f6>
+<codex><resume><01a2d71a-3085-7000-8749-d5574759f1f6><hello>
+<codex><resume><my task>
+<codex><resume><--last>
+<codex><--yolo><resume>
 <gladterm><inline><opencode>
 <gladterm><inline><opencode><--><--session><ses_1>
 <opencode><acp>

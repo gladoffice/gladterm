@@ -49,7 +49,7 @@ async fn run() -> events::Result<ExitCode> {
             .map(str::to_owned),
         _ => None,
     };
-    let notes = events::Notes::new(&dir, resumed.clone())?;
+    let notes = events::Notes::new(&dir, resumed)?;
     let mut requests = requests::Requests::new(&dir);
     let mut hup = ending::hangup()?;
     let program = env::args_os()
@@ -79,13 +79,11 @@ async fn run() -> events::Result<ExitCode> {
         out.listening()?;
     }
     let mut tui = codex(&program, true);
-    if let Some(id) = &resumed {
-        // The options of the user belong to the subcommand too.
-        tui.args(["resume", "--remote", &address, id])
-            .args(args.split_off(2));
-    } else {
-        tui.args(["--remote", &address]).args(args);
+    // The options belong to this subcommand.
+    if args.first().is_some_and(|command| command == "resume") {
+        tui.arg(args.remove(0));
     }
+    tui.args(["--remote", &address]).args(args);
     let mut tui = bound_child::spawn(&mut tui)?;
     let status = {
         let observer = events::observe(connection, &mut out, notes, &mut requests);

@@ -100,6 +100,10 @@ pub(super) struct Script {
     placed: usize,
     /// What stands before this is older than the entries.
     floor: Option<u64>,
+    /// The history of a conversation that Claude continued ends here.
+    past: Option<u64>,
+    /// What stands before this went away again.
+    trimmed: Option<u64>,
     /// Calls that no hook reported, with their names and places.
     unheard: HashMap<String, (String, u64)>,
 }
@@ -138,16 +142,22 @@ impl Script {
         self.over = record["at"].as_u64().map(|at| (at, prompts));
     }
 
-    /// The conversation was this long when it came on screen.
+    /// The conversation was this long when it came on screen. Claude shows it again
+    /// after `/resume` and `/branch`.
     pub fn ready(&mut self, record: &Value) {
-        self.floor = self.floor.or(record["at"].as_u64());
+        if self.floor.is_none() {
+            self.floor = record["at"].as_u64();
+            let again = matches!(record["source"].as_str(), Some("resume" | "fork"));
+            self.past = self.floor.filter(|_| again);
+        }
     }
 
     /// The first entries go away.
     pub fn discard(&mut self, first_entry: usize) {
         let kept = self.places.split_off(&first_entry);
         let gone = std::mem::replace(&mut self.places, kept);
-        self.floor = self.floor.max(gone.into_values().max());
+        self.trimmed = self.trimmed.max(gone.into_values().max());
+        self.floor = self.floor.max(self.trimmed);
     }
 
     /// Another entry gets this number.
@@ -254,11 +264,12 @@ impl EventLog {
         self.settle();
         self.find_calls(&rows);
         for mut row in rows {
-            if let Some(typed) = row.typed.take() {
+            let past = self.script.past >= Some(row.place.end);
+            if let Some(typed) = row.typed.take().filter(|_| !past) {
                 self.script.add(typed, row.place.clone());
             }
             self.settle();
-            self.show(row);
+            self.show(row, past);
             self.trim();
         }
     }
@@ -305,12 +316,21 @@ impl EventLog {
         script.placed = end;
     }
 
-    fn show(&mut self, row: Row) {
+    /// Add what no hook reported, or all of the history.
+    fn show(&mut self, row: Row, past: bool) {
         let end = row.place.end;
         for (event, detail) in row.shown {
             match event {
-                Event::Tool { id, name, .. } => {
+                Event::Tool { id, name, phase } => {
                     let known = self.entries.iter().position(|entry| entry.is_call(&id));
+                    if past {
+                        if known.is_some() {
+                            self.tool(&id, None, Some(&phase));
+                        } else if !name.is_empty() {
+                            self.place(Entry::Tool { id, name, phase }, end, row.time);
+                        }
+                        continue;
+                    }
                     if known.is_some() {
                         continue;
                     }
@@ -326,14 +346,19 @@ impl EventLog {
                         self.place(Entry::Tool { id, name, phase }, end, row.time);
                     }
                 }
-                Event::Submitted { text } if row.unreported => {
+                Event::Submitted { text } if past || row.unreported => {
                     let number = UNCOUNTED + end as usize;
+                    if !detail.pictures.is_empty() {
+                        let pictures = detail.pictures.into();
+                        self.pictures.insert(format!("user-{number}"), pictures);
+                    }
                     self.place(Entry::User(number, text), end, row.time);
                 }
                 Event::Message { id, text }
-                    if [notice::OUTPUT, notice::EVENT]
-                        .iter()
-                        .any(|kind| id.starts_with(kind)) =>
+                    if past
+                        || [notice::OUTPUT, notice::EVENT]
+                            .iter()
+                            .any(|kind| id.starts_with(kind)) =>
                 {
                     let entry = self.new_message(id, &text, None);
                     self.place(entry, end, row.time);
@@ -345,8 +370,14 @@ impl EventLog {
 
     /// Put an entry before the first one that came later.
     fn place(&mut self, entry: Entry, end: u64, time: Option<jiff::Timestamp>) {
-        let first = self.script.places.values().min().copied();
-        if self.script.floor.or(first).is_none_or(|floor| end <= floor) {
+        let script = &self.script;
+        let older = if script.past >= Some(end) {
+            script.trimmed >= Some(end)
+        } else {
+            let first = script.places.values().min().copied();
+            script.floor.or(first).is_none_or(|floor| end <= floor)
+        };
+        if older {
             return;
         }
         let later = self.script.places.iter().find(|(_, place)| **place >= end);
@@ -625,5 +656,50 @@ mod tests {
         assert_eq!(shown(&mut reader), now);
         log.open("s");
         assert_eq!(shown(&mut chat(rows, &mut log)), now);
+    }
+    #[test]
+    fn a_continued_conversation_shows_its_history() {
+        let mut log = Growing::new("s");
+        log.add(typed("earlier", "typed"));
+        log.add(json!({"type":"assistant","uuid":"r","message":{"content":[
+            {"type":"text","text":"Reply"}]}}));
+        log.add(json!({"type":"assistant","message":{"content":[
+            {"type":"tool_use","id":"a","name":"Bash","input":{"description":"Build"}}]}}));
+        log.add(json!({"type":"user","message":{"content":[
+            {"type":"tool_result","tool_use_id":"a","content":"ok"}]}}));
+        log.add(output("printed"));
+        let at = log.add(json!({"type":"mode"})) + 1;
+        let mut start = event("ready", at, json!({"source":"resume"}));
+        log.add(typed("now", "typed"));
+        let printed = "printed: printed";
+        let first = ["earlier", "Reply", "Bash · Build: Bash · Build", printed];
+
+        // Claude started with it.
+        let rows = vec![start.clone(), submit("now", at)];
+        let mut reader = chat(rows, &mut log);
+        assert_eq!(shown(&mut reader)[..4], first);
+        assert_eq!(shown(&mut reader)[4..], ["now"]);
+        assert_eq!(reader.conversation.prompts, 1);
+
+        // Claude came from another one, whose file it still names for a moment.
+        let mut other = Growing::new("other");
+        other.add(json!({"type":"user","sessionId":"other","message":{"content":"before"}}));
+        let mut before = submit("before", 0);
+        before["session_id"] = "other".into();
+        let mut reader = chat(vec![before], &mut other);
+        reader.consume(vec![start.clone()]).unwrap();
+        tell(&mut reader, &mut other);
+        log.open("s");
+        tell(&mut reader, &mut log);
+        let line = format!("{0}: {0}", tr("Session started"));
+        let now = shown(&mut reader);
+        assert_eq!(now[..4], first);
+        assert_eq!(now[4..], [line]);
+
+        // A cleared one starts without.
+        start["source"] = "clear".into();
+        log.open("s");
+        let mut reader = chat(vec![start], &mut log);
+        assert!(shown(&mut reader).is_empty());
     }
 }

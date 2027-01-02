@@ -423,6 +423,7 @@ impl Calls {
             "\"tool_use",
             "\"type\":\"user\"",
             "\"type\":\"system\"",
+            "\"type\":\"assistant\"",
             "\"queue-operation\"",
             "\"queued_command\"",
         ];

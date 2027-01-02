@@ -31,6 +31,7 @@ from flow import ROOT, Connection, click, screen, wait, x
 from history_search import transcript
 from workspace import title
 
+from tests.processes import program
 from tests.test_acp import RPC
 from tests.test_daemon import visible
 
@@ -234,7 +235,7 @@ def saved(cli, project):
 
 
 class Running:
-    """One running stand-in, found by the process of its session."""
+    """One running stand-in, found by the program of its session."""
 
     def __init__(self, cli, started):
         self.cli = cli
@@ -248,8 +249,9 @@ class Running:
             panes = self.cli.json("pane", "list")["panes"]
             self.session = next(p["session"] for p in panes if p["pane"] == self.pane)
         sessions = self.cli.api.call("list")["sessions"]
-        pids = (s["pid"] for s in sessions if s["id"] == self.session)
-        run = HOME / f"runs/{next(pids, None)}"
+        pids = (s["pid"] for s in sessions if s["id"] == self.session and not s["exit"])
+        pid = next(pids, None)
+        run = HOME / f"runs/{pid and program(pid)}"
         return run if (run / "start.json").exists() else None
 
     def received(self):
@@ -513,8 +515,12 @@ def reopen(cli, project):
     """A closed tab continues what its agent showed last, or nothing."""
 
     def quit_agent(agent):
+        def ended():
+            sessions = cli.api.call("list")["sessions"]
+            return any(s["id"] == agent.session and s["exit"] for s in sessions)
+
         os.kill(int(agent.dir.name), signal.SIGTERM)
-        wait("agent ended", lambda: not Path(f"/proc/{agent.dir.name}").exists())
+        wait("agent ended", ended)
 
     # The window has not saved the conversation yet when the tab closes.
     agent = start(cli, "start", "claude", "--cwd", project, "--message", "first")

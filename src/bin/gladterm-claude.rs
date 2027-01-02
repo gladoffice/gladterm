@@ -116,9 +116,28 @@ fn run(claude: std::process::Command) -> io::Result<ExitCode> {
                 }
             }
         };
-        let code = status.code().or(status.signal().map(|signal| 128 + signal));
-        Ok(ExitCode::from(code.unwrap_or(1) as u8))
+        if let Some(signal) = status.signal() {
+            end_by(signal);
+        }
+        Ok(ExitCode::from(status.code().unwrap_or(1) as u8))
     })
+}
+
+/// End like Claude Code did. An exit code would say that it failed by itself, and
+/// the desktop would offer a conversation again that somebody just ended.
+#[cfg(unix)]
+fn end_by(signal: i32) {
+    // Claude Code has left its core dump, if any.
+    let none = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: nothing else runs here that needs a handler, and `none` is valid.
+    unsafe {
+        libc::setrlimit(libc::RLIMIT_CORE, &none);
+        libc::signal(signal, libc::SIG_DFL);
+        libc::raise(signal);
+    }
 }
 
 /// Nothing stops a program on Windows like Ctrl+Z.

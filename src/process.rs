@@ -36,10 +36,22 @@ pub fn is_window(pid: u32) -> bool {
         .is_some_and(|name| name.starts_with("gladterm-ui"))
 }
 
-/// The shell of a terminal is its first program.
+/// The shell of a terminal is its first program. Claude Code can move to another
+/// folder, such as a worktree, but its launcher stays where it was.
 #[cfg(unix)]
 pub fn shell(leader: u32) -> u32 {
-    leader
+    let launcher = |pid: &u32| {
+        executable(*pid).is_some_and(|path| path.file_name() == Some("gladterm-claude".as_ref()))
+    };
+    if !launcher(&leader) {
+        return leader;
+    }
+    // On macOS another copy of the launcher watches both.
+    let started = started_by(leader).unwrap_or_default();
+    started
+        .into_iter()
+        .find(|pid| !launcher(pid))
+        .unwrap_or(leader)
 }
 
 /// Whether this is a shell without a script or a command to run.

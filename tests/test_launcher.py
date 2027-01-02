@@ -10,6 +10,7 @@ import resource
 import select
 import shlex
 import shutil
+import signal
 import socket
 import subprocess as sp
 import sys
@@ -752,6 +753,17 @@ sys.exit(int(input("Code>")))
             frame = control.call("poll", id=int(sid), after=0, wait=0)
             self.assertEqual(frame["exit"], "exit status: 7")
             self.cli("close", sid)
+            # Who ends it by a signal did not see it fail.
+            sid = self.cli("claude", "--cd", self.home, "--detach").stdout.strip()
+            self.wait_for_screen(control, sid, "Code>")
+            os.kill(int((self.home / "pid").read_text()), signal.SIGTERM)
+            deadline = time.monotonic() + 15
+            while control.call("poll", id=int(sid), after=0, wait=0)["exit"] is None:
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.01)
+            frame = control.call("poll", id=int(sid), after=0, wait=0)
+            self.assertEqual(frame["exit"], "signal: 15 (SIGTERM)")
+            self.cli("close", sid)
             sid = self.cli("claude", "--cd", self.home, "--detach").stdout.strip()
             control.call("claim", id=int(sid))
             self.wait_for_screen(control, sid, "Code>")
@@ -763,6 +775,22 @@ sys.exit(int(input("Code>")))
             self.assertLess(time.monotonic(), deadline)
             time.sleep(0.01)
         self.assertEqual((self.home / "saved").read_text(), "yes")
+
+    def test_the_folder_of_claude_is_known_behind_its_launcher(self):
+        tree = (self.home / "worktree").resolve()
+        tree.mkdir()
+        move = f"import os; os.chdir({str(tree)!r})\n"
+        read = 'print("Read", input("Text>"), flush=True)'
+        self.fake_agent("claude", CLAUDE.replace(read, move + read))
+        with closing(Connection(str(self.socket))) as control:
+            sid = int(self.cli("claude", "--cd", self.home, "--detach").stdout)
+            self.wait_for_screen(control, sid, "Text>")
+            [row] = control.call("list", folders=True)["sessions"]
+            self.assertEqual(row["current_directory"], str(tree))
+            # A new terminal beside it starts there too.
+            shell = control.call("spawn", cwd_from=sid, argv=["/bin/pwd"], cols=200, rows=24)
+            self.wait_for_screen(control, shell["id"], str(tree))
+        self.cli("close", str(sid))
 
     def start_opencode(self, control, *args, version="2.0.0"):
         """Its service does not work, so only the program itself runs."""

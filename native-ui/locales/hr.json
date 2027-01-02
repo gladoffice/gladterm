@@ -2021,7 +2021,7 @@
   "Canceled.": "Otkazano.",
   "The transfer ended early.": "Prijenos je prerano završio.",
   "If GladTerm is in your Nix profile, run this command in a terminal. If you start it with nix run, add --refresh once.": "Ako je GladTerm u vašem Nix profilu, pokrenite ovu naredbu u terminalu. Ako ga pokrećete s nix run, jednom dodajte --refresh.",
-  "End your sessions, run gladterm stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Završite svoje sesije, pokrenite gladterm stop i zatvorite sve prozore GladTerma. Zatim zamijenite mapu GladTerm onom iz nove ZIP arhive sa stranice izdanja.",
+  "End your sessions, run .\\gladterm.exe stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Završite svoje sesije, pokrenite .\\gladterm.exe stop i zatvorite sve prozore GladTerma. Zatim zamijenite mapu GladTerm onom iz nove ZIP arhive sa stranice izdanja.",
   "Plugin": "Dodatak",
   "Events: {}": "Događaji: {}",
   "Runs: {}": "Pokreće: {}",

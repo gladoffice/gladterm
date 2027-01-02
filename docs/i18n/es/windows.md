@@ -59,7 +59,7 @@ El instalador pregunta antes de sustituir una versión más reciente. Una instal
 
 Ejecuta el instalador fuera de GladTerm si quieres finalizar las sesiones. De lo contrario, se finalizaría el propio instalador. Un agente que ejecuta el instalador no puede finalizarlas.
 
-En el caso del ZIP, finaliza tus sesiones, ejecuta `gladterm stop`, cierra las ventanas y sustituye la carpeta. Windows no reemplaza los programas en ejecución, de modo que no se puede actualizar esta copia solo con un reinicio.
+En el caso del ZIP, finaliza tus sesiones y cierra todas las ventanas. Abre PowerShell en la carpeta de GladTerm y ejecuta `.\gladterm.exe stop`. El ZIP no añade `gladterm` al PATH. Cierra PowerShell y sustituye la carpeta. Windows no reemplaza los programas en ejecución, de modo que no se puede actualizar esta copia solo con un reinicio.
 
 ## Desinstalar
 
@@ -152,6 +152,8 @@ El servicio mantiene tus terminales después de cerrar la última ventana. El in
 gladterm list
 gladterm stop
 ```
+
+En el caso del ZIP, abre PowerShell en la carpeta de GladTerm y escribe `.\gladterm.exe` en lugar de `gladterm`.
 
 `stop` se niega a actuar mientras existan sesiones. Reiniciar o cerrar la sesión de usuario termina el servicio y sus terminales. Si un archivo, un borrador o los ajustes tienen cambios sin guardar, Windows muestra primero que GladTerm todavía los tiene. Una operación de archivos en curso hace lo mismo hasta que termina. Vuelve atrás para responder a las preguntas y cierra sesión de nuevo. Si cierras sesión de todos modos, los cambios se pierden. Un reinicio forzado, por ejemplo para una actualización nocturna, no pregunta a ningún programa, así que se pueden perder el texto sin guardar y la última disposición.
 

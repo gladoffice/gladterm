@@ -2021,7 +2021,7 @@
   "Canceled.": "已取消。",
   "The transfer ended early.": "傳輸提前結束。",
   "If GladTerm is in your Nix profile, run this command in a terminal. If you start it with nix run, add --refresh once.": "如果GladTerm在你的Nix profile中，請在終端中執行此命令。如果你用nix run啟動它，請新增一次--refresh。",
-  "End your sessions, run gladterm stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "結束會話，執行gladterm stop並關閉所有GladTerm視窗。然後用釋出頁面新ZIP壓縮包中的資料夾替換GladTerm資料夾。",
+  "End your sessions, run .\\gladterm.exe stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "結束會話，執行.\\gladterm.exe stop並關閉所有GladTerm視窗。然後用釋出頁面新ZIP壓縮包中的資料夾替換GladTerm資料夾。",
   "Plugin": "外掛",
   "Events: {}": "事件：{}",
   "Runs: {}": "執行：{}",

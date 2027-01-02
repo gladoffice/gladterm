@@ -2021,7 +2021,7 @@
   "Canceled.": "Đã hủy.",
   "The transfer ended early.": "Quá trình chuyển đã kết thúc sớm.",
   "If GladTerm is in your Nix profile, run this command in a terminal. If you start it with nix run, add --refresh once.": "Nếu GladTerm nằm trong hồ sơ Nix của bạn, hãy chạy lệnh này trong terminal. Nếu bạn khởi chạy bằng nix run, hãy thêm --refresh một lần.",
-  "End your sessions, run gladterm stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Kết thúc các phiên của bạn, chạy gladterm stop và đóng mọi cửa sổ GladTerm. Sau đó thay thế thư mục GladTerm bằng thư mục trong tệp ZIP mới từ trang phát hành.",
+  "End your sessions, run .\\gladterm.exe stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Kết thúc các phiên của bạn, chạy .\\gladterm.exe stop và đóng mọi cửa sổ GladTerm. Sau đó thay thế thư mục GladTerm bằng thư mục trong tệp ZIP mới từ trang phát hành.",
   "Plugin": "Phần bổ trợ",
   "Events: {}": "Sự kiện: {}",
   "Runs: {}": "Chạy: {}",

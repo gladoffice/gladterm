@@ -59,7 +59,7 @@ L’installateur demande confirmation avant de remplacer une version plus récen
 
 Exécutez l’installateur en dehors de GladTerm si vous souhaitez terminer les sessions. Sinon, il s’arrêterait lui-même. Un agent qui exécute l’installateur ne peut pas les terminer.
 
-Pour le ZIP, terminez vos sessions, exécutez `gladterm stop`, fermez les fenêtres et remplacez le dossier. Windows ne remplace pas les programmes en cours d’exécution : un redémarrage ne peut donc pas mettre à jour cette copie.
+Pour le ZIP, terminez vos sessions et fermez toutes les fenêtres. Ouvrez PowerShell dans le dossier de GladTerm et exécutez `.\gladterm.exe stop`. Le ZIP n’ajoute pas `gladterm` au PATH. Fermez PowerShell et remplacez le dossier. Windows ne remplace pas les programmes en cours d’exécution : un redémarrage ne peut donc pas mettre à jour cette copie.
 
 ## Désinstaller
 
@@ -152,6 +152,8 @@ Le service conserve vos terminaux après la fermeture de la dernière fenêtre. 
 gladterm list
 gladterm stop
 ```
+
+Pour le ZIP, ouvrez PowerShell dans le dossier de GladTerm et saisissez `.\gladterm.exe` au lieu de `gladterm`.
 
 `stop` refuse de s’exécuter tant que des sessions existent. Le redémarrage de l’ordinateur ou la déconnexion de l’utilisateur arrête le service et ses terminaux. Si un fichier, un brouillon ou les paramètres contiennent des modifications non enregistrées, Windows affiche d’abord que GladTerm les a encore. Une opération sur des fichiers en cours fait de même jusqu’à sa fin. Revenez en arrière pour répondre aux questions, puis déconnectez-vous de nouveau. Si vous vous déconnectez quand même, les modifications sont perdues. Un redémarrage forcé, par exemple pour une mise à jour pendant la nuit, ne demande rien à aucun programme : le texte non enregistré et la dernière disposition peuvent donc être perdus.
 

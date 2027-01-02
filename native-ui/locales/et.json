@@ -2021,7 +2021,7 @@
   "Canceled.": "Tühistatud.",
   "The transfer ended early.": "Ülekanne lõppes enneaegselt.",
   "If GladTerm is in your Nix profile, run this command in a terminal. If you start it with nix run, add --refresh once.": "Kui GladTerm on sinu Nixi profiilis, käivita see käsk terminalis. Kui käivitad selle käsuga nix run, lisa üks kord --refresh.",
-  "End your sessions, run gladterm stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Lõpeta oma seansid, käivita gladterm stop ja sulge kõik GladTermi aknad. Seejärel asenda GladTermi kaust väljalaske lehelt saadud uues ZIP-arhiivis oleva kaustaga.",
+  "End your sessions, run .\\gladterm.exe stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Lõpeta oma seansid, käivita .\\gladterm.exe stop ja sulge kõik GladTermi aknad. Seejärel asenda GladTermi kaust väljalaske lehelt saadud uues ZIP-arhiivis oleva kaustaga.",
   "Plugin": "Plugin",
   "Events: {}": "Sündmused: {}",
   "Runs: {}": "Käivitab: {}",

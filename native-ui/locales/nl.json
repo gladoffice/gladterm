@@ -2021,7 +2021,7 @@
   "Canceled.": "Geannuleerd.",
   "The transfer ended early.": "De overdracht is voortijdig beëindigd.",
   "If GladTerm is in your Nix profile, run this command in a terminal. If you start it with nix run, add --refresh once.": "Als GladTerm in je Nix-profiel staat, voer dan deze opdracht uit in een terminal. Als je het met nix run start, voeg dan eenmalig --refresh toe.",
-  "End your sessions, run gladterm stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Beëindig je sessies, voer gladterm stop uit en sluit alle GladTerm-vensters. Vervang daarna de GladTerm-map door die in het nieuwe ZIP-archief van de releasepagina.",
+  "End your sessions, run .\\gladterm.exe stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Beëindig je sessies, voer .\\gladterm.exe stop uit en sluit alle GladTerm-vensters. Vervang daarna de GladTerm-map door die in het nieuwe ZIP-archief van de releasepagina.",
   "Plugin": "Plug-in",
   "Events: {}": "Gebeurtenissen: {}",
   "Runs: {}": "Voert uit: {}",

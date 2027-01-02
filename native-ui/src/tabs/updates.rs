@@ -150,7 +150,7 @@ pub(super) fn instructions(install: Install, version: &str) -> (String, Option<S
             None,
         ),
         Install::WindowsZip => (
-            tr("End your sessions, run gladterm stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.")
+            tr("End your sessions, run .\\gladterm.exe stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.")
                 .into(),
             None,
         ),

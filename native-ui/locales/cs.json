@@ -2021,7 +2021,7 @@
   "Canceled.": "Zrušeno.",
   "The transfer ended early.": "Přenos skončil předčasně.",
   "If GladTerm is in your Nix profile, run this command in a terminal. If you start it with nix run, add --refresh once.": "Pokud máte GladTerm ve svém profilu Nix, spusťte tento příkaz v terminálu. Pokud ho spouštíte pomocí nix run, jednou přidejte --refresh.",
-  "End your sessions, run gladterm stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Ukončete své relace, spusťte gladterm stop a zavřete všechna okna GladTerm. Potom nahraďte složku GladTerm složkou z nového archivu ZIP ze stránky vydání.",
+  "End your sessions, run .\\gladterm.exe stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Ukončete své relace, spusťte .\\gladterm.exe stop a zavřete všechna okna GladTerm. Potom nahraďte složku GladTerm složkou z nového archivu ZIP ze stránky vydání.",
   "Plugin": "Doplněk",
   "Events: {}": "Události: {}",
   "Runs: {}": "Spouští: {}",

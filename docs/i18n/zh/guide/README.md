@@ -75,7 +75,7 @@ cargo build --release --locked
 | macOS应用 | 退出GladTerm，然后替换Applications（应用程序）中的副本 |
 | Homebrew | 运行`brew update && brew upgrade --cask gladterm` |
 | Windows安装程序 | [运行新的安装程序](../windows.md#update) |
-| Windows ZIP包 | 结束会话，运行`gladterm stop`，关闭所有窗口，再[替换文件夹](../windows.md#update) |
+| Windows ZIP包 | 结束会话并关闭所有窗口。在GladTerm文件夹中打开PowerShell，运行`.\gladterm.exe stop`，再关闭PowerShell。然后[替换文件夹](../windows.md#update) |
 | 本地源码 | 检出新版本并按以下步骤操作 |
 
 已打开的窗口和正在运行的服务保留已加载的版本。[重启窗口和服务](#restart-after-an-update)后即可使用新版。

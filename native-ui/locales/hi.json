@@ -2021,7 +2021,7 @@
   "Canceled.": "रद्द किया गया।",
   "The transfer ended early.": "स्थानांतरण समय से पहले खत्म हो गया।",
   "If GladTerm is in your Nix profile, run this command in a terminal. If you start it with nix run, add --refresh once.": "अगर GladTerm आपकी Nix प्रोफ़ाइल में है, तो किसी टर्मिनल में यह कमांड चलाएँ। अगर आप इसे nix run से शुरू करते हैं, तो एक बार --refresh जोड़ें।",
-  "End your sessions, run gladterm stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "अपने सत्र समाप्त करें, gladterm stop चलाएँ और GladTerm की सभी विंडो बंद करें। फिर GladTerm फ़ोल्डर को रिलीज़ पेज के नए ZIP आर्काइव वाले फ़ोल्डर से बदलें।",
+  "End your sessions, run .\\gladterm.exe stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "अपने सत्र समाप्त करें, .\\gladterm.exe stop चलाएँ और GladTerm की सभी विंडो बंद करें। फिर GladTerm फ़ोल्डर को रिलीज़ पेज के नए ZIP आर्काइव वाले फ़ोल्डर से बदलें।",
   "Plugin": "प्लगइन",
   "Events: {}": "इवेंट: {}",
   "Runs: {}": "चलाता है: {}",

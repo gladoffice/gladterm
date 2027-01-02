@@ -75,7 +75,7 @@ GladTerm은 설치한 방법과 동일한 방법으로 업데이트합니다. [�
 | macOS 앱 | GladTerm을 종료하고 응용 프로그램 폴더의 앱을 교체합니다. |
 | Homebrew | `brew update && brew upgrade --cask gladterm`을 실행합니다. |
 | Windows 설치 프로그램 | [새 설치 프로그램을 실행](../windows.md#update)합니다. |
-| Windows ZIP | 세션을 종료하고 `gladterm stop`을 실행한 뒤 모든 창을 닫고 [폴더를 교체](../windows.md#update)합니다. |
+| Windows ZIP | 세션을 종료하고 모든 창을 닫습니다. GladTerm 폴더에서 PowerShell을 열어 `.\gladterm.exe stop`을 실행하고 PowerShell을 닫습니다. 그런 다음 [폴더를 교체](../windows.md#update)합니다. |
 | 소스 체크아웃 | 새 릴리스를 체크아웃한 다음 아래 단계를 따릅니다. |
 
 열린 창과 실행 중인 서비스는 불러온 버전을 계속 사용합니다. 새 버전을 사용하려면 [다시 시작](#restart-after-an-update)하세요.

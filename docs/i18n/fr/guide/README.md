@@ -75,7 +75,7 @@ Mettez GladTerm à jour de la même façon que vous l’avez installé. Le [guid
 | Application macOS | Quittez GladTerm et remplacez-le dans Applications |
 | Homebrew | Exécutez `brew update && brew upgrade --cask gladterm` |
 | Programme d’installation Windows | [Exécutez le nouveau programme d’installation](../windows.md#update) |
-| ZIP pour Windows | Terminez vos sessions, exécutez `gladterm stop`, fermez toutes les fenêtres et [remplacez le dossier](../windows.md#update) |
+| ZIP pour Windows | Terminez vos sessions et fermez toutes les fenêtres. Ouvrez PowerShell dans le dossier de GladTerm, exécutez `.\gladterm.exe stop` et fermez PowerShell. Ensuite, [remplacez le dossier](../windows.md#update) |
 | Copie locale du code source | Récupérez la nouvelle version et suivez les étapes ci-dessous |
 
 Les fenêtres ouvertes et le service en cours conservent la version qu’ils ont chargée. [Redémarrez-les](#restart-after-an-update) pour utiliser la nouvelle version.

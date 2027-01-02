@@ -2021,7 +2021,7 @@
   "Canceled.": "Atcelts.",
   "The transfer ended early.": "Pārsūtīšana beidzās priekšlaikus.",
   "If GladTerm is in your Nix profile, run this command in a terminal. If you start it with nix run, add --refresh once.": "Ja GladTerm ir jūsu Nix profilā, izpildiet šo komandu terminālī. Ja palaižat to ar nix run, vienreiz pievienojiet --refresh.",
-  "End your sessions, run gladterm stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Beidziet savas sesijas, izpildiet gladterm stop un aizveriet visus GladTerm logus. Pēc tam aizstājiet GladTerm mapi ar to, kas ir jaunajā ZIP arhīvā no laidiena lapas.",
+  "End your sessions, run .\\gladterm.exe stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Beidziet savas sesijas, izpildiet .\\gladterm.exe stop un aizveriet visus GladTerm logus. Pēc tam aizstājiet GladTerm mapi ar to, kas ir jaunajā ZIP arhīvā no laidiena lapas.",
   "Plugin": "Spraudnis",
   "Events: {}": "Notikumi: {}",
   "Runs: {}": "Izpilda: {}",

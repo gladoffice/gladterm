@@ -2021,7 +2021,7 @@
   "Canceled.": "Отменено.",
   "The transfer ended early.": "Прехвърлянето приключи преждевременно.",
   "If GladTerm is in your Nix profile, run this command in a terminal. If you start it with nix run, add --refresh once.": "Ако GladTerm е в профила ви в Nix, изпълнете тази команда в терминал. Ако го стартирате с nix run, добавете веднъж --refresh.",
-  "End your sessions, run gladterm stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Прекратете сесиите си, изпълнете gladterm stop и затворете всички прозорци на GladTerm. След това заменете папката GladTerm с тази от новия ZIP архив от страницата на изданието.",
+  "End your sessions, run .\\gladterm.exe stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Прекратете сесиите си, изпълнете .\\gladterm.exe stop и затворете всички прозорци на GladTerm. След това заменете папката GladTerm с тази от новия ZIP архив от страницата на изданието.",
   "Plugin": "Приставка",
   "Events: {}": "Събития: {}",
   "Runs: {}": "Изпълнява: {}",

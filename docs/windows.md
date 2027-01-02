@@ -59,7 +59,7 @@ The installer asks before it replaces a newer version. A silent installation rep
 
 Run the installer outside GladTerm if you want to end the sessions. It would otherwise end itself. An agent that runs the installer cannot end them.
 
-For the ZIP, end your sessions, run `gladterm stop`, close the windows and replace the folder. Windows does not replace programs that run, so a restart cannot update this copy.
+For the ZIP, end your sessions and close all windows. Open PowerShell in the GladTerm folder and run `.\gladterm.exe stop`. The ZIP does not put `gladterm` on PATH. Close PowerShell and replace the folder. Windows does not replace programs that run, so a restart cannot update this copy.
 
 ## Uninstall
 
@@ -152,6 +152,8 @@ The service keeps your terminals after the last window closes. The installer can
 gladterm list
 gladterm stop
 ```
+
+For the ZIP, open PowerShell in the GladTerm folder and type `.\gladterm.exe` instead of `gladterm`.
 
 `stop` refuses while sessions exist. Restarting or signing out ends the service and its terminals. If a file, a draft or Settings has unsaved changes, Windows first shows that GladTerm still has them. A running file operation does the same until it ends. Go back to answer the questions, then sign out again. If you sign out anyway, the changes are lost. A forced restart, for example for an update at night, asks no program, so unsaved text and the latest layout can be lost.
 

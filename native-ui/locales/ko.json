@@ -2021,7 +2021,7 @@
   "Canceled.": "취소되었습니다.",
   "The transfer ended early.": "전송이 일찍 종료되었습니다.",
   "If GladTerm is in your Nix profile, run this command in a terminal. If you start it with nix run, add --refresh once.": "GladTerm이 Nix 프로필에 있으면 터미널에서 이 명령을 실행하세요. nix run으로 시작하는 경우에는 --refresh를 한 번 추가하세요.",
-  "End your sessions, run gladterm stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "세션을 종료하고 gladterm stop을 실행한 다음 모든 GladTerm 창을 닫으세요. 그런 다음 GladTerm 폴더를 릴리스 페이지의 새 ZIP 압축 파일에 있는 폴더로 교체하세요.",
+  "End your sessions, run .\\gladterm.exe stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "세션을 종료하고 .\\gladterm.exe stop을 실행한 다음 모든 GladTerm 창을 닫으세요. 그런 다음 GladTerm 폴더를 릴리스 페이지의 새 ZIP 압축 파일에 있는 폴더로 교체하세요.",
   "Plugin": "플러그인",
   "Events: {}": "이벤트: {}",
   "Runs: {}": "실행: {}",

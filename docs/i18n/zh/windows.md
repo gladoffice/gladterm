@@ -59,7 +59,7 @@ SmartScreen分别统计每个未签名文件的下载次数，因此每个版本
 
 如果你打算结束会话，请在GladTerm外部运行安装程序。否则安装程序本身也会被结束。运行安装程序的智能体无法结束会话。
 
-对于ZIP包，请先结束会话，运行`gladterm stop`，关闭窗口，再替换文件夹。Windows不能替换正在运行的程序，因此无法通过重启更新此副本。
+对于ZIP包，请先结束会话并关闭所有窗口。在GladTerm文件夹中打开PowerShell，运行`.\gladterm.exe stop`。ZIP包不会把`gladterm`加入PATH。关闭PowerShell，再替换文件夹。Windows不能替换正在运行的程序，因此无法通过重启更新此副本。
 
 ## 卸载
 
@@ -152,6 +152,8 @@ Windows没有前台进程组。GladTerm将Shell最近启动的程序视为前台
 gladterm list
 gladterm stop
 ```
+
+对于ZIP包，请在GladTerm文件夹中打开PowerShell，用`.\gladterm.exe`代替`gladterm`。
 
 仍有会话存在时，`stop`会拒绝执行。重启或注销系统会结束服务及其终端。如果某个文件、草稿或设置中有未保存的更改，Windows会先提示GladTerm仍保留着它们。正在进行的文件操作在结束前也会如此。请返回回答这些询问，然后重新注销。如果仍然强行注销，更改就会丢失。强制重启（例如夜间更新时）不会询问任何程序，因此未保存的文本和最新的布局可能丢失。
 

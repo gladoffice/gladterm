@@ -2021,7 +2021,7 @@
   "Canceled.": "Annulé.",
   "The transfer ended early.": "Le transfert s’est terminé trop tôt.",
   "If GladTerm is in your Nix profile, run this command in a terminal. If you start it with nix run, add --refresh once.": "Si GladTerm est dans votre profil Nix, exécutez cette commande dans un terminal. Si vous le lancez avec nix run, ajoutez --refresh une fois.",
-  "End your sessions, run gladterm stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Terminez vos sessions, exécutez gladterm stop et fermez toutes les fenêtres GladTerm. Remplacez ensuite le dossier GladTerm par celui de la nouvelle archive ZIP de la page de la version.",
+  "End your sessions, run .\\gladterm.exe stop and close all GladTerm windows. Then replace the GladTerm folder with the one in the new ZIP archive from the release page.": "Terminez vos sessions, exécutez .\\gladterm.exe stop et fermez toutes les fenêtres GladTerm. Remplacez ensuite le dossier GladTerm par celui de la nouvelle archive ZIP de la page de la version.",
   "Plugin": "Extension",
   "Events: {}": "Événements : {}",
   "Runs: {}": "Exécute : {}",

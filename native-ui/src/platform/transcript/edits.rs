@@ -1,12 +1,14 @@
 //! What an edit changed, as each program wrote it down itself.
-use super::{Agy, Harness, Phase, WINDOW, patch, patch::Patch, tail};
+use super::{
+    Agy, Harness, Phase, WINDOW,
+    patch::{self, MISSING, Patch},
+    tail,
+};
 use crate::{Foreground, history};
 use serde_json::Value;
-use std::path::Path;
+use std::{path::Path, time::Duration};
 
 type Found = Result<Patch, &'static str>;
-
-const MISSING: &str = "Call not found in the transcript.";
 
 /// The program whose history holds the edits.
 #[derive(Clone, Copy)]
@@ -24,8 +26,21 @@ impl Origin {
     }
 }
 
-/// The changes of these calls of one conversation, in the same order.
-pub(crate) fn read(origin: Option<Origin>, session: &str, ids: &[String]) -> Vec<Found> {
+/// The changes of these calls of one conversation, in the same order. A program
+/// can report the end of a call before its history has it, so look again.
+pub(crate) async fn read(origin: Option<Origin>, session: &str, ids: &[String]) -> Vec<Found> {
+    let mut found = look(origin, session, ids);
+    for _ in 0..5 {
+        if !found.iter().any(|found| matches!(found, Err(MISSING))) {
+            break;
+        }
+        async_io::Timer::after(Duration::from_millis(200)).await;
+        found = look(origin, session, ids);
+    }
+    found
+}
+
+fn look(origin: Option<Origin>, session: &str, ids: &[String]) -> Vec<Found> {
     let found = origin.and_then(|Origin { program, group }| match program {
         Harness::Claude => Some(patch::read(Some(group), session, ids)),
         Harness::Codex => codex(&history::codex_log(session)?, ids),

@@ -129,7 +129,7 @@ impl Client {
                 let (ids, texts): (Vec<_>, Vec<_>) = wanted.into_iter().unzip();
                 let (ids, found) = cx
                     .background_spawn(async move {
-                        let found = edits::read(origin, &session, &ids);
+                        let found = edits::read(origin, &session, &ids).await;
                         (ids, found)
                     })
                     .await;
@@ -180,7 +180,9 @@ impl ChatView {
             let task = cx.spawn(async move |this, cx| {
                 let key = call.clone();
                 let result = cx
-                    .background_spawn(async move { edits::read(origin, &session, &[call]).pop() })
+                    .background_spawn(
+                        async move { edits::read(origin, &session, &[call]).await.pop() },
+                    )
                     .await;
                 let _ = this.update(cx, |page, cx| {
                     let view = &mut page.conversation;

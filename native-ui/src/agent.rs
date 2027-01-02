@@ -1195,9 +1195,12 @@ impl EventLog {
         let start = screen.blocks.len();
         // trim() bounds the number of entries.
         for entry in entries {
-            let failed = self.call_state(entry) == Some(ActivityState::Failed);
+            let state = self.call_state(entry);
+            let failed = state == Some(ActivityState::Failed);
             if let Entry::Tool { id, name, .. } = entry
                 && adapters::edits(source, name)
+                // Before its end no history has the changes.
+                && !state.is_some_and(is_open)
                 && !id.is_empty()
             {
                 self.edits.insert(screen.blocks.len(), id.clone());
@@ -2011,7 +2014,7 @@ mod tests {
             .map(|(i, name)| Event::Tool {
                 id: format!("call-{i}"),
                 name: name.into(),
-                phase: "PreToolUse".into(),
+                phase: "PostToolUse".into(),
             })
             .collect();
         let doc = reader
@@ -2026,23 +2029,42 @@ mod tests {
 
     #[test]
     fn an_edit_of_each_program_can_show_its_changes() {
-        for (source, edit, other) in [
-            (Source::Claude, "Write", "Bash"),
-            (Source::Codex, "fileChange", "commandExecution"),
-            (Source::OpenCode, "edit", "shell"),
-            (Source::Agy, "write_file", "run_command"),
+        for (source, edit, other, [start, end]) in [
+            (
+                Source::Claude,
+                "Write",
+                "Bash",
+                ["PreToolUse", "PostToolUse"],
+            ),
+            (
+                Source::Codex,
+                "fileChange",
+                "commandExecution",
+                ["Started", "Finished"],
+            ),
+            (Source::OpenCode, "edit", "shell", ["pending", "completed"]),
+            (
+                Source::Agy,
+                "write_file",
+                "run_command",
+                ["PreToolUse", "PostToolUse"],
+            ),
         ] {
             let mut reader = EventLog::default();
             reader.expect(source);
-            let events = [other, edit].map(|name| Event::Tool {
-                id: format!("id-{name}"),
-                name: name.into(),
-                phase: "PreToolUse".into(),
-            });
-            reader
-                .direct(super::super::Direct::Transcript(events.into(), vec![]))
-                .unwrap();
-            assert_eq!(reader.edits, [(1, format!("id-{edit}"))].into());
+            let mut all = |phase: &str| {
+                let events = [other, edit].map(|name| Event::Tool {
+                    id: format!("id-{name}"),
+                    name: name.into(),
+                    phase: phase.into(),
+                });
+                let events = super::super::Direct::Transcript(events.into(), vec![]);
+                reader.direct(events).unwrap();
+                std::mem::take(&mut reader.edits)
+            };
+            // Its history has nothing before the end of the call.
+            assert!(all(start).is_empty());
+            assert_eq!(all(end), [(1, format!("id-{edit}"))].into());
         }
     }
 

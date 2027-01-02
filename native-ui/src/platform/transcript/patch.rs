@@ -29,6 +29,7 @@ impl Patch {
     }
 }
 
+pub(super) const MISSING: &str = "Call not found in the transcript.";
 pub(super) const CUT_SHORT: &str = "Transcript search cut short. Call not found in the last 4 MiB.";
 const UNREADABLE: &str = "Cannot read the Claude Code transcript.";
 pub(super) const UNKNOWN: &str = "No readable patch for this call.";
@@ -78,7 +79,7 @@ fn find_all(log: &Path, ids: &[String]) -> Vec<Found> {
     } else if offset > Some(WINDOW) {
         CUT_SHORT
     } else {
-        "Call not found in the transcript."
+        MISSING
     };
     let found = |found: Option<Found>| found.filter(|_| read.is_ok()).unwrap_or(Err(missing));
     all.into_iter().map(found).collect()

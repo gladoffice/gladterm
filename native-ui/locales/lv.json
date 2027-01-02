@@ -342,6 +342,7 @@
   "Context": "Konteksts",
   "Control allowed. This device can run commands as you.": "Vadība atļauta. Šī ierīce var izpildīt komandas ar jūsu tiesībām.",
   "Conversation changed. Check the latest message before sending.": "Saruna ir mainījusies. Pirms sūtīšanas pārbaudiet jaunāko ziņu.",
+  "Terminal has another agent or model selected. Send once in Terminal or switch back.": "Terminālī ir izvēlēts cits aģents vai modelis. Nosūtiet vienu ziņu no termināļa vai atgriezieties pie iepriekšējās izvēles.",
   "Conversation changed. Search again to read the latest message.": "Saruna ir mainījusies. Meklējiet vēlreiz, lai izlasītu jaunāko ziņu.",
   "Conversation changed. Use Terminal or start another gladterm codex session.": "Saruna ir mainījusies. Izmantojiet termināli vai sāciet citu gladterm codex sesiju.",
   "Convert": "Pārveidot",

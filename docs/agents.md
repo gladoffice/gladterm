@@ -466,7 +466,7 @@ Chat needs the [MessageDisplay hook, introduced in 2.1.152](https://github.com/a
 Chat and the TUI of OpenCode 2 show the same conversation. Click **OpenCode** in the **+** menu, type `opencode` in a default Bash or Zsh shell, or run `gladterm run opencode --native`. Press **F6** to switch.
 
 - **Conversations.** Chat follows `/new`, `/sessions` and other switches in the TUI. It shows the last 100 messages of a conversation that was there before, up to 512 KiB. The conversation of a subagent is read-only, so you also stop it in Terminal. Chat does not show reasoning.
-- **Sending.** A message goes to the conversation that the TUI shows. If you switched in the meantime, GladTerm keeps the draft and tells you. During a turn the message waits in the queue of OpenCode. On the home screen GladTerm types the first message into the empty prompt, because OpenCode creates the conversation from there. Nothing is sent twice.
+- **Sending.** A message goes to the conversation that the TUI shows. If you switched in the meantime, GladTerm keeps the draft and tells you. During a turn the message waits in the queue of OpenCode. On the home screen GladTerm types the first message into the empty prompt, because OpenCode creates the conversation from there. Nothing is sent twice. If the TUI has another agent or model selected than the conversation uses, Chat sends nothing and keeps the draft. Send once in Terminal or switch back.
 - **Stopping.** Click **Stop** above the conversation or press **Esc** twice within a second in the composer. Messages in the queue stay there. OpenCode takes them along with your next message.
 - **Commands.** Use Terminal for `/` and `!` commands.
 - **Requests.** Permission requests and questions, including those of subagents, appear in both views. The first answer counts, and the other view closes the request. **Allow** in Chat allows a request once. Use Terminal for a permanent rule and for questions that Chat cannot show in full.
@@ -485,7 +485,7 @@ Chat and the TUI of OpenCode 2 show the same conversation. Click **OpenCode** in
 
 OpenCode starts once its service answers. If that takes longer than 30 seconds, it starts without Chat. If a conversation cannot be read, Chat tries again for about three minutes, with growing pauses. Press **F5** to start over. If OpenCode is not version 2, Chat says so in one line and Terminal keeps working. OpenCode calls its interfaces experimental, so a new version can have the same effect.
 
-**What gets saved.** The private `events.jsonl` (0600) of the session holds your messages, the replies and one line for each call, such as a command or a path. It omits reasoning, tool results and the contents of permission requests. It disappears with the session. OpenCode manages its own history.
+**What gets saved.** The private `events.jsonl` (0600) of the session holds the folder of the conversation, your messages, the replies and one line for each call, such as a command or a path. It omits reasoning, tool results and the contents of permission requests. It disappears with the session. OpenCode manages its own history.
 
 ## Long conversations and search
 

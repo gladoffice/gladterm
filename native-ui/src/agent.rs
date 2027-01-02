@@ -266,6 +266,8 @@ pub struct Live {
     pub ready: bool,
     /// The conversation of a subagent takes no message.
     pub readonly: bool,
+    /// Where the conversation works, if its program says so.
+    pub directory: Option<String>,
     pub queue: Vec<String>,
 }
 
@@ -301,6 +303,8 @@ pub(super) struct EventLog {
     // Keep section identities distinct when Codex replaces an entire turn
     // between two redraws, even if the same tool runs again.
     first_entry: usize,
+    /// The first entry of the conversation that OpenCode shows now.
+    start: usize,
     /// The last serial of a message.
     serial: usize,
     discarded_messages: usize,
@@ -1401,7 +1405,7 @@ impl EventLog {
             }
         }
         super::limit_links(&mut screen, pages);
-        self.conversation.cut = self.first_entry > 0 || above;
+        self.conversation.cut = self.first_entry > self.start || above;
         self.conversation.more = above && pages < super::MAX_PAGES;
         self.conversation.hidden = hidden;
         self.conversation.partial = partial;
@@ -3037,6 +3041,7 @@ mod tests {
                     view,
                     session,
                     readonly: false,
+                    directory: None,
                 },
                 Ready,
             ] {
@@ -3053,6 +3058,52 @@ mod tests {
         let again = show(3, Some("ses_a"));
         assert!(!again.moved(opened.place()));
         assert!(show(4, None).moved(opened.place()));
+    }
+
+    #[test]
+    fn another_conversation_of_opencode_has_no_earlier_messages() {
+        use super::super::opencode::Event::{Said, View};
+        let mut reader = EventLog {
+            live: Some(Live::default()),
+            ..Default::default()
+        };
+        reader.expect(Source::OpenCode);
+        for view in 1..=2 {
+            let shown = View {
+                view,
+                session: Some(format!("ses_{view}")),
+                readonly: false,
+                directory: None,
+            };
+            reader.opencode_event(shown).unwrap();
+            reader.opencode_event(Said("one".into())).unwrap();
+            reader.opencode_event(Said("two".into())).unwrap();
+            reader.render().unwrap();
+            assert!(!reader.conversation.cut, "view {view}");
+        }
+        reader.discard(1);
+        reader.render().unwrap();
+        assert!(reader.conversation.cut);
+    }
+
+    #[test]
+    fn another_error_of_opencode_shows_below_the_first() {
+        use super::super::opencode::Event::{Finished, Notice, Working};
+        let mut reader = EventLog {
+            live: Some(Live::default()),
+            ..Default::default()
+        };
+        reader.expect(Source::OpenCode);
+        let errors = ["Busy.", "No credit."];
+        reader.opencode_event(Working).unwrap();
+        for text in errors {
+            reader.opencode_event(Notice(text.into())).unwrap();
+        }
+        // They already say that the turn failed.
+        reader.opencode_event(Finished("failed".into())).unwrap();
+        let screen = reader.render().unwrap();
+        let shown: Vec<_> = screen.blocks.iter().map(|b| b.text.trim()).collect();
+        assert_eq!(shown, errors);
     }
 
     #[test]

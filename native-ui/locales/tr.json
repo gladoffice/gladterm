@@ -342,6 +342,7 @@
   "Context": "Bağlam",
   "Control allowed. This device can run commands as you.": "Denetime izin verildi. Bu cihaz sizin adınıza komut çalıştırabilir.",
   "Conversation changed. Check the latest message before sending.": "Konuşma değişti. Göndermeden önce son iletiyi kontrol edin.",
+  "Terminal has another agent or model selected. Send once in Terminal or switch back.": "Terminal’de başka bir aracı veya model seçili. Terminal’den bir ileti gönderin veya önceki seçime dönün.",
   "Conversation changed. Search again to read the latest message.": "Konuşma değişti. Son iletiyi okumak için yeniden arayın.",
   "Conversation changed. Use Terminal or start another gladterm codex session.": "Konuşma değişti. Terminali kullanın veya başka bir gladterm codex oturumu başlatın.",
   "Convert": "Dönüştür",

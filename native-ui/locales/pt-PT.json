@@ -342,6 +342,7 @@
   "Context": "Contexto",
   "Control allowed. This device can run commands as you.": "Controlo permitido. Este dispositivo pode executar comandos com as suas permissões.",
   "Conversation changed. Check the latest message before sending.": "A conversa mudou. Verifique a última mensagem antes de enviar.",
+  "Terminal has another agent or model selected. Send once in Terminal or switch back.": "Está selecionado outro agente ou modelo no terminal. Envie uma mensagem a partir do terminal ou volte à escolha anterior.",
   "Conversation changed. Search again to read the latest message.": "A conversa foi alterada. Pesquise novamente para ler a mensagem mais recente.",
   "Conversation changed. Use Terminal or start another gladterm codex session.": "A conversa mudou. Utilize o terminal ou inicie outra sessão com gladterm codex.",
   "Convert": "Converter",

@@ -11,6 +11,17 @@ pub struct Row {
     #[serde(rename = "type")]
     pub kind: String,
     pub session: Option<String>,
+    pub model: Option<Picked>,
+}
+
+/// The model that the TUI has selected. The service learns it only with the next
+/// message from there.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+pub struct Picked {
+    #[serde(rename = "providerID")]
+    pub provider: String,
+    #[serde(rename = "modelID", alias = "id")]
+    pub model: String,
 }
 
 pub struct Route {

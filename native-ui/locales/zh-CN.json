@@ -342,6 +342,7 @@
   "Context": "上下文",
   "Control allowed. This device can run commands as you.": "允许控制·此设备能以你的身份运行命令。",
   "Conversation changed. Check the latest message before sending.": "对话已变更。发送前请核对最新消息。",
+  "Terminal has another agent or model selected. Send once in Terminal or switch back.": "终端中选择了其他智能体或模型。请在终端发送一条消息，或切换回原来的选择。",
   "Conversation changed. Search again to read the latest message.": "对话已更新。请重新搜索以阅读最新消息。",
   "Conversation changed. Use Terminal or start another gladterm codex session.": "对话已变更。请使用终端，或用gladterm codex新建会话。",
   "Convert": "转换",

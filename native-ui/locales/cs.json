@@ -342,6 +342,7 @@
   "Context": "Kontext",
   "Control allowed. This device can run commands as you.": "Ovládání povoleno. Toto zařízení může spouštět příkazy vaším jménem.",
   "Conversation changed. Check the latest message before sending.": "Konverzace se změnila. Před odesláním zkontrolujte poslední zprávu.",
+  "Terminal has another agent or model selected. Send once in Terminal or switch back.": "V terminálu je vybrán jiný agent nebo model. Odešlete jednu zprávu v terminálu, nebo se vraťte k předchozímu.",
   "Conversation changed. Search again to read the latest message.": "Konverzace se změnila. Vyhledejte ji znovu a přečtěte si nejnovější zprávu.",
   "Conversation changed. Use Terminal or start another gladterm codex session.": "Konverzace se změnila. Použijte terminál nebo spusťte další relaci gladterm codex.",
   "Convert": "Převést",

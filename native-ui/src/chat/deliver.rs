@@ -677,7 +677,7 @@ impl Recipient {
         let Some(target) = agent.target().cloned() else {
             return later("The agent is still starting.");
         };
-        if let Some(command) = profile.helper_command(&shown, &text) {
+        if let Some(command) = profile.helper_command(&shown, &text, &frame) {
             let Some(helper) = profile.helper(&target) else {
                 return later("The agent is still starting.");
             };

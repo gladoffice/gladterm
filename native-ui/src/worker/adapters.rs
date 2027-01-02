@@ -697,15 +697,18 @@ impl EventLog {
                 view,
                 session,
                 readonly,
+                directory,
             } => {
                 self.conversation.view = view;
                 *live = Live {
                     readonly,
+                    directory,
                     ..Live::default()
                 };
                 // Numbers of prompts and entries go on, so nothing that this
                 // window sent can appear in the other conversation.
                 self.discard(self.entries.len());
+                self.start = self.first_entry;
                 self.approvals.clear();
                 self.set_session(session);
                 self.status = "Connecting…";
@@ -716,8 +719,10 @@ impl EventLog {
                 view,
                 session,
                 text,
+                directory,
             } => {
                 self.conversation.view = view;
+                live.directory = directory;
                 live.ready = true;
                 live.running = true;
                 live.issue = None;
@@ -750,7 +755,8 @@ impl EventLog {
             Wire::Note(text) => self.event_line(&text),
             Wire::Compacted => self.event_line(tr("Context compacted")),
             Wire::Interrupted => self.status_line(tr("Interrupted")),
-            Wire::Notice(text) => self.status_line(&text),
+            // The observer leaves out repetitions, and the last one says why.
+            Wire::Notice(text) => self.line(notice::STATUS, &text),
             Wire::Permission(key) => self.apply(Event::Permission {
                 id: key.to_string(),
             })?,

@@ -342,6 +342,7 @@
   "Context": "Konteks",
   "Control allowed. This device can run commands as you.": "Kendali diizinkan. Perangkat ini dapat menjalankan perintah atas nama Anda.",
   "Conversation changed. Check the latest message before sending.": "Percakapan berubah. Periksa pesan terbaru sebelum mengirim.",
+  "Terminal has another agent or model selected. Send once in Terminal or switch back.": "Agen atau model lain dipilih di Terminal. Kirim satu pesan dari Terminal atau kembali ke pilihan sebelumnya.",
   "Conversation changed. Search again to read the latest message.": "Percakapan telah berubah. Cari lagi untuk membaca pesan terbaru.",
   "Conversation changed. Use Terminal or start another gladterm codex session.": "Percakapan berubah. Gunakan Terminal atau mulai sesi gladterm codex lainnya.",
   "Convert": "Konversi",

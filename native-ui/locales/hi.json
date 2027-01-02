@@ -342,6 +342,7 @@
   "Context": "संदर्भ",
   "Control allowed. This device can run commands as you.": "नियंत्रण की अनुमति दी गई। यह डिवाइस आपके नाम से कमांड चला सकता है।",
   "Conversation changed. Check the latest message before sending.": "बातचीत बदल गई है। भेजने से पहले आखिरी संदेश जाँचें।",
+  "Terminal has another agent or model selected. Send once in Terminal or switch back.": "टर्मिनल में कोई दूसरा एजेंट या मॉडल चुना हुआ है। टर्मिनल से एक संदेश भेजें या पिछले विकल्प पर लौटें।",
   "Conversation changed. Search again to read the latest message.": "बातचीत बदल गई है। सबसे नया संदेश पढ़ने के लिए फिर से खोजें।",
   "Conversation changed. Use Terminal or start another gladterm codex session.": "बातचीत बदल गई है। टर्मिनल इस्तेमाल करें या दूसरा gladterm codex सत्र शुरू करें।",
   "Convert": "बदलें",

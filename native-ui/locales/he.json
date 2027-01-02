@@ -342,6 +342,7 @@
   "Context": "הקשר",
   "Control allowed. This device can run commands as you.": "השליטה אושרה. מכשיר זה יכול להריץ פקודות עם כל ההרשאות שלך.",
   "Conversation changed. Check the latest message before sending.": "השיחה השתנתה. יש לבדוק את ההודעה האחרונה לפני השליחה.",
+  "Terminal has another agent or model selected. Send once in Terminal or switch back.": "במסוף נבחר סוכן או מודל אחר. יש לשלוח הודעה אחת מהמסוף או לחזור לבחירה הקודמת.",
   "Conversation changed. Search again to read the latest message.": "השיחה השתנתה. יש לחפש שוב כדי לקרוא את ההודעה האחרונה.",
   "Conversation changed. Use Terminal or start another gladterm codex session.": "השיחה השתנתה. יש לעבור למסוף או להתחיל הפעלה נוספת של gladterm codex.",
   "Convert": "המרה",

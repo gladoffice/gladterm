@@ -108,6 +108,8 @@ class Provider(opencode_acp.Provider):
                     }
                     self.chunk({"tool_calls": [call]})
                 reason = "tool_calls"
+            elif text == "link":
+                self.chunk({"content": "See [inner](inner.rs) here."})
             else:
                 n = len(self.server.prompts)
                 self.chunk({"content": f"```text\nreply {n}\n```"})
@@ -181,6 +183,31 @@ def exercise(api, sid, project, provider, log):
     assert state() == "working" and provider.prompts[-1] == "slow"
     provider.go.set()
     wait("sent from the queue", lambda: provider.prompts[-1] == "next")
+    wait("ready", lambda: state() == "ready")
+    wait_ready()
+
+    # The TUI keeps another agent to itself until its own next message. Chat
+    # does not send with the old one, and keeps the draft.
+    def switch(name):
+        x("key", "F6")
+        wait("Terminal", terminal_active)
+        x("key", "shift+Tab")
+        wait(name, lambda: f"{name} · OfflineDemo" in raw().splitlines()[-4])
+        x("key", "F6")
+        wait("Chat", chat_active)
+        # An Enter right after the switch can come before the composer.
+        wait_ready()
+        at_rest()
+
+    switch("Plan")
+    sent = len(provider.prompts)
+    x("type", "with the right agent")
+    x("key", "Return", "sleep", 2)
+    screen().save(ROOT / "native-ui/target/chat-opencode-agent.png")
+    assert len(provider.prompts) == sent, "sent with another agent"
+    switch("Build")
+    x("key", "Return")
+    wait("sent after all", lambda: provider.prompts[-1] == "with the right agent")
     wait("ready", lambda: state() == "ready")
     wait_ready()
 
@@ -285,6 +312,34 @@ def exercise(api, sid, project, provider, log):
     copy_last_code(f"reply {len(provider.prompts)}")
     screen().save(ROOT / "native-ui/target/chat-opencode-tui.png")
 
+    # A conversation can move on, but its program stays where it started. A link
+    # opens from the folder of the conversation.
+    x("key", "F6")
+    wait("Terminal", terminal_active)
+    x("type", "/cd src")
+    wait("folder", lambda: "/cd src" in raw())
+    x("sleep", 1, "key", "Return", "sleep", 1, "key", "Return")
+    # Chat loads the conversation again. It sends nothing for the old view.
+    folder = str(project / "src")
+    wait("moved", lambda: rows("view")[-1]["data"].get("directory") == folder)
+    wait("loaded", lambda: rows("view", "ready")[-1]["event"] == "ready")
+    x("key", "F6")
+    wait("Chat", chat_active)
+    wait_ready()
+    x("type", "link")
+    x("key", "Return")
+    wait("link", lambda: "See inner" in raw())
+    wait_ready()
+    at_rest()
+    send_button = (830, 785)
+    color = screen().getpixel(send_button)
+    x("mousemove", 139, 525, "click", 1)
+    try:
+        # The editor beside Chat takes the place of the button.
+        wait("editor", lambda: screen().getpixel(send_button) != color)
+    finally:
+        screen().save(ROOT / "native-ui/target/chat-opencode-moved.png")
+
 
 def main():
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
@@ -293,7 +348,8 @@ def main():
         raise RuntimeError("Install OpenCode 2 and add opencode to PATH.")
     home = Path.home()
     project = home / "example"
-    project.mkdir()
+    (project / "src").mkdir(parents=True)
+    (project / "src/inner.rs").write_text("fn inner() {}\n")
     control = home / f"gladterm-{os.getuid()}/control"
     os.environ.update(
         SHELL="/bin/bash",

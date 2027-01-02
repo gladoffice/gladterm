@@ -6,7 +6,9 @@ use super::{
     event::{Event, Tool},
     http::{Status as Refused, Strange},
     local_socket::{UnixListener, UnixStream},
-    permission, text,
+    permission,
+    route::{Picked, Row},
+    text,
 };
 use gladterm_control::json;
 use serde::Deserialize;
@@ -32,6 +34,8 @@ const HISTORY: usize = 100;
 /// The log keeps this much text of them.
 const KEPT: usize = 512 * 1024;
 const CHANGED: &str = "Conversation changed. Check the latest message before sending.";
+const OTHER: &str =
+    "Terminal has another agent or model selected. Send once in Terminal or switch back.";
 const CHILD: &str = "Open the main conversation in Terminal to send a message.";
 const CHILD_TURN: &str = "Stop this turn in Terminal.";
 const BUSY: &str = "OpenCode is busy. Nothing was sent. Try again.";
@@ -76,11 +80,14 @@ const EVENTS: &[&str] = &[
     "session.shell.started",
     "session.shell.ended",
     "session.usage.updated",
+    "session.agent.selected",
+    "session.model.selected",
     "session.retry.scheduled",
     "session.compaction.ended",
     "session.revert.staged",
     "session.revert.cleared",
     "session.revert.committed",
+    "session.moved",
     "session.created",
     "permission.asked",
     "permission.replied",
@@ -98,9 +105,17 @@ struct Data<T> {
 struct Session {
     #[serde(rename = "parentID")]
     parent: Option<String>,
+    agent: Option<String>,
+    model: Option<Picked>,
     #[serde(default)]
     cost: f64,
     revert: Option<Revert>,
+    location: Option<Location>,
+}
+
+#[derive(Deserialize)]
+struct Location {
+    directory: String,
 }
 
 #[derive(Deserialize)]
@@ -137,6 +152,8 @@ struct Message {
     #[serde(default)]
     text: String,
     #[serde(default)]
+    files: Vec<File>,
+    #[serde(default)]
     description: String,
     #[serde(default)]
     metadata: Value,
@@ -148,11 +165,21 @@ struct Message {
     model: Option<Model>,
     tokens: Option<Tokens>,
     error: Option<Fault>,
+    /// The agent or the model before a switch.
+    #[serde(default)]
+    previous: Value,
+    location: Option<Location>,
     outcome: Option<String>,
     status: Option<String>,
     command: Option<String>,
     #[serde(rename = "shellID")]
     shell: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct File {
+    #[serde(default)]
+    pub name: String,
 }
 
 #[derive(Default, Deserialize)]
@@ -232,6 +259,7 @@ struct View {
     /// The TUI can show a conversation that starts with its first message.
     exists: bool,
     readonly: bool,
+    directory: Option<String>,
     running: bool,
     status: Status,
     /// Messages that Chat has in full. Late events about them say nothing new.
@@ -259,7 +287,10 @@ impl Item {
     fn read(item: &Value) -> Self {
         let text = |key: &str| item["payload"][key].as_str().unwrap_or_default().to_owned();
         match item["type"].as_str() {
-            Some("user") => Self::User(text("text")),
+            Some("user") => {
+                let files = Vec::deserialize(&item["payload"]["files"]);
+                Self::User(text::files(text("text"), &files.unwrap_or_default()))
+            }
             Some("synthetic") => Self::Task(text::task(
                 &text("description"),
                 &item["payload"]["metadata"],
@@ -410,6 +441,8 @@ pub struct Observer {
     reader: Option<Task>,
     /// Requests by the number that Chat uses.
     pending: BTreeMap<u64, Pending>,
+    /// The model that the TUI has selected.
+    picked: Option<Picked>,
     /// Whether another conversation is a subagent of this one.
     family: HashMap<String, bool>,
     next_key: u64,
@@ -453,6 +486,7 @@ impl Observer {
             updates: mpsc::channel(1).1,
             reader: None,
             pending: BTreeMap::new(),
+            picked: None,
             family: HashMap::new(),
             next_key: 0,
             failures: 0,
@@ -502,7 +536,7 @@ impl Observer {
         self.reader.is_none() && self.shown.is_some()
     }
 
-    async fn follow(&mut self, row: super::route::Row, first: bool, log: &mut Log) -> Result<()> {
+    async fn follow(&mut self, row: Row, first: bool, log: &mut Log) -> Result<()> {
         if !row.version.starts_with(MAJOR) {
             return Err(STRANGE.into());
         }
@@ -513,6 +547,7 @@ impl Observer {
             _ if !first => return Ok(()),
             _ => None,
         };
+        self.picked = row.model;
         if !first && session == self.shown {
             return Ok(());
         }
@@ -531,6 +566,7 @@ impl Observer {
             view: self.views,
             session: None,
             readonly: false,
+            directory: None,
         })?;
         log.append(Event::Ready)
     }
@@ -611,6 +647,7 @@ impl Observer {
             // Its first message has to be typed.
             session: view.exists.then_some(session),
             readonly: view.readonly,
+            directory: view.directory.clone(),
         })?;
         for record in loaded.records {
             log.append(record)?;
@@ -677,6 +714,7 @@ impl Observer {
         };
         view.exists = true;
         view.readonly = info.parent.is_some();
+        view.directory = info.location.map(|location| location.directory);
         view.status.cost = cost(info.cost);
         let messages = format!("{path}/message?order=desc&limit={HISTORY}");
         let mut page: Page = service.get(&messages).await?;
@@ -828,8 +866,12 @@ impl Observer {
                 return Ok(());
             }
             _ if from != shown => return Ok(()),
-            // Undo and redo change what the TUI shows of the past.
-            "session.revert.staged" | "session.revert.cleared" | "session.revert.committed" => {
+            // Undo and redo change what the TUI shows of the past, and `/cd`
+            // the folder of the conversation.
+            "session.revert.staged"
+            | "session.revert.cleared"
+            | "session.revert.committed"
+            | "session.moved" => {
                 return self.load(log).await;
             }
             _ => {}
@@ -873,6 +915,7 @@ impl Observer {
                         view: view.number,
                         session: shown,
                         text,
+                        directory: view.directory.clone(),
                     })?,
                     Item::Task(name) if !name.is_empty() => log.append(Event::Note(name))?,
                     _ => {}
@@ -910,6 +953,14 @@ impl Observer {
             }
             "session.retry.scheduled" => view.fault(&data["error"], log)?,
             "session.compaction.ended" => log.append(Event::Compacted)?,
+            "session.agent.selected" => {
+                let agent = word("agent");
+                log.append(Event::Note(text::agent(data["previous"].as_str(), agent)))?;
+            }
+            "session.model.selected" => {
+                let model = data["model"]["id"].as_str().unwrap_or_default();
+                log.append(Event::Note(text::model(model)))?;
+            }
             "session.step.started" => {
                 let mut status = view.status.clone();
                 if let Ok(model) = Model::deserialize(&data["model"]) {
@@ -960,7 +1011,7 @@ impl Observer {
                     }
                     "session.tool.called" => {
                         input.clone_from(&data["input"]);
-                        tool.line = text::call(&tool.name, input);
+                        tool.line = text::call(&tool.name, input, view.directory.as_deref());
                         tool.status = "in_progress".into();
                     }
                     "session.tool.success" => {
@@ -968,7 +1019,8 @@ impl Observer {
                         tool.status = "completed".into();
                     }
                     _ => {
-                        tool.error = text::shown(data["error"]["message"].as_str().unwrap_or(""));
+                        let reason = data["error"]["message"].as_str().unwrap_or("");
+                        tool.error = text::failure(reason, &data["metadata"]);
                         tool.status = "failed".into();
                     }
                 }
@@ -1010,7 +1062,7 @@ impl Observer {
             self.follow(row, false, log).await?;
         }
         let (service, method, path, body) = match command {
-            Command::Send { view, text } => {
+            Command::Send { view, text, agent } => {
                 if text.trim().is_empty() || text.len() > 65536 {
                     return rejected("Enter a non-empty message up to 64 KiB.");
                 }
@@ -1019,6 +1071,9 @@ impl Observer {
                 };
                 if shown.readonly {
                     return rejected(CHILD);
+                }
+                if self.differs(&shown.session, &service, agent).await {
+                    return rejected(OTHER);
                 }
                 // This also starts a turn if none runs, and never steers one.
                 let body = json!({"text": text, "delivery": "queue"});
@@ -1108,6 +1163,24 @@ impl Observer {
         })
     }
 
+    /// Whether the TUI has an agent or a model selected that a message from here
+    /// would not use. What is unknown does not hold it back.
+    async fn differs(&self, session: &str, service: &Service, agent: Option<String>) -> bool {
+        if agent.is_none() && self.picked.is_none() {
+            return false;
+        }
+        let path = format!("/api/session/{session}");
+        let info = timeout(LEAST, service.get::<Data<Session>>(&path)).await;
+        let Ok(Ok(Data { data: info })) = info else {
+            return false;
+        };
+        // The TUI writes the name with capitals.
+        let agents = agent.zip(info.agent);
+        let models = self.picked.as_ref().zip(info.model.as_ref());
+        agents.is_some_and(|(shown, used)| shown.to_lowercase() != used.to_lowercase())
+            || models.is_some_and(|(shown, used)| shown != used)
+    }
+
     /// The view that a command was meant for, if the TUI still shows it.
     fn current(&self, number: usize) -> Option<(&View, Service)> {
         let view = self.view.as_ref();
@@ -1130,7 +1203,7 @@ fn command(id: &str, line: &str, status: &str) -> Event {
             _ => "failed",
         }
         .into(),
-        line: text::call("shell", &json!({"command": line})),
+        line: text::call("shell", &json!({"command": line}), None),
         ..Tool::default()
     })
 }
@@ -1264,10 +1337,23 @@ impl View {
             }
         };
         match message.kind.as_str() {
-            "user" => records.push(Event::Said(message.text)),
+            "user" => records.push(Event::Said(text::files(message.text, &message.files))),
             "synthetic" if !message.description.is_empty() => {
                 let task = text::task(&message.description, &message.metadata);
                 records.push(Event::Note(task));
+            }
+            "agent-switched" => {
+                let agent = message.agent.unwrap_or_default();
+                records.push(Event::Note(text::agent(message.previous.as_str(), &agent)));
+            }
+            "model-switched" => {
+                let model = message.model.map(|model| model.id).unwrap_or_default();
+                records.push(Event::Note(text::model(&model)));
+            }
+            "location-switched" => {
+                let folder = message.location.map(|l| l.directory).unwrap_or_default();
+                let line = format!("Moved to {folder}");
+                records.push(Event::Note(text::shown(&line)));
             }
             "compaction" if message.status.as_deref() == Some("completed") => {
                 records.push(Event::Compacted);
@@ -1332,7 +1418,7 @@ impl View {
     fn call(&mut self, part: Part) -> Tool {
         let state = part.state;
         let mut tool = Tool {
-            line: text::call(&part.name, &state.input),
+            line: text::call(&part.name, &state.input, self.directory.as_deref()),
             id: part.id,
             name: part.name,
             ..Tool::default()
@@ -1343,7 +1429,8 @@ impl View {
                 "completed"
             }
             "error" => {
-                tool.error = text::shown(&state.error.unwrap_or_default().message);
+                let reason = state.error.unwrap_or_default().message;
+                tool.error = text::failure(&reason, &state.metadata);
                 "failed"
             }
             "running" => "in_progress",
@@ -1558,6 +1645,88 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_message_names_its_files() {
+        let files = json!([{"name": "p.png", "data": "iVBO"}, {"name": "a\nb.txt"}]);
+        let message = json!({"text": "[Image 1] what is this", "files": files});
+        let item = json!({"type": "user", "payload": message});
+        let data = json!({"inboxID": "msg_1", "item": item});
+        let rows = recorded(&[
+            ("session.inbox.enqueued", data.clone()),
+            ("session.inbox.delivered", data),
+        ])
+        .await;
+        let text = "[Image 1] what is this\n\nfile p.png\nfile a b.txt";
+        assert_eq!(rows[0]["data"]["text"], text);
+        let mut message = message;
+        message["id"] = "msg_1".into();
+        message["type"] = "user".into();
+        let page = json!({"cursor": {}, "data": [message]});
+        let page = Page::deserialize(page).unwrap();
+        let records = history(&mut view("ses_a"), page, None);
+        assert_eq!(records, [Event::Said(text.into())]);
+    }
+
+    #[tokio::test]
+    async fn an_interrupted_command_does_not_show_its_output_as_an_error() {
+        let message = "begin\n\n[full output saved to /home/a/x.out]\n\nCommand interrupted";
+        let end = |interrupted: bool| {
+            let metadata = json!({"interrupted": interrupted});
+            json!({"id": "c1", "error": {"message": message}, "metadata": metadata})
+        };
+        let rows = recorded(&[
+            ("session.tool.failed", end(true)),
+            ("session.tool.failed", end(false)),
+        ])
+        .await;
+        assert_eq!(rows[0]["data"]["status"], "failed");
+        assert!(rows[0]["data"]["error"].is_null());
+        assert!(rows[1]["data"]["error"].is_string());
+        let mut state = end(true);
+        state["status"] = "error".into();
+        let part = json!({"type": "tool", "id": "c1", "name": "shell", "state": state});
+        let tool = view("ses_a").call(Part::deserialize(part).unwrap());
+        assert_eq!((tool.status.as_str(), tool.error.as_str()), ("failed", ""));
+    }
+
+    #[tokio::test]
+    async fn a_switch_to_another_agent_or_model_has_a_line() {
+        let agent = json!({"agent": "plan", "previous": "build"});
+        let model = json!({"model": {"id": "large", "providerID": "a"}, "previous": {"id": "b"}});
+        let lines = [
+            "Switched agent from build to plan",
+            "Switched model to large",
+        ];
+        let rows = recorded(&[
+            ("session.agent.selected", agent.clone()),
+            ("session.model.selected", model.clone()),
+        ])
+        .await;
+        let note = |line: &str| json!({"event": "note", "data": line});
+        assert_eq!(rows, lines.map(note));
+        let message = |mut data: Value, kind: &str| {
+            data["id"] = kind.into();
+            data["type"] = kind.into();
+            data
+        };
+        let page = [
+            message(model, "model-switched"),
+            message(agent, "agent-switched"),
+        ];
+        let page = Page::deserialize(json!({"cursor": {}, "data": page})).unwrap();
+        let records = history(&mut view("ses_a"), page, None);
+        assert_eq!(records, lines.map(|line| Event::Note(line.into())));
+    }
+
+    #[test]
+    fn a_conversation_that_moved_has_a_line() {
+        let moved = json!({"id": "a", "type": "location-switched",
+            "location": {"directory": "/work/src"}, "previous": {"subpath": ""}});
+        let page = Page::deserialize(json!({"cursor": {}, "data": [moved]})).unwrap();
+        let records = history(&mut view("ses_a"), page, None);
+        assert_eq!(records, [Event::Note("Moved to /work/src".into())]);
+    }
+
+    #[tokio::test]
     async fn the_end_of_background_work_says_what_ended() {
         let agent = json!({"source": "subagent", "agent": "General", "state": "completed"});
         let shell = json!({"source": "shell", "state": "error"});
@@ -1756,7 +1925,11 @@ mod tests {
         });
         let mut send = async |observer: &mut Observer, view| {
             let text = "hello".into();
-            let command = Command::Send { view, text };
+            let command = Command::Send {
+                view,
+                text,
+                agent: None,
+            };
             let until = Instant::now() + SETTLE;
             match observer
                 .command(command, until, &Claim::default(), &mut log)
@@ -1792,6 +1965,56 @@ mod tests {
         assert!(names(&path).is_empty());
     }
 
+    /// The TUI tells the service its choice only with its own next message.
+    #[tokio::test]
+    async fn a_message_never_runs_with_another_agent_or_model_than_the_tui_shows() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("events.jsonl");
+        std::fs::File::create(&path).unwrap();
+        let mut log = log(&path);
+        let mut observer = observer(dir.path(), "ses_a");
+        let (service, server) = silent().await;
+        observer.service = Some(service);
+        observer.view = Some(view("ses_a"));
+        tokio::spawn(async move {
+            loop {
+                let mut stream = BufReader::new(server.accept().await.unwrap().0);
+                let mut line = String::new();
+                while !line.ends_with("\r\n\r\n") {
+                    stream.read_line(&mut line).await.unwrap();
+                }
+                let model = json!({"id": "small", "providerID": "p", "variant": "default"});
+                let body = json!({"data": {"agent": "my-build", "model": model}}).to_string();
+                let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", body.len());
+                stream.write_all((head + &body).as_bytes()).await.unwrap();
+            }
+        });
+        let model = |model: &str| json!({"providerID": "p", "modelID": model});
+        for (agent, model, sent) in [
+            (Some("My-Build"), model("small"), true),
+            (None, Value::Null, true),
+            (Some("Plan"), model("small"), false),
+            (Some("My-Build"), model("large"), false),
+            (None, model("large"), false),
+        ] {
+            observer.picked = Deserialize::deserialize(&model).unwrap();
+            let command = Command::Send {
+                view: 1,
+                text: "hello".into(),
+                agent: agent.map(str::to_owned),
+            };
+            let until = Instant::now() + SETTLE;
+            let claim = Claim::default();
+            let reply = observer.command(command, until, &claim, &mut log).await;
+            match reply.unwrap() {
+                Reply::Accepted => assert!(sent, "{agent:?} {model}"),
+                Reply::Rejected(text) => assert!(!sent && text == OTHER, "{text}"),
+                _ => panic!("{agent:?} {model}"),
+            }
+        }
+    }
+
     /// A service that takes a request and never answers.
     async fn silent() -> (Service, tokio::net::TcpListener) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1801,7 +2024,11 @@ mod tests {
 
     fn send() -> Command {
         let text = "hello".into();
-        Command::Send { view: 1, text }
+        Command::Send {
+            view: 1,
+            text,
+            agent: None,
+        }
     }
 
     #[tokio::test]
@@ -1959,6 +2186,7 @@ mod tests {
             view,
             session: Some("ses_a".into()),
             readonly: false,
+            directory: None,
         };
         log.append(view(1)).unwrap();
         for n in 0..8 {

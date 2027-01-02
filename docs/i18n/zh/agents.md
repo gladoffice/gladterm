@@ -37,7 +37,7 @@
 [辅助脚本](../shell/gladterm-chat.sh)在Shell设置加载之后运行，为Claude Code、Codex和OpenCode定义函数。Bash读取你的.bashrc，Zsh则在首次出现提示符时载入辅助脚本。GladTerm不更改你的点文件和PATH。
 
 - `alias cc=claude`和`alias cx=codex`等简单别名会使用这些快捷方式。已有的`claude`、`codex`或`opencode`别名或函数优先。调用裸命令名的包装程序本身也可能调用快捷方式。
-- 如果只传入交互式模型、沙箱、审批或搜索选项，Codex也会使用与**新建Codex**相同的私有事件流。支持的选项为`-m`/`--model`、`-s`/`--sandbox`、`-a`/`--ask-for-approval`、`--search`、`--yolo`和`--dangerously-bypass-approvals-and-sandbox`。GladTerm原样向TUI传递这些选项。最后两项会关闭Codex的安全保护，GladTerm绝不会自动添加。不带其他参数的`codex resume`和`codex resume ID`也同样适用。Codex退出时，终端会显示用于继续该对话的命令。
+- 如果只传入交互式模型、沙箱、审批或搜索选项，Codex也会使用与**新建Codex**相同的私有事件流。支持的选项为`-m`/`--model`、`-s`/`--sandbox`、`-a`/`--ask-for-approval`、`--search`、`--yolo`和`--dangerously-bypass-approvals-and-sandbox`。GladTerm原样向TUI传递这些选项。最后两项会关闭Codex的安全保护，GladTerm绝不会自动添加。不带其他参数的`codex resume`和`codex resume ID`也同样适用。Codex退出时，终端通常会显示用于继续该对话的命令。
 - OpenCode在无参数或使用`--continue`、`--session`、`--prompt`和`--auto`时提供[对话视图](#opencode-in-chat)。子命令及其他选项照常执行。
 - 其他参数、管道、重定向及非交互式脚本保持原有行为。要直接运行，请使用`command claude`、`command codex`或`command opencode`。如果启动失败，请先检查终端中的错误，再重试。
 - 若想停用此功能，请在打开桌面端前设置`GLADTERM_CHAT_SHORTCUTS=0`。显式指定命令、远程启动、分离启动及自定义PTY启动程序均跳过自动设置。将本地Shell移交给另一台主机后，可在这个已有的Shell中用`command`绕过快捷方式。
@@ -70,7 +70,7 @@
 
 **Ctrl+Shift+A**可在新标签页中打开Claude Code，**Ctrl+Shift+D**打开Codex。按**Ctrl+PageUp**返回原标签页。这些智能体启动快捷键要求本地会话，显式使用`--socket`时不可用。
 
-这些桌面端快捷键会在可用时继承所选会话首进程的[当前目录](guide/workspace.md#launch-a-tab-or-split)。在Shell中运行`gladterm agent start claude`可显式使用该Shell的目录。已有进程、对话历史和草稿仍留在原标签页中。新窗口可以重新连接已有的受管理会话。升级程序文件不会改变运行中的服务及其会话。
+这些桌面端快捷键会在可用时继承所选会话中程序的[当前目录](guide/workspace.md#launch-a-tab-or-split)。在Shell中运行`gladterm agent start claude`可显式使用该Shell的目录。已有进程、对话历史和草稿仍留在原标签页中。新窗口可以重新连接已有的受管理会话。升级程序文件不会改变运行中的服务及其会话。
 
 如果你添加了[用于发送和显示消息的钩子](worker.md#add-lua-hooks-to-built-in-chat)，所有被改写过的输入都必须再次确认。
 
@@ -102,15 +102,15 @@ Codex可以在工作中接收消息，也可以在没有消息时工作，例如
 在Claude Code、Codex、OpenCode和Antigravity的对话视图中，一连串工具调用显示为一行，与原版程序类似。
 
 - 智能体正在工作时，该行显示当前所做的事，例如*正在读取测试结果…*。它来自智能体自身的进度更新，或最近一次调用的描述、命令或路径。
-- 进入下一项工作时，该行改为计数，例如*执行了3条命令，读取了2个文件，启动了1个智能体*。编辑操作还会显示新增和删除的行数。单次调用则保留独立的一行。
+- 进入下一项工作时，该行改为计数，例如*执行了3条命令，读取了2个文件，启动了1个智能体*。如果行数已知，编辑操作还会显示新增和删除的行数。单次调用则保留独立的一行。
 - 点击该行可列出调用详情。每项调用都有名称及其描述、命令或路径。长文本会缩短。输出内容留在原版程序中。
 - 在本机会话中，包含编辑的一组调用一开始就展开列表，不超过40行的更改直接显示在对应的编辑下方。点击该编辑可显示较长的更改（最多120行），或隐藏较短的更改。对话会保留你的选择。更改内容读取自程序自身保存的记录。OpenCode和Antigravity不保存文件被覆盖前的内容，因此无法显示这类更改。
 - 失败的调用会标有警告，计入标题中的数量，并在列表中以红色显示；Claude Code还会显示错误的第一行。你未允许的调用显示为**已拒绝**，并单独计数。
 - 你对智能体所提问题的回答会显示在问题下方。
 
-列表包含所有[仍保存在对话视图中的调用](#long-conversations-and-search)。子智能体的权限请求列在**智能体**下，不计入数量。Codex的计划显示为清单，每轮只保留最新一份。Claude Code要求你批准的计划显示在其调用下方。如果一轮任务提前结束，会以*已中断*、*失败*或智能体返回的错误标出。
+列表包含所有[仍保存在对话视图中的调用](#long-conversations-and-search)。子智能体的权限请求列在**智能体**下，不计入数量。Codex的计划显示为清单。Claude Code要求你批准的计划显示在其调用下方。如果一轮任务提前结束，会以*已中断*、*失败*或智能体返回的错误标出。
 
-在其他电脑上的受管理Claude Code会话中，对话视图显示调用的名称和数量，但不显示描述。Codex在那里显示的详细信息与本机一致。ACP会话和Lua适配器为每次调用保留一张卡片。对于ACP智能体，卡片显示该智能体报告的命令、路径或标题。
+在其他电脑上的受管理Claude Code会话中，对话视图显示调用的名称和数量，但不显示描述。Codex在那里也会显示大部分详细信息。ACP会话和Lua适配器为每次调用保留一张卡片。对于ACP智能体，卡片显示该智能体报告的命令、路径或标题。
 
 向上滚动阅读较早的回复后，点击消息区顶部的“**↓ 最新消息**”即可返回最新回复。窄窗格只显示“**↓**”。按**Shift+Enter**换行。输入框会随文本自动换行而增高，你也可以在框内滚动阅读较长的草稿。编辑草稿不会改变原PTY的行列数。如果发送被暂停，请阅读输入框旁的原因，然后按**F6**查看原版程序或诊断信息。
 
@@ -174,7 +174,7 @@ contains = ["ask anything"]
 
 点击文件名称即可在编辑器中打开。`backup.zip`等压缩包则会在文件视图中被选中。
 
-对于本地会话，点击`./src/main.rs:12:3`或`~/notes.md#L7`等路径，即可在文件视图中定位，并在编辑器中打开。目录仅在文件视图中打开。相对路径以点击时前台进程的目录为基准。系统从文本中识别路径，有歧义的名称可能无法识别。指向本机的`file://`地址（例如`file:///tmp/report.html`）与对应的路径作用相同。指向其他计算机的地址不会成为链接。GladTerm仅在你点击时检查目标。远程路径绝不会作为本地文件打开。
+对于本地会话，点击`./src/main.rs:12:3`或`~/notes.md#L7`等路径，即可在文件视图中定位，并在编辑器中打开。目录仅在文件视图中打开。相对路径以程序或对话的文件夹为基准。系统从文本中识别路径，有歧义的名称可能无法识别。指向本机的`file://`地址（例如`file:///tmp/report.html`）与对应的路径作用相同。指向其他计算机的地址不会成为链接。GladTerm仅在你点击时检查目标。远程路径绝不会作为本地文件打开。
 
 ### 在对话中回答问题和处理权限请求
 
@@ -278,6 +278,7 @@ gladterm --socket /tmp/your-directory/control codex --cd "$PWD"
 | Claude Code | `claude --resume ID` | GladTerm启动器的事件钩子，或Claude Code为运行中进程保留的会话列表。`CLAUDE_CONFIG_DIR`与窗口不同的会话不会恢复 |
 | Codex | `codex resume ID` | GladTerm启动器使用的app-server。对于在Linux或macOS上用`--no-daemon`启动的Codex，使用它最后写入的记录。否则只识别`codex resume ID`中的ID，执行`/new`之后也是如此 |
 | 以[对话模式](#opencode-in-chat)启动的OpenCode | `opencode --session ID` | 对话连接 |
+| Antigravity，Linux上 | `agy --conversation ID` | 它所显示对话上的锁 |
 | [ACP智能体](#continuing-a-saved-acp-conversation) | `gladterm run NAME --acp --resume ID` | ACP会话，前提是智能体能加载或恢复会话 |
 | Pi等能报告恢复方式的已知智能体 | 报告的命令 | [OSC 7577](#programs-that-report-how-to-resume-them) |
 
@@ -290,6 +291,7 @@ gladterm --socket /tmp/your-directory/control codex --cd "$PWD"
 | Claude Code | `--model`、`--fallback-model`、`--effort`、`--system-prompt`、`--append-system-prompt`、`--disable-slash-commands`、`--permission-mode`、`--dangerously-skip-permissions`、`--allow-dangerously-skip-permissions`、`--add-dir`、`--allowedTools`、`--disallowedTools`、`--tools`、`--mcp-config`、`--strict-mcp-config`、`--setting-sources`、`--plugin-dir`、`--restricted`、`--safe-mode`、`--ax-screen-reader`、`--chrome`、`--no-chrome`、`--ide`、`--verbose` |
 | Codex | `--model`、`--profile`、`--config`、`--strict-config`、`--enable`、`--disable`、`--sandbox`、`--ask-for-approval`、`--approve-for-me`、`--yolo`、`--dangerously-bypass-approvals-and-sandbox`、`--add-dir`、`--oss`、`--local-provider`、`--search`、`--no-alt-screen`、`--no-daemon` |
 | OpenCode | `--auto` |
+| Antigravity，Linux上 | `--dangerously-skip-permissions` |
 
 如果还有其他参数，例如消息、`--continue`或`--worktree`，恢复智能体时不会传入任何启动参数。这样重新启动时就绝不会重复发送消息或打开其他对话。如果你在Shell中输入了启动命令，或条目已被删除或现已运行另一个程序，处理方式相同。如果智能体以`--detached`启动，或重启时尚未有任何消息，恢复时也不会使用其参数。如果对话启动时需要权限确认，而其条目现在会跳过确认，那么恢复时也不会使用这些参数，从而保留权限确认。
 
@@ -338,7 +340,7 @@ ACP智能体只有在从该条目启动时才会重复使用其参数。否则�
 
 **何时可以发送**
 
-程序必须已就绪或已结束上一轮对话，原始画面上的提示符处必须没有输入内容，同时不能有待批准的请求。GladTerm还会检查前台程序，确认这期间画面没有变化。提交后，请等待原程序的对话轮次事件。如果该事件迟迟未出现，先按F6检查。客户端绝不会自动重发。
+发送时，原始画面上的提示符处必须没有输入内容，并且不能有待批准的请求。GladTerm还会检查前台程序，确认这期间画面没有变化。提交后，请等待原程序的对话轮次事件。如果该事件迟迟未出现，先按F6检查。客户端绝不会自动重发。
 
 **输入暂停时**
 
@@ -373,11 +375,11 @@ sid=$(./gladterm claude --cd ~/project --detach)
 
 ### 在对话中停止当前轮次或切换模式
 
-Claude Code、Codex或Antigravity在终端中工作时，可以点击对话上方的**停止**，或在输入区中一秒内连续按两次**Esc**。GladTerm会向程序发送一次Escape，并保留你的草稿。只按一次**Esc**仅会关闭列表，例如命令建议。
+Claude Code、Codex、OpenCode或Antigravity在终端中工作时，可以点击对话上方的**停止**，或在输入区中一秒内连续按两次**Esc**。GladTerm会向程序发送一次Escape，或要求OpenCode的服务停止。草稿会保留。只按一次**Esc**仅会关闭列表，例如命令建议。
 
-在输入区中按**Shift+Tab**，将该组合键传递给程序。Claude Code用它来切换权限模式。输入区下方的程序状态行会显示当前模式。
+除OpenCode外，在输入区中按**Shift+Tab**，将该组合键传递给程序。Claude Code用它来切换权限模式。输入区下方的程序状态行会显示当前模式。
 
-使用这两种按键都要求画面上有原始提示符。打开对话框时，请通过表单或原始提示符操作。对于**Ctrl+O**等其他按键，请先按**F6**。
+GladTerm发送的按键要求画面上有原始提示符。打开对话框时，请通过表单或原始提示符操作。对于**Ctrl+O**等其他按键，请先按**F6**。
 
 ### 对话中的原生命令
 
@@ -387,7 +389,7 @@ Claude Code、Codex或Antigravity在终端中工作时，可以点击对话上�
 
 要查看CLI的完整命令列表（包括项目命令），请输入`/`或`/mo`等前缀，再点击**在终端查看原生命令建议**。如果没有显示本地建议，也可以按**Tab**。这样会将前缀传递给CLI，但不发送Enter。建议列表、键盘操作、权限和可用命令均由原始CLI控制。
 
-提交命令和打开原生补全使用与普通消息相同的实时提示符检查及钩子。草稿如经改写，必须再次明确操作。带保护检查的终端写入成功后，命令才会从输入区清除。写入成功不代表CLI已执行命令。这些操作需要托管的原生对话。在ACP对话中，GladTerm会将`/model`和Shell命令保留在草稿里。请用原始交互式CLI运行这些命令。
+提交命令和打开原生补全使用与普通消息相同的实时提示符检查及钩子。草稿如经改写，必须再次明确操作。带保护检查的终端写入成功后，命令才会从输入区清除。写入成功不代表CLI已执行命令。这些操作适用于Claude Code和Codex。在ACP对话中，GladTerm会将`/model`和Shell命令保留在草稿里。请用原始交互式CLI运行这些命令。
 
 **显示和发送限制**
 
@@ -480,7 +482,7 @@ Claude Code还可能弹出其钩子不会报告的对话框，例如询问网络
 **不使用对话**：遇到以下情况，OpenCode按原样启动：
 
 - 使用`--standalone`、`--server`、子命令或GladTerm无法识别的选项
-- 在Shell中把文件夹作为第一个参数输入，例如`opencode ~/project`。[设置→智能体](#choose-and-change-agents)的参数中带文件夹时，仍可使用对话。
+- 在Shell中把文件夹作为第一个参数输入，例如`opencode ~/project`。[设置→智能体](#choose-and-change-agents)的参数中带绝对路径时，仍可使用对话。
 - GladTerm无法读取或合并`cli.json`或你自己设置的`OPENCODE_CLI_CONFIG_CONTENT`中的插件，例如路径中有`~`或变量替换
 - 你已有OpenCode 1的设置，但还没有`cli.json`。OpenCode 2会在启动时创建该文件。
 - 使用`command opencode`、在Fish、PowerShell或其他Shell中运行，或`opencode`是你自己的别名或函数
@@ -489,7 +491,7 @@ Claude Code还可能弹出其钩子不会报告的对话框，例如询问网络
 
 OpenCode在其服务响应后启动。如果超过30秒仍未响应，就会在不启用对话的情况下启动。如果无法读取某段对话，对话会在约三分钟内重试，间隔逐次延长。按**F5**重新开始。如果OpenCode不是第2版，对话会显示一行提示，终端仍可正常工作。OpenCode将其接口称为实验性接口，因此新版也可能产生同样的结果。
 
-**保存哪些数据**：会话的私有`events.jsonl`（0600）保存对话的文件夹、你的消息、回复和每次调用的一行信息，例如命令或路径。它不包含推理过程、工具结果及权限请求的内容。文件随会话一同删除。OpenCode自行管理历史记录。
+**保存哪些数据**：会话的私有`events.jsonl`（0600）以明文保存对话的文件夹、你的消息、回复、智能体提出的问题和你的回答，以及每次调用的一行信息，例如命令或路径。对于失败的调用，还保存错误消息的开头。简短的说明会记下错误、后台任务、模型和用量。它不包含推理过程、其他任何工具结果及权限请求的内容。文件随会话一同删除。OpenCode自行管理历史记录。
 
 ## 长对话和搜索
 

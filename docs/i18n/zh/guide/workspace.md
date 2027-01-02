@@ -815,6 +815,6 @@ printf '\e]99;i=build:d=0;Build finished\e\\\e]99;i=build:p=body;2 warnings\e\\'
 - 如果先关掉所有标签页，再关闭窗口，并且服务仍在运行，重新打开时会恢复空工作区及其停靠栏，不会启动Shell。按**Ctrl+Shift+T**可启动一个Shell。
 - 如果保存的会话都已不存在，且没有留下内置工具标签页，会在保留下来的停靠栏旁打开一个新Shell。
 - 如果提示本地有草稿，可选择**继续编辑**，在关闭前先复制草稿。布局文件包含本地路径和会话引用。对于智能体窗格，还会记录对话ID和文件夹。若智能体[会报告如何恢复对话](../agents.md#programs-that-report-how-to-resume-them)，则记录它报告的命令，而不是ID。布局文件不包含草稿、终端输出、其他程序的启动参数或插件路径。恢复会话绝不会重新执行它的命令。
-- 如果服务或电脑重启了，使用Claude Code、Codex、带对话的OpenCode及受支持的ACP智能体的窗格会[继续原来的对话](../agents.md#continuing-after-a-restart)。每个智能体在你第一次显示其标签页时启动。其他会话无法恢复。
+- 如果服务或电脑重启了，运行[受支持智能体](../agents.md#continuing-after-a-restart)的窗格会继续原来的对话。每个智能体在你第一次显示其标签页时启动，或先询问你。其他会话无法恢复。
 
 桌面端将最近一次布局写入`$XDG_STATE_HOME/gladterm/last-window.json`，通常是`~/.local/state/gladterm/last-window.json`。更换服务后，会话编号可能会重复使用；GladTerm会先核对服务实例，再重新连接。

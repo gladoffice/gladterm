@@ -193,7 +193,7 @@ X11에서는 Fcitx5가 입력기가 비활성 상태일 때 이를 보고할 수
 
 같은 페이지의 **채팅 모드 사용 안 함**을 켜면 에이전트가 터미널에 머뭅니다. 열려 있던 채팅은 초안을 유지한 채 터미널로 돌아갑니다. 그 전에 보내는 중인 메시지를 에이전트가 받았다고 알릴 때까지 최대 15초를 기다리고, 입력기로 글자 조합을 마칠 때까지도 기다립니다. 그동안에는 새로 아무것도 보낼 수 없습니다. 알림이 오지 않거나 그보다 먼저 **F6**을 누르면 보낸 글은 초안으로 남습니다. 다시 보내기 전에 터미널을 확인하세요. **F6**과 채팅을 여는 명령은 채팅을 사용할 수 없다는 안내만 표시하며, 어떤 채팅도 대화를 읽지 않습니다. 다만 OpenCode 어댑터는 에이전트의 상태를 거기에서 얻으므로 세션을 계속 읽습니다. ACP 대화는 터미널이 없으므로 채팅에 남습니다. 계속하려면 설정을 다시 끄고 **F6**을 누르세요.
 
-[OpenCode](../agents.md#opencode-in-chat)는 버전 2가 필요합니다. Linux에서는 Antigravity(`agy`)에서도 작동합니다. 채팅에서는 각 응답이 완료되면 표시하며, 편집 사항은 변경 내용 비교 없이 표시합니다. [Antigravity의 터미널 연동](../agents.md#antigravity-in-its-terminal)을 참조하세요.
+[OpenCode](../agents.md#opencode-in-chat)는 버전 2가 필요합니다. Linux에서는 Antigravity(`agy`)에서도 작동합니다. 채팅에서는 각 응답이 완료되면 표시합니다. [Antigravity의 터미널 연동](../agents.md#antigravity-in-its-terminal)을 참조하세요.
 
 다른 인식된 ACP 프로그램에는 이러한 전환 스위치가 없습니다. GladTerm이 그 대화를 채팅에 표시할 수 없기 때문입니다. 같은 에이전트와 다른 대화를 시작하려면 해당 탭을 오른쪽 클릭하여 **새 ACP 대화**를 선택하거나 명령 팔레트에서 해당 동작을 찾으세요. 같은 폴더에서 새 탭에 열립니다. 프로그램은 원래 탭에서 계속 실행됩니다.
 
@@ -212,4 +212,4 @@ ACP 대화에는 동일한 메뉴와 명령 팔레트에 **연결 로그**가 �
 
 위로 스크롤하거나 탭을 전환하면 **새 메시지**가 처음 도착한 위치를 표시하고 **최신**에 개수가 나타납니다. 채팅에서 **Alt+Shift+Page Up** 또는 **Alt+Shift+Page Down**(macOS에서는 Alt 대신 Option)을 누르면 내가 보낸 이전 또는 다음 메시지로 이동합니다.
 
-채팅에서 전송이 활성화되었을 때 **Enter**로 보내고 **Shift+Enter**로 줄 바꿈합니다. Codex가 작업하는 동안에도 메시지를 보낼 수 있습니다. Codex가 그 메시지를 목록에 두고 있는 동안 채팅에는 **대기 중**으로 표시됩니다. Claude Code, Codex 및 Antigravity에서는 **Esc**를 두 번 누르면 [턴을 중지하고 **Shift+Tab**으로 모드를 바꿉니다](../agents.md#stop-a-turn-or-change-the-mode-in-chat). [에이전트 설정](../agents.md)과 [확장 기능](../extensions/README.md)을 참조하세요.
+채팅에서 전송이 활성화되었을 때 **Enter**로 보내고 **Shift+Enter**로 줄 바꿈합니다. Codex가 작업하는 동안에도 메시지를 보낼 수 있습니다. Codex가 그 메시지를 목록에 두고 있는 동안 채팅에는 **대기 중**으로 표시됩니다. Claude Code, Codex, OpenCode 및 Antigravity에서는 **Esc**를 두 번 누르면 [턴을 중지합니다](../agents.md#stop-a-turn-or-change-the-mode-in-chat). OpenCode를 제외하면 **Shift+Tab**으로 모드를 바꿉니다. [에이전트 설정](../agents.md)과 [확장 기능](../extensions/README.md)을 참조하세요.

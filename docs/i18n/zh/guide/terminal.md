@@ -193,7 +193,7 @@ GladTerm将图片保存在[截图文件夹](#save-a-screenshot)中。只有两�
 
 同一页面上的**停用对话模式**让智能体只留在终端中。已打开的对话会回到它的终端并保留草稿。在此之前，它会先等智能体报告已收到正在发送途中的消息，最多等15秒，并等你用输入法输入完文字。其间无法发送任何新内容。如果一直没有报告，或者你提前按了**F6**，已发送的文字会留作草稿。再次发送前，请先查看终端。**F6**和打开对话的命令只会提示对话已停用，任何对话视图都不再读取对话记录。OpenCode的适配器仍会读取它的会话，因为智能体的状态来自那里。通过ACP进行的对话没有终端，仍留在对话中。关闭该设置后再按**F6**即可继续。
 
-[OpenCode](../agents.md#opencode-in-chat)需要版本2。在Linux上，Antigravity（`agy`）也支持此功能。对话会在Antigravity的每条回复完成后显示该回复，并显示编辑操作但不显示差异。参见[在Antigravity自己的终端中使用](../agents.md#antigravity-in-its-terminal)。
+[OpenCode](../agents.md#opencode-in-chat)需要版本2。在Linux上，Antigravity（`agy`）也支持此功能。对话会在Antigravity的每条回复完成后显示该回复。参见[在Antigravity自己的终端中使用](../agents.md#antigravity-in-its-terminal)。
 
 其他已识别的ACP程序没有此切换控件，因为GladTerm无法在对话视图中显示其对话。要使用同一个智能体开启新对话，可以右键点击其标签页，选择**新建ACP对话**，也可以在命令面板中找到该操作。新对话会在同一文件夹的新标签页中打开。原程序继续在自己的标签页中运行。
 
@@ -212,4 +212,4 @@ GladTerm将图片保存在[截图文件夹](#save-a-screenshot)中。只有两�
 
 当你向上滚动或切换标签页时，**新消息**会标出首条新到达的消息，**最新消息**显示数量。在对话中，按**Alt+Shift+Page Up**或**Alt+Shift+Page Down**（macOS上用Option代替Alt）跳转到你的上一条或下一条消息。
 
-在对话中，如果启用了回车发送，按**回车**即可发送，按**Shift+Enter**换行。Codex工作时你也可以给它发消息。只要Codex仍将该消息列在队列中，对话就把它显示为**排队中**。对于Claude Code、Codex和Antigravity，[按两次**Esc**停止当前轮次，按**Shift+Tab**更改模式](../agents.md#stop-a-turn-or-change-the-mode-in-chat)。参见[智能体设置](../agents.md)及[扩展指南](../extensions/README.md)。
+在对话中，如果启用了回车发送，按**回车**即可发送，按**Shift+Enter**换行。Codex工作时你也可以给它发消息。只要Codex仍将该消息列在队列中，对话就把它显示为**排队中**。对于Claude Code、Codex、OpenCode和Antigravity，按两次**Esc**可[停止当前轮次](../agents.md#stop-a-turn-or-change-the-mode-in-chat)。除OpenCode外，按**Shift+Tab**可更改模式。参见[智能体设置](../agents.md)及[扩展指南](../extensions/README.md)。

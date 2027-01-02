@@ -20,6 +20,8 @@ pub enum Marker {
     Bullet,
     Quote,
     Task(bool),
+    /// A whole line such as `---`.
+    Rule,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -70,25 +72,30 @@ fn language(lang: &str) -> Option<&str> {
 }
 
 // A CommonMark fence opener. Inside a list item, `column` is the indentation
-// of the item's content, which its closing fence may share. `quote` counts the
-// block quotes around both.
+// of the item's content, which its closing fence may share. `item` tells that
+// the marker of the item is on the same line. `quote` counts the block quotes
+// around both.
 struct Fence<'a> {
     mark: char,
     len: usize,
     quote: usize,
     column: usize,
+    item: bool,
     info: &'a str,
 }
 
 impl<'a> Fence<'a> {
-    fn open(mut text: &'a str) -> Option<Self> {
+    /// `column` is that of the list item above, as `content_column` counts it.
+    fn open(mut text: &'a str, column: usize) -> Option<Self> {
         let mut quote = 0;
         while let Some(rest) = unquote(text) {
             text = rest;
             quote += 1;
         }
         let line = text.trim_start_matches(' ');
-        if text.len() - line.len() > 3 {
+        let indent = text.len() - line.len();
+        let column = if quote == 0 { column } else { 0 };
+        if indent > column + 3 {
             return None;
         }
         let item = list_item(line);
@@ -100,7 +107,8 @@ impl<'a> Fence<'a> {
             mark,
             len,
             quote,
-            column: item.map_or(0, |_| text.len() - body.len()),
+            column: item.map_or(column.min(indent), |_| text.len() - body.len()),
+            item: item.is_some(),
             info: info.trim(),
         })
     }
@@ -134,7 +142,7 @@ impl<'a> Fence<'a> {
 /// opened above it. The closing fence is one of them.
 pub(super) fn carried(body: &str, start: usize) -> usize {
     let mut open: Option<Fence> = None;
-    let (mut at, mut count) = (0, 0);
+    let (mut at, mut count, mut column) = (0, 0, 0);
     for raw in body.split_inclusive('\n') {
         let line = raw.lines().next().unwrap_or_default();
         let inside = open.as_ref().is_some_and(|f| f.inner(line).is_some());
@@ -143,7 +151,8 @@ pub(super) fn carried(body: &str, start: usize) -> usize {
         } else if at >= start {
             break;
         } else {
-            open = Fence::open(line);
+            open = Fence::open(line, column);
+            column = content_column(line, column);
         }
         at += raw.len();
         if at > start && (inside || open.is_some()) {
@@ -171,6 +180,22 @@ fn list_item(line: &str) -> Option<&str> {
     }?;
     let body = rest.trim_start_matches(' ');
     (1..=4).contains(&(rest.len() - body.len())).then_some(body)
+}
+
+/// Where the text of the last list item starts, or 0 outside of lists. Nested
+/// items and paragraphs can be indented by up to three more spaces. `column` is
+/// the result for the lines above.
+fn content_column(text: &str, column: usize) -> usize {
+    let line = text.trim_start_matches(' ');
+    let indent = text.len() - line.len();
+    if line.trim().is_empty() || indent > column + 3 {
+        return column;
+    }
+    match list_item(line) {
+        Some(body) => text.len() - body.len(),
+        None if indent == 0 => 0,
+        None => column,
+    }
 }
 
 #[derive(Default)]
@@ -238,12 +263,23 @@ impl Painter {
 
     fn prose(&mut self, doc: &Screen, range: Range<usize>, lines: &mut Vec<Line>) {
         let mut i = range.start;
+        let mut column = 0;
+        let mut paragraph = false;
         while i < range.end {
             let block = &doc.blocks[i];
             if block.style == "markdown"
                 || matches!(block.style.as_str(), "body" | "title" | "label")
             {
-                if let Some(fence) = Fence::open(&block.text) {
+                let above = column;
+                column = content_column(&block.text, above);
+                let under = std::mem::replace(
+                    &mut paragraph,
+                    column == 0
+                        && !block.text.trim().is_empty()
+                        && !block.text.starts_with(['#', '>', '|']),
+                );
+                if let Some(fence) = Fence::open(&block.text, above) {
+                    paragraph = false;
                     // Event cards retain their original fences for whole-card
                     // copy. Never pair a fence with a different message. Until
                     // a streamed fence closes, the rest of the message is code
@@ -264,7 +300,7 @@ impl Painter {
                     // A header would hide the quote or list marker before a
                     // nested fence.
                     if fence.quote == 0
-                        && fence.column == 0
+                        && !fence.item
                         && count > 0
                         && doc.blocks[end].links.is_empty()
                     {
@@ -295,7 +331,7 @@ impl Painter {
                     i = end + 1;
                     continue;
                 }
-                if let Some(line) = markdown::project(block) {
+                if let Some(line) = markdown::project(block, above, under) {
                     lines.resize_with(lines.len().max(i + 1), Line::default);
                     lines[i] = line;
                 }

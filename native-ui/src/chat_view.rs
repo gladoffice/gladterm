@@ -1479,8 +1479,13 @@ impl ChatView {
                         .self_stretch()
                         .items_stretch()
                         .child(div().w(px(3.)).bg(rgb(ui.accent))),
+                    Marker::Rule => slot
+                        .flex_1()
+                        .child(div().w_full().h(px(1.)).bg(rgb(ui.border))),
                 });
-                beside = Some(div().flex_1().min_w_0().flex().flex_wrap().items_center());
+                if marker != Marker::Rule {
+                    beside = Some(div().flex_1().min_w_0().flex().flex_wrap().items_center());
+                }
                 continue;
             }
             let code = matches!(style, "code" | "added" | "removed");

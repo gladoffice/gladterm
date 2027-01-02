@@ -91,6 +91,7 @@ impl Marker {
             Self::Quote => "▎ ",
             Self::Task(true) => "☑  ",
             Self::Task(false) => "☐  ",
+            Self::Rule => "---",
         });
         spans.push((start..text.len(), Ink::Marker(self)));
     }
@@ -116,7 +117,9 @@ fn destination(source: &str, range: Range<usize>, dest: &str) -> Option<Range<us
     Some(end - dest.len()..end)
 }
 
-pub(super) fn project(block: &Block) -> Option<Line> {
+/// `column` is where the text of the list item above starts, or 0. Dashes below
+/// a `paragraph` underline it and are no rule.
+pub(super) fn project(block: &Block, column: usize, paragraph: bool) -> Option<Line> {
     // Two spaces at the end are a line break. They show nothing by themselves.
     let source = block.text.trim_end();
     let content = source.trim_start_matches(' ');
@@ -130,8 +133,14 @@ pub(super) fn project(block: &Block) -> Option<Line> {
     {
         return None;
     }
+    // Keep list indentation in the displayed text and all selection offsets.
+    // Indented code and arbitrary terminal alignment must stay literal.
+    let indent = source.len() - content.len();
+    // A fence can follow in a quote inside an item, which stays literal.
+    let nested = column > 0 && indent <= column + 3 && !content.starts_with('>');
+    let skipped = if nested { indent } else { 0 };
     let parsed = Parser::new_ext(
-        source,
+        &source[skipped..],
         Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS,
     )
     .into_offset_iter();
@@ -140,19 +149,28 @@ pub(super) fn project(block: &Block) -> Option<Line> {
     if parsed.reference_definitions().iter().next().is_some() {
         return None;
     }
-    let mut parsed = parsed.peekable();
-    // Keep list indentation in the displayed text and all selection offsets.
-    // Indented code and arbitrary terminal alignment must stay literal.
-    let indent = &source[..source.len() - content.len()];
-    if !indent.is_empty() && !matches!(parsed.peek(), Some((Event::Start(Tag::List(_)), _))) {
-        return None;
+    let mut parsed = parsed
+        .map(|(event, range)| (event, range.start + skipped..range.end + skipped))
+        .peekable();
+    match parsed.peek() {
+        Some((Event::Start(Tag::List(_)), _)) => {}
+        _ if indent > 0 && !nested => return None,
+        Some((Event::Rule, _)) if paragraph && content.starts_with('-') => return None,
+        // The line under it can be selected and copied as it was written.
+        Some((Event::Rule, _)) => {
+            return Some(Line {
+                spans: vec![(0..block.text.len(), Ink::Marker(Marker::Rule))],
+                ..Line::default()
+            });
+        }
+        _ => {}
     }
     let mut style = if block.style == "markdown" {
         "body"
     } else {
         &block.style
     };
-    let mut text = indent.to_owned();
+    let mut text = source[..indent].to_owned();
     let mut pieces: Vec<(Range<usize>, usize)> = vec![];
     let mut spans = vec![];
     let mut inline = Inline::default();
@@ -472,7 +490,7 @@ fn mutate_reader_chat_tables_and_links() {
             .collect();
         let mut lines: Vec<_> = blocks
             .iter()
-            .map(|b| project(b).unwrap_or_default())
+            .map(|b| project(b, 0, false).unwrap_or_default())
             .collect();
         tables(&blocks, &mut lines);
         if text == seed {

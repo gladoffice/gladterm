@@ -121,39 +121,105 @@ fn destination(source: &str, range: Range<usize>, dest: &str) -> Option<Range<us
     Some(end - dest.len()..end)
 }
 
+/// The bytes of each run of asterisks that can be a delimiter.
+fn asterisks(source: &str) -> Vec<Range<usize>> {
+    let bytes = source.as_bytes();
+    let run = |at: usize| bytes[at..].iter().take_while(|b| **b == bytes[at]).count();
+    let mut runs = vec![];
+    let mut at = 0;
+    while at < bytes.len() {
+        match bytes[at] {
+            b'\\' => at += 2,
+            b'*' => {
+                runs.push(at..at + run(at));
+                at += run(at);
+            }
+            b'`' => {
+                // Code ends at a run of the same length.
+                let n = run(at);
+                let mut next = at + n;
+                while next < bytes.len() && (bytes[next] != b'`' || run(next) != n) {
+                    next += if bytes[next] == b'`' { run(next) } else { 1 };
+                }
+                at = if next < bytes.len() { next } else { at } + n;
+            }
+            _ => at += 1,
+        }
+    }
+    runs
+}
+
+/// Whether asterisks belong to a pattern of file names or a product, such as
+/// `src/**/*.ts`, `*.rs,*.py` or `2*3*4`. The standard can take them for italics.
+fn literal(source: &str, run: &Range<usize>) -> bool {
+    let before = source[..run.start].chars().next_back();
+    let mut rest = source[run.end..].chars();
+    let (after, next) = (rest.next(), rest.next());
+    let suffix = after == Some('.') && next.is_some_and(char::is_alphanumeric);
+    let ascii = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric());
+    before == Some('/') && (suffix || after == Some('/'))
+        || run.len() == 2 && after == Some('/') && next == Some('*')
+        || run.len() == 1
+            && (suffix && !before.is_some_and(char::is_alphanumeric)
+                || ascii(before) && ascii(after))
+}
+
+/// The source as the parser should read it, with all offsets as they were. The
+/// asterisks of `literal` are no marks.
+///
 /// Markdown needs a space or punctuation beside the asterisks in `**注意：**中文`,
-/// which Chinese and Japanese text does not have. For the parser only, replace
-/// such a letter by punctuation of the same length. All offsets stay the same.
-fn spaced(source: &str) -> Cow<'_, str> {
+/// which Chinese and Japanese text does not have. Replace such a letter by
+/// punctuation, but only in a line in which every mark is part of a clear pair.
+/// Anything else follows the standard.
+fn marks(source: &str) -> Cow<'_, str> {
     // The parser can return a changed copy of a text with these escapes.
-    if source.is_ascii() || !source.contains('*') || source.contains("\\|") || source.contains('&')
-    {
+    if !source.contains('*') || source.contains("\\|") || source.contains('&') {
         return source.into();
     }
     let mut text = Cow::from(source);
-    for (at, letter) in source.char_indices() {
-        let end = at + letter.len_utf8();
-        if end - at != '。'.len_utf8() || !is_cjk(letter) || !letter.is_alphanumeric() {
-            continue;
+    let mut runs = asterisks(source);
+    runs.retain(|run| {
+        let literal = literal(source, run);
+        if literal {
+            let plain = "x".repeat(run.len());
+            text.to_mut().replace_range(run.clone(), &plain);
         }
-        let (before, after) = (&source[..at], &source[end..]);
-        let left = before.trim_end_matches('*');
-        let right = after.trim_start_matches('*');
-        // What is on the other side of the asterisks that touch the letter.
-        let mut others = [
-            (left.len() < before.len()).then(|| left.chars().next_back()),
-            (right.len() < after.len()).then(|| right.chars().next()),
-        ]
-        .into_iter()
-        .flatten()
-        .peekable();
-        let punctuation =
-            |c: Option<char>| c.is_some_and(|c| !c.is_alphanumeric() && !c.is_whitespace());
-        if others.peek().is_some() && others.all(punctuation) {
-            text.to_mut().replace_range(at..end, "。");
+        !literal
+    });
+    if source.is_ascii() || !runs.len().is_multiple_of(2) || runs.iter().any(|run| run.len() != 2) {
+        return text;
+    }
+    let letter = |c: char| c.len_utf8() == '。'.len_utf8() && is_cjk(c) && c.is_alphanumeric();
+    let open = |c: char| "“‘\"'`（(《〈「『【[".contains(c);
+    let close = |c: char| "”’\"'`）)》〉」』】]：:，,。.！!？?；;、…%".contains(c);
+    let mut spaced = text.clone();
+    for pair in runs.as_chunks::<2>().0 {
+        let inner = &source[pair[0].end..pair[1].start];
+        let (Some(first), Some(last)) = (inner.chars().next(), inner.chars().next_back()) else {
+            return text;
+        };
+        if first.is_whitespace() || last.is_whitespace() || inner.contains('|') {
+            return text;
+        }
+        let before = source[..pair[0].start].char_indices().next_back();
+        let after = source[pair[1].end..].char_indices().next();
+        let after = after.map(|(_, c)| (pair[1].end, c));
+        for (inside, known, outside) in [(first, open(first), before), (last, close(last), after)] {
+            let Some((at, outside)) = outside else {
+                continue;
+            };
+            if inside.is_alphanumeric() || !outside.is_alphanumeric() {
+                continue;
+            }
+            if !known || !letter(outside) {
+                return text;
+            }
+            spaced
+                .to_mut()
+                .replace_range(at..at + outside.len_utf8(), "。");
         }
     }
-    text
+    spaced
 }
 
 /// `column` is where the text of the list item above starts, or 0. Dashes below
@@ -179,7 +245,7 @@ pub(super) fn project(block: &Block, column: usize, paragraph: bool) -> Option<L
     // A fence can follow in a quote inside an item, which stays literal.
     let nested = column > 0 && indent <= column + 3 && !content.starts_with('>');
     let skipped = if nested { indent } else { 0 };
-    let marked = spaced(source);
+    let marked = marks(source);
     let parsed = Parser::new_ext(
         &marked[skipped..],
         Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS,
@@ -350,7 +416,7 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
         .join("\n");
     let marked = blocks
         .iter()
-        .map(|b| spaced(&b.text))
+        .map(|b| marks(&b.text))
         .collect::<Vec<_>>()
         .join("\n");
     let mut starts = vec![0];

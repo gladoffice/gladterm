@@ -12,6 +12,7 @@ use crate::{
 };
 use gpui::{App, Context, Div, div, img, prelude::*, px, rgb};
 use location::Location;
+use std::path::PathBuf;
 
 impl Frame {
     pub(super) fn uri(&self, (row, col): Cell) -> Option<&str> {
@@ -128,7 +129,7 @@ impl Client {
 
     pub(super) fn open_terminal_location(&mut self, location: Location, cx: &mut Context<Self>) {
         if self.route.host().is_none() {
-            return self.open_local_location(location, false, cx);
+            return self.open_local_location(location, false, None, cx);
         }
         // Never look for it on this computer.
         if let Some(name) = location.path.to_str() {
@@ -140,11 +141,13 @@ impl Client {
         }
     }
 
+    /// `folder` is where the text with the path was written, if that is known.
     pub(crate) fn open_chat_path(
         &mut self,
-        path: std::path::PathBuf,
+        path: PathBuf,
         line: usize,
         column: usize,
+        folder: Option<PathBuf>,
         cx: &mut Context<Self>,
     ) {
         let location = Location {
@@ -153,17 +156,20 @@ impl Client {
             column,
             address: None,
         };
-        self.open_local_location(location, true, cx);
+        self.open_local_location(location, true, folder, cx);
     }
 
-    fn open_local_location(&mut self, location: Location, chat: bool, cx: &mut Context<Self>) {
+    fn open_local_location(
+        &mut self,
+        location: Location,
+        chat: bool,
+        folder: Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
         let rx = match self.view.working_directory() {
             Ok(rx) => rx,
             Err(error) => return self.status(error, cx),
         };
-        // The conversation can have moved on without its program.
-        let live = self.chat.as_ref().and_then(|c| c.live.as_ref());
-        let moved = live.and_then(|l| l.directory.clone()).filter(|_| chat);
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_spawn(async move {
@@ -171,7 +177,7 @@ impl Client {
                     // the one of the live foreground process instead.
                     let reply = rx.recv().await.ok().and_then(Result::ok);
                     let cwd = reply.and_then(|r| r.working_directory);
-                    let cwd = moved.map(std::path::PathBuf::from).or(cwd).ok_or_else(|| {
+                    let cwd = folder.or(cwd).ok_or_else(|| {
                         tr("Cannot read the working folder. Choose a running local terminal.")
                             .to_owned()
                     })?;

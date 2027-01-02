@@ -752,6 +752,11 @@ impl EventLog {
                 self.status = quiet.unwrap_or(self.status);
             }
             Wire::Note(text) => self.event_line(&text),
+            Wire::Moved { from, to } => {
+                let line = format!("{}{}", notice::ID, self.first_entry + self.entries.len());
+                live.moves.extend(from.map(|from| (line, from)));
+                self.event_line(&format!("Moved to {to}"));
+            }
             Wire::Compacted => self.event_line(tr("Context compacted")),
             Wire::Interrupted => self.status_line(tr("Interrupted")),
             // The observer leaves out repetitions, and the last one says why.

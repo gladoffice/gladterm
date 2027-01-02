@@ -54,6 +54,12 @@ pub enum Event {
     Tool(Tool),
     /// The result of a background task arrived.
     Note(String),
+    /// The conversation went on in another folder. What is above this was
+    /// written in `from`.
+    Moved {
+        from: Option<String>,
+        to: String,
+    },
     Compacted,
     /// An earlier turn ended this way.
     Interrupted,

@@ -26,7 +26,7 @@ use tokio::{
     io::AsyncReadExt,
     sync::{mpsc, oneshot},
     task::JoinHandle,
-    time::{Instant, sleep, sleep_until, timeout},
+    time::{Instant, sleep, sleep_until, timeout, timeout_at},
 };
 
 /// Chat shows this many messages of a conversation that was there before.
@@ -1072,8 +1072,10 @@ impl Observer {
                 if shown.readonly {
                     return rejected(CHILD);
                 }
-                if self.differs(&shown.session, &service, agent).await {
-                    return rejected(OTHER);
+                match self.differs(&shown.session, &service, agent, until).await {
+                    Some(false) => {}
+                    Some(true) => return rejected(OTHER),
+                    None => return Ok(Reply::Busy(BUSY.into())),
                 }
                 // This also starts a turn if none runs, and never steers one.
                 let body = json!({"text": text, "delivery": "queue"});
@@ -1164,21 +1166,29 @@ impl Observer {
     }
 
     /// Whether the TUI has an agent or a model selected that a message from here
-    /// would not use. What is unknown does not hold it back.
-    async fn differs(&self, session: &str, service: &Service, agent: Option<String>) -> bool {
+    /// would not use. None if the service does not say what it would use. What
+    /// the TUI does not tell holds nothing back.
+    async fn differs(
+        &self,
+        session: &str,
+        service: &Service,
+        agent: Option<String>,
+        until: Instant,
+    ) -> Option<bool> {
         if agent.is_none() && self.picked.is_none() {
-            return false;
+            return Some(false);
         }
         let path = format!("/api/session/{session}");
-        let info = timeout(LEAST, service.get::<Data<Session>>(&path)).await;
-        let Ok(Ok(Data { data: info })) = info else {
-            return false;
-        };
+        // The message itself needs the rest of the time.
+        let info = timeout_at(until - LEAST, service.get::<Data<Session>>(&path)).await;
+        let Data { data: info } = info.ok()?.ok()?;
         // The TUI writes the name with capitals.
         let agents = agent.zip(info.agent);
         let models = self.picked.as_ref().zip(info.model.as_ref());
-        agents.is_some_and(|(shown, used)| shown.to_lowercase() != used.to_lowercase())
-            || models.is_some_and(|(shown, used)| shown != used)
+        Some(
+            agents.is_some_and(|(shown, used)| shown.to_lowercase() != used.to_lowercase())
+                || models.is_some_and(|(shown, used)| shown != used),
+        )
     }
 
     /// The view that a command was meant for, if the TUI still shows it.
@@ -1351,9 +1361,11 @@ impl View {
                 records.push(Event::Note(text::model(&model)));
             }
             "location-switched" => {
-                let folder = message.location.map(|l| l.directory).unwrap_or_default();
-                let line = format!("Moved to {folder}");
-                records.push(Event::Note(text::shown(&line)));
+                let from = message.previous["location"]["directory"].as_str();
+                records.push(Event::Moved {
+                    from: from.map(str::to_owned),
+                    to: message.location.map(|l| l.directory).unwrap_or_default(),
+                });
             }
             "compaction" if message.status.as_deref() == Some("completed") => {
                 records.push(Event::Compacted);
@@ -1720,10 +1732,12 @@ mod tests {
     #[test]
     fn a_conversation_that_moved_has_a_line() {
         let moved = json!({"id": "a", "type": "location-switched",
-            "location": {"directory": "/work/src"}, "previous": {"subpath": ""}});
+            "location": {"directory": "/work/src"},
+            "previous": {"location": {"directory": "/work"}, "subpath": ""}});
         let page = Page::deserialize(json!({"cursor": {}, "data": [moved]})).unwrap();
         let records = history(&mut view("ses_a"), page, None);
-        assert_eq!(records, [Event::Note("Moved to /work/src".into())]);
+        let (from, to) = (Some("/work".into()), "/work/src".into());
+        assert_eq!(records, [Event::Moved { from, to }]);
     }
 
     #[tokio::test]
@@ -2013,6 +2027,31 @@ mod tests {
                 _ => panic!("{agent:?} {model}"),
             }
         }
+    }
+
+    #[tokio::test]
+    async fn a_message_waits_if_the_service_does_not_say_which_agent_it_would_use() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("events.jsonl");
+        std::fs::File::create(&path).unwrap();
+        let mut log = log(&path);
+        let mut observer = observer(dir.path(), "ses_a");
+        let (service, server) = silent().await;
+        observer.service = Some(service);
+        observer.view = Some(view("ses_a"));
+        let command = Command::Send {
+            view: 1,
+            text: "hello".into(),
+            agent: Some("Plan".into()),
+        };
+        let until = Instant::now() + SETTLE;
+        let claim = Claim::default();
+        let reply = observer.command(command, until, &claim, &mut log);
+        assert!(matches!(reply.await.unwrap(), Reply::Busy(text) if text == BUSY));
+        // Only the question went out, and not the message.
+        server.accept().await.unwrap();
+        let more = timeout(Duration::from_millis(50), server.accept()).await;
+        assert!(more.is_err());
     }
 
     /// A service that takes a request and never answers.

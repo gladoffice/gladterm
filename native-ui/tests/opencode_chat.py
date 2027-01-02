@@ -312,8 +312,20 @@ def exercise(api, sid, project, provider, log):
     copy_last_code(f"reply {len(provider.prompts)}")
     screen().save(ROOT / "native-ui/target/chat-opencode-tui.png")
 
+    def documents():
+        command = [CLI[0], "editor", "list"]
+        return sp.run(command, capture_output=True, text=True, check=False).stdout
+
     # A conversation can move on, but its program stays where it started. A link
-    # opens from the folder of the conversation.
+    # opens from the folder where the conversation was at that time.
+    def link():
+        done = len(rows("finished"))
+        x("type", "link")
+        x("key", "Return")
+        wait("link", lambda: len(rows("finished")) == done + 1)
+        wait_ready()
+
+    link()
     x("key", "F6")
     wait("Terminal", terminal_active)
     x("type", "/cd src")
@@ -326,19 +338,14 @@ def exercise(api, sid, project, provider, log):
     x("key", "F6")
     wait("Chat", chat_active)
     wait_ready()
-    x("type", "link")
-    x("key", "Return")
-    wait("link", lambda: "See inner" in raw())
-    wait_ready()
+    link()
     at_rest()
-    send_button = (830, 785)
-    color = screen().getpixel(send_button)
-    x("mousemove", 139, 525, "click", 1)
-    try:
-        # The editor beside Chat takes the place of the button.
-        wait("editor", lambda: screen().getpixel(send_button) != color)
-    finally:
-        screen().save(ROOT / "native-ui/target/chat-opencode-moved.png")
+    screen().save(ROOT / "native-ui/target/chat-opencode-moved.png")
+    for place, name in [((139, 436), "inner.rs"), ((815, 647), "src/inner.rs")]:
+        x("mousemove", *place, "click", 1)
+        wait(name, lambda name=name: f"example/{name}" in documents())
+        at_rest()
+        screen().save(ROOT / "native-ui/target/chat-opencode-link.png")
 
 
 def main():
@@ -349,7 +356,8 @@ def main():
     home = Path.home()
     project = home / "example"
     (project / "src").mkdir(parents=True)
-    (project / "src/inner.rs").write_text("fn inner() {}\n")
+    for name in ("inner.rs", "src/inner.rs"):
+        (project / name).write_text("fn inner() {}\n")
     control = home / f"gladterm-{os.getuid()}/control"
     os.environ.update(
         SHELL="/bin/bash",

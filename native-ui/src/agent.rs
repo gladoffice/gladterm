@@ -266,6 +266,8 @@ pub struct Live {
     pub ready: bool,
     /// The conversation of a subagent takes no message.
     pub readonly: bool,
+    /// Where the conversation works, if its program says so.
+    pub directory: Option<String>,
     pub queue: Vec<String>,
 }
 
@@ -3007,6 +3009,7 @@ mod tests {
                     view,
                     session,
                     readonly: false,
+                    directory: None,
                 },
                 Ready,
             ] {

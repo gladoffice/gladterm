@@ -115,7 +115,7 @@ impl Client {
         }
         let live = chat.live.as_ref()?;
         let metrics = live.metrics.as_deref();
-        let folder = chat.directory.as_deref().map(|dir| {
+        let folder = chat.folder().map(|dir| {
             std::path::Path::new(dir)
                 .file_name()
                 .and_then(|s| s.to_str())
@@ -321,8 +321,8 @@ impl Client {
         {
             info.extend(metrics.details(self.frame.exit.is_none() && live.issue.is_none()));
         }
-        if let Some(directory) = &chat.directory {
-            info.push(("Working directory", directory.clone()));
+        if let Some(directory) = chat.folder() {
+            info.push(("Working directory", directory.into()));
         }
         let ui = Theme::get(cx).ui();
         let panel = div()

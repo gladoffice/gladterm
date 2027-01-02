@@ -483,7 +483,7 @@ Chat and the TUI of OpenCode 2 show the same conversation. Click **OpenCode** in
 
 OpenCode starts once its service answers. If that takes longer than 30 seconds, it starts without Chat. If a conversation cannot be read, Chat tries again for about three minutes, with growing pauses. Press **F5** to start over. If OpenCode is not version 2, Chat says so in one line and Terminal keeps working. OpenCode calls its interfaces experimental, so a new version can have the same effect.
 
-**What gets saved.** The private `events.jsonl` (0600) of the session holds your messages, the replies and one line for each call, such as a command or a path. It omits reasoning, tool results and the contents of permission requests. It disappears with the session. OpenCode manages its own history.
+**What gets saved.** The private `events.jsonl` (0600) of the session holds the folder of the conversation, your messages, the replies and one line for each call, such as a command or a path. It omits reasoning, tool results and the contents of permission requests. It disappears with the session. OpenCode manages its own history.
 
 ## Long conversations and search
 

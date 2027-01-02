@@ -108,6 +108,8 @@ class Provider(opencode_acp.Provider):
                     }
                     self.chunk({"tool_calls": [call]})
                 reason = "tool_calls"
+            elif text == "link":
+                self.chunk({"content": "See [inner](inner.rs) here."})
             else:
                 n = len(self.server.prompts)
                 self.chunk({"content": f"```text\nreply {n}\n```"})
@@ -307,6 +309,31 @@ def exercise(api, sid, project, provider, log):
     copy_last_code(f"reply {len(provider.prompts)}")
     screen().save(ROOT / "native-ui/target/chat-opencode-tui.png")
 
+    # A conversation can move on, but its program stays where it started. A link
+    # opens from the folder of the conversation.
+    x("key", "F6")
+    wait("Terminal", terminal_active)
+    x("type", "/cd src")
+    wait("folder", lambda: "/cd src" in raw())
+    x("sleep", 1, "key", "Return", "sleep", 1, "key", "Return")
+    wait("moved", lambda: "Moved to" in raw())
+    x("key", "F6")
+    wait("Chat", chat_active)
+    wait_ready()
+    x("type", "link")
+    x("key", "Return")
+    wait("link", lambda: "See inner" in raw())
+    wait_ready()
+    at_rest()
+    send_button = (830, 785)
+    color = screen().getpixel(send_button)
+    x("mousemove", 139, 525, "click", 1)
+    try:
+        # The editor beside Chat takes the place of the button.
+        wait("editor", lambda: screen().getpixel(send_button) != color)
+    finally:
+        screen().save(ROOT / "native-ui/target/chat-opencode-moved.png")
+
 
 def main():
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
@@ -315,7 +342,8 @@ def main():
         raise RuntimeError("Install OpenCode 2 and add opencode to PATH.")
     home = Path.home()
     project = home / "example"
-    project.mkdir()
+    (project / "src").mkdir(parents=True)
+    (project / "src/inner.rs").write_text("fn inner() {}\n")
     control = home / f"gladterm-{os.getuid()}/control"
     os.environ.update(
         SHELL="/bin/bash",

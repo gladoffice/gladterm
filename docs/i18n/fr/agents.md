@@ -483,7 +483,7 @@ Le chat et l’interface textuelle d’OpenCode 2 affichent la même conversatio
 
 OpenCode démarre dès que son service répond. Si cela prend plus de 30 secondes, il démarre sans le chat. Si une conversation ne peut pas être lue, le chat réessaie pendant environ trois minutes en espaçant de plus en plus les tentatives. Appuyez sur **F5** pour recommencer. Si OpenCode n’est pas en version 2, le chat le signale sur une ligne et le terminal continue de fonctionner. OpenCode qualifie ses interfaces d’expérimentales ; une nouvelle version peut donc avoir le même effet.
 
-**Ce qui est enregistré.** Le fichier privé `events.jsonl` (0600) de la session contient vos messages, les réponses et une ligne par appel, par exemple une commande ou un chemin. Il omet le raisonnement, les résultats des outils et le contenu des demandes de permission. Il disparaît avec la session. OpenCode gère son propre historique.
+**Ce qui est enregistré.** Le fichier privé `events.jsonl` (0600) de la session contient le dossier de la conversation, vos messages, les réponses et une ligne par appel, par exemple une commande ou un chemin. Il omet le raisonnement, les résultats des outils et le contenu des demandes de permission. Il disparaît avec la session. OpenCode gère son propre historique.
 
 ## Longues conversations et recherche
 

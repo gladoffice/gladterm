@@ -989,6 +989,12 @@ impl Chat {
         }
     }
 
+    /// The folder of the conversation, or else the one where its program started.
+    pub fn folder(&self) -> Option<&str> {
+        let moved = self.live.as_ref().and_then(|l| l.directory.as_deref());
+        moved.or(self.directory.as_deref())
+    }
+
     /// The log settles a request only when its whole tool batch ends, long after
     /// the answer. Claude replaces its prompt with the dialog, so an empty live
     /// prompt shows that nothing is waiting for the user. A screen from before the

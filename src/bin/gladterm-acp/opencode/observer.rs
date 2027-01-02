@@ -87,6 +87,7 @@ const EVENTS: &[&str] = &[
     "session.revert.staged",
     "session.revert.cleared",
     "session.revert.committed",
+    "session.moved",
     "session.created",
     "permission.asked",
     "permission.replied",
@@ -109,6 +110,12 @@ struct Session {
     #[serde(default)]
     cost: f64,
     revert: Option<Revert>,
+    location: Option<Location>,
+}
+
+#[derive(Deserialize)]
+struct Location {
+    directory: String,
 }
 
 #[derive(Deserialize)]
@@ -161,6 +168,7 @@ struct Message {
     /// The agent or the model before a switch.
     #[serde(default)]
     previous: Value,
+    location: Option<Location>,
     outcome: Option<String>,
     status: Option<String>,
     command: Option<String>,
@@ -251,6 +259,7 @@ struct View {
     /// The TUI can show a conversation that starts with its first message.
     exists: bool,
     readonly: bool,
+    directory: Option<String>,
     running: bool,
     status: Status,
     /// Messages that Chat has in full. Late events about them say nothing new.
@@ -557,6 +566,7 @@ impl Observer {
             view: self.views,
             session: None,
             readonly: false,
+            directory: None,
         })?;
         log.append(Event::Ready)
     }
@@ -637,6 +647,7 @@ impl Observer {
             // Its first message has to be typed.
             session: view.exists.then_some(session),
             readonly: view.readonly,
+            directory: view.directory.clone(),
         })?;
         for record in loaded.records {
             log.append(record)?;
@@ -703,6 +714,7 @@ impl Observer {
         };
         view.exists = true;
         view.readonly = info.parent.is_some();
+        view.directory = info.location.map(|location| location.directory);
         view.status.cost = cost(info.cost);
         let messages = format!("{path}/message?order=desc&limit={HISTORY}");
         let mut page: Page = service.get(&messages).await?;
@@ -854,8 +866,12 @@ impl Observer {
                 return Ok(());
             }
             _ if from != shown => return Ok(()),
-            // Undo and redo change what the TUI shows of the past.
-            "session.revert.staged" | "session.revert.cleared" | "session.revert.committed" => {
+            // Undo and redo change what the TUI shows of the past, and `/cd`
+            // the folder of the conversation.
+            "session.revert.staged"
+            | "session.revert.cleared"
+            | "session.revert.committed"
+            | "session.moved" => {
                 return self.load(log).await;
             }
             _ => {}
@@ -899,6 +915,7 @@ impl Observer {
                         view: view.number,
                         session: shown,
                         text,
+                        directory: view.directory.clone(),
                     })?,
                     Item::Task(name) if !name.is_empty() => log.append(Event::Note(name))?,
                     _ => {}
@@ -1333,6 +1350,11 @@ impl View {
                 let model = message.model.map(|model| model.id).unwrap_or_default();
                 records.push(Event::Note(text::model(&model)));
             }
+            "location-switched" => {
+                let folder = message.location.map(|l| l.directory).unwrap_or_default();
+                let line = format!("Moved to {folder}");
+                records.push(Event::Note(text::shown(&line)));
+            }
             "compaction" if message.status.as_deref() == Some("completed") => {
                 records.push(Event::Compacted);
             }
@@ -1693,6 +1715,15 @@ mod tests {
         let page = Page::deserialize(json!({"cursor": {}, "data": page})).unwrap();
         let records = history(&mut view("ses_a"), page, None);
         assert_eq!(records, lines.map(|line| Event::Note(line.into())));
+    }
+
+    #[test]
+    fn a_conversation_that_moved_has_a_line() {
+        let moved = json!({"id": "a", "type": "location-switched",
+            "location": {"directory": "/work/src"}, "previous": {"subpath": ""}});
+        let page = Page::deserialize(json!({"cursor": {}, "data": [moved]})).unwrap();
+        let records = history(&mut view("ses_a"), page, None);
+        assert_eq!(records, [Event::Note("Moved to /work/src".into())]);
     }
 
     #[tokio::test]
@@ -2155,6 +2186,7 @@ mod tests {
             view,
             session: Some("ses_a".into()),
             readonly: false,
+            directory: None,
         };
         log.append(view(1)).unwrap();
         for n in 0..8 {

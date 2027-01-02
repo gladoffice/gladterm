@@ -161,13 +161,17 @@ impl Client {
             Ok(rx) => rx,
             Err(error) => return self.status(error, cx),
         };
+        // The conversation can have moved on without its program.
+        let live = self.chat.as_ref().and_then(|c| c.live.as_ref());
+        let moved = live.and_then(|l| l.directory.clone()).filter(|_| chat);
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_spawn(async move {
                     // A terminal escape sequence can name any directory. This is
                     // the one of the live foreground process instead.
                     let reply = rx.recv().await.ok().and_then(Result::ok);
-                    let cwd = reply.and_then(|r| r.working_directory).ok_or_else(|| {
+                    let cwd = reply.and_then(|r| r.working_directory);
+                    let cwd = moved.map(std::path::PathBuf::from).or(cwd).ok_or_else(|| {
                         tr("Cannot read the working folder. Choose a running local terminal.")
                             .to_owned()
                     })?;

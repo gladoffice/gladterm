@@ -18,6 +18,10 @@ pub enum Event {
         /// A subagent, or another conversation that takes no message.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         readonly: bool,
+        /// Where the conversation works. The program itself stays where it
+        /// started.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        directory: Option<String>,
     },
     /// The conversation started before the messages that follow.
     Earlier,
@@ -28,6 +32,8 @@ pub enum Event {
         view: usize,
         session: String,
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        directory: Option<String>,
     },
     /// Messages that wait for the end of the turn.
     Queue(Vec<String>),

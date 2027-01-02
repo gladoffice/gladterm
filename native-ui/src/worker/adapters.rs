@@ -693,10 +693,12 @@ impl EventLog {
                 view,
                 session,
                 readonly,
+                directory,
             } => {
                 self.conversation.view = view;
                 *live = Live {
                     readonly,
+                    directory,
                     ..Live::default()
                 };
                 // Numbers of prompts and entries go on, so nothing that this
@@ -712,8 +714,10 @@ impl EventLog {
                 view,
                 session,
                 text,
+                directory,
             } => {
                 self.conversation.view = view;
+                live.directory = directory;
                 live.ready = true;
                 live.running = true;
                 live.issue = None;

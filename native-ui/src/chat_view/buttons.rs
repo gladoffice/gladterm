@@ -41,7 +41,8 @@ pub(super) struct Cursor {
     pub control: Option<Control>,
 }
 
-pub(super) type KeptCursor = Option<(Place, Option<Control>)>;
+/// Where the cursor is, and the messages before it.
+pub(super) type KeptCursor = Option<(Place, Option<Control>, Vec<String>)>;
 
 /// Rows get their real height when they are drawn, so scrolling to one can take
 /// a few frames.
@@ -301,14 +302,14 @@ impl ChatView {
                     None => *shown.start(),
                 }
             });
-        Some(self.message(index))
+        self.message(index)
     }
 
-    fn message(&self, index: usize) -> Cursor {
-        Cursor {
-            row: self.layout.span(index).start,
+    fn message(&self, index: usize) -> Option<Cursor> {
+        Some(Cursor {
+            row: self.layout.span(index)?.start,
             control: None,
-        }
+        })
     }
 
     /// Mark the message that the keys start from.
@@ -365,7 +366,7 @@ impl ChatView {
     fn leave_button(&mut self) -> bool {
         let at = self.cursor.filter(|c| c.control.is_some());
         if let Some(index) = at.and_then(|c| self.layout.section(c.row)) {
-            self.cursor = Some(self.message(index));
+            self.cursor = self.message(index);
         }
         at.is_some()
     }
@@ -378,8 +379,8 @@ impl ChatView {
         let Some(at) = at.or_else(|| self.here()) else {
             return;
         };
-        if let Some(index) = self.layout.section(at.row) {
-            let rows = self.layout.span(index);
+        let index = self.layout.section(at.row);
+        if let Some(rows) = index.and_then(|index| self.layout.span(index)) {
             let all: Vec<_> = rows
                 .flat_map(|row| self.controls(row).into_iter().map(move |c| (row, c)))
                 .collect();
@@ -397,7 +398,7 @@ impl ChatView {
             (_, true) => at.saturating_sub(1),
             (_, false) => (at + 1).min(self.layout.sections.len() - 1),
         };
-        self.cursor = Some(self.message(index));
+        self.cursor = self.message(index);
         self.followed = false;
     }
 
@@ -405,20 +406,21 @@ impl ChatView {
     pub(super) fn kept_cursor(&self) -> KeptCursor {
         let cursor = self.cursor?;
         let place = self.layout.place(&self.blocks, cursor.row)?;
-        Some((place, cursor.control))
+        let before = &self.layout.sections[..self.layout.index(&place)?];
+        let before = before.iter().map(|s| s.id.clone()).collect();
+        Some((place, cursor.control, before))
     }
 
-    /// Return to the button, or to its message if the button is gone.
+    /// Return to the button, or to its message if the button is gone. Without
+    /// that message, go to the one before it.
     pub(super) fn restore_cursor(&mut self, kept: KeptCursor) {
-        self.cursor = kept.and_then(|(place, control)| {
+        self.cursor = kept.and_then(|(place, control, before)| {
             let row = self.layout.follow(&self.blocks, &place);
             let row = row.filter(|&row| control.is_none_or(|c| self.controls(row).contains(&c)));
             if let Some(row) = row {
                 return Some(Cursor { row, control });
             }
-            // Only the oldest messages go away.
-            let index = self.layout.index(&place).unwrap_or(0);
-            (index < self.layout.sections.len()).then(|| self.message(index))
+            self.message(self.layout.nearest(&place, &before))
         });
     }
 
@@ -554,7 +556,9 @@ impl Client {
             }
             return;
         };
-        let cursor = reader.message(index);
+        let Some(cursor) = reader.message(index) else {
+            return;
+        };
         reader.cursor = Some(cursor);
         reader.followed = false;
         reader.rows.scroll_to(gpui::ListOffset {
@@ -908,7 +912,7 @@ mod tests {
         let layout = Layout::default().project(&[], &blocks, sections, lines);
         let jump = |from, back| {
             let target = layout.user_message(from, back)?;
-            let row = layout.span(target).start;
+            let row = layout.span(target)?.start;
             Some(layout.visible(&blocks, row + 1)?.text.as_str())
         };
         assert_eq!(jump(4, true), Some("Show me"));
@@ -916,5 +920,22 @@ mod tests {
         assert_eq!(jump(0, true), None);
         assert_eq!(jump(0, false), Some("Show me"));
         assert_eq!(jump(3, false), None);
+
+        // The message with the keyboard can go away.
+        let place = layout.place(&blocks, layout.span(3).unwrap().start);
+        let place = place.unwrap();
+        let before: Vec<_> = (layout.sections[..3].iter())
+            .map(|s| s.id.clone())
+            .collect();
+        let left = |gone: &[usize]| {
+            let mut next = layout.clone();
+            let mut i = 0;
+            next.sections.retain(|_| (!gone.contains(&i), i += 1).0);
+            next.sections[next.nearest(&place, &before)].id.clone()
+        };
+        assert_eq!(left(&[0]), "user-1");
+        assert_eq!(left(&[3]), "notice-2");
+        assert_eq!(left(&[2, 3, 4]), "message-1");
+        assert_eq!(left(&[0, 1, 2, 3]), "message-4");
     }
 }

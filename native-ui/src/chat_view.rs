@@ -532,10 +532,27 @@ enum EditorMode {
 #[derive(Default)]
 struct Unread {
     count: usize,
+    /// How many of them Chat took out of the last document.
+    gone: usize,
     first: Option<usize>,
 }
 
 impl Unread {
+    fn shown(&self) -> usize {
+        self.count.saturating_sub(self.gone)
+    }
+
+    /// A message of the document that comes next does not show.
+    fn lose(&mut self, section: usize) {
+        match &mut self.first {
+            Some(first) if section < *first => *first -= 1,
+            _ => self.gone += 1,
+        }
+        if self.shown() == 0 {
+            self.first = None;
+        }
+    }
+
     fn update(&mut self, old: &Conversation, new: &Conversation, away: bool, sections: &[Section]) {
         if new.left(old.session) || new.messages < old.messages {
             self.count = 0;
@@ -546,6 +563,7 @@ impl Unread {
                 self.count = 0;
             }
         }
+        self.gone = 0;
         self.first = self.count.checked_sub(1).and_then(|n| {
             sections
                 .iter()
@@ -632,6 +650,24 @@ fn unread_sections(sections: &[Section], last: Option<&str>, idle: bool) -> Rang
         known.map_or(end.saturating_sub(1), |at| at + 1)
     });
     start.min(end)..end
+}
+
+fn is_user(section: &Section) -> bool {
+    section.id.starts_with("user-")
+}
+
+/// The section that was read last. If the user went back to before it, that is
+/// the last one that is still there. Messages of the user have other numbers.
+fn last_read<'a>(sections: &'a [Section], last: &'a str) -> Option<&'a str> {
+    let number = |id: &str| id.rsplit('-').next()?.parse::<usize>().ok();
+    let mut others = sections.iter().filter(|s| !is_user(s));
+    let taken_back = !sections.is_empty()
+        && (others.clone()).all(|s| number(&s.id).is_some_and(|n| Some(n) < number(last)));
+    if taken_back {
+        others.next_back().map(|s| &*s.id)
+    } else {
+        Some(last)
+    }
 }
 
 impl ChatView {
@@ -847,12 +883,17 @@ impl ChatView {
         self.unread.update(old, new, away, sections);
     }
 
+    /// Chat leaves out this section of the document that comes next.
+    pub(crate) fn lose(&mut self, section: usize) {
+        self.unread.lose(section);
+    }
+
     /// Someone who sends wants to see the message and its reply.
     pub(crate) fn sent(&mut self) {
         self.previous_from = None;
-        if let Some(first) = self.unread.first {
-            let row = self.layout.span(first).start;
-            self.rows.remeasure_items(row..row + 1);
+        let first = self.unread.first.and_then(|i| self.layout.span(i));
+        if let Some(rows) = first {
+            self.rows.remeasure_items(rows.start..rows.start + 1);
         }
         self.unread = Unread::default();
         self.selection.take_if(|s| s.anchor == s.head);
@@ -921,9 +962,9 @@ impl ChatView {
                 return Some((row, *offset));
             }
             // Start at the first arrival, loading older pages if it is above this one.
-            (self.unread.count > kept.unread).then(|| {
-                let row = self.unread.first.map_or(0, |i| self.layout.span(i).start);
-                (row, px(0.))
+            (self.unread.count > kept.unread && self.unread.shown() > 0).then(|| {
+                let first = self.unread.first.and_then(|i| self.layout.span(i));
+                (first.map_or(0, |rows| rows.start), px(0.))
             })
         });
         let position = |(place, byte): &(Place, usize)| {
@@ -1286,14 +1327,16 @@ impl ChatView {
         speaker: &str,
     ) -> (Option<String>, Option<String>) {
         let sections = &self.layout.sections;
+        let last = last.and_then(|last| last_read(sections, last));
         let new = unread_sections(sections, last, idle);
-        let Some(newest) = sections[new.clone()].last() else {
+        // Chat can leave out a message of the user later.
+        let Some(newest) = sections[new.clone()].iter().rfind(|s| !is_user(s)) else {
             return (last.map(str::to_owned), None);
         };
         let texts = sections[new]
             .iter()
             .filter(|s| {
-                !s.id.starts_with("user-")
+                !is_user(s)
                     && !s.id.starts_with(crate::worker::calls::ID)
                     && !matches!(s.kind, SectionKind::Activity { .. })
             })
@@ -1751,6 +1794,49 @@ mod tests {
         assert!(read(&["c"], Some("c"), true).is_empty());
         assert!(read(&["b", "c"], Some("c"), false).is_empty());
         assert!(read(&[], Some("c"), false).is_empty());
+    }
+
+    #[test]
+    fn going_back_does_not_read_an_old_reply_again() {
+        let last = |ids: &[&str], last| last_read(&sections(ids), last).map(str::to_owned);
+        let some = |id: &str| Some(id.to_owned());
+        let there = ["user-0", "message-1", "user-1", "message-3"];
+        assert_eq!(last(&there, "message-3"), some("message-3"));
+        assert_eq!(last(&there[..3], "message-3"), some("message-1"));
+        assert_eq!(last(&there[..1], "message-3"), None);
+        // This one left the page, or the page is not there yet.
+        assert_eq!(last(&there[2..], "message-1"), some("message-1"));
+        assert_eq!(last(&[], "message-3"), some("message-3"));
+    }
+
+    #[test]
+    fn the_mark_of_new_messages_moves_when_one_goes_away() {
+        let ids = ["user-0", "message-1", "user-1", "user-2", "message-4"];
+        let sections = sections(&ids);
+        let state = |messages| Conversation {
+            messages,
+            ..Default::default()
+        };
+        let marked = |before, gone| {
+            let mut unread = Unread::default();
+            unread.update(&state(before), &state(5), true, &sections);
+            let mut left = ids.to_vec();
+            left.remove(gone);
+            unread.lose(gone);
+            (unread.shown(), unread.first.map(|i| left[i]))
+        };
+        // The user took it back before the reply, among the new ones or first.
+        assert_eq!(marked(4, 2), (1, Some("message-4")));
+        assert_eq!(marked(2, 3), (2, Some("user-1")));
+        assert_eq!(marked(2, 2), (2, Some("user-2")));
+        // Nothing else was new.
+        assert_eq!(marked(4, 4), (0, None));
+        // The next document has it again until Chat takes it out.
+        let mut unread = Unread::default();
+        unread.update(&state(4), &state(5), true, &sections);
+        unread.lose(2);
+        unread.update(&state(5), &state(5), true, &sections);
+        assert_eq!((unread.shown(), unread.first), (1, Some(4)));
     }
 
     #[test]

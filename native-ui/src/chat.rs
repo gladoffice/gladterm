@@ -1348,13 +1348,15 @@ impl Chat {
             .map(|s| &*s.text)
     }
 
-    /// Fill in what this tab sent. Everything below moves with its lines.
+    /// Fill in what this tab sent. Everything below moves with its lines. Returns
+    /// the numbers of the sections that went away, one after the other.
     fn populate(
         &self,
         doc: &mut Screen,
         lines: &mut Vec<Line>,
         edits: &mut HashMap<usize, String>,
-    ) {
+    ) -> Vec<usize> {
+        let mut gone = Vec::new();
         for i in 0..doc.sections.len() {
             let section = &doc.sections[i];
             let number = section.id.strip_prefix("user-").map(str::parse::<usize>);
@@ -1392,6 +1394,7 @@ impl Chat {
             section.title == not_sent()
                 && crate::worker::is_placeholder(&doc.blocks[section.start].text)
         }) {
+            gone.push(i);
             let start = doc.sections.remove(i).start;
             doc.blocks.remove(start);
             lines.remove(start);
@@ -1402,6 +1405,7 @@ impl Chat {
             *edits = edits.drain().map(moved).collect();
         }
         crate::worker::limit_links(doc, self.state.pages);
+        gone
     }
 }
 
@@ -1553,7 +1557,9 @@ impl Client {
         } else if self.direct_group().is_none() {
             // Direct transcripts already contain the user's text. On reload,
             // a different slice of history can reuse the same prompt numbers.
-            self.chat.as_ref().unwrap().populate(doc, lines, edits);
+            for section in self.chat.as_ref().unwrap().populate(doc, lines, edits) {
+                self.conversation.lose(section);
+            }
         }
         if moved {
             self.status(CONVERSATION_CHANGED, cx);
@@ -2802,6 +2808,11 @@ pub(crate) mod tests {
         doc.sections[1].title = "You".into();
         chat.populate(&mut doc, &mut lines, &mut edits);
         assert_ne!(doc.sections[1].title, "You");
+        // Without a text there is nothing to show. The caller learns its number.
+        assert_eq!(doc.sections.len(), 3);
+        doc.sections[2].title = not_sent();
+        assert_eq!(chat.populate(&mut doc, &mut lines, &mut edits), [2]);
+        assert_eq!((doc.sections.len(), doc.blocks.len()), (2, 3));
         // Copy has all of a message that the view cuts.
         let long = "x\r\n".repeat(32767);
         chat.remember(3, long.clone());

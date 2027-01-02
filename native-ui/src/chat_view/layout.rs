@@ -290,15 +290,15 @@ impl Layout {
         rest.len() <= crate::worker::MAX_BLOCKS && size <= crate::worker::MAX_TEXT / 2
     }
 
-    /// The rows of a section with its header.
-    pub fn span(&self, section: usize) -> std::ops::Range<usize> {
+    /// The rows of a section with its header. Sections can go away.
+    pub fn span(&self, section: usize) -> Option<std::ops::Range<usize>> {
         let header = |row: &Row| matches!(row, Row::Header(i) if *i == section);
-        let start = self.rows.iter().position(header).unwrap();
+        let start = self.rows.iter().position(header)?;
         let body = self.rows[start + 1..].iter();
         let count = body
             .take_while(|row| matches!(row, Row::Text { section: Some(i), .. } if *i == section))
             .count();
-        start..start + 1 + count
+        Some(start..start + 1 + count)
     }
 
     fn hidden_in(&self, section: usize) -> usize {
@@ -322,7 +322,7 @@ impl Layout {
         else {
             return None;
         };
-        let span = self.span(section);
+        let span = self.span(section)?;
         let from_start = match row - span.start {
             0 => 0,
             line => line + self.hidden_in(section),
@@ -337,7 +337,7 @@ impl Layout {
 
     pub fn find(&self, blocks: &[Block], place: &Place) -> Option<usize> {
         let section = self.index(place)?;
-        let span = self.span(section);
+        let span = self.span(section)?;
         if place.from_start == 0 {
             return Some(span.start);
         }
@@ -356,7 +356,7 @@ impl Layout {
 
     /// As `find`, but a row of the last message can have grown.
     pub fn follow(&self, blocks: &[Block], place: &Place) -> Option<usize> {
-        let span = self.span(self.index(place)?);
+        let span = self.span(self.index(place)?)?;
         let hidden = self.hidden_in(self.index(place)?);
         let row = (span.start + place.from_start).checked_sub(hidden);
         row.filter(|&row| place.from_start > 0 && row > span.start && row < span.end)
@@ -367,6 +367,13 @@ impl Layout {
     /// The message of a place.
     pub fn index(&self, place: &Place) -> Option<usize> {
         self.sections.iter().position(|s| s.id == place.section)
+    }
+
+    /// The message of a place, or the last one that is left of those before it.
+    pub fn nearest(&self, place: &Place, before: &[String]) -> usize {
+        let find = |id: &String| self.sections.iter().position(|s| s.id == *id);
+        let mut left = [&place.section].into_iter().chain(before.iter().rev());
+        left.find_map(find).unwrap_or(0)
     }
 
     pub fn folded(&self, index: usize) -> bool {
@@ -482,6 +489,7 @@ mod tests {
         layout.switch_view(0, blocks.len());
         assert_eq!(layout.len(blocks.len()), 4);
         assert_eq!(layout.visible(&blocks, 2).unwrap().text, "-old");
+        assert_eq!(layout.span(layout.sections.len()), None);
         assert_eq!(layout.visible(&blocks, 3).unwrap().text, "+new");
         let old = blocks.clone();
         blocks[3].text = "+changed".into();

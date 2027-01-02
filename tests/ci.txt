@@ -27,6 +27,7 @@
 30 native-ui/tests/run.sh native-ui/tests/chat_forms.py
 3 native-ui/tests/run.sh native-ui/tests/chat_links.py
 2 native-ui/tests/run.sh native-ui/tests/chat_table.py
+2 native-ui/tests/run.sh native-ui/tests/chat_markdown.py
 12 native-ui/tests/run.sh native-ui/tests/chat_bubbles.py
 12 native-ui/tests/run.sh native-ui/tests/chat_pictures.py
 20 native-ui/tests/run.sh native-ui/tests/chat_disabled.py

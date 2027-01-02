@@ -6,7 +6,7 @@ use gladterm_plugin::{Link, Section};
 fn markdown_keeps_copy_ranges_after_unicode_and_nested_emphasis() {
     let source = "**中文🙂 *hello*** with `path` and [Guide](https://example.org/a)";
     let block = paragraph(source.into(), "markdown");
-    let line = markdown::project(&block).unwrap();
+    let line = markdown::project(&block, Above::default()).unwrap();
     let shown = line.display.unwrap();
     assert_eq!(
         shown.text,
@@ -38,9 +38,19 @@ fn markdown_keeps_copy_ranges_after_unicode_and_nested_emphasis() {
     );
     assert_eq!(block.text, source);
     // A line break by two spaces changes nothing else.
-    let ended = markdown::project(&paragraph(format!("{source}  "), "markdown")).unwrap();
+    let ended = markdown::project(
+        &paragraph(format!("{source}  "), "markdown"),
+        Above::default(),
+    )
+    .unwrap();
     assert_eq!(ended.display.unwrap().text, shown.text);
-    assert!(markdown::project(&paragraph("snake_case  ".into(), "markdown")).is_none());
+    assert!(
+        markdown::project(
+            &paragraph("snake_case  ".into(), "markdown"),
+            Above::default()
+        )
+        .is_none()
+    );
 }
 
 #[test]
@@ -48,7 +58,7 @@ fn markdown_copy_preserves_balanced_parentheses_and_adjacent_links() {
     let a = "https://example.org/Rust_(语言)";
     let b = "https://example.org/help?";
     let block = paragraph(format!("**[Rust]({a})**[帮助]({b})。"), "body");
-    let line = markdown::project(&block).unwrap();
+    let line = markdown::project(&block, Above::default()).unwrap();
     let shown = line.display.unwrap();
     for text in [&block, &shown] {
         let urls: Vec<_> = text
@@ -70,22 +80,21 @@ fn unsupported_markdown_or_conflicting_copy_ranges_remain_literal() {
         "![title](https://example.org/x)",
         "[hidden](file://example.test/tmp/x)",
         "[hidden](file:///tmp/%zz)",
-        "a <b>**tag**</b>",
         "    **indented**",
         "  **aligned**",
         "    - **literal**",
     ] {
         assert!(
-            markdown::project(&paragraph(s.into(), "markdown")).is_none(),
+            markdown::project(&paragraph(s.into(), "markdown"), Above::default()).is_none(),
             "{s}"
         );
     }
     let mut block = paragraph("**a** and b".into(), "markdown");
     block.links = vec![Link::Copy(0, 5)];
-    assert!(markdown::project(&block).is_none());
+    assert!(markdown::project(&block, Above::default()).is_none());
     let mut block = paragraph("**a**\u{301}".into(), "markdown");
     block.links = vec![Link::Copy(2, 3)];
-    assert!(markdown::project(&block).is_none());
+    assert!(markdown::project(&block, Above::default()).is_none());
 }
 
 #[test]
@@ -294,7 +303,7 @@ fn chat_table_keeps_alignment_and_styles_at_displayed_byte_offsets() {
 fn quote_and_list_markers_do_not_replace_literal_symbols() {
     let source = "> - `☑`";
     let block = paragraph(source.into(), "markdown");
-    let line = markdown::project(&block).unwrap();
+    let line = markdown::project(&block, Above::default()).unwrap();
     assert!(matches!(
         line.spans.as_slice(),
         [
@@ -316,14 +325,14 @@ fn task_markers_display_checked_state_without_changing_copy_source() {
         ("  2. [ ] **完成**", "  2.  ☐  完成"),
     ] {
         let block = paragraph(source.into(), "markdown");
-        let line = markdown::project(&block).unwrap();
+        let line = markdown::project(&block, Above::default()).unwrap();
         let text = line.display.unwrap().text;
         assert_eq!(text, visible);
-        assert_eq!(
-            line.spans[0].1,
-            Ink::Marker(Marker::Task(source.contains("[x]")))
-        );
-        assert_eq!(&text[line.spans[1].0.clone()], "完成");
+        let [.., task, done] = line.spans.as_slice() else {
+            panic!("{source}")
+        };
+        assert_eq!(task.1, Ink::Marker(Marker::Task(source.contains("[x]"))));
+        assert_eq!(&text[done.0.clone()], "完成");
         assert_eq!(block.text, source);
     }
 }
@@ -469,7 +478,7 @@ fn shorter_other_and_labelled_fences_do_not_close_a_block() {
 }
 
 #[test]
-fn streamed_fence_is_literal_until_it_closes() {
+fn streamed_fence_is_plain_code_until_it_closes() {
     let mut source = vec![
         "**a**",
         "```python title=x",
@@ -478,20 +487,29 @@ fn streamed_fence_is_literal_until_it_closes() {
         "```py",
         "**b**",
     ];
-    assert_eq!(
-        copied(&message(&source)),
-        source.join("\n").replace("**a**", "a")
+    let code = "a\npython title=x\ndef __init__(self)\n~~~\n```py\n**b**";
+    let doc = message(&source);
+    assert_eq!(copied(&doc), code);
+    let lines = Painter::default().chat(&doc);
+    assert_eq!(lines[5].gutter, Some(Gutter::Code(4)));
+    assert!(
+        lines[2..]
+            .iter()
+            .all(|line| line.code && line.spans.is_empty())
     );
+    // An own message shows what was typed.
+    let mut own = doc.clone();
+    own.sections[0].id = "user-0".into();
+    assert_eq!(copied(&own), source.join("\n").replace("**a**", "a"));
+    // Without a line of code there is nothing to show yet.
+    assert_eq!(copied(&message(&source[..2])), "a\n```python title=x");
+
     source.push("```");
     let doc = message(&source);
-    assert_eq!(
-        copied(&doc),
-        "a\npython title=x\ndef __init__(self)\n~~~\n```py\n**b**\n"
-    );
-    assert_eq!(
-        Painter::default().chat(&doc)[5].gutter,
-        Some(Gutter::Code(4))
-    );
+    assert_eq!(copied(&doc), format!("{code}\n"));
+    let lines = Painter::default().chat(&doc);
+    assert_eq!(lines[5].gutter, Some(Gutter::Code(4)));
+    assert!(lines[2].spans.iter().any(|span| span.1 == Ink::Keyword));
 }
 
 #[test]
@@ -632,8 +650,284 @@ fn ordered_lists_keep_their_source_markers() {
         ("> 4) item", "▎ 4)  item"),
         ("- 5) item", "•  5)  item"),
     ] {
+        let doc = message(&[source]);
+        assert_eq!(copied(&doc), visible);
+        // The number has a place of its own, so that long text wraps beside it.
+        let lines = Painter::default().chat(&doc);
+        let shown = &lines[0].display.as_ref().unwrap().text;
+        let number = lines[0]
+            .spans
+            .iter()
+            .find(|s| s.1 == Ink::Slot(Slot::Number));
+        let number = &shown[number.unwrap().0.clone()];
+        assert!(number.ends_with([' ']) && number.starts_with(|c: char| c.is_ascii_digit()));
+    }
+}
+
+#[test]
+fn nested_list_items_and_their_text_are_formatted_at_any_depth() {
+    for (source, visible) in [
+        (
+            &["- a", "  - b", "    - **c**", "      more `d`"][..],
+            "•  a\n  •  b\n    •  c\n      more d",
+        ),
+        (
+            &["* a", "    * b", "        1. c", "            - [x] d"],
+            "•  a\n    •  b\n        1.  c\n            ☑  d",
+        ),
+        (
+            &["1. a", "", "   See `src/main.rs:2:5`.", "", "   - b"],
+            "1.  a\n\n   See src/main.rs:2:5.\n\n   •  b",
+        ),
+        (
+            &["- a", "\t- tab **item**", "\t\t- `c`", "\t  more **b**"],
+            "•  a\n\t•  tab item\n\t\t•  c\n\t  more b",
+        ),
+        (
+            &["1. a", "\t```", "\tsee ./src/", "\t```"],
+            "1.  a\nSource\nsee ./src/\n",
+        ),
+        // Three spaces below a wide number.
+        (
+            &["10. a", "", "   See `b`.", "   - c", "", "   **d**"],
+            "10.  a\n\n   See b.\n   •  c\n\n   d",
+        ),
+        // Text of an outer item ends the nested one. The code is its own.
+        (
+            &["- a", "  - b", "", "  c:", "", "      # d", "      e"],
+            "•  a\n  •  b\n\n  c:\n\n      # d\n      e",
+        ),
+        // Code by its indentation, in the list and after it.
+        (&["- a", "", "      **b**"], "•  a\n\n      **b**"),
+        (
+            &["- a", "", "text", "", "    - **b**"],
+            "•  a\n\ntext\n\n    - **b**",
+        ),
+    ] {
+        assert_eq!(copied(&message(source)), visible);
+    }
+    let doc = message(&["1. a", "", "   See `src/main.rs:2:5`."]);
+    let lines = Painter::default().chat(&doc);
+    assert_eq!(lines[2].display.as_ref().unwrap().links.len(), 1);
+}
+
+#[test]
+fn text_of_an_item_stands_below_the_text_of_its_first_line() {
+    let inset = |bullets, numbers| Some(Inset { bullets, numbers });
+    let source = [
+        ("- a", None),
+        ("  - b", inset(1, 0)),
+        ("    1. c", inset(2, 0)),
+        ("       more", inset(2, 1)),
+        ("", None),
+        ("    more of b", inset(2, 0)),
+        ("", None),
+        ("  more of a", inset(1, 0)),
+        ("text", None),
+        ("  aligned", None),
+        ("10. d", None),
+        ("   more of d", inset(0, 1)),
+        ("   - e", inset(0, 1)),
+    ];
+    let lines = Painter::default().chat(&message(&source.map(|(text, _)| text)));
+    for (i, (text, inset)) in source.into_iter().enumerate() {
+        let spans = lines.get(i).map_or(&[][..], |line| &line.spans);
+        let found = match spans.first() {
+            Some((range, Ink::Slot(Slot::Indent(inset)))) => {
+                assert_eq!(range.end, text.len() - text.trim_start().len());
+                Some(*inset)
+            }
+            _ => None,
+        };
+        assert_eq!(found, inset, "{text}");
+    }
+}
+
+#[test]
+fn a_fence_below_a_nested_item_is_a_code_block() {
+    let source = [
+        "- a",
+        "  - b",
+        "    ```rust",
+        "    let **x** = 1;",
+        "    ```",
+        "  - **c**",
+    ];
+    let doc = message(&source);
+    assert_eq!(copied(&doc), "•  a\n  •  b\nrust\nlet **x** = 1;\n\n  •  c");
+    let lines = Painter::default().chat(&doc);
+    assert_eq!(lines[3].gutter, Some(Gutter::Code(1)));
+    // Its box starts at the text of the item.
+    let inset = Inset {
+        bullets: 2,
+        numbers: 0,
+    };
+    assert!(lines[2..5].iter().all(|line| line.inset == inset));
+    let (range, _) = &lines[3].spans[0];
+    assert_eq!(
+        &lines[3].display.as_ref().unwrap().text[range.clone()],
+        "let"
+    );
+    let body = source.join("\n");
+    let code = body.find("let").unwrap();
+    assert_eq!(carried(&body, code), 2);
+}
+
+#[test]
+fn a_rule_keeps_its_source_for_copying() {
+    for source in ["---", "***", "___", "* * *", "- - -  ", "----------"] {
+        let doc = message(&["a", "", source, "", "b"]);
+        let line = &Painter::default().chat(&doc)[2];
+        assert_eq!(line.spans, [(0..source.len(), Ink::Marker(Marker::Rule))]);
+        assert_eq!(copied(&doc), format!("a\n\n{source}\n\nb"));
+    }
+    // Below other blocks and with other characters it is no underline.
+    for source in ["- a\n---", "# a\n---", "a\n***", "```\na\n```\n---"] {
+        let doc = message(&source.split('\n').collect::<Vec<_>>());
+        let lines = Painter::default().chat(&doc);
+        assert_eq!(
+            lines.last().unwrap().spans,
+            [(0..3, Ink::Marker(Marker::Rule))],
+            "{source}"
+        );
+    }
+    for source in ["--", "--- a", "-- -x"] {
+        let doc = message(&[source]);
+        let lines = Painter::default().chat(&doc);
+        let spans = lines.first().map_or(&[][..], |l| &l.spans);
+        assert!(!spans.iter().any(|s| s.1 == Ink::Marker(Marker::Rule)));
+    }
+}
+
+#[test]
+fn bold_text_can_touch_chinese_letters_with_its_punctuation() {
+    for (source, visible) in [
+        ("**注意：**中文", "注意：中文"),
+        ("以及**“引号”**后面", "以及“引号”后面"),
+        ("运行**`cargo test`**即可", "运行cargo test即可"),
+        ("**（甲）**和**（乙）**", "（甲）和（乙）"),
+        ("| a |\n|---|\n| **注意：**中文 |", "a\n注意：中文"),
+        // These are no pairs, or not clearly.
+        ("*（斜体）*中文", "*（斜体）*中文"),
+        (
+            "删除报告*.csv，保留报告*.pdf",
+            "删除报告*.csv，保留报告*.pdf",
+        ),
+        ("看*.rs和*.ts，不看*.js", "看*.rs和*.ts，不看*.js"),
+        ("检查**/*.ts，和**/*.js文件", "检查**/*.ts，和**/*.js文件"),
+        ("**/*.ts：**重点**", "**/*.ts：重点"),
+        ("计算2*3*4和a*b*c", "计算2*3*4和a*b*c"),
+        (
+            "*.rs,*.py, **/*.ts, src/**/*.js",
+            "*.rs,*.py, **/*.ts, src/**/*.js",
+        ),
+        ("2*3*4 and a*b*c", "2*3*4 and a*b*c"),
+        ("**.env**, **/etc/** and *x*.", ".env, /etc/ and x."),
+        ("2 ** 3：**中文", "2 ** 3：**中文"),
+        ("`**注意：**中文`", "**注意：**中文"),
+        (r"\*\*注意：\*\*中文", "**注意：**中文"),
+    ] {
+        let source: Vec<_> = source.split('\n').collect();
+        assert_eq!(copied(&message(&source)), visible);
+    }
+}
+
+#[test]
+fn only_an_unknown_link_or_picture_stays_source() {
+    for (source, visible, address) in [
+        (
+            "**a** [b](https://a.example/x \"The title\") `c`",
+            "a b  https://a.example/x c",
+            Some("https://a.example/x"),
+        ),
+        (
+            "- [b](<https://a.example> 'it') c",
+            "•  b  https://a.example c",
+            Some("https://a.example"),
+        ),
+        ("- [b](#top) **c**", "•  [b](#top) c", None),
+        (
+            "[**b**](mailto:a@b.example) *c*",
+            "[**b**](mailto:a@b.example) c",
+            None,
+        ),
+        (
+            "![b *d*](https://a.example/p.png) **c**",
+            "![b *d*](https://a.example/p.png) c",
+            Some("https://a.example/p.png"),
+        ),
+        // The address differs from what it opens, so all of it shows.
+        (
+            r"[b](https://a.example/\_x) **c**",
+            r"[b](https://a.example/\_x) c",
+            None,
+        ),
+        (
+            "**a** [b](https://a.example \"x\\\"y\")",
+            "a [b](https://a.example \"x\\\"y\")",
+            Some("https://a.example"),
+        ),
+    ] {
+        let doc = message(&[source]);
+        assert_eq!(copied(&doc), visible);
+        let lines = Painter::default().chat(&doc);
+        let shown = link_texts(lines[0].display.as_ref().unwrap());
+        if let Some(address) = address {
+            assert_eq!(shown, [address], "{source}");
+        }
+    }
+}
+
+#[test]
+fn html_in_a_line_stays_visible_beside_formatted_text() {
+    for (source, visible) in [
+        ("**Map** is a Map<String, `T`>", "Map is a Map<String, T>"),
+        ("a <b>**tag**</b> c", "a <b>tag</b> c"),
+        ("**a** <https://example.com>", "a https://example.com"),
+        ("<https://example.com>", "https://example.com"),
+        (
+            "<https://a.example> <me@b.example>",
+            "https://a.example me@b.example",
+        ),
+    ] {
         assert_eq!(copied(&message(&[source])), visible);
     }
+}
+
+#[test]
+#[ignore = "manual timing"]
+fn long_reply_cost() {
+    use std::{hint::black_box, time::Instant};
+    let part = [
+        "## Step **one**",
+        "",
+        "Some **rich** text with `inline code` and `src/main.rs:2:5` in a sentence.",
+        "- a bullet with enough words to fill most of a line in the window",
+        "  - nested with a [link](https://example.com/a)",
+        "1. numbered **注意：**中文",
+        "",
+        "```rust",
+        "fn main() { println!(\"hello\"); }",
+        "let x = 1;",
+        "```",
+        "",
+        "| a | b |",
+        "|---|---|",
+        "| 1 | `2` |",
+        "Plain text of an ordinary sentence without any marks at all.",
+    ];
+    let source: Vec<_> = part.iter().copied().cycle().take(2000).collect();
+    let mut doc = message(&source);
+    let mut painter = Painter::default();
+    let mut times = Vec::new();
+    for i in 0..60 {
+        doc.blocks.last_mut().unwrap().text = format!("stream **{i}**");
+        let start = Instant::now();
+        black_box(painter.chat(&doc));
+        times.push(start.elapsed().as_micros());
+    }
+    times.sort_unstable();
+    println!("2,000 lines: p50 {} us p95 {} us", times[30], times[57]);
 }
 
 fn transcript(n: usize) -> Screen {
@@ -791,7 +1085,10 @@ fn chat_paths_distinguish_locations_from_prose_and_uris() {
 fn chat_links_copy_exact_paths_and_urls_after_markdown_projection() {
     let source = "🙂 **README.md**、`src/中文.rs:12:3`, “~/My Files/test.txt” and [source](src/main.rs#L1-L5)。";
     let block = paragraph(source.into(), "body");
-    let shown = markdown::project(&block).unwrap().display.unwrap();
+    let shown = markdown::project(&block, Above::default())
+        .unwrap()
+        .display
+        .unwrap();
     for b in [&block, &shown] {
         assert_eq!(
             link_texts(b),
@@ -810,7 +1107,10 @@ fn chat_links_copy_exact_paths_and_urls_after_markdown_projection() {
     assert_eq!(block.text, source);
     let source = "See [file](<src/my file.rs:3>) and `./logs/latest build`";
     let block = paragraph(source.into(), "body");
-    let shown = markdown::project(&block).unwrap().display.unwrap();
+    let shown = markdown::project(&block, Above::default())
+        .unwrap()
+        .display
+        .unwrap();
     assert_eq!(
         link_texts(&shown),
         ["src/my file.rs:3", "./logs/latest build"]
@@ -965,7 +1265,10 @@ fn file_addresses_are_links_in_text_lists_and_tables() {
     ] {
         let block = paragraph(source.into(), "body");
         assert_eq!(link_texts(&block), [address]);
-        let display = markdown::project(&block).unwrap().display.unwrap();
+        let display = markdown::project(&block, Above::default())
+            .unwrap()
+            .display
+            .unwrap();
         assert_eq!(display.text, shown);
         assert_eq!(link_texts(&display), [address]);
     }
@@ -1112,7 +1415,10 @@ fn the_address_of_a_markdown_link_stays_whole_with_chinese_names() {
     ] {
         let block = paragraph(source.into(), "body");
         assert_eq!(link_texts(&block), [target]);
-        let shown = markdown::project(&block).unwrap().display.unwrap();
+        let shown = markdown::project(&block, Above::default())
+            .unwrap()
+            .display
+            .unwrap();
         assert_eq!(link_texts(&shown), [target]);
     }
     // Chat shows the source of a link with a title.

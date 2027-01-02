@@ -85,7 +85,7 @@ Les boutons des messages s’utilisent aussi sans la souris. Appuyez deux fois s
 - **↑** et **↓** passent au message précédent ou suivant.
 - **Tab**, **Shift+Tab**, **←** et **→** parcourent les boutons et les liens du message, de son en-tête à sa fin, puis recommencent. Le chat défile jusqu’à chacun d’eux. Tant qu’un bouton est actif, les nouvelles sorties ne déplacent ni le clavier ni le texte.
 - **Enter** ou **Space** actionne le bouton. Si vous avez fait défiler l’affichage loin de lui, la première pression ne fait que le ramener à l’écran. **Citer** vous amène à la zone de saisie, d’où vous envoyez toujours le message vous-même.
-- **Menu** ou **Shift+F10** ouvre le menu du texte sélectionné.
+- **Menu** ou **Shift+F10** ouvre le menu du lien actuel et du texte sélectionné.
 - **Esc** revient d’un bouton à son message, puis à la zone de saisie si elle est ouverte. Le chat retourne à la fin s’il s’y trouvait avant le premier bouton et que vous n’avez pas fait défiler l’affichage ailleurs. Après un clic dans le texte, ou lorsqu’un formulaire, une demande ou l’invite d’origine se ferme pendant que vous l’utilisez, **Esc** ne fait rien tant que l’une de ces touches n’a pas marqué un message.
 - Le texte saisi pendant que les messages ont le focus du clavier va dans la zone de saisie, par exemple après un clic dans une réponse. Ce n’est pas le cas après la fermeture d’un formulaire, d’une demande ou de l’invite d’origine. Des touches arrivées en retard ne doivent pas modifier votre brouillon : cliquez ou appuyez d’abord sur l’une des touches ci-dessus.
 
@@ -168,7 +168,7 @@ Faites glisser le pointeur sur les cellules et copiez-les pour coller du texte s
 
 ### Ouvrir les liens et les fichiers
 
-Cliquez sur une adresse HTTP ou HTTPS visible dans le chat pour l’ouvrir dans votre navigateur par défaut. Utilisez l’icône de copie à côté pour copier l’adresse plutôt que l’ouvrir. L’icône de copie dans l’en-tête d’un bloc de code copie le code sans ses délimiteurs.
+Cliquez sur une adresse HTTP ou HTTPS visible dans le chat pour l’ouvrir dans votre navigateur par défaut. Pour copier l’adresse plutôt que l’ouvrir, faites un clic droit dessus et choisissez **Copier le lien**, ou **Copier le chemin** pour un fichier. L’icône de copie dans l’en-tête d’un bloc de code copie le code sans ses délimiteurs.
 
 Cliquer sur un nom de fichier l’ouvre dans l’Éditeur. Une archive, comme `backup.zip`, est en revanche sélectionnée dans Fichiers.
 

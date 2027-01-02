@@ -85,7 +85,7 @@ The buttons in messages also work without the mouse. Press **Ctrl+Alt+J** twice,
 - **↑** and **↓** go to the previous or next message.
 - **Tab**, **Shift+Tab**, **←** and **→** move between the buttons and links of the message, from its heading to its end and around. Chat scrolls to each one. New output moves neither the keyboard nor the text while a button is current.
 - **Enter** or **Space** presses the button. If you scrolled away from it, the first press only brings it back. **Quote** takes you to the input box, where you still send the message yourself.
-- **Menu** or **Shift+F10** opens the menu of the selected text.
+- **Menu** or **Shift+F10** opens the menu of the current link and of the selected text.
 - **Esc** returns from a button to its message, and from there to the input box if it is open. Chat goes back to the end if it was there before the first button and you did not scroll away. After a click in the text, or when a form, a request or the original prompt closes while you use it, **Esc** does nothing until one of these keys marks a message.
 - Text that you type while the messages have the keyboard goes to the input box, for example after a click in a reply. This does not apply after a form, a request or the original prompt closed. Keys that come late must not change your draft, so click or press one of the keys above first.
 
@@ -168,7 +168,7 @@ Drag across the cells and copy to paste tab-separated text into a spreadsheet. T
 
 ### Open links and files
 
-Click a visible HTTP or HTTPS address in Chat to open it in your default browser. Use the copy icon beside it to copy the address instead. The copy icon in a code header copies the block without its fence.
+Click a visible HTTP or HTTPS address in Chat to open it in your default browser. To copy the address instead, right-click it and choose **Copy link**, or **Copy path** for a file. The copy icon in a code header copies the block without its fence.
 
 A click on a file name opens it in Editor. An archive, such as `backup.zip`, is selected in Files instead.
 

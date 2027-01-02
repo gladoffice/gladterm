@@ -1,10 +1,14 @@
 //! A deliberately local Markdown projection. Unsupported constructs leave the
-//! entire source line visible, including image syntax, HTML and unknown URLs.
-use super::{Emphasis, Gutter, Ink, Line, Marker};
-use crate::{rules, worker::chat_file};
+//! entire source line visible. Pictures, links to unknown addresses and HTML
+//! inside a line stay visible as they were written.
+use super::{Above, Emphasis, Gutter, Ink, Inset, Line, Marker, Slot, indentation};
+use crate::{
+    rules,
+    worker::{chat_file, links::is_cjk},
+};
 use gladterm_plugin::{Block, Link};
 use pulldown_cmark::{Alignment, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
-use std::ops::Range;
+use std::{borrow::Cow, ops::Range};
 
 // Remap an inline range only if its complete source text survives inside
 // one literal and the new endpoints are still grapheme boundaries.
@@ -91,47 +95,167 @@ impl Marker {
             Self::Quote => "▎ ",
             Self::Task(true) => "☑  ",
             Self::Task(false) => "☐  ",
+            Self::Rule => "---",
         });
         spans.push((start..text.len(), Ink::Marker(self)));
     }
 }
 
-// Keep the literal address visible beside a link label. Escapes, titles
-// and decoded entities must never hide or change the destination.
-fn destination(source: &str, range: Range<usize>, dest: &str) -> Option<Range<usize>> {
+// Keep the literal address visible beside a link label. Escapes and decoded
+// entities must never hide or change the destination. A title is left out.
+fn destination(source: &str, range: Range<usize>, dest: &str, title: &str) -> Option<Range<usize>> {
     if !dest.starts_with("https://") && !dest.starts_with("http://") && chat_file(dest).is_none() {
         return None;
     }
-    let raw = source[range.clone()].strip_suffix(')')?;
+    let mut raw = source[range.clone()].strip_suffix(')')?;
+    if !title.is_empty() {
+        let untitled = |quote| {
+            let rest = raw.strip_suffix(quote)?.strip_suffix(title)?;
+            Some(rest.strip_suffix(quote)?.trim_end())
+        };
+        raw = untitled('"').or_else(|| untitled('\''))?;
+    }
+    let end = range.start + raw.len();
     let end = if raw
         .strip_suffix('>')
         .and_then(|s| s.strip_suffix(dest))
         .is_some_and(|s| s.ends_with("](<"))
     {
-        range.end - 2
+        end - 1
     } else {
         raw.strip_suffix(dest)?.strip_suffix("](")?;
-        range.end - 1
+        end
     };
     Some(end - dest.len()..end)
 }
 
-pub(super) fn project(block: &Block) -> Option<Line> {
+/// The bytes of each run of asterisks that can be a delimiter.
+fn asterisks(source: &str) -> Vec<Range<usize>> {
+    let bytes = source.as_bytes();
+    let run = |at: usize| bytes[at..].iter().take_while(|b| **b == bytes[at]).count();
+    let mut runs = vec![];
+    let mut at = 0;
+    while at < bytes.len() {
+        match bytes[at] {
+            b'\\' => at += 2,
+            b'*' => {
+                runs.push(at..at + run(at));
+                at += run(at);
+            }
+            b'`' => {
+                // Code ends at a run of the same length.
+                let n = run(at);
+                let mut next = at + n;
+                while next < bytes.len() && (bytes[next] != b'`' || run(next) != n) {
+                    next += if bytes[next] == b'`' { run(next) } else { 1 };
+                }
+                at = if next < bytes.len() { next } else { at } + n;
+            }
+            _ => at += 1,
+        }
+    }
+    runs
+}
+
+/// Whether asterisks belong to a pattern of file names or a product, such as
+/// `src/**/*.ts`, `*.rs,*.py` or `2*3*4`. The standard can take them for italics.
+fn literal(source: &str, run: &Range<usize>) -> bool {
+    let before = source[..run.start].chars().next_back();
+    let mut rest = source[run.end..].chars();
+    let (after, next) = (rest.next(), rest.next());
+    let suffix = after == Some('.') && next.is_some_and(char::is_alphanumeric);
+    let ascii = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric());
+    before == Some('/') && (suffix || after == Some('/'))
+        || run.len() == 2 && after == Some('/') && next == Some('*')
+        || run.len() == 1
+            && (suffix && !before.is_some_and(char::is_alphanumeric)
+                || ascii(before) && ascii(after))
+}
+
+/// The source as the parser should read it, with all offsets as they were. The
+/// asterisks of `literal` are no marks.
+///
+/// Markdown needs a space or punctuation beside the asterisks in `**注意：**中文`,
+/// which Chinese and Japanese text does not have. Replace such a letter by
+/// punctuation, but only in a line in which every mark is part of a clear pair.
+/// Anything else follows the standard.
+fn marks(source: &str) -> Cow<'_, str> {
+    // The parser can return a changed copy of a text with these escapes.
+    if !source.contains('*') || source.contains("\\|") || source.contains('&') {
+        return source.into();
+    }
+    let mut text = Cow::from(source);
+    let mut runs = asterisks(source);
+    runs.retain(|run| {
+        let literal = literal(source, run);
+        if literal {
+            let plain = "x".repeat(run.len());
+            text.to_mut().replace_range(run.clone(), &plain);
+        }
+        !literal
+    });
+    if source.is_ascii() || !runs.len().is_multiple_of(2) || runs.iter().any(|run| run.len() != 2) {
+        return text;
+    }
+    let letter = |c: char| c.len_utf8() == '。'.len_utf8() && is_cjk(c) && c.is_alphanumeric();
+    let open = |c: char| "“‘\"'`（(《〈「『【[".contains(c);
+    let close = |c: char| "”’\"'`）)》〉」』】]：:，,。.！!？?；;、…%".contains(c);
+    let mut spaced = text.clone();
+    for pair in runs.as_chunks::<2>().0 {
+        let inner = &source[pair[0].end..pair[1].start];
+        let (Some(first), Some(last)) = (inner.chars().next(), inner.chars().next_back()) else {
+            return text;
+        };
+        if first.is_whitespace() || last.is_whitespace() || inner.contains('|') {
+            return text;
+        }
+        let before = source[..pair[0].start].char_indices().next_back();
+        let after = source[pair[1].end..].char_indices().next();
+        let after = after.map(|(_, c)| (pair[1].end, c));
+        for (inside, known, outside) in [(first, open(first), before), (last, close(last), after)] {
+            let Some((at, outside)) = outside else {
+                continue;
+            };
+            if inside.is_alphanumeric() || !outside.is_alphanumeric() {
+                continue;
+            }
+            if !known || !letter(outside) {
+                return text;
+            }
+            spaced
+                .to_mut()
+                .replace_range(at..at + outside.len_utf8(), "。");
+        }
+    }
+    spaced
+}
+
+pub(super) fn project(block: &Block, above: Above) -> Option<Line> {
     // Two spaces at the end are a line break. They show nothing by themselves.
     let source = block.text.trim_end();
-    let content = source.trim_start_matches(' ');
-    if !(content.starts_with(['#', '>', '-', '+'])
+    let (columns, content) = indentation(source);
+    // Keep list indentation in the displayed text and all selection offsets.
+    // Indented code and arbitrary terminal alignment must stay literal.
+    let indent = source.len() - content.len();
+    // A fence can follow in a quote inside an item, which stays literal.
+    let nested = above.column > 0 && columns <= above.column + 3 && !content.starts_with('>');
+    let inside = nested && indent > 0 && above.inset != Inset::default();
+    if !(inside
+        || content.starts_with(['#', '>', '-', '+'])
         || content.starts_with(|c: char| c.is_ascii_digit())
         || source
             .bytes()
             .any(|b| matches!(b, b'*' | b'_' | b'`' | b'~'))
-        || source.contains("]("))
+        || source.contains("](")
+        || source.contains("<http"))
         || content.starts_with(char::is_whitespace)
     {
         return None;
     }
+    let skipped = if nested { indent } else { 0 };
+    let marked = marks(source);
     let parsed = Parser::new_ext(
-        source,
+        &marked[skipped..],
         Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS,
     )
     .into_offset_iter();
@@ -140,24 +264,36 @@ pub(super) fn project(block: &Block) -> Option<Line> {
     if parsed.reference_definitions().iter().next().is_some() {
         return None;
     }
-    let mut parsed = parsed.peekable();
-    // Keep list indentation in the displayed text and all selection offsets.
-    // Indented code and arbitrary terminal alignment must stay literal.
-    let indent = &source[..source.len() - content.len()];
-    if !indent.is_empty() && !matches!(parsed.peek(), Some((Event::Start(Tag::List(_)), _))) {
-        return None;
+    let mut parsed = parsed
+        .map(|(event, range)| (event, range.start + skipped..range.end + skipped))
+        .peekable();
+    match parsed.peek() {
+        Some((Event::Start(Tag::List(_)), _)) => {}
+        _ if indent > 0 && !nested => return None,
+        Some((Event::Rule, _)) if above.paragraph && content.starts_with('-') => return None,
+        // The line under it can be selected and copied as it was written.
+        Some((Event::Rule, _)) => {
+            return Some(Line {
+                spans: vec![(0..block.text.len(), Ink::Marker(Marker::Rule))],
+                ..Line::default()
+            });
+        }
+        _ => {}
     }
     let mut style = if block.style == "markdown" {
         "body"
     } else {
         &block.style
     };
-    let mut text = indent.to_owned();
+    let mut text = source[..indent].to_owned();
     let mut pieces: Vec<(Range<usize>, usize)> = vec![];
     let mut spans = vec![];
+    if inside {
+        spans.push((0..indent, Ink::Slot(Slot::Indent(above.inset))));
+    }
     let mut inline = Inline::default();
     let mut link = None;
-    for (event, range) in parsed {
+    while let Some((event, range)) = parsed.next() {
         if inline.consume(&event) {
             continue;
         }
@@ -187,8 +323,10 @@ pub(super) fn project(block: &Block) -> Option<Line> {
                 if digits == 0 {
                     return None;
                 }
+                let start = text.len();
                 text.push_str(&marker[..=digits]);
                 text.push_str("  ");
+                spans.push((start..text.len(), Ink::Slot(Slot::Number)));
                 continue;
             }
             Event::Start(Tag::List(None)) => {
@@ -211,33 +349,50 @@ pub(super) fn project(block: &Block) -> Option<Line> {
                 continue;
             }
             Event::Text(s) => {
-                if source[range.clone()] != *s {
+                if marked[range.clone()] != *s {
                     return None;
                 }
                 range
             }
             Event::Code(code) => {
                 ink.code = true;
-                let start = range.start + source[range.clone()].find(code.as_ref())?;
+                let start = range.start + marked[range.clone()].find(code.as_ref())?;
                 start..start + code.len()
             }
             Event::Start(Tag::Link {
-                link_type: LinkType::Inline,
-                dest_url,
-                ..
-            }) => {
-                link = Some(destination(source, range, &dest_url)?);
-                continue;
-            }
-            Event::Start(Tag::Link {
-                link_type: LinkType::Autolink,
+                link_type: LinkType::Autolink | LinkType::Email,
                 ..
             }) => continue,
+            Event::Start(tag @ (Tag::Link { .. } | Tag::Image { .. })) => {
+                if let Tag::Link {
+                    link_type: LinkType::Inline,
+                    dest_url,
+                    title,
+                    ..
+                } = tag
+                {
+                    link = destination(&marked, range.clone(), &dest_url, &title);
+                }
+                if link.is_some() {
+                    continue;
+                }
+                // Only this part stays as its source.
+                let mut depth = 1;
+                while depth > 0 {
+                    match parsed.next()?.0 {
+                        Event::Start(_) => depth += 1,
+                        Event::End(_) => depth -= 1,
+                        _ => {}
+                    }
+                }
+                range
+            }
             Event::End(TagEnd::Link) => {
                 let Some(dest) = link.take() else { continue };
                 text.push_str("  ");
                 dest
             }
+            Event::InlineHtml(_) => range,
             _ => return None,
         };
         let start = text.len();
@@ -288,10 +443,15 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
         .map(|b| b.text.as_str())
         .collect::<Vec<_>>()
         .join("\n");
+    let marked = blocks
+        .iter()
+        .map(|b| marks(&b.text))
+        .collect::<Vec<_>>()
+        .join("\n");
     let mut starts = vec![0];
     starts.extend(source.match_indices('\n').map(|(i, _)| i + 1));
     let mut parsed = Parser::new_ext(
-        &source,
+        &marked,
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH,
     )
     .into_offset_iter();
@@ -338,12 +498,14 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
                 }
                 Event::Text(s) | Event::Code(s) => {
                     let offset = text.len();
-                    if let Some(at) = source[range.clone()].find(s.as_ref()) {
+                    let mut shown = s.as_ref();
+                    if let Some(at) = marked[range.clone()].find(shown) {
                         let line = starts[starts.partition_point(|i| *i <= range.start) - 1];
-                        let at = range.start + at - line;
-                        keep(&mut pieces, at..at + s.len(), offset);
+                        let at = range.start + at;
+                        shown = &source[at..at + s.len()];
+                        keep(&mut pieces, at - line..at - line + s.len(), offset);
                     }
-                    text.extend(s.chars().map(|c| if c == '\t' { ' ' } else { c }));
+                    text.extend(shown.chars().map(|c| if c == '\t' { ' ' } else { c }));
                     if ink != Emphasis::default() && text.len() > offset {
                         row.spans.push((offset..text.len(), Ink::Inline(ink)));
                     }
@@ -351,21 +513,22 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
                 // A cell has no other way to start a new line. All other HTML
                 // stays visible as it was written.
                 Event::InlineHtml(s) if line_break(&s) => text.push('\n'),
-                Event::InlineHtml(s) => {
+                Event::InlineHtml(_) => {
                     let line = starts[starts.partition_point(|i| *i <= range.start) - 1];
                     keep(
                         &mut pieces,
                         range.start - line..range.end - line,
                         text.len(),
                     );
-                    text.push_str(&s.replace('\t', " "));
+                    text.push_str(&source[range].replace('\t', " "));
                 }
                 Event::Start(Tag::Link {
                     link_type: LinkType::Inline,
                     dest_url,
+                    title,
                     ..
                 }) => {
-                    link = destination(&source, range, &dest_url);
+                    link = destination(&marked, range, &dest_url, &title);
                     supported &= link.is_some();
                 }
                 Event::Start(Tag::Link {
@@ -472,7 +635,7 @@ fn mutate_reader_chat_tables_and_links() {
             .collect();
         let mut lines: Vec<_> = blocks
             .iter()
-            .map(|b| project(b).unwrap_or_default())
+            .map(|b| project(b, Above::default()).unwrap_or_default())
             .collect();
         tables(&blocks, &mut lines);
         if text == seed {

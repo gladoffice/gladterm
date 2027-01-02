@@ -4,8 +4,8 @@ pub(crate) mod diff;
 pub(super) mod markdown;
 pub mod syntax;
 
-use gladterm_plugin::{Block, Screen, SectionKind};
-use std::ops::Range;
+use gladterm_plugin::{Block, Link, Screen, SectionKind};
+use std::{borrow::Cow, ops::Range};
 
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub struct Emphasis {
@@ -20,11 +20,30 @@ pub enum Marker {
     Bullet,
     Quote,
     Task(bool),
+    /// A whole line such as `---`.
+    Rule,
+}
+
+/// Text with a place of its own before the rest of the line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Slot {
+    /// The number of a list item with its delimiter.
+    Number,
+    /// The spaces before text of a list item or a nested one.
+    Indent(Inset),
+}
+
+/// The list items around a line, by the kind of their markers.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Inset {
+    pub bullets: u8,
+    pub numbers: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Ink {
     Marker(Marker),
+    Slot(Slot),
     Inline(Emphasis),
     Keyword,
     Function,
@@ -59,6 +78,8 @@ pub struct Line {
     pub gutter: Option<Gutter>,
     /// Belongs to a fenced block, whatever its gutter shows.
     pub code: bool,
+    /// The list items around a fenced block.
+    pub inset: Inset,
 }
 
 fn language(lang: &str) -> Option<&str> {
@@ -69,26 +90,75 @@ fn language(lang: &str) -> Option<&str> {
     .then_some(lang)
 }
 
+/// The columns of spaces and tabs before a line, and the rest of it.
+fn indentation(text: &str) -> (usize, &str) {
+    let mut columns = 0;
+    for (at, c) in text.char_indices() {
+        columns += match c {
+            ' ' => 1,
+            '\t' => 4 - columns % 4,
+            _ => return (columns, &text[at..]),
+        };
+    }
+    (columns, "")
+}
+
+/// A line of code without the indentation of its fence.
+pub(crate) fn unindent<'a>(fence: &str, code: &'a str) -> &'a str {
+    let (columns, _) = indentation(fence);
+    let blank = code.len() - indentation(code).1.len();
+    // A tab that reaches further stays.
+    let mut cuts = (0..=blank).rev();
+    let cut = cuts.find(|at| indentation(&code[..*at]).0 <= columns);
+    &code[cut.unwrap_or(0)..]
+}
+
+/// The code of a fence as its box shows it.
+fn unindented<'a>(fence: &str, code: &'a [Block]) -> Cow<'a, [Block]> {
+    if !fence.starts_with([' ', '\t']) {
+        return code.into();
+    }
+    let blocks = code.iter().map(|block| {
+        let text = unindent(fence, &block.text);
+        // Indentation is ASCII, so bytes and characters are the same.
+        let cut = block.text.len() - text.len();
+        let links = block.links.iter().map(|link| {
+            let (start, end) = link.bounds();
+            Link::Copy(start.saturating_sub(cut), end.saturating_sub(cut))
+        });
+        Block {
+            text: text.into(),
+            style: block.style.clone(),
+            links: links.filter(|link| link.bounds().1 > 0).collect(),
+        }
+    });
+    blocks.collect()
+}
+
 // A CommonMark fence opener. Inside a list item, `column` is the indentation
-// of the item's content, which its closing fence may share. `quote` counts the
-// block quotes around both.
+// of the item's content, which its closing fence may share. `item` tells that
+// the marker of the item is on the same line. `quote` counts the block quotes
+// around both.
 struct Fence<'a> {
     mark: char,
     len: usize,
     quote: usize,
     column: usize,
+    item: bool,
     info: &'a str,
 }
 
 impl<'a> Fence<'a> {
-    fn open(mut text: &'a str) -> Option<Self> {
+    /// `column` is that of the list item above, as `Items` counts it.
+    fn open(mut text: &'a str, column: usize) -> Option<Self> {
         let mut quote = 0;
         while let Some(rest) = unquote(text) {
             text = rest;
             quote += 1;
         }
-        let line = text.trim_start_matches(' ');
-        if text.len() - line.len() > 3 {
+        let (indent, line) = indentation(text);
+        let column = if quote == 0 { column } else { 0 };
+        if indent > column + 3 {
             return None;
         }
         let item = list_item(line);
@@ -100,7 +170,8 @@ impl<'a> Fence<'a> {
             mark,
             len,
             quote,
-            column: item.map_or(0, |_| text.len() - body.len()),
+            column: item.map_or(column.min(indent), |_| indent + line.len() - body.len()),
+            item: item.is_some(),
             info: info.trim(),
         })
     }
@@ -114,9 +185,9 @@ impl<'a> Fence<'a> {
         let Some(text) = self.inner(text) else {
             return false;
         };
-        let line = text.trim_start_matches(' ');
+        let (indent, line) = indentation(text);
         let rest = line.trim_start_matches(self.mark);
-        text.len() - line.len() <= self.column + 3
+        indent <= self.column + 3
             && line.len() - rest.len() >= self.len
             && rest.trim_matches([' ', '\t']).is_empty()
     }
@@ -135,6 +206,7 @@ impl<'a> Fence<'a> {
 pub(super) fn carried(body: &str, start: usize) -> usize {
     let mut open: Option<Fence> = None;
     let (mut at, mut count) = (0, 0);
+    let mut items = Items::default();
     for raw in body.split_inclusive('\n') {
         let line = raw.lines().next().unwrap_or_default();
         let inside = open.as_ref().is_some_and(|f| f.inner(line).is_some());
@@ -143,7 +215,8 @@ pub(super) fn carried(body: &str, start: usize) -> usize {
         } else if at >= start {
             break;
         } else {
-            open = Fence::open(line);
+            open = Fence::open(line, items.column);
+            items.pass(line);
         }
         at += raw.len();
         if at > start && (inside || open.is_some()) {
@@ -173,6 +246,63 @@ fn list_item(line: &str) -> Option<&str> {
     (1..=4).contains(&(rest.len() - body.len())).then_some(body)
 }
 
+/// The list items that the next line can belong to.
+#[derive(Default)]
+struct Items {
+    /// Where the marker and the text of each item start, and whether it has a
+    /// number, from the outermost.
+    open: Vec<(usize, usize, bool)>,
+    /// Where the text of the last item starts, or 0 outside of lists. Nested
+    /// items and paragraphs can be indented by up to three more spaces. More
+    /// than that is code.
+    column: usize,
+}
+
+/// What the lines above say about the next one.
+#[derive(Clone, Copy, Default)]
+struct Above {
+    /// The `column` of the items.
+    column: usize,
+    inset: Inset,
+    /// Whether dashes would underline the line above and are no rule.
+    paragraph: bool,
+}
+
+impl Items {
+    /// Go on below a line. Returns the items around it, without its own.
+    fn pass(&mut self, text: &str) -> Inset {
+        let (indent, line) = indentation(text);
+        if line.trim().is_empty() || indent > self.column + 3 {
+            return Inset::default();
+        }
+        // Below "10." many write three spaces instead of four.
+        let inside = self
+            .open
+            .iter()
+            .take_while(|(at, ..)| at + 2 <= indent)
+            .count();
+        self.open.truncate(inside);
+        let numbers = self.open.iter().filter(|item| item.2).count();
+        let inset = Inset {
+            bullets: (inside - numbers).min(99) as u8,
+            numbers: numbers.min(99) as u8,
+        };
+        self.column = if let Some(body) = list_item(line) {
+            let column = indent + line.len() - body.len();
+            let numbered = line.starts_with(|c: char| c.is_ascii_digit());
+            self.open.push((indent, column, numbered));
+            column
+        } else if inside == 0 {
+            0
+        } else {
+            // Text of an outer item ends the inner ones.
+            let mut columns = self.open.iter().rev().map(|(_, column, _)| *column);
+            columns.find(|c| *c <= indent).unwrap_or(indent)
+        };
+        inset
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Painter {
     syntax: syntax::Syntax,
@@ -189,7 +319,7 @@ impl Painter {
         for section in &doc.sections {
             let start = section.start;
             let end = start + section.count;
-            self.prose(doc, next..start, &mut lines);
+            self.prose(doc, next..start, false, &mut lines);
             lines.resize_with(end, Line::default);
             let blocks = &doc.blocks[start..end];
             match section.kind {
@@ -211,7 +341,8 @@ impl Painter {
                         lines[start..end].clone_from_slice(&projected);
                         (old, projected)
                     } else {
-                        self.prose(doc, start..end, &mut lines);
+                        let reply = section.id.starts_with("message-");
+                        self.prose(doc, start..end, reply, &mut lines);
                         // A trimmed reply can start inside a fence. The agent
                         // styles those lines as code. Parse only what follows.
                         let carried = blocks.iter().take_while(|b| b.style == "code").count();
@@ -226,37 +357,45 @@ impl Painter {
                     self.messages.insert(section.id.clone(), entry);
                 }
                 SectionKind::Card | SectionKind::Activity { .. } => {
-                    self.prose(doc, start..end, &mut lines)
+                    self.prose(doc, start..end, false, &mut lines)
                 }
             }
             next = end;
         }
-        self.prose(doc, next..doc.blocks.len(), &mut lines);
+        self.prose(doc, next..doc.blocks.len(), false, &mut lines);
         self.syntax.finish_frame();
         lines
     }
 
-    fn prose(&mut self, doc: &Screen, range: Range<usize>, lines: &mut Vec<Line>) {
+    /// The last fence of a `reply` can still be open.
+    fn prose(&mut self, doc: &Screen, range: Range<usize>, reply: bool, lines: &mut Vec<Line>) {
         let mut i = range.start;
+        let mut items = Items::default();
+        let mut paragraph = false;
         while i < range.end {
             let block = &doc.blocks[i];
             if block.style == "markdown"
                 || matches!(block.style.as_str(), "body" | "title" | "label")
             {
-                if let Some(fence) = Fence::open(&block.text) {
+                let above = Above {
+                    column: items.column,
+                    inset: items.pass(&block.text),
+                    paragraph,
+                };
+                paragraph = items.column == 0
+                    && !block.text.trim().is_empty()
+                    && !block.text.starts_with(['#', '>', '|']);
+                if let Some(fence) = Fence::open(&block.text, above.column) {
+                    paragraph = false;
                     // Event cards retain their original fences for whole-card
-                    // copy. Never pair a fence with a different message. Until
-                    // a streamed fence closes, the rest of the message is code
-                    // and stays literal.
+                    // copy. Never pair a fence with a different message.
                     let start = i + 1;
-                    let Some(count) = doc.blocks[start..range.end]
+                    let count = doc.blocks[start..range.end]
                         .iter()
-                        .position(|b| fence.closed_by(&b.text) || fence.inner(&b.text).is_none())
-                    else {
-                        break;
-                    };
-                    let end = start + count;
-                    if !fence.closed_by(&doc.blocks[end].text) {
+                        .position(|b| fence.closed_by(&b.text) || fence.inner(&b.text).is_none());
+                    let end = start + count.unwrap_or(range.end - start);
+                    let closed = count.is_some() && fence.closed_by(&doc.blocks[end].text);
+                    if count.is_some() && !closed {
                         // The quote ended first. This line is not part of it.
                         i = end;
                         continue;
@@ -264,11 +403,11 @@ impl Painter {
                     // A header would hide the quote or list marker before a
                     // nested fence.
                     if fence.quote == 0
-                        && fence.column == 0
-                        && count > 0
-                        && doc.blocks[end].links.is_empty()
+                        && !fence.item
+                        && end > start
+                        && (closed && doc.blocks[end].links.is_empty() || !closed && reply)
                     {
-                        lines.resize_with(lines.len().max(end + 1), Line::default);
+                        lines.resize_with(lines.len().max(end), Line::default);
                         let title = if fence.info.is_empty() {
                             "Source"
                         } else {
@@ -281,21 +420,31 @@ impl Painter {
                             line.code = true;
                             line.gutter = Some(Gutter::Code(n + 1));
                         }
-                        self.syntax.paint(
-                            fence.language(),
-                            &doc.blocks[start..end],
-                            &mut lines[start..end],
-                        );
-                        lines[end].display = Some(Box::new(Block {
-                            text: String::new(),
-                            style: "body".into(),
-                            links: vec![],
-                        }));
+                        let code = unindented(&block.text, &doc.blocks[start..end]);
+                        // A reply adds to open code many times. Its colors can wait.
+                        if closed {
+                            self.syntax
+                                .paint(fence.language(), &code, &mut lines[start..end]);
+                            lines.resize_with(lines.len().max(end + 1), Line::default);
+                            lines[end].display = Some(Box::new(Block {
+                                text: String::new(),
+                                style: "body".into(),
+                                links: vec![],
+                            }));
+                        }
+                        if let Cow::Owned(code) = code {
+                            for (line, block) in lines[start..end].iter_mut().zip(code) {
+                                line.display = Some(Box::new(block));
+                            }
+                        }
+                        for line in &mut lines[i..end + usize::from(closed)] {
+                            line.inset = above.inset;
+                        }
                     }
                     i = end + 1;
                     continue;
                 }
-                if let Some(line) = markdown::project(block) {
+                if let Some(line) = markdown::project(block, above) {
                     lines.resize_with(lines.len().max(i + 1), Line::default);
                     lines[i] = line;
                 }
@@ -317,7 +466,7 @@ pub fn prompt(text: &str) -> Vec<(Block, Line)> {
     };
     super::limit_links(&mut doc, 1);
     let mut lines = Vec::new();
-    Painter::default().prose(&doc, 0..doc.blocks.len(), &mut lines);
+    Painter::default().prose(&doc, 0..doc.blocks.len(), false, &mut lines);
     lines.resize_with(doc.blocks.len(), Line::default);
     markdown::tables(&doc.blocks, &mut lines);
     doc.blocks.into_iter().zip(lines).collect()

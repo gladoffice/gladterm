@@ -7,6 +7,7 @@ mod chat;
 mod editor;
 mod form;
 mod layout;
+mod links;
 mod original;
 pub(crate) use adapter::PermissionKeys;
 pub(crate) use form::{FormView, Lookup};
@@ -18,7 +19,7 @@ mod pictures;
 mod sections;
 pub(crate) mod unread;
 use crate::speech::Spoken;
-use buttons::{Control, Cursor, opens};
+use buttons::{Control, Cursor};
 use gladterm_plugin::{Composer, Section, SectionKind};
 use layout::{Layout, Place, Row};
 
@@ -28,7 +29,7 @@ use crate::{
     platform::transcript::picture::Picture,
     worker::{
         Block, Conversation,
-        rich::{Gutter, Ink, Line, Marker},
+        rich::{Gutter, Ink, Line, Marker, Slot},
     },
 };
 pub(crate) use editor::{
@@ -243,14 +244,12 @@ fn selected_text(text: String, selected: Range<usize>, light: bool) -> StyledTex
 #[derive(Debug, PartialEq)]
 enum Fragment {
     Text,
-    Link(usize),
     Marker(Marker),
+    Slot(Slot),
 }
 
-// Plugin offsets count Unicode scalar values. Convert monotonically, only
-// splitting around visible controls. No per-word or per-character elements.
-fn fragments(block: &Block, marks: &[(Range<usize>, Ink)]) -> Vec<(Range<usize>, Fragment)> {
-    let mut result = Vec::new();
+/// The links of a text in bytes. Their offsets count Unicode scalar values.
+fn links(block: &Block) -> Vec<Range<usize>> {
     let mut chars = block.text.char_indices();
     let mut scalar = 0;
     let mut at = |target| {
@@ -260,29 +259,53 @@ fn fragments(block: &Block, marks: &[(Range<usize>, Ink)]) -> Vec<(Range<usize>,
         }
         chars.offset()
     };
+    let bounds = block.links.iter().map(|link| link.bounds());
+    bounds.map(|(start, end)| at(start)..at(end)).collect()
+}
+
+/// What draws a text. Its links are a part of it.
+fn fragments(block: &Block, marks: &[(Range<usize>, Ink)]) -> Vec<(Range<usize>, Fragment)> {
+    let mut result = Vec::new();
     let mut end = 0;
     // Markdown markers precede all prose and links in a paragraph.
     for (range, ink) in marks {
-        let Ink::Marker(marker) = ink else { break };
+        let part = match ink {
+            Ink::Marker(marker) => Fragment::Marker(*marker),
+            Ink::Slot(slot) => Fragment::Slot(*slot),
+            _ => break,
+        };
         if end < range.start {
             result.push((end..range.start, Fragment::Text));
         }
-        result.push((range.clone(), Fragment::Marker(*marker)));
+        result.push((range.clone(), part));
         end = range.end;
-    }
-    for (i, link) in block.links.iter().enumerate() {
-        let (a, b) = link.bounds();
-        let start = at(a);
-        if end < start {
-            result.push((end..start, Fragment::Text));
-        }
-        end = at(b);
-        result.push((start..end, Fragment::Link(i)));
     }
     if end < block.text.len() {
         result.push((end..block.text.len(), Fragment::Text));
     }
     result
+}
+
+/// The text closest to a point, with its start and its place. Text that was not
+/// drawn has none and is skipped.
+fn nearest(
+    spans: &[(usize, TextLayout)],
+    p: Point<Pixels>,
+) -> Option<(usize, &TextLayout, Bounds<Pixels>)> {
+    let drawn = spans
+        .iter()
+        .filter_map(|(start, layout)| Some((*start, layout, layout.drawn_bounds()?)));
+    drawn.min_by_key(|(_, _, b)| {
+        let dy = (b.top() - p.y).max(p.y - b.bottom()).max(px(0.));
+        let dx = (b.left() - p.x).max(p.x - b.right()).max(px(0.));
+        (dy, dx)
+    })
+}
+
+#[test]
+fn text_that_was_not_drawn_takes_no_click() {
+    let spans = [(0, StyledText::new("1.").layout().clone())];
+    assert!(nearest(&spans, point(px(1.), px(1.))).is_none());
 }
 
 fn paragraph(style: &str, prefs: &crate::theme::Preferences) -> Div {
@@ -1178,23 +1201,17 @@ impl ChatView {
             }
             // The empty margin to the right selects through the final letter.
             // Copy controls occupy space but never contribute text.
-            let (start, layout) = spans.iter().min_by_key(|(_, layout)| {
-                let b = layout.bounds();
-                let dy = (b.top() - p.y).max(p.y - b.bottom()).max(px(0.));
-                let dx = (b.left() - p.x).max(p.x - b.right()).max(px(0.));
-                (dy, dx)
-            })?;
+            let (start, layout, b) = nearest(&spans, p)?;
             // Above or below its text a layout ignores the column.
-            let b = layout.bounds();
             let p = point(p.x, p.y.min(b.bottom() - px(1.)).max(b.top()));
             let index = crate::platform::text::clicked(layout, p, clicks);
             Some(match source {
                 Source::Message(row, _) => (*row, start + index),
                 Source::Status(rows) => {
-                    let text = &rows[*start];
+                    let text = &rows[start];
                     let shown = layout.text();
                     let byte = status_byte(text, &shown, index);
-                    (*start, byte)
+                    (start, byte)
                 }
             })
         };
@@ -1248,63 +1265,6 @@ impl ChatView {
                     }
                 }),
             )
-    }
-
-    fn link(
-        &self,
-        row: usize,
-        line: Div,
-        text: Div,
-        range: Range<usize>,
-        light: bool,
-        cx: &Context<Client>,
-    ) -> Div {
-        use gpui::ClickEvent;
-        let shown = &self.layout.visible(&self.blocks, row).unwrap().text;
-        let visible = &shown[range.clone()];
-        let closing = [
-            '.', ',', ';', ':', '!', '?', ')', '。', '，', '；', '：', '、', '）',
-        ];
-        let tight = shown[range.end..].starts_with(closing);
-        let line = if opens(visible) {
-            let source = self.layout.clone();
-            let open = Control::Open(range.start);
-            let text = text
-                .id(("open-link", range.start))
-                .role(gpui::Role::Link)
-                .aria_label(visible.to_owned())
-                .cursor_pointer()
-                .text_color(rgb(if light { 0x07598c } else { 0x82baff }))
-                .underline()
-                .on_click(cx.listener(move |client, event: &ClickEvent, w, cx| {
-                    let dragged = matches!(event, ClickEvent::Mouse(e) if
-                        (e.down.position.x - e.up.position.x).abs() > px(3.) ||
-                        (e.down.position.y - e.up.position.y).abs() > px(3.));
-                    // Shift+click extends the selection.
-                    if !dragged && !event.modifiers().shift && event.click_count() == 1 {
-                        client.press_control(&source, row, open, w, cx);
-                    }
-                }));
-            line.child(self.control(text, row, open, cx))
-        } else {
-            line.child(text)
-        };
-        let source = self.layout.clone();
-        let copy = Control::CopyLink(range.start);
-        let button = chat::copy_icon("Copy", range.start, light)
-            .ml(px(2.))
-            // Punctuation follows the icon without the empty side of the button.
-            .map(|s| {
-                if tight {
-                    s.w(px(20.)).justify_end()
-                } else {
-                    s.mr(px(2.))
-                }
-            })
-            .on_click(cx.listener(move |client, _, w, cx| {
-                client.press_control(&source, row, copy, w, cx);
-            }));
-        line.child(self.control(button, row, copy, cx))
     }
 
     /// Who wrote a message, or what a run of tools or a notice is about.
@@ -1447,6 +1407,9 @@ impl ChatView {
         let prose =
             section.is_some_and(|i| chat.is_some() && self.is_prose(index, i, style, gutter));
         let mut spans = Vec::new();
+        // Text after a list or quote marker wraps beside it.
+        let mut beside = None;
+        let links = links(block);
         for (range, part) in fragments(block, marks) {
             let selected = self
                 .selection
@@ -1454,31 +1417,53 @@ impl ChatView {
                 .map_or(0..0, |s| s.within(row, range.clone()));
             if let Fragment::Marker(marker) = part {
                 let ui = theme.ui();
+                let size = f32::from(prefs.chat_size);
+                let height = if chat.is_some() {
+                    chat::line_height(size)
+                } else {
+                    size + 9.
+                };
                 let slot = div()
                     .flex_none()
                     .flex()
                     .items_center()
                     .justify_center()
-                    .w(px(22.))
-                    .h(px(20.))
+                    .w(px(chat::MARKER))
+                    .min_h(px(height))
                     .when(!selected.is_empty(), |s| s.bg(rgb(0x346490)));
                 line = line.child(match marker {
                     Marker::Bullet => {
                         slot.child(crate::icon!("circle-fill", 5.).text_color(rgb(ui.muted)))
                     }
                     Marker::Task(done) => slot.child(crate::icons::checkbox(done, ui)),
-                    Marker::Quote => slot.child(div().w(px(3.)).h_full().bg(rgb(ui.accent))),
+                    Marker::Quote => slot
+                        .self_stretch()
+                        .items_stretch()
+                        .child(div().w(px(3.)).bg(rgb(ui.accent))),
+                    Marker::Rule => slot
+                        .flex_1()
+                        .child(div().w_full().h(px(1.)).bg(rgb(ui.border))),
                 });
+                if marker != Marker::Rule {
+                    // The number of `> 1. [x]` stands between two markers.
+                    line = line.children(beside.take().map(|text: Div| text.flex_none()));
+                    beside = Some(div().flex_1().min_w_0().flex().flex_wrap().items_center());
+                }
                 continue;
             }
             let code = matches!(style, "code" | "added" | "removed");
-            // A link shows an address or a path.
-            let prose = prose && matches!(part, Fragment::Text);
             let family = prose.then_some(prefs.chat_family.as_str());
+            // A marker has no links.
+            let links = if part == Fragment::Text {
+                &links[..]
+            } else {
+                &[]
+            };
             let styled = paint::fragment(
                 &block.text,
                 range.clone(),
                 marks,
+                links,
                 selected,
                 light,
                 code,
@@ -1490,12 +1475,25 @@ impl ChatView {
                 .max_w_full()
                 .whitespace_normal()
                 .when(prose, |s| s.font_features(crate::fonts::Face::prose(prefs)))
-                .child(styled);
-            line = if matches!(part, Fragment::Link(_)) {
-                self.link(row, line, text, range, light, cx)
-            } else {
-                line.child(text)
-            };
+                .child(self.linked(row, range.start, styled, links, cx));
+            if let Fragment::Slot(slot) = part {
+                let text = text.whitespace_nowrap();
+                line = line.child(match slot {
+                    Slot::Number => text.min_w(chat::number_width(prefs)).flex().justify_end(),
+                    Slot::Indent(inset) => {
+                        text.w(chat::inset_width(inset, prefs)).overflow_hidden()
+                    }
+                });
+                beside = Some(div().flex_1().min_w_0().flex().flex_wrap().items_center());
+                continue;
+            }
+            match beside.take() {
+                Some(rest) => beside = Some(rest.child(text)),
+                None => line = line.child(text),
+            }
+        }
+        if let Some(text) = beside {
+            line = line.flex_nowrap().items_start().child(text);
         }
         if chat.is_some() && style == "label" && self.layout.code_below(index) > 0 {
             // List rows measure their own box, excluding any outer margin.
@@ -1512,6 +1510,10 @@ impl ChatView {
         };
         if !tiles.is_empty() {
             line = self.picture_strip(row, line, tiles, cx);
+        }
+        if let Some(around) = decoration.filter(|line| line.inset != Default::default()) {
+            let inset = chat::inset_width(around.inset, prefs);
+            line = div().w_full().pl(inset).child(line);
         }
         if let Some(section) = section.filter(|_| chat.is_some()) {
             line = self.bubble(row, section, line, bubbles, window, cx);
@@ -2003,11 +2005,11 @@ mod tests {
             (4, Control::Fold),
             (4, Control::Copy),
             (6, Control::Open(2)),
-            (6, Control::CopyLink(2)),
+            (6, Control::CopyLink(9)),
         ];
         let at = |row, control| Cursor { row, control };
         let step = |from, back| buttons::next(&all, from, back).map(|c| (c.row, c.control));
-        let last = (6, Some(Control::CopyLink(2)));
+        let last = (6, Some(Control::CopyLink(9)));
         assert_eq!(step(at(4, None), false), Some((4, Some(Control::Fold))));
         assert_eq!(step(at(4, None), true), Some(last));
         assert_eq!(
@@ -2039,15 +2041,8 @@ mod tests {
                 links: vec![],
             },
         ];
-        let pieces = fragments(&blocks[0], &[]);
-        assert_eq!(
-            pieces,
-            vec![
-                (0..7, Fragment::Text),
-                (7..9, Fragment::Link(0)),
-                (9..11, Fragment::Link(1))
-            ]
-        );
+        assert_eq!(fragments(&blocks[0], &[]), [(0..11, Fragment::Text)]);
+        assert_eq!(links(&blocks[0]), [7..9, 9..11]);
         let selected = Selection {
             head: (0, 3),
             anchor: (1, 3),

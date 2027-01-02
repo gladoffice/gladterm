@@ -85,7 +85,7 @@ Los botones de los mensajes también funcionan sin ratón. Pulsa **Ctrl+Alt+J** 
 - **↑** y **↓** van al mensaje anterior o siguiente.
 - **Tab**, **Shift+Tab**, **←** y **→** recorren los botones y enlaces del mensaje, desde su encabezado hasta el final y vuelta a empezar. El chat se desplaza hasta cada uno. Mientras haya un botón actual, la salida nueva no mueve ni el teclado ni el texto.
 - **Enter** o **Space** pulsa el botón. Si te habías desplazado lejos de él, la primera pulsación solo lo vuelve a mostrar. **Citar** te lleva al cuadro de entrada, desde donde sigues enviando el mensaje tú.
-- **Menu** o **Shift+F10** abre el menú del texto seleccionado.
+- **Menu** o **Shift+F10** abre el menú del enlace actual y del texto seleccionado.
 - **Esc** vuelve de un botón a su mensaje y de ahí al cuadro de entrada, si está abierto. El chat vuelve al final si estaba allí antes del primer botón y no te has desplazado a otra parte. Después de un clic en el texto, o cuando un formulario, una solicitud o el aviso original se cierra mientras lo usas, **Esc** no hace nada hasta que una de estas teclas marque un mensaje.
 - El texto que escribas mientras los mensajes tienen el foco del teclado va al cuadro de entrada, por ejemplo, después de hacer clic en una respuesta. No ocurre así después de cerrarse un formulario, una solicitud o el aviso original. Las teclas que llegan tarde no deben cambiar tu borrador, así que antes haz clic o pulsa una de las teclas anteriores.
 
@@ -168,7 +168,7 @@ Arrastra por las celdas y copia la selección para pegar texto separado por tabu
 
 ### Abrir enlaces y archivos
 
-Haz clic en una dirección HTTP o HTTPS visible en el chat para abrirla en tu navegador por defecto. Usa el icono de copia que tiene al lado si prefieres copiar la dirección. El icono de copia del encabezado del código copia el bloque sin sus delimitadores.
+Haz clic en una dirección HTTP o HTTPS visible en el chat para abrirla en tu navegador por defecto. Si prefieres copiar la dirección, haz clic derecho en ella y elige **Copiar enlace**, o **Copiar ruta** si es un archivo. El icono de copia del encabezado del código copia el bloque sin sus delimitadores.
 
 Al hacer clic en un nombre de archivo, este se abre en el Editor. Si se trata de un archivo comprimido como `backup.zip`, se selecciona en Archivos.
 

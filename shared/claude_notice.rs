@@ -64,7 +64,10 @@ pub fn output(row: &Value) -> Option<String> {
             return None;
         }
         let (part, next) = inner.split_once(&format!("</{tag}>"))?;
-        let part = without_escapes(part);
+        let mut part = without_escapes(part);
+        if tag.starts_with("local") {
+            part = without_code_marks(&part);
+        }
         let part = part.trim_matches('\n').trim_end();
         if !part.trim().is_empty() {
             out.push_str(if out.is_empty() { "" } else { "\n" });
@@ -73,6 +76,21 @@ pub fn output(row: &Value) -> Option<String> {
         rest = next.trim_start();
     }
     (rest.is_empty() && !out.is_empty() && row["isSidechain"] != true).then(|| shorten(&out))
+}
+
+/// Claude Code draws what stands between two such marks on a line in a color.
+fn without_code_marks(text: &str) -> String {
+    let lines = text.split('\n').map(|line| {
+        let parts: Vec<_> = line.split('`').collect();
+        // An empty part is a longer mark, as around a block of code.
+        let inside = parts.iter().skip(1).step_by(2);
+        if parts.len() % 2 == 1 && inside.clone().all(|part| !part.is_empty()) {
+            parts.concat()
+        } else {
+            line.to_owned()
+        }
+    });
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 /// Drop colors, links and other control sequences from the output of a program.
@@ -138,13 +156,17 @@ pub fn submitted(text: &str) -> bool {
 }
 
 /// A name for a prompt that says nothing about its text. The hook records it, and
-/// Chat finds the text in the transcript of the session.
+/// Chat finds the text in the transcript of the session. Both have the same text,
+/// but the row of a command does not keep the spaces behind its name.
 pub fn check(session: &str, text: &str) -> String {
-    let text = pasted(text);
-    let text = text.split_whitespace().flat_map(str::bytes);
-    let hash = session
-        .bytes()
-        .chain(text)
+    let (name, args) = match text.split_once(char::is_whitespace) {
+        Some((name, args)) if name.starts_with('/') => (name, args.trim()),
+        _ => (text, ""),
+    };
+    let gap = if args.is_empty() { "" } else { " " };
+    let hash = [session, name, gap, args]
+        .into_iter()
+        .flat_map(str::bytes)
         .fold(0x811c_9dc5_u32, |hash, byte| {
             (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
         });

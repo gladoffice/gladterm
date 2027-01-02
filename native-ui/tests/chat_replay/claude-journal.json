@@ -1,7 +1,7 @@
 {
  "text and calls whose hooks finish out of order": [
   [{"event":"ready","session_id":"s"}],
-  [{"check":"650b4631","event":"submitted","session_id":"s"}],
+  [{"check":"de0efb55","event":"submitted","session_id":"s"}],
   [{"event":"tool","id":"a","name":"Read","phase":"PreToolUse","session_id":"s"}],
   [{"event":"tool","id":"b","name":"Bash","phase":"PreToolUse","session_id":"s"}],
   [{"delta":"先看看。Look first.","event":"message","final":true,"index":0,"message_id":"m1","session_id":"s"}],
@@ -63,7 +63,7 @@
  ],
  "a question and its answer": [
   [{"event":"ready","session_id":"s"}],
-  [{"check":"93460539","event":"submitted","session_id":"s"}],
+  [{"check":"73075cef","event":"submitted","session_id":"s"}],
   [{"event":"tool","id":"a","name":"AskUserQuestion","phase":"PreToolUse","session_id":"s"}],
   [{"event":"tool","name":"AskUserQuestion","phase":"PermissionRequest","session_id":"s"}],
   [{"event":"tool","id":"a","name":"AskUserQuestion","phase":"PostToolUse","session_id":"s"}],
@@ -83,7 +83,7 @@
  ],
  "pictures from the user and from a tool": [
   [{"event":"ready","session_id":"s"}],
-  [{"check":"249cf239","event":"submitted","session_id":"s"}],
+  [{"check":"3c3daa8f","event":"submitted","session_id":"s"}],
   [{"event":"tool","id":"a","name":"Read","phase":"PreToolUse","session_id":"s"}],
   [{"event":"tool","id":"a","name":"Read","phase":"PostToolUse","session_id":"s"}],
   [{"event":"hook","name":"PostToolBatch","session_id":"s"}],
@@ -92,7 +92,7 @@
  ],
  "a subagent asks for approval while a background task reports": [
   [{"event":"ready","session_id":"s"}],
-  [{"check":"9ec27678","event":"submitted","session_id":"s"}],
+  [{"check":"80a27e8e","event":"submitted","session_id":"s"}],
   [{"event":"tool","id":"a","name":"Agent","phase":"PreToolUse","session_id":"s"}],
   [],
   [{"event":"tool","id":"a","name":"Agent","phase":"PostToolUse","session_id":"s"}],
@@ -116,7 +116,7 @@
   [{"event":"submitted","notice":"Background command \"Build\" completed (exit code 0)","session_id":"s","task":"b1"}],
   [{"delta":"Build is done.","event":"message","final":true,"index":0,"message_id":"m1","session_id":"s"}],
   [{"event":"hook","name":"Stop","session_id":"s"}],
-  [{"check":"6f6e4427","event":"submitted","session_id":"s"}],
+  [{"check":"ee8b2f23","event":"submitted","session_id":"s"}],
   [{"agent":"k1","event":"tool","name":"Write","phase":"PermissionRequest","session_id":"s"}],
   [{"event":"tool","id":"a","name":"TaskStop","phase":"PreToolUse","session_id":"s"}],
   [{"event":"tool","id":"a","name":"TaskStop","phase":"PostToolUse","session_id":"s"}],
@@ -141,14 +141,14 @@
   [{"event":"hook","name":"PostToolBatch","session_id":"s"}],
   [],
   [],
-  [],
   [{"delta":"Context compacted","event":"message","final":true,"index":0,"message_id":"notice-status-event-1","session_id":"s"}],
+  [],
   [{"delta":"Done.","event":"message","final":true,"index":0,"message_id":"m1","session_id":"s"}],
   [{"event":"hook","name":"Stop","session_id":"s"}],
   [],
   [],
-  [],
-  [{"delta":"Context compacted","event":"message","final":true,"index":0,"message_id":"notice-status-event-1","session_id":"s"}]
+  [{"delta":"Context compacted","event":"message","final":true,"index":0,"message_id":"notice-status-event-1","session_id":"s"}],
+  []
  ],
  "a resumed conversation": [
   [{"event":"ready","session_id":"s","source":"resume"}],

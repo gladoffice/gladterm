@@ -552,6 +552,17 @@ def exercise(api):
         os.kill(pid, signal.SIGWINCH)
         wait("no status line", lambda: not count(INK, (0, 700, 940, 860)))
 
+        # /rename changes only this record. Claude also finds names by itself.
+        def title():
+            tabs = sp.check_output([APP, "tab", "list", "--json"], text=True)
+            return json.loads(tabs)["tabs"][0]["title"]
+
+        plain = title()
+        report("idle", name="Lunch plans", nameSource="user")
+        wait("name in the tab", lambda: title() == "Lunch plans")
+        report("idle", name="Another", nameSource="auto")
+        wait("tab without the name", lambda: title() == plain)
+
         # Shift+Tab goes to the program, and Escape only the second time. More of
         # them would clear a draft there.
         x("key", "Escape", "Escape")

@@ -1,8 +1,14 @@
-//! Replace the PTY launcher with stock Claude Code. The same small binary is
+//! Run stock Claude Code in the PTY. The same small binary is
 //! invoked as a one-way command hook. It never writes to the hook's stdout.
 #[allow(dead_code)]
 #[path = "../../shared/activity.rs"]
 mod activity;
+#[cfg(unix)]
+#[path = "../bound_child.rs"]
+mod bound_child;
+#[cfg(unix)]
+#[path = "../ending.rs"]
+mod ending;
 #[path = "../../shared/journal.rs"]
 mod journal;
 #[allow(dead_code)]
@@ -14,7 +20,7 @@ mod replay;
 #[path = "../../shared/claude_summary.rs"]
 mod summary;
 
-use gladterm_control::{Note, exec, file::private, json::parse};
+use gladterm_control::{Note, file::private, json::parse};
 use journal::{Journal, Kind, claude_session::switches};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -61,7 +67,6 @@ fn settings(exe: &Path, log: &Path, windows: bool) -> Result<Value> {
         "PermissionRequest",
         "PermissionDenied",
         "SubagentStop",
-        "PostCompact",
     ] {
         hooks[name] = hook.clone();
     }
@@ -83,7 +88,46 @@ fn pictures(set: impl Fn(&str) -> bool) -> impl Iterator<Item = &'static str> {
     PICTURES.into_iter().filter(move |name| drawn && !set(name))
 }
 
-fn launch(project: &Path, program: &Path, args: &[OsString]) -> Result<()> {
+/// Stay the parent of Claude Code. Alone in its session, it would wait for a shell
+/// to continue it after Ctrl+Z.
+#[cfg(unix)]
+fn run(claude: std::process::Command) -> io::Result<ExitCode> {
+    use std::{os::unix::process::ExitStatusExt, time::Duration};
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(async {
+        let mut hangup = ending::hangup()?;
+        let mut claude = claude.into();
+        bound_child::in_group(&mut claude, true);
+        let mut claude = bound_child::spawn(&mut claude)?;
+        let status = tokio::select! {
+            status = bound_child::wait(&mut claude) => status?,
+            _ = hangup.recv() => {
+                // The terminal tells only this process. Let Claude Code save its
+                // state, but do not wait for one that stays.
+                if let Some(pid) = claude.id() {
+                    bound_child::hang_up(pid);
+                }
+                match tokio::time::timeout(Duration::from_secs(5), claude.wait()).await {
+                    Ok(status) => status?,
+                    Err(_) => return Ok(ExitCode::FAILURE),
+                }
+            }
+        };
+        let code = status.code().or(status.signal().map(|signal| 128 + signal));
+        Ok(ExitCode::from(code.unwrap_or(1) as u8))
+    })
+}
+
+/// Nothing stops a program on Windows like Ctrl+Z.
+#[cfg(windows)]
+fn run(mut claude: std::process::Command) -> io::Result<ExitCode> {
+    Err(gladterm_control::exec(&mut claude))
+}
+
+fn launch(project: &Path, program: &Path, args: &[OsString]) -> Result<ExitCode> {
     // The desktop names the conversation first, before the user's own options.
     let resume = match args {
         [flag, id, ..] if flag == "--resume" => {
@@ -118,8 +162,7 @@ fn launch(project: &Path, program: &Path, args: &[OsString]) -> Result<()> {
         .arg(path)
         .args(args)
         .envs(pictures(|name| env::var_os(name).is_some()).map(|name| (name, "1")));
-    let error = exec(&mut claude);
-    Err(format!("Cannot start claude. Check the daemon's PATH. {error}").into())
+    run(claude).map_err(|e| format!("Cannot start claude. Check the daemon's PATH. {e}").into())
 }
 
 // Skip unknown fields while parsing, including tool arguments, results and
@@ -148,6 +191,10 @@ struct Hook {
 }
 
 fn project(h: Hook) -> Result<Option<Value>> {
+    // Chat puts what no hook reports, such as `!` commands, in its place by this.
+    // There is no transcript before the first message.
+    let at = (h.transcript_path.as_ref())
+        .map(|path| fs::metadata(path).map_or(0, |transcript| transcript.len()));
     let agent = h.agent_id.filter(|id| !id.is_empty());
     // Only approvals leave a subagent. Its messages and tools are not part of
     // the parent conversation.
@@ -177,16 +224,16 @@ fn project(h: Hook) -> Result<Option<Value>> {
             }
             event
         }
-        // Older desktops read this as an ordinary complete message.
-        "PostCompact" => json!({
+        // Claude also names a hook after compaction, but then /compact prints the
+        // command of that hook. Automatic compaction can restart the session in the
+        // middle of a turn. Older desktops read this as an ordinary message.
+        "SessionStart" if h.source.as_deref() == Some("compact") => json!({
             "event":"message",
             "message_id":format!("{}{}", notice::EVENT, UNIX_EPOCH.elapsed()?.as_nanos()),
             "index":0,
             "delta":"Context compacted",
             "final":true,
         }),
-        // Automatic compaction can restart the session in the middle of a turn.
-        "SessionStart" if h.source.as_deref() == Some("compact") => return Ok(None),
         "SessionStart" => {
             let mut event = json!({"event":"ready"});
             // Only these replace the conversation on screen. See claude_session.rs.
@@ -229,6 +276,9 @@ fn project(h: Hook) -> Result<Option<Value>> {
         _ => return Ok(None),
     };
     event["session_id"] = h.session_id.into();
+    if let Some(at) = at {
+        event["at"] = at.into();
+    }
     if let Some(agent) = agent {
         event["agent"] = agent.into();
     }
@@ -481,6 +531,10 @@ fn record(path: &Path, pid: Option<&str>, mut input: impl Read) -> Result<()> {
 }
 
 fn main() -> ExitCode {
+    #[cfg(unix)]
+    if bound_child::guarded() {
+        return ExitCode::SUCCESS;
+    }
     let args: Vec<_> = env::args_os().skip(1).collect();
     let result = match args.as_slice() {
         [project] => launch(project.as_ref(), Path::new("claude"), &[]),
@@ -492,12 +546,12 @@ fn main() -> ExitCode {
         [flag, path] if flag == "--hook" => {
             let pid = env::var("CLAUDE_PID").ok();
             let input = BufReader::new(io::stdin().lock());
-            record(path.as_ref(), pid.as_deref(), input)
+            record(path.as_ref(), pid.as_deref(), input).map(|()| ExitCode::SUCCESS)
         }
         _ => Err("Use gladterm claude [--cd DIR] [--detach].".into()),
     };
     match result {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(e) => {
             eprintln!("GladTerm: {e} Use gladterm open -- claude for the ordinary terminal.");
             ExitCode::FAILURE
@@ -580,7 +634,17 @@ mod tests {
         ] {
             assert_eq!(submit(text.into()), own(text));
         }
-        assert_ne!(own("private"), own("other"));
+        // Chat must not show one of these for the other.
+        for (one, other) in [
+            ("private", "other"),
+            ("Explain \"a b\"", "Explain \"ab\""),
+            ("if x:\n    y()\nz()", "if x:\n    y()\n    z()"),
+            ("/greet a b", "/greet a  b"),
+        ] {
+            assert_ne!(own(one), own(other));
+        }
+        // The transcript has the name and the arguments of a command apart.
+        assert_eq!(own("/greet  Ann "), own("/greet Ann"));
         // Never end the feed because of a field that Chat hardly needs.
         let unnamed = json!({"event":"submitted","session_id":"one"});
         assert_eq!(submit(json!([{"type":"text"}])), unnamed);
@@ -688,7 +752,6 @@ mod tests {
                         json!({"event":"message","message_id":"m","index":1,"delta":"","final":true,"session_id":"one"})
                     );
                 }
-                "PostCompact" => assert_eq!(event["delta"], "Context compacted"),
                 "StopFailure" => assert_eq!(event["text"], "API Error"),
                 "SessionStart" | "UserPromptSubmit" | "Stop" | "Interrupt" | "PostToolBatch" => {}
                 _ => assert_eq!(
@@ -996,12 +1059,21 @@ mod tests {
 
     #[test]
     fn compaction_does_not_restart_the_turn() {
-        for (source, recorded) in [("startup", true), ("resume", true), ("compact", false)] {
-            let input =
-                json!({"session_id":"one","hook_event_name":"SessionStart","source":source});
-            let event = project(serde_json::from_value(input).unwrap()).unwrap();
-            assert_eq!(event.is_some(), recorded, "{source}");
+        let event = |name: &str, source: &str| {
+            let input = json!({"session_id":"one","hook_event_name":name,"source":source});
+            project(serde_json::from_value(input).unwrap()).unwrap()
+        };
+        for source in ["startup", "resume"] {
+            assert_eq!(event("SessionStart", source).unwrap()["event"], "ready");
         }
+        let compacted = event("SessionStart", "compact").unwrap();
+        assert_eq!(compacted["event"], "message");
+        assert_eq!(compacted["delta"], "Context compacted");
+        // A session from before an update still has this hook.
+        assert_eq!(event("PostCompact", ""), None);
+        // /compact would print our command.
+        let config = settings(Path::new("/opt/helper"), Path::new("/run/events"), false).unwrap();
+        assert!(config["hooks"]["PostCompact"].is_null());
     }
 
     #[test]

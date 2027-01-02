@@ -187,7 +187,7 @@ On X11, Fcitx5 can report when the input method is inactive. Hidden candidates o
 
 ## Chat
 
-Run `claude`, `codex` or `opencode` in a fresh default Bash or Zsh tab, then press **F6** to switch to Chat. The switch in the title bar always shows two views of the same conversation. **Ctrl+Z** does not suspend Codex or OpenCode in such a tab, because no shell could continue them.
+Run `claude`, `codex` or `opencode` in a fresh default Bash or Zsh tab, then press **F6** to switch to Chat. The switch in the title bar always shows two views of the same conversation. **Ctrl+Z** does not suspend them in such a tab, because no shell could continue them.
 
 Your messages and the replies show Markdown formatted. Only a message with Markdown has the Markdown button beside **Copy** and **Quote**. It shows the source, and a second click shows the formatted text again. **Copy** always copies the source. The buttons appear when the pointer is over the message. On a touchscreen, the first tap on their place shows them and the second one uses them. [Chat mode](../theme.md#chat-mode) in Settings can show them always and change the bubbles.
 

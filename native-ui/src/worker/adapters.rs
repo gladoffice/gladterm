@@ -91,7 +91,10 @@ impl EventLog {
         }
         self.bind(source, session)?;
         match source {
-            Source::Claude => self.claude(name, &r)?,
+            Source::Claude => {
+                self.claude(name, &r)?;
+                self.note_places(r["at"].as_u64());
+            }
             Source::Codex => self.codex(name, &r)?,
             Source::Adapter | Source::OpenCode | Source::Agy => unreachable!(),
             Source::Acp => self.acp(&r["params"]["update"])?,
@@ -105,6 +108,7 @@ impl EventLog {
         self.tasks = Default::default();
         self.session = None;
         self.discard(self.entries.len());
+        self.script.leave();
         self.event_line(tr("Session started"));
     }
 
@@ -327,6 +331,7 @@ impl EventLog {
         }
         match name {
             "ready" => {
+                self.script.ready(r);
                 self.apply(Event::Idle)?;
                 self.status = "Session started";
             }
@@ -343,10 +348,16 @@ impl EventLog {
             }
             "submitted" => {
                 self.begin_claude();
-                let check = r["check"].as_str().map(calls::prompt);
-                let number = self.conversation.prompts;
-                let text = check.and_then(|check| self.text_of(check, number));
-                self.apply(Event::Submitted { text })?;
+                self.script.submitted(r, self.conversation.prompts);
+                let (waits, status) = (!self.conversation.idle, self.status);
+                let works = waits && self.open_tool().is_some();
+                if !waits {
+                    self.turn_from = self.end();
+                }
+                self.apply(Event::Submitted { text: None })?;
+                if works {
+                    self.status = status;
+                }
                 self.batch = self.end();
             }
             "message"
@@ -408,6 +419,7 @@ impl EventLog {
                 }
             }
             "interrupt" => {
+                self.script.ended(r, self.conversation.prompts);
                 self.apply(Event::Idle)?;
                 self.status_line(tr("Interrupted"));
                 self.status = "Interrupted";
@@ -417,13 +429,11 @@ impl EventLog {
             "hook" if r["agent"].is_string() => {}
             "hook" if r["name"] == "PostToolBatch" => self.batch = self.end(),
             "hook" => {
-                self.apply(
-                    if matches!(r["name"].as_str(), Some("Stop" | "StopFailure")) {
-                        Event::Idle
-                    } else {
-                        Event::Busy
-                    },
-                )?;
+                let over = matches!(r["name"].as_str(), Some("Stop" | "StopFailure"));
+                if over {
+                    self.script.ended(r, self.conversation.prompts);
+                }
+                self.apply(if over { Event::Idle } else { Event::Busy })?;
                 if r["name"] == "StopFailure" {
                     let text = r["text"].as_str().filter(|text| !text.is_empty());
                     self.status_line(text.unwrap_or_else(|| tr("Failed")));

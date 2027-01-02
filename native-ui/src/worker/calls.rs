@@ -19,6 +19,9 @@ pub(crate) use text::clip;
 pub(crate) const ID: &str = "work-";
 /// The longest line, below the limit in validate().
 pub(crate) const LINE: usize = 400;
+/// Chat shows the changes of an edit at once up to this many lines. Claude Code
+/// shows those of a file in full and cuts a new file after ten lines.
+pub(crate) const SHORT_EDIT: usize = 40;
 const PART: usize = text::LINE;
 const PLAN: usize = 32 * 1024;
 /// The files of one call. The program shows all, but a call has few.
@@ -60,6 +63,8 @@ impl Kind {
 pub struct Detail {
     /// The transcript reports an error, even if no hook did.
     pub failed: bool,
+    /// Claude Code itself turned the call down.
+    pub refused: bool,
     change: Option<Box<Change>>,
     outcome: Option<Outcome>,
     line: String,
@@ -78,6 +83,8 @@ pub struct Detail {
     looks: Option<PathBuf>,
     /// The text of a prompt that was named by its check.
     pub written: String,
+    /// How many messages the user took back before this one.
+    pub back: usize,
     /// Pictures of a prompt, or those that a call returned.
     pub pictures: Vec<Picture>,
 }
@@ -616,7 +623,10 @@ fn failure(content: &Value) -> Detail {
     } else {
         first
     };
-    Detail::failed(first.trim_end_matches("</tool_use_error>"))
+    Detail {
+        refused: text.starts_with("<tool_use_error>"),
+        ..Detail::failed(first.trim_end_matches("</tool_use_error>"))
+    }
 }
 
 /// The name a person knows. Claude joins a server and its tool with underscores.

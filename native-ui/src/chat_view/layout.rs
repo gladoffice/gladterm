@@ -94,6 +94,8 @@ pub(super) struct Place {
 #[derive(Default, Clone, PartialEq)]
 struct View {
     folded: bool,
+    /// The user folded or opened it.
+    chosen: bool,
     // Diff sections can omit unchanged rows. Markdown cards can show source.
     alternate: bool,
 }
@@ -184,6 +186,17 @@ impl Layout {
         };
         layout.build(blocks.len());
         layout
+    }
+
+    /// A run of calls with an edit stays open, so that its changes show.
+    pub fn open_edits(&mut self, edits: &HashMap<usize, String>, len: usize) {
+        for (section, view) in self.sections.iter().zip(&mut self.views) {
+            let mut rows = section.start..section.start + section.count;
+            if is_work(section) && !view.chosen && rows.any(|row| edits.contains_key(&row)) {
+                view.folded = false;
+            }
+        }
+        self.build(len);
     }
 
     fn build(&mut self, len: usize) {
@@ -402,6 +415,7 @@ impl Layout {
 
     pub fn toggle(&mut self, index: usize, len: usize) {
         self.views[index].folded ^= true;
+        self.views[index].chosen = true;
         self.build(len);
     }
 

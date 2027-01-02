@@ -56,6 +56,7 @@ impl ChatView {
     pub(crate) fn set_pictures(&mut self, pictures: Pictures) {
         if self.pictures != pictures {
             self.pictures = pictures;
+            self.twice.changed();
             self.remeasure();
         }
     }

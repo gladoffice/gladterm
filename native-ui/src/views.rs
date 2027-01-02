@@ -53,9 +53,9 @@ mod stats;
 mod summary;
 mod thumbnails;
 pub(crate) use thumbnails::{
-    Thumb as ChatPicture, chat as chat_picture, close_chat as close_chat_pictures, has_preview,
-    is_picture, is_video, redraw_chat as redraw_chat_pictures, whole_chat as whole_chat_picture,
-    whole_file as whole_picture,
+    Thumb as ChatPicture, chat as chat_picture, chat_sample, close_chat as close_chat_pictures,
+    has_preview, is_picture, is_video, redraw_chat as redraw_chat_pictures,
+    whole_chat as whole_chat_picture, whole_file as whole_picture,
 };
 mod transfer;
 pub(crate) use transfer::relocated;

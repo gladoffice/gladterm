@@ -309,7 +309,7 @@ impl Client {
                     let review = match (snapshot, previous) {
                         (Some(t), Some(Review::Transcript(old))) if !old.same_session(&t) => {
                             // After /clear or /resume the program itself names the new
-                            // one, so follow it from the start.
+                            // one, so follow it from the start, as after a /rewind.
                             (worker, replies) = Worker::start(&source.plugin, None)?;
                             reader = Reader::default();
                             last = None;

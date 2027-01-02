@@ -91,8 +91,12 @@ def hold(conversation):
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
+def transcript():
+    return DATA / "brain" / name / ".system_generated/logs/transcript_full.jsonl"
+
+
 def add(**value):
-    log = DATA / "brain" / name / ".system_generated/logs/transcript_full.jsonl"
+    log = transcript()
     log.parent.mkdir(parents=True, exist_ok=True)
     with log.open("a") as file:
         file.write(json.dumps({"status": "DONE", **value}) + "\n")
@@ -133,6 +137,12 @@ def submit(message):
         hold(FIRST)
     if message == "/new":
         return hold(SECOND)
+    if message == "/rewind":
+        # Only the first message and its answer stay.
+        rows = transcript().read_text().splitlines(True)
+        transcript().write_text("".join(rows[:2]))
+        shown[:] = ["> hello", "", "  Answer", ""]
+        return report("idle")
     content = f"<USER_REQUEST>\n{message}\n</USER_REQUEST>\n"
     add(source="USER_EXPLICIT", type="USER_INPUT", content=content)
     shown[:] = [f"> {message}", "", "  Answer", ""]
@@ -424,6 +434,21 @@ def exercise(api):
         x("key", "Down", "Down", "Down", "Return")
         wait("refused in Terminal", lambda: len(notes("done")) == 4)
         (work / "lie").unlink()
+
+        # A rewind writes the transcript again. Chat stays and shows the rest.
+        x("type", "/rewind")
+        x("key", "Return")
+        wait("rewind", lambda: notes("sent")[-1:] == ["/rewind"])
+        x("key", "F6")
+        wait("Chat again", chat_active)
+        x("sleep", 2)
+        at_rest()
+        assert chat_active()
+        capture("chat-agy-rewind")
+        send("after the rewind")
+        x("sleep", 1)
+        x("key", "F6")
+        wait("Terminal", terminal_active)
 
         # Chat follows another conversation in the same process.
         x("type", "/new")

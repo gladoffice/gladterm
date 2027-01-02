@@ -4,10 +4,15 @@
 use super::{ChatView, Client, Layout, buttons::Control, buttons::Cursor};
 use gpui::{
     AnyElement, App, AvailableSpace, Bounds, ClickEvent, Context, Div, Edges, Element, ElementId,
-    Entity, GlobalElementId, InspectorElementId, LayoutId, MouseButton, Pixels, Role, Stateful,
-    StyledText, TextLayout, Window, div, point, prelude::*, px,
+    Entity, GlobalElementId, InspectorElementId, LayoutId, MouseButton, Pixels, Role, SharedString,
+    Stateful, StyledText, TextLayout, Window, WrappedLineLayout, accesskit::Action, div, point,
+    prelude::*, px,
 };
-use std::{ops::Range, rc::Rc};
+use std::{
+    hash::{DefaultHasher, Hash, Hasher},
+    ops::Range,
+    rc::Rc,
+};
 
 /// A text with its links.
 pub(super) struct Linked {
@@ -18,7 +23,8 @@ pub(super) struct Linked {
 struct Link {
     /// Its place in this text.
     range: Range<usize>,
-    address: String,
+    address: SharedString,
+    id: ElementId,
     row: usize,
     control: Control,
     /// Whether the keyboard is on it.
@@ -27,31 +33,57 @@ struct Link {
     client: Entity<Client>,
 }
 
+/// The links in a drawn part of a text.
+pub(super) fn inside(links: &[Range<usize>], part: &Range<usize>) -> Vec<Range<usize>> {
+    let inside = |link: &&Range<usize>| part.start <= link.start && link.end <= part.end;
+    links.iter().filter(inside).cloned().collect()
+}
+
+/// A link is the same one only with the same address at the same place in the
+/// whole text of its row. Its tooltip and a press on it end with it.
+fn id(row: usize, start: usize, address: &str) -> ElementId {
+    let mut hash = DefaultHasher::new();
+    (row, start, address).hash(&mut hash);
+    ("link", hash.finish()).into()
+}
+
+/// The rows of a line that a range covers, and where in them.
+fn covered(line: &WrappedLineLayout, range: &Range<usize>) -> Vec<(usize, Range<Pixels>)> {
+    if let Some(spans) = line.bidi_spans(range) {
+        return spans;
+    }
+    let glyphs = &line.unwrapped_layout;
+    // An address can wrap into thousands of rows. Look for a place only once.
+    let (start, end) = (
+        glyphs.x_for_index(range.start),
+        glyphs.x_for_index(range.end),
+    );
+    let wraps = line.wrap_boundaries.iter().map(|at| {
+        let glyph = &glyphs.runs[at.run_ix].glyphs[at.glyph_ix];
+        (glyph.index, glyph.position.x)
+    });
+    let (mut from, mut left) = (0, px(0.));
+    let mut found = vec![];
+    for (row, (to, right)) in wraps.chain([(line.len(), glyphs.width)]).enumerate() {
+        if range.start.max(from) < range.end.min(to) {
+            let start = if range.start > from { start } else { left };
+            let end = if range.end < to { end } else { right };
+            found.push((row, start - left..end - left));
+        }
+        (from, left) = (to, right);
+    }
+    found
+}
+
 /// The parts of the rows that a range of a drawn text covers.
-pub(super) fn areas(text: &TextLayout, range: &Range<usize>) -> Vec<Bounds<Pixels>> {
+fn areas(text: &TextLayout, range: &Range<usize>) -> Vec<Bounds<Pixels>> {
     let (origin, height) = (text.bounds().origin, text.line_height());
     let (mut top, mut first) = (px(0.), 0);
     let mut found = vec![];
     for line in text.line_layouts() {
         let end = range.end.saturating_sub(first).min(line.len());
         let range = range.start.saturating_sub(first).min(end)..end;
-        let spans = line.bidi_spans(&range).unwrap_or_else(|| {
-            let glyphs = &line.unwrapped_layout;
-            let wraps = line.wrap_boundaries.iter();
-            let starts = wraps.map(|at| glyphs.runs[at.run_ix].glyphs[at.glyph_ix].index);
-            let mut from = 0;
-            let rows = starts.chain([line.len()]).enumerate().map(|(row, to)| {
-                let left = glyphs.x_for_index(from);
-                let part = range.start.max(from)..range.end.min(to);
-                from = to;
-                (!part.is_empty()).then(|| {
-                    let x = |at| glyphs.x_for_index(at) - left;
-                    (row, x(part.start)..x(part.end))
-                })
-            });
-            rows.flatten().collect()
-        });
-        found.extend(spans.into_iter().map(|(row, span)| {
+        found.extend(covered(&line, &range).into_iter().map(|(row, span)| {
             let start = point(span.start, top + height * row);
             Bounds::new(origin + start, gpui::size(span.end - span.start, height))
         }));
@@ -76,7 +108,8 @@ impl ChatView {
             let control = Control::of_link(&shown[range.clone()], range.start);
             Link {
                 range: range.start - start..range.end - start,
-                address: shown[range.clone()].to_owned(),
+                address: shown[range.clone()].to_owned().into(),
+                id: id(row, range.start, &shown[range.clone()]),
                 row,
                 control,
                 current: self.cursor
@@ -99,7 +132,7 @@ impl Link {
     /// The area above one row of the link. Only the first one has a name.
     fn area(&self, part: usize, bounds: Bounds<Pixels>, cx: &App) -> Stateful<Div> {
         let (row, control) = (self.row, self.control);
-        let id = ElementId::from(("open-link", self.range.start));
+        let id = self.id.clone();
         let area = match part {
             0 => div().id(id),
             _ => div().id((id, part.to_string())),
@@ -132,9 +165,16 @@ impl Link {
         });
         let area = match part {
             0 if opens => area.role(Role::Link).aria_label(self.address.clone()),
-            0 => area
-                .role(Role::Button)
-                .aria_label(crate::i18n::tr("Copy link")),
+            0 => {
+                let (client, source) = (self.client.clone(), self.source.clone());
+                let area = area.role(Role::Button);
+                let area = area.aria_label(crate::i18n::tr("Copy link"));
+                area.on_a11y_action(Action::Click, move |_, w, cx| {
+                    client.update(cx, |client, cx| {
+                        client.press_control(&source, row, control, w, cx);
+                    });
+                })
+            }
             _ => area,
         };
         if !self.current {
@@ -218,5 +258,71 @@ impl Element for Linked {
         }
         self.text
             .paint(id, inspector, bounds, state, &mut (), w, cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::platform::text::tests::system;
+    use gpui::TextRun;
+
+    fn lay_out(text: &str, width: f32) -> gpui::WrappedLine {
+        let run = TextRun {
+            len: text.len(),
+            font: crate::fonts::Face::Interface.font(&Default::default()),
+            ..Default::default()
+        };
+        let text = text.to_owned().into();
+        let lines = system().shape_text(text, px(14.), &[run], Some(px(width)), None);
+        lines.unwrap().remove(0)
+    }
+
+    #[test]
+    fn a_link_covers_its_letters_in_each_row() {
+        let line = lay_out(&"some words of a text ".repeat(6), 150.);
+        let glyphs = &line.unwrapped_layout;
+        let whole = covered(&line, &(0..line.len()));
+        assert_eq!(whole.len(), line.wrap_boundaries.len() + 1);
+        for range in [0..3, 5..90, 40..line.len()] {
+            let parts = covered(&line, &range);
+            assert!(parts.windows(2).all(|pair| pair[0].0 + 1 == pair[1].0));
+            let width: f32 = parts.iter().map(|(_, x)| f32::from(x.end - x.start)).sum();
+            let wanted = glyphs.x_for_index(range.end) - glyphs.x_for_index(range.start);
+            assert!((width - f32::from(wanted)).abs() < 0.1, "{range:?}");
+        }
+    }
+
+    #[test]
+    fn a_very_long_address_is_placed_in_one_pass() {
+        let line = lay_out(
+            &format!("https://example.test/{}", "a".repeat(60_000)),
+            100.,
+        );
+        assert!(line.wrap_boundaries.len() > 1000);
+        let start = std::time::Instant::now();
+        assert!(covered(&line, &(0..line.len())).len() > 1000);
+        assert!(start.elapsed().as_millis() < 500, "{:?}", start.elapsed());
+    }
+
+    #[test]
+    fn a_link_is_its_place_and_its_address() {
+        let address = "https://example.com";
+        assert_eq!(id(3, 4, address), id(3, 4, address));
+        for other in [
+            id(3, 24, address),
+            id(4, 4, address),
+            id(3, 4, "https://example.com.other.test"),
+        ] {
+            assert_ne!(other, id(3, 4, address));
+        }
+    }
+
+    #[test]
+    fn a_part_has_only_its_own_links() {
+        let links = [2..9, 12..20];
+        assert!(inside(&links, &(0..2)).is_empty());
+        assert_eq!(inside(&links, &(2..11)), links[..1]);
+        assert_eq!(inside(&links, &(2..20)), links);
     }
 }

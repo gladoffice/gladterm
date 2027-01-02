@@ -833,6 +833,88 @@ fn bold_text_can_touch_chinese_letters_with_its_punctuation() {
 }
 
 #[test]
+fn links_that_touch_in_the_source_stand_apart() {
+    let (web, file) = ("https://example.test", "/tmp/report.pdf");
+    for (source, visible) in [
+        (
+            format!("[**Ü**]({web}){file} **b**"),
+            format!("Ü  {web} {file} b"),
+        ),
+        (format!("<{web}><{web}/b>"), format!("{web} {web}/b")),
+        (format!("`{file}`{file}"), format!("{file} {file}")),
+        (format!("[a]({web}) {file}"), format!("a  {web} {file}")),
+        (
+            format!("| [Ü]({web}){file} **b** |\n|---|"),
+            format!("Ü  {web} {file} b"),
+        ),
+    ] {
+        let source: Vec<_> = source.split('\n').collect();
+        let doc = message(&source);
+        assert_eq!(copied(&doc), visible);
+        let lines = Painter::default().chat(&doc);
+        let shown = lines[0].display.as_ref().unwrap();
+        assert_eq!(link_texts(shown).len(), 2, "{visible}");
+        for text in link_texts(shown) {
+            assert!(text.starts_with(web) || text == file, "{text}");
+        }
+        if visible.ends_with(" b") {
+            let (bold, _) = lines[0].spans.last().unwrap();
+            assert_eq!(&shown.text[bold.clone()], "b");
+        }
+    }
+}
+
+#[test]
+fn an_address_with_hidden_characters_is_no_link() {
+    for c in ['\u{202e}', '\u{200b}', '\u{2066}', '\u{61c}'] {
+        let address = format!("https://a.test/{c}b");
+        let plain = paragraph(format!("see {address}"), "body");
+        assert!(plain.links.is_empty(), "{c:?}");
+    }
+    let near = paragraph("א \u{202e}https://b.test/tset.a".into(), "body");
+    assert_eq!(link_texts(&near), ["https://b.test/tset.a"]);
+}
+
+#[test]
+fn an_open_fence_ends_with_its_item() {
+    let source = [
+        "- Preview",
+        "  ```sh",
+        "  echo one",
+        "",
+        "- Publish",
+        "  echo **two**",
+    ];
+    let doc = message(&source);
+    assert_eq!(
+        copied(&doc),
+        "•  Preview\nsh\necho one\n\n•  Publish\n  echo two"
+    );
+    let code = |doc: &Screen| {
+        let lines = Painter::default().chat(doc);
+        lines.iter().filter(|line| line.code).count()
+    };
+    assert_eq!(code(&doc), 1);
+    // The fence of the next item is another one.
+    let more = [&source[..], &["  ```", "  echo three", "  ```"]].concat();
+    assert_eq!(code(&message(&more)), 2);
+    assert!(copied(&message(&more)).ends_with("echo two\nSource\necho three\n"));
+    assert_eq!(code(&message(&["- a", "  ```sh", "  b", "c"])), 1);
+    // A reply that is cut in the second item is no code.
+    let body = source.join("\n");
+    assert_eq!(carried(&body, body.find("echo one").unwrap()), 2);
+    assert_eq!(carried(&body, body.find("echo **").unwrap()), 0);
+}
+
+#[test]
+fn long_indentation_is_removed_in_one_pass() {
+    let code = " ".repeat(60_000) + "x";
+    let start = std::time::Instant::now();
+    assert_eq!(unindent("  ```", &code).len(), code.len() - 2);
+    assert!(start.elapsed().as_millis() < 500, "{:?}", start.elapsed());
+}
+
+#[test]
 fn only_an_unknown_link_or_picture_stays_source() {
     for (source, visible, address) in [
         (

@@ -107,6 +107,16 @@ fn link_runs(
     runs
 }
 
+/// Hidden direction characters show where they could make code or an address read
+/// as another one.
+fn drawn(text: &str, exact: bool) -> String {
+    if exact {
+        crate::views::mark_directions(text).into_owned()
+    } else {
+        text.to_owned()
+    }
+}
+
 /// `prose` is the family of a text that adjusts its spaces. Code and links in it
 /// keep them.
 #[allow(clippy::too_many_arguments)]
@@ -120,10 +130,7 @@ pub(super) fn fragment(
     code: bool,
     prose: Option<&str>,
 ) -> StyledText {
-    let mut part = text[range.clone()].to_owned();
-    if code {
-        part = crate::views::mark_directions(&part).into_owned();
-    }
+    let part = drawn(&text[range.clone()], code || !links.is_empty());
     if spans.is_empty() && links.is_empty() {
         return super::selected_text(part, selected, light);
     }
@@ -166,6 +173,13 @@ pub(super) fn fragment(
     let selected = (!selected.is_empty()).then_some((selected, selection));
     let text = text.with_highlights(combine_highlights(runs, selected));
     text.with_font_family_overrides(literal)
+}
+
+#[test]
+fn a_hidden_override_before_an_address_shows() {
+    let text = "א \u{202e}https://b.test/tset.a//:sptth";
+    assert_eq!(drawn(text, true), "א ⇄https://b.test/tset.a//:sptth");
+    assert_eq!(drawn(text, false), text);
 }
 
 #[test]

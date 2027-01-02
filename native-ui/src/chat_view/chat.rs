@@ -671,10 +671,7 @@ impl ChatView {
                         .selection
                         .as_ref()
                         .map_or(0..0, |s| s.within(row, range.clone()));
-                    let inside = |link: &&std::ops::Range<usize>| {
-                        range.start <= link.start && link.end <= range.end
-                    };
-                    let links: Vec<_> = links.iter().filter(inside).cloned().collect();
+                    let links = super::links::inside(&links, &range);
                     let shaped = super::paint::fragment(
                         &b.text,
                         range.clone(),

@@ -90,6 +90,21 @@ fn language(lang: &str) -> Option<&str> {
     .then_some(lang)
 }
 
+/// The links of a text in bytes. Their offsets count Unicode scalar values.
+pub(crate) fn links(block: &Block) -> Vec<Range<usize>> {
+    let mut chars = block.text.char_indices();
+    let mut scalar = 0;
+    let mut at = |target| {
+        while scalar < target {
+            chars.next();
+            scalar += 1;
+        }
+        chars.offset()
+    };
+    let bounds = block.links.iter().map(|link| link.bounds());
+    bounds.map(|(start, end)| at(start)..at(end)).collect()
+}
+
 /// The columns of spaces and tabs before a line, and the rest of it.
 fn indentation(text: &str) -> (usize, &str) {
     let mut columns = 0;
@@ -105,12 +120,20 @@ fn indentation(text: &str) -> (usize, &str) {
 
 /// A line of code without the indentation of its fence.
 pub(crate) fn unindent<'a>(fence: &str, code: &'a str) -> &'a str {
-    let (columns, _) = indentation(fence);
-    let blank = code.len() - indentation(code).1.len();
-    // A tab that reaches further stays.
-    let mut cuts = (0..=blank).rev();
-    let cut = cuts.find(|at| indentation(&code[..*at]).0 <= columns);
-    &code[cut.unwrap_or(0)..]
+    let (limit, _) = indentation(fence);
+    let mut columns = 0;
+    for (at, c) in code.char_indices() {
+        columns += match c {
+            ' ' => 1,
+            '\t' => 4 - columns % 4,
+            _ => return &code[at..],
+        };
+        // A tab that reaches further stays.
+        if columns > limit {
+            return &code[at..];
+        }
+    }
+    ""
 }
 
 /// The code of a fence as its box shows it.
@@ -192,6 +215,18 @@ impl<'a> Fence<'a> {
             && rest.trim_matches([' ', '\t']).is_empty()
     }
 
+    /// Whether a line stands outside of the item around the fence.
+    fn left_by(&self, text: &str) -> bool {
+        let (indent, line) = indentation(text);
+        indent < self.column && !line.trim().is_empty()
+    }
+
+    /// Whether the next item ends the fence. Other text outside of the item can
+    /// be code without indentation, which many write.
+    fn ended_by(&self, text: &str) -> bool {
+        self.quote == 0 && self.left_by(text) && list_item(indentation(text).1).is_some()
+    }
+
     fn language(&self) -> &'a str {
         self.info
             .split(|c: char| c == ',' || c.is_whitespace())
@@ -209,7 +244,7 @@ pub(super) fn carried(body: &str, start: usize) -> usize {
     let mut items = Items::default();
     for raw in body.split_inclusive('\n') {
         let line = raw.lines().next().unwrap_or_default();
-        let inside = open.as_ref().is_some_and(|f| f.inner(line).is_some());
+        let inside = (open.as_ref()).is_some_and(|f| f.inner(line).is_some() && !f.ended_by(line));
         if inside {
             open = open.filter(|f| !f.closed_by(line));
         } else if at >= start {
@@ -390,16 +425,32 @@ impl Painter {
                     // Event cards retain their original fences for whole-card
                     // copy. Never pair a fence with a different message.
                     let start = i + 1;
-                    let count = doc.blocks[start..range.end]
-                        .iter()
-                        .position(|b| fence.closed_by(&b.text) || fence.inner(&b.text).is_none());
-                    let end = start + count.unwrap_or(range.end - start);
-                    let closed = count.is_some() && fence.closed_by(&doc.blocks[end].text);
-                    if count.is_some() && !closed {
+                    let rest = &doc.blocks[start..range.end];
+                    let count = rest.iter().position(|b| {
+                        fence.closed_by(&b.text)
+                            || fence.ended_by(&b.text)
+                            || fence.inner(&b.text).is_none()
+                    });
+                    let closed = count.is_some_and(|n| fence.closed_by(&rest[n].text));
+                    if count.is_some_and(|n| fence.inner(&rest[n].text).is_none()) {
                         // The quote ended first. This line is not part of it.
-                        i = end;
+                        i = start + count.unwrap();
                         continue;
                     }
+                    let mut count = count.unwrap_or(rest.len());
+                    if !closed {
+                        // An open fence ends with its item.
+                        let code = &rest[..count];
+                        let left = code.iter().position(|b| fence.left_by(&b.text));
+                        count = left.unwrap_or(count);
+                    }
+                    let next = start + count;
+                    if !closed && next < range.end {
+                        let code = rest[..count].iter();
+                        let blank = code.rev().take_while(|b| b.text.trim().is_empty());
+                        count -= blank.count();
+                    }
+                    let end = start + count;
                     // A header would hide the quote or list marker before a
                     // nested fence.
                     if fence.quote == 0
@@ -441,7 +492,7 @@ impl Painter {
                             line.inset = above.inset;
                         }
                     }
-                    i = end + 1;
+                    i = next + usize::from(closed);
                     continue;
                 }
                 if let Some(line) = markdown::project(block, above) {

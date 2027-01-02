@@ -964,205 +964,205 @@ mod tests {
         assert!(error(true).is_none());
     }
 
-    /// What the launcher logs while an app-server sends these messages.
+    /// The observer over a pair of sockets, which Windows does not have.
     #[cfg(unix)]
-    async fn followed(script: &[&[Value]]) -> (Vec<String>, Option<String>, Value) {
-        use tokio_tungstenite::tungstenite::protocol::Role;
-        let file = tempfile::NamedTempFile::new().unwrap();
-        let folder = tempfile::tempdir().unwrap();
-        let (client, server) = UnixStream::pair().unwrap();
-        let client = WebSocketStream::from_raw_socket(client, Role::Client, None).await;
-        let mut server = WebSocketStream::from_raw_socket(server, Role::Server, None).await;
-        let mut log = Log::open(file.path()).unwrap();
-        let mut notes = Notes::new(folder.path(), None).unwrap();
-        let mut requests = Requests::new(folder.path());
-        let play = async move {
-            let mut goals = HashMap::new();
-            for message in script.concat() {
-                let p = &message["params"];
-                if let Some(goal) = p.get("goal") {
-                    goals.insert(p["threadId"].clone(), goal.clone());
-                }
-                send(&mut server, message).await.unwrap();
-                let wait = Duration::from_millis(50);
-                while let Ok(asked) = tokio::time::timeout(wait, read(&mut server)).await {
-                    let Ok(asked) = asked else { return };
-                    let id = &asked["params"]["threadId"];
-                    let parent = (id == "child").then_some("one");
-                    let thread = json!({"id":id,"ephemeral":id == "title",
-                        "parentThreadId":parent,"agentNickname":"Popper","status":{"type":"active"}});
-                    let answer = json!({"id":asked["id"],"result":{"thread":thread}});
-                    send(&mut server, answer).await.unwrap();
-                    // Everyone hears of a client that opens a thread.
-                    if asked["method"] == "thread/resume" {
-                        let goal = goals.get(id).cloned().unwrap_or_default();
-                        let opened = opened(id.as_str().unwrap(), goal);
-                        send(&mut server, opened).await.unwrap();
-                        if id == "child" {
-                            let ask = json!({"id":9,"method":"item/fileChange/requestApproval",
-                                "params":{"threadId":id}});
-                            send(&mut server, ask).await.unwrap();
+    mod following {
+        use super::*;
+
+        /// What the launcher logs while an app-server sends these messages.
+        async fn followed(script: &[&[Value]]) -> (Vec<String>, Option<String>, Value) {
+            use tokio_tungstenite::tungstenite::protocol::Role;
+            let file = tempfile::NamedTempFile::new().unwrap();
+            let folder = tempfile::tempdir().unwrap();
+            let (client, server) = UnixStream::pair().unwrap();
+            let client = WebSocketStream::from_raw_socket(client, Role::Client, None).await;
+            let mut server = WebSocketStream::from_raw_socket(server, Role::Server, None).await;
+            let mut log = Log::open(file.path()).unwrap();
+            let mut notes = Notes::new(folder.path(), None).unwrap();
+            let mut requests = Requests::new(folder.path());
+            let play = async move {
+                let mut goals = HashMap::new();
+                for message in script.concat() {
+                    let p = &message["params"];
+                    if let Some(goal) = p.get("goal") {
+                        goals.insert(p["threadId"].clone(), goal.clone());
+                    }
+                    send(&mut server, message).await.unwrap();
+                    let wait = Duration::from_millis(50);
+                    while let Ok(asked) = tokio::time::timeout(wait, read(&mut server)).await {
+                        let Ok(asked) = asked else { return };
+                        let id = &asked["params"]["threadId"];
+                        let parent = (id == "child").then_some("one");
+                        let thread = json!({"id":id,"ephemeral":id == "title",
+                            "parentThreadId":parent,"agentNickname":"Popper","status":{"type":"active"}});
+                        let answer = json!({"id":asked["id"],"result":{"thread":thread}});
+                        send(&mut server, answer).await.unwrap();
+                        // Everyone hears of a client that opens a thread.
+                        if asked["method"] == "thread/resume" {
+                            let goal = goals.get(id).cloned().unwrap_or_default();
+                            let opened = opened(id.as_str().unwrap(), goal);
+                            send(&mut server, opened).await.unwrap();
+                            if id == "child" {
+                                let ask = json!({"id":9,"method":"item/fileChange/requestApproval",
+                                    "params":{"threadId":id}});
+                                send(&mut server, ask).await.unwrap();
+                            }
                         }
                     }
                 }
-            }
-        };
-        let (_, end) = tokio::join!(play, follow(client, &mut log, &mut notes, &mut requests));
-        drop(end);
-        let text = std::fs::read_to_string(file.path()).unwrap();
-        let rows = text.lines().map(|line| {
-            let row: Value = serde_json::from_str(line).unwrap();
-            let text = |key: &str| row[key].as_str().unwrap_or("-");
-            format!("{} {}", text("event"), text("threadId"))
-        });
-        let rows: Vec<_> = rows.collect();
-        let note = Note::read(folder.path()).unwrap().id;
-        // Only a known conversation is named when Codex exits.
-        let last = rows.iter().rfind(|row| row.starts_with("observer/changed"));
-        let known = last.is_none_or(|row| row != "observer/changed -");
-        assert_eq!(notes.shown(), note.as_deref().filter(|_| known));
-        let open = std::fs::read(folder.path().join(gladterm_control::REQUESTS)).unwrap();
-        (rows, note, serde_json::from_slice(&open).unwrap())
-    }
+            };
+            let (_, end) = tokio::join!(play, follow(client, &mut log, &mut notes, &mut requests));
+            drop(end);
+            let text = std::fs::read_to_string(file.path()).unwrap();
+            let rows = text.lines().map(|line| {
+                let row: Value = serde_json::from_str(line).unwrap();
+                let text = |key: &str| row[key].as_str().unwrap_or("-");
+                format!("{} {}", text("event"), text("threadId"))
+            });
+            let rows: Vec<_> = rows.collect();
+            let note = Note::read(folder.path()).unwrap().id;
+            // Only a known conversation is named when Codex exits.
+            let last = rows.iter().rfind(|row| row.starts_with("observer/changed"));
+            let known = last.is_none_or(|row| row != "observer/changed -");
+            assert_eq!(notes.shown(), note.as_deref().filter(|_| known));
+            let open = std::fs::read(folder.path().join(gladterm_control::REQUESTS)).unwrap();
+            (rows, note, serde_json::from_slice(&open).unwrap())
+        }
 
-    fn state(id: &str, kind: &str, flags: Value) -> Value {
-        json!({"method":"thread/status/changed","params":
-            {"threadId":id,"status":{"type":kind,"activeFlags":flags}}})
-    }
+        fn state(id: &str, kind: &str, flags: Value) -> Value {
+            json!({"method":"thread/status/changed","params":
+                {"threadId":id,"status":{"type":kind,"activeFlags":flags}}})
+        }
 
-    fn begins(id: &str) -> Value {
-        state(id, "active", json!([]))
-    }
+        fn begins(id: &str) -> Value {
+            state(id, "active", json!([]))
+        }
 
-    fn started(id: &str, source: &str, parent: Option<&str>) -> Value {
-        json!({"method":"thread/started","params":{"thread":
-            {"id":id,"ephemeral":source != "user","parentThreadId":parent,"threadSource":source}}})
-    }
+        fn started(id: &str, source: &str, parent: Option<&str>) -> Value {
+            json!({"method":"thread/started","params":{"thread":
+                {"id":id,"ephemeral":source != "user","parentThreadId":parent,"threadSource":source}}})
+        }
 
-    fn turn(id: &str, event: &str) -> Value {
-        json!({"method":format!("turn/{event}"),"params":
-            {"threadId":id,"turn":{"id":id,"status":"completed"}}})
-    }
+        fn turn(id: &str, event: &str) -> Value {
+            json!({"method":format!("turn/{event}"),"params":
+                {"threadId":id,"turn":{"id":id,"status":"completed"}}})
+        }
 
-    fn opened(id: &str, goal: Value) -> Value {
-        let event = if goal.is_null() { "cleared" } else { "updated" };
-        json!({"method":format!("thread/goal/{event}"),"params":{"threadId":id,"goal":goal}})
-    }
+        fn opened(id: &str, goal: Value) -> Value {
+            let event = if goal.is_null() { "cleared" } else { "updated" };
+            json!({"method":format!("thread/goal/{event}"),"params":{"threadId":id,"goal":goal}})
+        }
 
-    /// `/new` while the first conversation works. It goes on unseen.
-    #[cfg(unix)]
-    fn two() -> Vec<Value> {
-        let first = [started("one", "user", None), begins("one")];
-        let more = [turn("one", "started"), started("two", "user", None)];
-        [first, more, [begins("two"), turn("two", "started")]].concat()
-    }
+        /// `/new` while the first conversation works. It goes on unseen.
+        fn two() -> Vec<Value> {
+            let first = [started("one", "user", None), begins("one")];
+            let more = [turn("one", "started"), started("two", "user", None)];
+            [first, more, [begins("two"), turn("two", "started")]].concat()
+        }
 
-    #[cfg(unix)]
-    const TWO: [&str; 5] = [
-        "observer/ready one",
-        "turn/started one",
-        "observer/changed two",
-        "observer/ready two",
-        "turn/started two",
-    ];
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn chat_follows_the_conversation_on_screen() {
-        // Its title, a subagent and its own progress are no other conversation.
-        let same = [
-            started("one", "user", None),
-            begins("one"),
-            started("title", "thread_title", None),
-            begins("title"),
-            started("child", "user", Some("one")),
-            begins("child"),
-            turn("one", "started"),
-        ];
-        let (rows, ..) = followed(&[&same]).await;
-        assert_eq!(rows, TWO[..2]);
-        // `/resume` of the first one, which still works.
-        let warning = json!({"method":"warning","params":{"threadId":"one","message":"Old"}});
-        let unseen = [begins("one"), turn("one", "started")];
-        let back = [opened("one", Value::Null), warning, turn("one", "started")];
-        let (rows, note, _) = followed(&[&two(), &unseen, &back]).await;
-        assert_eq!(rows[..5], TWO);
-        let wanted = [
-            "observer/changed one",
+        const TWO: [&str; 5] = [
             "observer/ready one",
             "turn/started one",
-        ];
-        assert_eq!(rows[5..], wanted);
-        assert_eq!(note.as_deref(), Some("one"));
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn a_subagent_can_ask_after_a_switch_away_and_back() {
-        let asks = |flags: Value| state("child", "active", flags);
-        let waits = json!(["waitingOnApproval"]);
-        let first = [started("one", "user", None), begins("one"), begins("child")];
-        let away = [
-            turn("one", "started"),
-            started("two", "user", None),
-            opened("one", Value::Null),
-        ];
-        let end = [
-            asks(waits.clone()),
-            asks(waits),
-            turn("one", "completed"),
-            asks(json!([])),
-        ];
-        let (_, _, open) = followed(&[&first, &away, &end[..3]]).await;
-        assert_eq!(open.as_array().unwrap().len(), 1);
-        assert_eq!(
-            (&open[0]["agent"], &open[0]["id"]),
-            (&"Popper".into(), &9.into())
-        );
-        let (rows, _, open) = followed(&[&first, &away, &end]).await;
-        assert_eq!(open, json!([]));
-        let wanted = [
-            "observer/changed one",
-            "observer/ready one",
-            "item/permissions/requestApproval one",
-            "turn/completed one",
-            "item/permissions/requestApproval one",
-            "serverRequest/resolved one",
-        ];
-        assert_eq!(rows[3..], wanted);
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn work_for_a_goal_unseen_changes_neither_chat_nor_the_note() {
-        let goal = |used: usize| json!({"objective":"Paint","tokensUsed":used});
-        let mut progress = opened("one", goal(1));
-        progress["params"]["turnId"] = "one".into();
-        let unseen = [
-            progress,
-            state("one", "idle", json!([])),
-            begins("one"),
-            turn("one", "started"),
-        ];
-        let (rows, note, _) = followed(&[&two(), &unseen]).await;
-        assert_eq!(rows, TWO);
-        assert_eq!(note.as_deref(), Some("two"));
-        let (rows, note, _) = followed(&[&two(), &unseen, &[opened("one", goal(1))]]).await;
-        assert_eq!(rows[5..], ["observer/changed one", "observer/ready one"]);
-        assert_eq!(note.as_deref(), Some("one"));
-        // The TUI opened it, or it went on by itself.
-        let unsure = [opened("one", goal(2)), begins("one")];
-        let (rows, note, _) = followed(&[&two(), &unseen, &unsure]).await;
-        assert_eq!(rows[5..], ["observer/changed -"]);
-        assert_eq!(note.as_deref(), Some("two"));
-        let again = [state("two", "idle", json!([])), begins("two")];
-        let (rows, ..) = followed(&[&two(), &unseen, &unsure, &again]).await;
-        let wanted = [
-            "observer/changed -",
             "observer/changed two",
             "observer/ready two",
+            "turn/started two",
         ];
-        assert_eq!(rows[5..], wanted);
+
+        #[tokio::test]
+        async fn chat_follows_the_conversation_on_screen() {
+            // Its title, a subagent and its own progress are no other conversation.
+            let same = [
+                started("one", "user", None),
+                begins("one"),
+                started("title", "thread_title", None),
+                begins("title"),
+                started("child", "user", Some("one")),
+                begins("child"),
+                turn("one", "started"),
+            ];
+            let (rows, ..) = followed(&[&same]).await;
+            assert_eq!(rows, TWO[..2]);
+            // `/resume` of the first one, which still works.
+            let warning = json!({"method":"warning","params":{"threadId":"one","message":"Old"}});
+            let unseen = [begins("one"), turn("one", "started")];
+            let back = [opened("one", Value::Null), warning, turn("one", "started")];
+            let (rows, note, _) = followed(&[&two(), &unseen, &back]).await;
+            assert_eq!(rows[..5], TWO);
+            let wanted = [
+                "observer/changed one",
+                "observer/ready one",
+                "turn/started one",
+            ];
+            assert_eq!(rows[5..], wanted);
+            assert_eq!(note.as_deref(), Some("one"));
+        }
+
+        #[tokio::test]
+        async fn a_subagent_can_ask_after_a_switch_away_and_back() {
+            let asks = |flags: Value| state("child", "active", flags);
+            let waits = json!(["waitingOnApproval"]);
+            let first = [started("one", "user", None), begins("one"), begins("child")];
+            let away = [
+                turn("one", "started"),
+                started("two", "user", None),
+                opened("one", Value::Null),
+            ];
+            let end = [
+                asks(waits.clone()),
+                asks(waits),
+                turn("one", "completed"),
+                asks(json!([])),
+            ];
+            let (_, _, open) = followed(&[&first, &away, &end[..3]]).await;
+            assert_eq!(open.as_array().unwrap().len(), 1);
+            assert_eq!(
+                (&open[0]["agent"], &open[0]["id"]),
+                (&"Popper".into(), &9.into())
+            );
+            let (rows, _, open) = followed(&[&first, &away, &end]).await;
+            assert_eq!(open, json!([]));
+            let wanted = [
+                "observer/changed one",
+                "observer/ready one",
+                "item/permissions/requestApproval one",
+                "turn/completed one",
+                "item/permissions/requestApproval one",
+                "serverRequest/resolved one",
+            ];
+            assert_eq!(rows[3..], wanted);
+        }
+
+        #[tokio::test]
+        async fn work_for_a_goal_unseen_changes_neither_chat_nor_the_note() {
+            let goal = |used: usize| json!({"objective":"Paint","tokensUsed":used});
+            let mut progress = opened("one", goal(1));
+            progress["params"]["turnId"] = "one".into();
+            let unseen = [
+                progress,
+                state("one", "idle", json!([])),
+                begins("one"),
+                turn("one", "started"),
+            ];
+            let (rows, note, _) = followed(&[&two(), &unseen]).await;
+            assert_eq!(rows, TWO);
+            assert_eq!(note.as_deref(), Some("two"));
+            let (rows, note, _) = followed(&[&two(), &unseen, &[opened("one", goal(1))]]).await;
+            assert_eq!(rows[5..], ["observer/changed one", "observer/ready one"]);
+            assert_eq!(note.as_deref(), Some("one"));
+            // The TUI opened it, or it went on by itself.
+            let unsure = [opened("one", goal(2)), begins("one")];
+            let (rows, note, _) = followed(&[&two(), &unseen, &unsure]).await;
+            assert_eq!(rows[5..], ["observer/changed -"]);
+            assert_eq!(note.as_deref(), Some("two"));
+            let again = [state("two", "idle", json!([])), begins("two")];
+            let (rows, ..) = followed(&[&two(), &unseen, &unsure, &again]).await;
+            let wanted = [
+                "observer/changed -",
+                "observer/changed two",
+                "observer/ready two",
+            ];
+            assert_eq!(rows[5..], wanted);
+        }
     }
 
     #[tokio::test]

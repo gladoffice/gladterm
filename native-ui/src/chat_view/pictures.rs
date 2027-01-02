@@ -93,7 +93,7 @@ impl ChatView {
     fn preview(&self, picture: &Picture, w: &Window, cx: &mut Context<Client>) -> ChatPicture {
         let side = (WIDTH * w.scale_factor()) as u32;
         match picture {
-            Picture::File { path, .. } if let Some(&modified) = self.newer.get(path) => {
+            Picture::File { path, .. } if let Some(&modified) = self.newer.get(picture) => {
                 let path = path.clone();
                 chat_picture(&Picture::File { path, modified }, side, cx)
             }
@@ -294,7 +294,7 @@ impl Client {
         };
         // A newer click replaces this.
         self.conversation.opening = Some(cx.spawn(async move |this, cx| {
-            let name = picture.name();
+            let (name, sent) = (picture.name(), picture.clone());
             let found = cx.background_spawn(async move {
                 match (picture, folder?) {
                     (Picture::File { path, modified }, _) => {
@@ -310,7 +310,7 @@ impl Client {
                 Ok((path, newer)) => {
                     if let Some(newer) = newer {
                         // The preview shows what opens.
-                        client.conversation.newer.insert(path.clone(), newer);
+                        client.conversation.newer.insert(sent, newer);
                         cx.notify();
                     }
                     cx.emit(match click {

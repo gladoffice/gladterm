@@ -16,7 +16,7 @@ use crate::worker::{
     SessionKey, calls, notice,
     profile::Harness,
     summary,
-    told::{self, Told, Typed},
+    told::{self, Chain, Told, Typed},
 };
 #[cfg(test)]
 pub(crate) use agy::tests as agy_rows;
@@ -318,6 +318,7 @@ pub(crate) struct Calls {
     start: u64,
     /// The calls up to here are known.
     described: u64,
+    chain: Chain,
 }
 
 enum Writer {
@@ -357,6 +358,7 @@ impl Calls {
             offset: None,
             start: 0,
             described: 0,
+            chain: Chain::default(),
         }
     }
 
@@ -416,6 +418,10 @@ impl Calls {
         let log: Arc<Path> = self.log.as_path().into();
         let mut rows = Vec::new();
         let first = self.offset.is_none();
+        if first {
+            self.chain = Chain::default();
+        }
+        let chain = &mut self.chain;
         let (before, described) = (self.offset, self.described);
         let mut start = None;
         // The first also matches the ID in a result.
@@ -423,9 +429,9 @@ impl Calls {
             "\"tool_use",
             "\"type\":\"user\"",
             "\"type\":\"system\"",
-            "\"type\":\"assistant\"",
             "\"queue-operation\"",
-            "\"queued_command\"",
+            // Any row can be the one before a message.
+            "\"uuid\"",
         ];
         tail(&self.log, &mut self.offset, &texts, |row, place| {
             start.get_or_insert(place.start);
@@ -437,11 +443,13 @@ impl Calls {
                     found.push((id.clone(), detail.clone()));
                 }
             }
+            let gone = chain.add(&row, place.end, submits(&shown));
             let typed = typed(&row);
             if typed.is_some() || !shown.is_empty() {
                 rows.push(told::Row {
                     time: row["timestamp"].as_str().and_then(|time| time.parse().ok()),
                     unreported: unreported(&row),
+                    back: gone.first().copied(),
                     place,
                     typed,
                     shown,
@@ -544,6 +552,7 @@ pub(crate) struct Reader {
     offset: Option<u64>,
     /// The calls of Claude Code without a result.
     open: Vec<String>,
+    chain: Chain,
     calls: agy::Calls,
 }
 
@@ -638,7 +647,7 @@ impl Session {
             Self::Claude(claude) => {
                 // Commit the offset only when the entire batch can be delivered.
                 let (mut offset, mut open) = (reader.offset, reader.open.clone());
-                let batch = claude.events(&mut offset, &mut open)?;
+                let batch = claude.events(&mut offset, &mut open, &mut reader.chain)?;
                 (reader.offset, reader.open) = (offset, open);
                 Ok(batch)
             }
@@ -1180,7 +1189,12 @@ impl Claude {
         self.dialog().is_none() && self.revision.is_none_or(|r| r.bytes == offset)
     }
 
-    pub fn events(&self, offset: &mut Option<u64>, open: &mut Vec<String>) -> Result<Batch> {
+    fn events(
+        &self,
+        offset: &mut Option<u64>,
+        open: &mut Vec<String>,
+        chain: &mut Chain,
+    ) -> Result<Batch> {
         let mut events = Vec::new();
         let mut details = Vec::new();
         let mut queued = Vec::new();
@@ -1204,10 +1218,13 @@ impl Claude {
                 if row["type"] == "queue-operation" && row["operation"] == "enqueue" {
                     queued.extend(row["content"].as_str().map(str::to_owned));
                 }
-                for (event, detail) in shown(row, &(start..offset), &log) {
+                let shown = shown(row, &(start..offset), &log);
+                let gone = chain.add(row, offset, submits(&shown));
+                for (event, mut detail) in shown {
                     match &event {
                         Event::Submitted { .. } => {
-                            if !detail.pictures.is_empty() {
+                            detail.back = gone.len();
+                            if !detail.pictures.is_empty() || !gone.is_empty() {
                                 details.push((calls::prompt(prompts), detail));
                             }
                             prompts += 1;
@@ -1269,6 +1286,10 @@ fn shown(
         (event, detail)
     }));
     shown
+}
+
+fn submits(shown: &[(Event, calls::Detail)]) -> bool {
+    (shown.iter()).any(|(event, _)| matches!(event, Event::Submitted { .. }))
 }
 
 /// Whether the user typed this without any hook: a shell command or a command of
@@ -1406,7 +1427,7 @@ pub(crate) fn read_log(log: &Path, offset: &mut Option<u64>) -> Result<Batch> {
         waiting_for: String::new(),
         parked: false,
     };
-    claude.events(offset, &mut Vec::new())
+    claude.events(offset, &mut Vec::new(), &mut Chain::default())
 }
 
 /// A transcript beside an event file, for tests of Chat.
@@ -1453,6 +1474,10 @@ impl Growing {
     pub fn again(&mut self) -> Added {
         self.calls.again();
         self.look()
+    }
+
+    pub fn direct(&self) -> Batch {
+        read_log(&self.calls.log, &mut None).unwrap()
     }
 }
 
@@ -1578,7 +1603,10 @@ mod tests {
                     waiting_for: String::new(),
                     parked: false,
                 };
-                claude.events(&mut offset, &mut open).unwrap().0
+                claude
+                    .events(&mut offset, &mut open, &mut Chain::default())
+                    .unwrap()
+                    .0
             };
             look();
             let mut file = File::options()
@@ -2082,7 +2110,9 @@ mod tests {
             waiting_for: String::new(),
             parked: false,
         };
-        let (events, details, _) = claude.events(&mut None, &mut Vec::new()).unwrap();
+        let (events, details, _) = claude
+            .events(&mut None, &mut Vec::new(), &mut Chain::default())
+            .unwrap();
         assert_eq!(details.len(), 2);
         assert!(matches!(&events[..], [
             Event::Tool { phase: before, .. },
@@ -2286,7 +2316,9 @@ mod tests {
             waiting_for: String::new(),
             parked: false,
         };
-        let (events, ..) = claude.events(&mut None, &mut Vec::new()).unwrap();
+        let (events, ..) = claude
+            .events(&mut None, &mut Vec::new(), &mut Chain::default())
+            .unwrap();
         assert!(matches!(&events[..], [
             Event::Submitted { text: Some(before) },
             Event::Submitted { text: Some(after) },
@@ -2318,7 +2350,9 @@ mod tests {
                 parked: false,
             };
             let mut offset = None;
-            let (events, ..) = claude.events(&mut offset, &mut Vec::new()).unwrap();
+            let (events, ..) = claude
+                .events(&mut offset, &mut Vec::new(), &mut Chain::default())
+                .unwrap();
             assert_eq!(matches!(events[..], [Event::Idle]), free, "{status}");
             assert_eq!(claude.can_queue(offset.unwrap()), accepts, "{status}");
         }
@@ -2394,7 +2428,9 @@ mod tests {
             waiting_for: String::new(),
             parked: false,
         };
-        let (.., queued) = claude.events(&mut None, &mut Vec::new()).unwrap();
+        let (.., queued) = claude
+            .events(&mut None, &mut Vec::new(), &mut Chain::default())
+            .unwrap();
         assert_eq!(queued, queue);
     }
 

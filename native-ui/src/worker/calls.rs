@@ -80,6 +80,8 @@ pub struct Detail {
     looks: Option<PathBuf>,
     /// The text of a prompt that was named by its check.
     pub written: String,
+    /// How many messages the user took back before this one.
+    pub back: usize,
     /// Pictures of a prompt, or those that a call returned.
     pub pictures: Vec<Picture>,
 }

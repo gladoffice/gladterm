@@ -33,6 +33,47 @@ pub(crate) struct Row {
     pub shown: Vec<(Event, calls::Detail)>,
     /// No hook ran for this message of the user.
     pub unreported: bool,
+    /// Where the first message ends that this one took back with `/rewind`.
+    pub back: Option<u64>,
+}
+
+/// The messages of a conversation. Each row names the one before it, so one that
+/// follows an earlier row shows that the user went back. Nothing tells this before
+/// the next message, or if the user went back to the very start.
+#[derive(Clone, Default)]
+pub(crate) struct Chain {
+    ends: HashMap<u64, u64>,
+    messages: Vec<u64>,
+}
+
+impl Chain {
+    /// Add a row and return the ends of the messages that it took back.
+    pub fn add(&mut self, row: &Value, end: u64, message: bool) -> Vec<u64> {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let key = |id: &str| {
+            let mut hasher = DefaultHasher::new();
+            id.hash(&mut hasher);
+            hasher.finish()
+        };
+        let Some(id) = row["uuid"].as_str().filter(|_| row["isSidechain"] != true) else {
+            return Vec::new();
+        };
+        self.ends.insert(key(id), end);
+        if !message {
+            return Vec::new();
+        }
+        // After a failed read the same rows come again.
+        let known = self.messages.partition_point(|message| *message < end);
+        self.messages.truncate(known);
+        let before = row["parentUuid"].as_str().map(key);
+        let before = before.and_then(|id| self.ends.get(&id));
+        let kept = before.map_or(self.messages.len(), |before| {
+            self.messages.partition_point(|message| message <= before)
+        });
+        let gone = self.messages.split_off(kept);
+        self.messages.push(end);
+        gone
+    }
 }
 
 /// A message to Claude.
@@ -56,6 +97,8 @@ pub(crate) enum Step {
 
 struct Written {
     place: Range<u64>,
+    /// Where Claude took it from the queue.
+    read: Option<u64>,
     typed: Typed,
     prompt: Option<usize>,
 }
@@ -160,6 +203,14 @@ impl Script {
         self.floor = self.floor.max(self.trimmed);
     }
 
+    /// The entry with this number goes away.
+    pub fn remove(&mut self, number: usize) {
+        let later = self.places.split_off(&number);
+        let later = later.into_iter().filter(|(n, _)| *n > number);
+        self.places.extend(later.map(|(n, at)| (n - 1, at)));
+        self.placed -= usize::from(number < self.placed);
+    }
+
     /// Another entry gets this number.
     pub fn insert(&mut self, number: usize) {
         let later = self.places.split_off(&number);
@@ -204,10 +255,14 @@ impl Script {
             |row: &&mut Written| row.typed.check == typed.check && row.typed.step == Step::Queued;
         let queued = self.written.iter_mut().find(waits);
         match (typed.step, queued) {
-            (Step::Read | Step::Withdrawn, Some(row)) => row.typed.step = typed.step,
+            (Step::Read | Step::Withdrawn, Some(row)) => {
+                row.typed.step = typed.step;
+                row.read = (typed.step == Step::Read).then_some(place.end);
+            }
             (Step::Withdrawn, None) => {}
             _ => self.written.push(Written {
                 place,
+                read: None,
                 typed,
                 prompt: None,
             }),
@@ -269,6 +324,9 @@ impl EventLog {
                 self.script.add(typed, row.place.clone());
             }
             self.settle();
+            if let Some(from) = row.back {
+                self.go_back(from, row.place.end);
+            }
             self.show(row, past);
             self.trim();
         }
@@ -301,6 +359,35 @@ impl EventLog {
             self.script.places.insert(i, end);
             for (_, place) in self.script.places.range_mut(i..) {
                 *place = end.max(*place);
+            }
+        }
+    }
+
+    /// Remove what came after the user sent a message that is gone now. The one
+    /// that shows this ends at `end`.
+    fn go_back(&mut self, from: u64, end: u64) {
+        let row = |n: usize| self.script.written.iter().find(|row| row.prompt == Some(n));
+        let gone = |i: usize, entry: &Entry| {
+            let place = self.script.places.get(&(self.first_entry + i));
+            let place = match entry {
+                Entry::User(n, _) if *n < UNCOUNTED => {
+                    let row = row(*n).filter(|row| row.place.end != end);
+                    row.map(|row| row.read.unwrap_or(row.place.end))
+                }
+                _ => place.copied(),
+            };
+            place.is_some_and(|place| (from..end).contains(&place))
+        };
+        let gone: Vec<_> = (self.entries.iter().enumerate())
+            .map(|(i, entry)| gone(i, entry))
+            .collect();
+        // The reply to the new message can be here already.
+        let new = self.entries.iter().position(|entry| {
+            matches!(entry, Entry::User(n, _) if row(*n).is_some_and(|row| row.place.end == end))
+        });
+        for i in (0..new.unwrap_or(gone.len())).rev() {
+            if gone[i] {
+                self.remove(i);
             }
         }
     }
@@ -701,5 +788,76 @@ mod tests {
         log.open("s");
         let mut reader = chat(vec![start], &mut log);
         assert!(shown(&mut reader).is_empty());
+    }
+    #[test]
+    fn messages_taken_back_with_rewind_go_away() {
+        let mut log = Growing::new("s");
+        let linked = |mut row: Value, id: &str, after: &str| {
+            row["uuid"] = id.into();
+            row["parentUuid"] = after.into();
+            row
+        };
+        let reply = |text: &str| json!({"type":"assistant","message":{"content":[{"type":"text","text":text}]}});
+        let message = |id: &str, at: u64| {
+            let fields = json!({"message_id":id,"index":0,"delta":id,"final":true});
+            event("message", at, fields)
+        };
+        let mut rows = Vec::new();
+        rows.push(submit("one", 0));
+        log.add(linked(typed("one", "typed"), "1", ""));
+        log.add(linked(reply("first"), "2", "1"));
+        let at = log.add(linked(
+            json!({"type":"system","subtype":"turn_duration"}),
+            "3",
+            "2",
+        ));
+        rows.extend([message("first", at), stop(at)]);
+        // The next one waited while Claude answered this one.
+        let at = log.add(json!({"type":"mode"}));
+        rows.push(submit("two", at));
+        log.add(linked(typed("two", "typed"), "4", "3"));
+        let at = log.add(queue("enqueue", "three"));
+        rows.push(submit("three", at));
+        let at = log.add(linked(reply("second"), "5", "4"));
+        rows.push(message("second", at));
+        log.add(linked(typed("three", "queued"), "6", "5"));
+        log.add(linked(reply("third"), "7", "6"));
+        let at = log.add(linked(output("printed"), "8", "7"));
+        rows.push(message("third", at));
+        let mut reader = chat(rows.clone(), &mut log);
+        let all = shown(&mut reader);
+        let printed = "printed: printed";
+        assert_eq!(
+            all,
+            ["one", "first", "two", "three", "second", "third", printed]
+        );
+
+        // Back to before the third.
+        let at = log.add(json!({"type":"mode"}));
+        rows.push(submit("four", at));
+        log.add(linked(typed("four", "typed"), "9", "5"));
+        reader.consume(rows[rows.len() - 1..].to_vec()).unwrap();
+        tell(&mut reader, &mut log);
+        assert_eq!(
+            shown(&mut reader),
+            ["one", "first", "two", "second", "four"]
+        );
+        // A command shows the same, and so does another window.
+        log.add(linked(output("new"), "10", "3"));
+        let command = json!({"type":"system","subtype":"local_command",
+            "content":"<command-name>/model</command-name><command-args></command-args>"});
+        log.add(linked(command, "11", "3"));
+        tell(&mut reader, &mut log);
+        let now = ["one", "first", "/model"];
+        assert_eq!(shown(&mut reader), now);
+        log.open("s");
+        assert_eq!(shown(&mut chat(rows, &mut log)), now);
+        // Chat of a Claude in a shell reads only the transcript.
+        let mut direct = EventLog::default();
+        direct.expect(Source::Claude);
+        let (events, details, _) = log.direct();
+        let batch = super::super::super::Direct::Transcript(events, details);
+        direct.direct(batch).unwrap();
+        assert_eq!(shown(&mut direct), now);
     }
 }

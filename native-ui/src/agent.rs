@@ -349,6 +349,7 @@ impl EventLog {
                 for event in events {
                     if let Event::Submitted { .. } = event {
                         if let Some(detail) = pasted.get(&calls::prompt(prompts)) {
+                            self.take_back(detail.back);
                             let prompt = format!("user-{}", self.conversation.prompts);
                             self.pictures
                                 .insert(prompt, detail.pictures.as_slice().into());
@@ -710,23 +711,54 @@ impl EventLog {
         if lost < count {
             self.first_run = self.first_entry + count - lost;
         }
-        for entry in self.entries.drain(..count) {
-            match entry {
-                Entry::Tool { id, .. } => {
-                    self.details.remove(&id);
-                    self.pictures.remove(&id);
-                }
-                Entry::Message { id, .. } => drop(self.pictures.remove(&id)),
-                Entry::User(n, _) => {
-                    self.pictures.remove(&format!("user-{n}"));
-                    self.script.forget(n);
-                    self.unwritten.retain(|(_, waits)| *waits != n);
-                }
-            }
+        for entry in self.entries.drain(..count).collect::<Vec<_>>() {
+            self.forget(entry);
         }
         self.first_entry += count;
         self.times = self.times.split_off(&self.first_entry);
         self.script.discard(self.first_entry);
+    }
+
+    fn forget(&mut self, entry: Entry) {
+        match entry {
+            Entry::Tool { id, .. } => {
+                self.details.remove(&id);
+                self.pictures.remove(&id);
+            }
+            Entry::Message { id, .. } => drop(self.pictures.remove(&id)),
+            Entry::User(n, _) => {
+                self.pictures.remove(&format!("user-{n}"));
+                self.script.forget(n);
+                self.unwritten.retain(|(_, waits)| *waits != n);
+            }
+        }
+    }
+
+    /// Later entries keep their times and get the numbers before.
+    fn remove(&mut self, at: usize) {
+        let i = self.first_entry + at;
+        let entry = self.entries.remove(at);
+        self.forget(entry);
+        let later = self.times.split_off(&i);
+        let later = later.into_iter().filter(|(n, _)| *n > i);
+        self.times.extend(later.map(|(n, time)| (n - 1, time)));
+        self.script.remove(i);
+        self.timed -= usize::from(i < self.timed);
+        self.batch -= usize::from(i < self.batch);
+        self.began = self.began.map(|n| n - usize::from(i < n));
+    }
+
+    /// The user went back to before this many messages.
+    fn take_back(&mut self, messages: usize) {
+        let users = self.entries.iter().enumerate().rev();
+        let users = users.filter(|(_, entry)| matches!(entry, Entry::User(..)));
+        let first = messages.checked_sub(1).and_then(|n| {
+            let all: Vec<_> = users.map(|(i, _)| i).take(n + 1).collect();
+            all.last().copied()
+        });
+        for at in (first.unwrap_or(self.entries.len())..self.entries.len()).rev() {
+            self.remove(at);
+        }
     }
 
     // An attached window can outlive many journal rotations. Reclaim old

@@ -172,7 +172,7 @@ To compare versions, stock CLIs ran the same script against a loopback test serv
 | Warnings of Codex | — | One line for each that Codex adds to its conversation once a turn has started, such as a refusal by its automatic review |
 | Compaction | Yes | Yes |
 | Subagents and background tasks | One line for each result. Stopping a subagent also ends its request. | Start of each agent |
-| Pictures | Small previews of pictures that the program read or sent. Those that you pasted only in a local session. | Name of the call |
+| Pictures | In a local session, small previews of pictures that the program read or sent, or that you pasted | Name of the call |
 | Long output | Name of the call. Output stays in the program. | Same |
 | Line breaks in messages and answers | Kept, as in the program | Same |
 | Resumed conversation | New messages. Earlier ones only in a local session. | New messages |

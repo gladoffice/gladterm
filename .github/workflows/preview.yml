@@ -306,7 +306,7 @@ jobs:
           All changes and known limits:
           https://github.com/$GH_REPO/blob/$tag/docs/alpha-notes.md
 
-          GladTerm is a terminal for people who keep many shells and coding agents open. Programs keep running when you close the window, and files, an editor, Git and Chat for agents such as Claude Code and Codex sit beside them. It is made for Linux first.$early
+          GladTerm is a terminal for people who keep many shells and coding agents open. Programs can keep running when you close the window, and files, an editor, Git and Chat for agents such as Claude Code and Codex sit beside them. It is made for Linux first.$early
 
           On Linux, this command installs GladTerm for your account. It gets the new version a few minutes after the release:
 

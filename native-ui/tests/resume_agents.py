@@ -471,8 +471,11 @@ def other_account(project):
     """A shell chose another configuration, where a new Claude Code does not look."""
     SAVED.unlink()
     start = [ROOT / "target/release/gladterm-claude", project, BIN / "claude"]
+    link = HOME / "link"
+    link.symlink_to(HOME / ".claude")
     for folder, expected in (
         (HOME / ".claude", conversation("claude", FIRST, project)),
+        (link, conversation("claude", FIRST, project)),
         (HOME / ".claude-work", None),
     ):
         CALLS.write_text("")
@@ -491,6 +494,9 @@ def other_account(project):
                         in visible(api.call("poll", id=1, after=0, wait=0))
                     ),
                 )
+                # The user can still continue each of them by its ID.
+                [agent] = command("agent", "list")["agents"]
+                assert agent["conversation"] == FIRST, (folder, agent)
                 close_window(wid)
                 wait("saved", lambda: saved() is not None)
                 assert agents() == [expected], (folder, agents())

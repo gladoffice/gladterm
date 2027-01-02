@@ -1083,18 +1083,24 @@ impl Claude {
     }
 
     /// Whether `claude --resume` finds the conversations of this configuration
-    /// folder. It looks only in the usual one.
+    /// folder. It looks only in the usual one, perhaps through a link.
     pub fn resumes_in(home: &Path) -> bool {
-        claude_home().is_some_and(|usual| usual == home)
+        let Some(usual) = claude_home() else {
+            return false;
+        };
+        let real = |path: &Path| files::canonicalize(path).ok();
+        usual == home || real(home).is_some_and(|home| real(&usual) == Some(home))
     }
 
-    /// The conversation of this process and the directory it belongs to.
-    /// There is nothing to continue before its first message.
-    pub fn conversation(group: u32) -> Result<Option<(String, String)>> {
-        let found = Self::advertised(group)?.filter(|(claude, _)| {
-            claude.revision.is_some() && claude.home().is_some_and(Self::resumes_in)
-        });
-        Ok(found.map(|(claude, directory)| (claude.id().to_owned(), directory)))
+    /// The conversation of this process, the directory it belongs to and the
+    /// configuration folder, see `resumes_in`. There is nothing to continue
+    /// before its first message.
+    pub fn conversation(group: u32) -> Result<Option<(String, String, Option<PathBuf>)>> {
+        let found = Self::advertised(group)?.filter(|(claude, _)| claude.revision.is_some());
+        Ok(found.map(|(claude, directory)| {
+            let home = claude.home().map(Path::to_owned);
+            (claude.id().to_owned(), directory, home)
+        }))
     }
 
     /// Whether a live process on this computer shows the conversation.
@@ -2419,7 +2425,9 @@ mod tests {
         let first = Claude::locate(pid).unwrap();
         assert_eq!((first.id(), first.home()), ("a1", Some(own.path())));
         // `claude --resume` would look in the usual folder.
-        assert_eq!(Claude::conversation(pid).unwrap(), None);
+        let (id, _, home) = Claude::conversation(pid).unwrap().unwrap();
+        assert_eq!((id.as_str(), home.as_deref()), ("a1", Some(own.path())));
+        assert!(!Claude::resumes_in(own.path()));
         assert!(first.shown_by(pid));
         // The user enters /clear or /resume.
         list(own.path(), pid, "b2");
@@ -2441,7 +2449,8 @@ mod tests {
         let child = start(None);
         list(usual.path(), child.0.id(), "c3");
         let found = Claude::conversation(child.0.id()).unwrap();
-        assert_eq!(found, Some(("c3".into(), "/work".into())));
+        let home = Some(usual.path().to_owned());
+        assert_eq!(found, Some(("c3".into(), "/work".into(), home)));
         HOME.set(None);
     }
 

@@ -171,19 +171,27 @@ pub(super) enum Check {
 }
 
 impl Check {
-    // None keeps the known conversation.
-    pub fn read(self) -> Option<Option<Conversation>> {
+    /// The conversation that GladTerm may continue by itself. None keeps the
+    /// known one.
+    fn read(self) -> Option<Option<Conversation>> {
+        let found = self
+            .find()?
+            .filter(|(_, home)| home.as_ref().is_none_or(|home| Claude::resumes_in(home)));
+        Some(found.map(|(conversation, _)| conversation))
+    }
+
+    /// The conversation on screen, also one that only the user can continue.
+    pub fn shown(self) -> Option<Conversation> {
+        Some(self.find()??.0)
+    }
+
+    /// With the configuration folder of Claude Code, if that is known.
+    fn find(self) -> Option<Option<(Conversation, Option<PathBuf>)>> {
         let found = match self {
             Self::Keep => return None,
             Self::Gone => None,
             Self::Note(events, agent) => Note::read(&events).and_then(|note| {
-                if note
-                    .home
-                    .is_some_and(|home| !Claude::resumes_in(home.as_ref()))
-                {
-                    return None;
-                }
-                Some(Conversation {
+                let conversation = Conversation {
                     agent,
                     entry: String::new(),
                     unasked: false,
@@ -191,13 +199,16 @@ impl Check {
                     argv: vec![],
                     directory: note.directory,
                     launcher: true,
-                })
+                };
+                Some((conversation, note.home.map(PathBuf::from)))
             }),
             Self::Process(pid, agent) => {
+                let mut home = None;
                 let found = if agent == "claude" {
-                    Claude::conversation(pid)
-                        .ok()?
-                        .map(|(id, directory)| (id, directory.into()))
+                    Claude::conversation(pid).ok()?.map(|(id, directory, own)| {
+                        home = own;
+                        (id, directory.into())
+                    })
                 } else if agent == "codex" {
                     conversation::codex_thread(pid)?.zip(process::working_directory(pid).ok())
                 } else if agent == "agy" {
@@ -207,18 +218,21 @@ impl Check {
                 } else {
                     None
                 };
-                found.map(|(id, directory)| Conversation {
-                    agent,
-                    entry: String::new(),
-                    unasked: false,
-                    id,
-                    argv: vec![],
-                    directory,
-                    launcher: false,
+                found.map(|(id, directory)| {
+                    let conversation = Conversation {
+                        agent,
+                        entry: String::new(),
+                        unasked: false,
+                        id,
+                        argv: vec![],
+                        directory,
+                        launcher: false,
+                    };
+                    (conversation, home)
                 })
             }
         };
-        Some(found.filter(Conversation::valid))
+        Some(found.filter(|(conversation, _)| conversation.valid()))
     }
 }
 
@@ -1847,25 +1861,42 @@ mod tests {
     #[test]
     fn only_a_claude_with_the_usual_configuration_continues() {
         use crate::platform::transcript::HOME;
-        let events = tempfile::tempdir().unwrap();
-        HOME.set(Some("/home/a/.claude".into()));
+        let root = tempfile::tempdir().unwrap();
+        let [usual, other, link] = [".claude", ".claude-work", "link"].map(|n| root.path().join(n));
         let id = "0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01";
-        // An older launcher does not name its folder.
-        for (home, continues) in [
-            (None, true),
-            (Some("/home/a/.claude"), true),
-            (Some("/home/a/.claude-work"), false),
-        ] {
+        let check = |home: Option<&PathBuf>, continues: bool| {
             let note = Note {
                 id: Some(id.into()),
-                directory: "/tmp".into(),
-                home: home.map(str::to_owned),
+                directory: root.path().into(),
+                home: home.map(|home| home.to_str().unwrap().to_owned()),
             };
-            note.write(events.path()).unwrap();
-            let check = Check::Note(events.path().to_owned(), "claude".into());
-            let found = check.read().unwrap();
+            note.write(root.path()).unwrap();
+            let check = || Check::Note(root.path().to_owned(), "claude".into());
+            let found = check().read().unwrap();
             assert_eq!(found.is_some(), continues, "{home:?}");
+            // The user can still learn its ID.
+            assert_eq!(check().shown().unwrap().id, id);
+        };
+        HOME.set(Some(usual.clone()));
+        // An older launcher does not name its folder.
+        check(None, true);
+        // Neither folder exists yet.
+        check(Some(&usual), true);
+        check(Some(&other), false);
+        for folder in [&usual, &other] {
+            std::fs::create_dir(folder).unwrap();
         }
+        check(Some(&other), false);
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&usual, &link).unwrap();
+            check(Some(&link), true);
+            HOME.set(Some(link));
+            check(Some(&usual), true);
+            check(Some(&other), false);
+        }
+        #[cfg(windows)]
+        check(Some(&link), false);
         HOME.set(None);
     }
 

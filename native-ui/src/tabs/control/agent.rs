@@ -109,7 +109,7 @@ fn conversation(agent: &wire::Agent, socket: &str) -> Option<gladterm_control::C
             Check::Process(group, name)
         }
     };
-    check.read().flatten()
+    check.shown()
 }
 
 /// The messages of a conversation in the files of its program. Chat over ACP

@@ -35,6 +35,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Findings | Three. A discarded change could stay in the form when the main window was busy, and a later Save wrote it. The question took away the color of **Restore** in the color picker. A restart lost a theme name that was being typed. |
 | Outcome | The first and the third were repaired, and the second where the window frame closes Settings. |
 | Known and left | A click outside the color picker closes it, also a click on Close. When you open it again, **Restore** brings back the color it then shows, not the one before. |
+| Found by its test | When a command closed a tab before it was drawn, the keyboard stayed in the removed tab. Codex read two versions of that repair. The first could take the keyboard from a new Editor, and the second missed Sessions. The last one, `6156a03f`, follows its advice and was not read again. |
 
 ### 2027-01-02 · Messages typed in the terminal, and marks of Arabic letters
 

@@ -268,7 +268,17 @@ pub struct Live {
     pub readonly: bool,
     /// Where the conversation works, if its program says so.
     pub directory: Option<String>,
+    /// The sections that say that it moved, each with the folder before.
+    pub moves: Vec<(String, String)>,
     pub queue: Vec<String>,
+}
+
+impl Live {
+    /// The folder in which the first of these sections was written.
+    pub fn folder<'a>(&'a self, mut sections: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+        let from = sections.find_map(|id| self.moves.iter().find(|(line, _)| line == id));
+        from.map(|(_, from)| &**from).or(self.directory.as_deref())
+    }
 }
 
 #[derive(Default)]
@@ -3084,6 +3094,46 @@ mod tests {
         reader.discard(1);
         reader.render().unwrap();
         assert!(reader.conversation.cut);
+    }
+
+    #[test]
+    fn a_reply_of_opencode_keeps_the_folder_it_was_written_in() {
+        use super::super::opencode::Event::{Moved, Reply, View};
+        let mut reader = EventLog {
+            live: Some(Live::default()),
+            ..Default::default()
+        };
+        reader.expect(Source::OpenCode);
+        let reply = |id: &str| Reply {
+            id: id.into(),
+            text: "See README.md".into(),
+        };
+        let moved = |from: &str, to: &str| Moved {
+            from: Some(from.into()),
+            to: to.into(),
+        };
+        for event in [
+            View {
+                view: 1,
+                session: Some("ses_a".into()),
+                readonly: false,
+                directory: Some("/b".into()),
+            },
+            reply("1"),
+            moved("/a", "/a/src"),
+            reply("2"),
+            moved("/a/src", "/b"),
+            reply("3"),
+        ] {
+            reader.opencode_event(event).unwrap();
+        }
+        let screen = reader.render().unwrap();
+        let live = reader.live.unwrap();
+        let folder = |at: usize| live.folder(screen.sections[at..].iter().map(|s| &*s.id));
+        assert_eq!(screen.sections.len(), 5);
+        assert_eq!(folder(0), Some("/a"));
+        assert_eq!(folder(2), Some("/a/src"));
+        assert_eq!(folder(4), Some("/b"));
     }
 
     #[test]

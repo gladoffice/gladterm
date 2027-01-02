@@ -1361,9 +1361,11 @@ impl View {
                 records.push(Event::Note(text::model(&model)));
             }
             "location-switched" => {
-                let folder = message.location.map(|l| l.directory).unwrap_or_default();
-                let line = format!("Moved to {folder}");
-                records.push(Event::Note(text::shown(&line)));
+                let from = message.previous["location"]["directory"].as_str();
+                records.push(Event::Moved {
+                    from: from.map(str::to_owned),
+                    to: message.location.map(|l| l.directory).unwrap_or_default(),
+                });
             }
             "compaction" if message.status.as_deref() == Some("completed") => {
                 records.push(Event::Compacted);
@@ -1730,10 +1732,12 @@ mod tests {
     #[test]
     fn a_conversation_that_moved_has_a_line() {
         let moved = json!({"id": "a", "type": "location-switched",
-            "location": {"directory": "/work/src"}, "previous": {"subpath": ""}});
+            "location": {"directory": "/work/src"},
+            "previous": {"location": {"directory": "/work"}, "subpath": ""}});
         let page = Page::deserialize(json!({"cursor": {}, "data": [moved]})).unwrap();
         let records = history(&mut view("ses_a"), page, None);
-        assert_eq!(records, [Event::Note("Moved to /work/src".into())]);
+        let (from, to) = (Some("/work".into()), "/work/src".into());
+        assert_eq!(records, [Event::Moved { from, to }]);
     }
 
     #[tokio::test]

@@ -13,6 +13,7 @@ use gpui::{
     px, rgb,
 };
 use std::ops::Range;
+use std::path::PathBuf;
 
 /// A button of a message. The number is the first byte of its link.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -801,13 +802,18 @@ impl Client {
                     self.open_picture(picture, true, cx);
                 }
             }
-            (Control::Open(start), _) => {
+            (Control::Open(start), Row::Text { block, .. }) => {
                 let text = link(start);
+                let sections = source.sections.iter();
+                let below = sections.skip_while(|s| s.start + s.count <= block);
+                let live = self.chat.as_ref().and_then(|chat| chat.live.as_ref());
+                let folder = live.and_then(|live| live.folder(below.map(|s| &*s.id)));
+                let folder = folder.map(PathBuf::from);
                 if let Some(url) = crate::grid::web_url(&text) {
                     cx.open_url(url.as_str());
                 } else if let Some((path, line, column)) = crate::worker::chat_file(&text) {
                     if self.in_chat() && self.local_terminal(cx) && !self.view.watching() {
-                        self.open_chat_path(path.into_owned().into(), line, column, cx);
+                        self.open_chat_path(path.into_owned().into(), line, column, folder, cx);
                     } else {
                         self.status(
                             "Cannot read the working folder. Choose a running local terminal.",

@@ -130,8 +130,11 @@ impl Agy {
         self.phase
     }
 
-    pub fn same_session(&self, other: &Self) -> bool {
-        self.lock == other.lock
+    /// Whether the later look shows more of the same conversation. `/rewind`
+    /// writes the transcript again without the last messages.
+    pub fn same_session(&self, now: &Self) -> bool {
+        let goes_on = |old: Revision| now.revision.is_some_and(|now| old.continues(now));
+        self.lock == now.lock && self.revision.is_none_or(goes_on)
     }
 
     pub fn current(&self) -> bool {
@@ -556,6 +559,27 @@ pub(crate) mod tests {
         data.write("");
         let cut = data.open(Phase::Free).unwrap();
         assert!(cut.events(&mut reader).is_err());
+    }
+
+    #[test]
+    fn a_rewind_starts_the_conversation_again() {
+        let data = Data::new();
+        let look = || data.open(Phase::Free).unwrap();
+        let unused = look();
+        let first = format!("{}\n", user("First"));
+        data.write(&first);
+        let start = look();
+        data.write(&format!("{first}{}\n", user("Second")));
+        let more = look();
+        assert!(unused.same_session(&start) && start.same_session(&more));
+        data.write(&first);
+        assert!(!more.same_session(&look()));
+        // The program can also put a new file in place of the old one.
+        let log = transcript(&data.lock()).unwrap();
+        let new = log.with_extension("new");
+        std::fs::write(&new, format!("{first}{}\n", user("Another one"))).unwrap();
+        std::fs::rename(new, log).unwrap();
+        assert!(!start.same_session(&look()));
     }
 
     #[test]

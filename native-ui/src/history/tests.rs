@@ -2119,6 +2119,23 @@ fn a_large_database_is_read_in_small_steps() {
 }
 
 #[test]
+fn a_new_conversation_of_antigravity_reads_as_empty() {
+    let home = tempfile::tempdir().unwrap();
+    let logs = home.path().join("brain/id/.system_generated/logs");
+    let log = logs.join("transcript_full.jsonl");
+    let messages = || {
+        let reader = Reader::whole(saved::antigravity(&log).unwrap());
+        let page = reader.newer(0, &AtomicBool::new(false));
+        page.unwrap().entries.len()
+    };
+    assert_eq!(messages(), 0);
+    fs::create_dir_all(&logs).unwrap();
+    let row = json!({"source":"USER_EXPLICIT", "type":"USER_INPUT", "content":"Hello"});
+    fs::write(&log, format!("{row}\n")).unwrap();
+    assert_eq!(messages(), 1);
+}
+
+#[test]
 fn finds_prompts_and_replies_of_antigravity() {
     let home = tempfile::tempdir().unwrap();
     let home = home.path();

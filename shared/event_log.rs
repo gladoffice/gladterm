@@ -132,6 +132,13 @@ impl Revision {
         }
     }
 
+    /// Whether a later look can go on where this one ended. Another or a
+    /// shorter file has to be read from its start.
+    #[allow(dead_code)]
+    pub fn continues(self, now: Self) -> bool {
+        (now.device, now.inode) == (self.device, self.inode) && now.bytes >= self.bytes
+    }
+
     /// Whether nothing but more text of a Codex reply followed. While Codex
     /// writes, the log changes faster than a window can answer. The caller
     /// holds the lock.

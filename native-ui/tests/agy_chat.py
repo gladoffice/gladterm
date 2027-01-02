@@ -91,8 +91,12 @@ def hold(conversation):
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
+def transcript():
+    return DATA / "brain" / name / ".system_generated/logs/transcript_full.jsonl"
+
+
 def add(**value):
-    log = DATA / "brain" / name / ".system_generated/logs/transcript_full.jsonl"
+    log = transcript()
     log.parent.mkdir(parents=True, exist_ok=True)
     with log.open("a") as file:
         file.write(json.dumps({"status": "DONE", **value}) + "\n")
@@ -133,6 +137,12 @@ def submit(message):
         hold(FIRST)
     if message == "/new":
         return hold(SECOND)
+    if message == "/rewind":
+        # Only the first message and its answer stay.
+        rows = transcript().read_text().splitlines(True)
+        transcript().write_text("".join(rows[:2]))
+        shown[:] = ["> hello", "", "  Answer", ""]
+        return report("idle")
     content = f"<USER_REQUEST>\n{message}\n</USER_REQUEST>\n"
     add(source="USER_EXPLICIT", type="USER_INPUT", content=content)
     shown[:] = [f"> {message}", "", "  Answer", ""]
@@ -146,7 +156,9 @@ def submit(message):
         return report("working")
     if message == "plan":
         return request("Approve plan")
-    report("done")
+    # The label is the start of the answer. This one has an invisible joiner.
+    label = base64.b64encode("Done \U0001f469\u200d\U0001f4bb".encode()).decode()
+    report("done:msg=" + label)
 
 
 def draw(*_):
@@ -423,10 +435,27 @@ def exercise(api):
         wait("refused in Terminal", lambda: len(notes("done")) == 4)
         (work / "lie").unlink()
 
+        # A rewind writes the transcript again. Chat stays and shows the rest.
+        x("type", "/rewind")
+        x("key", "Return")
+        wait("rewind", lambda: notes("sent")[-1:] == ["/rewind"])
+        x("key", "F6")
+        wait("Chat again", chat_active)
+        x("sleep", 2)
+        at_rest()
+        assert chat_active()
+        capture("chat-agy-rewind")
+        send("after the rewind")
+        x("sleep", 1)
+        x("key", "F6")
+        wait("Terminal", terminal_active)
+
         # Chat follows another conversation in the same process.
         x("type", "/new")
         x("key", "Return")
         wait("new conversation", lambda: notes("sent")[-1:] == ["/new"])
+        done = sp.run(read, check=False, capture_output=True, text=True, timeout=60)
+        assert (done.returncode, done.stdout) == (0, "No messages.\n"), done
         x("key", "F6")
         wait("Chat again", chat_active)
         at_rest()

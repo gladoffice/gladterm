@@ -85,7 +85,9 @@ class Copy:
         return [shutil.which("gladterm") or "gladterm"]
 
     def update(self):
-        shell(self.command, cwd=HOME / "downloads")
+        # A package has to be in the folder of the command.
+        downloads = HOME / "downloads"
+        shell(self.command, cwd=downloads if downloads.exists() else HOME)
 
     def remove(self):
         raise NotImplementedError
@@ -639,7 +641,7 @@ class Test:
         same("program gone", self.copy.gone(), True)
         same("settings stay", (CONFIG / "settings.json").exists(), True)
         left = sorted(self.names() - names)
-        log("Left after the removal:", *left, sep="\n   ")
+        log("Left after the removal:", *(f"\n   {name}" for name in left))
         allowed = (CONFIG, STATE, *([] if MAC or WINDOWS else [Path("/run")]))
         foreign = [
             p for p in map(Path, left) if not any(p.is_relative_to(a) for a in allowed)

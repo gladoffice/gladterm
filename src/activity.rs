@@ -198,6 +198,11 @@ impl Reader {
         self.requests.apply(e);
         self.settles |= e["data"]["view"].is_number();
         match kind {
+            // The launcher follows the TUI to this conversation.
+            "observer/changed" if e["threadId"].is_string() => {
+                self.finish(Ready);
+                self.notice = None;
+            }
             "observer/error" | "observer/changed" => self.finish(Unavailable),
             "observer/listening" if self.state == Unknown => self.state = Ready,
             "ready" => self.state = Ready,
@@ -501,6 +506,20 @@ mod tests {
             writeln!(file, r#"{{"event":"turn/started"}}"#).unwrap();
             assert_eq!(tracker.read().0, Working);
         }
+    }
+
+    #[test]
+    fn another_codex_conversation_starts_afresh() {
+        let (tracker, mut file) = log();
+        let ask = r#"{"event":"item/permissions/requestApproval","requestId":1}"#;
+        writeln!(file, r#"{{"event":"turn/started"}}"#).unwrap();
+        writeln!(file, "{ask}").unwrap();
+        assert_eq!(tracker.read().0, Approval);
+        writeln!(file, r#"{{"event":"observer/changed","threadId":"two"}}"#).unwrap();
+        assert_eq!(tracker.read(), (Ready, None));
+        // The launcher joined after the first turn began.
+        writeln!(file, r#"{{"event":"observer/ready","status":"active"}}"#).unwrap();
+        assert_eq!(tracker.read(), (Working, None));
     }
 
     #[test]

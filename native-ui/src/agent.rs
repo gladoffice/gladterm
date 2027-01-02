@@ -2090,6 +2090,37 @@ mod tests {
     }
 
     #[test]
+    fn chat_follows_codex_to_another_conversation() {
+        let row = |thread: &str, event: &str| {
+            json!({"event":event,"threadId":thread,"turnId":thread,"item":"userMessage",
+                "itemId":thread,"status":"active"})
+        };
+        let mut reader = EventLog::default();
+        reader.expect(Source::Codex);
+        let ask = json!({"event":"item/fileChange/requestApproval","threadId":"one","requestId":1});
+        let begin = ["observer/ready", "turn/started", "item/completed"];
+        let mut rows: Vec<_> = begin.map(|event| row("one", event)).into();
+        rows.push(ask);
+        reader.update(rows).unwrap();
+        let meant = reader.conversation.session;
+        let screen = reader
+            .update(vec![json!({"event":"observer/changed","threadId":"two"})])
+            .unwrap();
+        assert!(!screen.readonly && reader.conversation.idle);
+        assert!(reader.conversation.left(meant));
+        assert!(reader.approvals.is_empty() && reader.conversation.prompts == 1);
+        reader
+            .update(begin.map(|event| row("two", event)).into())
+            .unwrap();
+        // The number of a prompt sent earlier is never used again.
+        assert_eq!(reader.conversation.prompts, 2);
+        assert!(!reader.conversation.idle);
+        // An older launcher does not go on with the other conversation.
+        let end = reader.update(vec![json!({"event":"observer/changed"})]);
+        assert!(end.is_err_and(|e| e.starts_with("Conversation changed")));
+    }
+
+    #[test]
     fn a_late_codex_observer_does_not_end_a_running_turn() {
         let mut reader = EventLog::default();
         reader.expect(Source::Codex);

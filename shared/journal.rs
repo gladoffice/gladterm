@@ -183,6 +183,7 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
     let mut cut = None;
     let mut copy = None;
     let mut offset = 0;
+    let mut thread: Option<String> = None;
     let changed = || Error::other("Conversation changed. Start a new Chat session.");
     for line in old.split_inclusive(|&byte| byte == b'\n') {
         if line.last() != Some(&b'\n') || line.len() > LINE {
@@ -192,10 +193,17 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
         }
         let mut row: Value = serde_json::from_slice(line)?;
         let name = id(&row["event"])?;
-        if let Some(value) = row.get("threadId")
-            && id(value)? != id(&next["threadId"])?
-        {
-            return Err(changed());
+        if let Some(value) = row.get("threadId") {
+            let now = id(value)?;
+            if name == "observer/changed" {
+                // Like the Chat reader, begin again with the other conversation.
+                turn = None;
+                steers = Default::default();
+                pending.clear();
+            } else if thread.as_deref().is_some_and(|old| old != now) {
+                return Err(changed());
+            }
+            thread = Some(now.to_owned());
         }
         if row.get("session_id").is_some() {
             match sessions.follow(&row).ok_or_else(changed)? {
@@ -270,6 +278,7 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
                 let left = serde_json::from_value::<Option<_>>(row["left"].take())?;
                 sessions = claude_session::Sessions::with_left(left.unwrap_or_default());
             }
+            "observer/changed" if row["threadId"].is_string() => {}
             "checkpoint" | "observer/error" | "observer/changed" => {
                 return Err(Error::other(
                     "Invalid or closed Chat journal. Start a new session.",
@@ -305,6 +314,11 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
             _ => permission(name, &row, &mut pending)?,
         }
         offset += line.len();
+    }
+    if let Some(old) = &thread
+        && old != id(&next["threadId"])?
+    {
+        return Err(changed());
     }
     if next["event"] == "turn/started" && turn.as_deref() == Some(id(&next["turnId"])?) {
         return Ok(None);

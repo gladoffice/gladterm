@@ -37,6 +37,16 @@ impl EventLog {
             "submitted" | "message" | "tool" | "interrupt" | "hook" | "ready" => {
                 (Source::Claude, id(&r, "session_id")?)
             }
+            // The launcher follows the TUI to this conversation.
+            "observer/changed" if r["threadId"].is_string() => {
+                self.turn = None;
+                self.ended = false;
+                self.messages = Default::default();
+                self.approvals.clear();
+                self.apply(Event::Idle)?;
+                self.begin_session();
+                return self.bind(Source::Codex, id(&r, "threadId")?);
+            }
             "observer/changed" => {
                 return Err(tr(
                     "Conversation changed. Use Terminal or start another gladterm codex session.",
@@ -65,14 +75,7 @@ impl EventLog {
         };
         if source == Source::Claude {
             match self.sessions.follow(&r) {
-                Some(Row::Switched) => {
-                    // Numbers of prompts and entries go on, so nothing that this
-                    // window sent can appear in the other conversation.
-                    self.tasks = Default::default();
-                    self.session = None;
-                    self.discard(self.entries.len());
-                    self.event_line(tr("Session started"));
-                }
+                Some(Row::Switched) => self.begin_session(),
                 // A subagent can go on and still ask for approval.
                 Some(Row::Late) if r["agent"].is_string() => return self.claude(name, &r),
                 Some(Row::Late) => return Ok(()),
@@ -96,6 +99,16 @@ impl EventLog {
         }
         Ok(())
     }
+
+    /// The program shows another conversation. Numbers of prompts and entries go
+    /// on, so nothing that this window sent can appear in it.
+    fn begin_session(&mut self) {
+        self.tasks = Default::default();
+        self.session = None;
+        self.discard(self.entries.len());
+        self.event_line(tr("Session started"));
+    }
+
     fn codex(&mut self, name: &str, r: &Value) -> Result<(), String> {
         if name.starts_with("turn/")
             || name.starts_with("item/") && !name.ends_with("/requestApproval")

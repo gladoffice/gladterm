@@ -9,6 +9,7 @@
 5 native-ui/tests/run.sh native-ui/tests/managed_shell.py codex target/agents/codex
 3 native-ui/tests/run.sh native-ui/tests/managed_shell.py codex target/agents/codex --approval
 52 native-ui/tests/run.sh native-ui/tests/agent_replay.py codex target/agents/codex
+20 native-ui/tests/run.sh native-ui/tests/codex_switch.py target/agents/codex
 5 native-ui/tests/run.sh native-ui/tests/direct_chat.py codex target/agents/codex
 5 native-ui/tests/run.sh native-ui/tests/remote_chat.py codex target/agents/codex
 11 env GLADTERM_CLAUDE=target/agents/claude native-ui/tests/run.sh native-ui/tests/claude_chat.py

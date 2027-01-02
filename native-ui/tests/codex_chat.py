@@ -133,6 +133,7 @@ class Responses(BaseHTTPRequestHandler):
                 "id": f"fc_{call_id}",
                 "call_id": call_id,
                 "name": call.pop("name", "exec_command"),
+                **{key: call.pop(key) for key in ("namespace",) if key in call},
                 "arguments": json.dumps(call),
                 "status": "completed",
             }

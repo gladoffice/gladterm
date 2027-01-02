@@ -233,7 +233,7 @@ impl Detail {
         Self {
             failed: row["failed"] == true,
             line: clip(row["line"].as_str().unwrap_or_default(), PART),
-            error: String::new(),
+            error: clip(row["error"].as_str().unwrap_or_default(), PART),
             kind: match row["kind"].as_str() {
                 Some("read") => Some(Kind::Read),
                 Some("search") => Some(Kind::Search),

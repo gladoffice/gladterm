@@ -406,8 +406,9 @@ fn agent_name(info: &Value) -> String {
     }
 }
 
-async fn join(ws: &mut Socket, id: &str) -> Result<()> {
-    send(ws, json!({"id":format!("join-{id}"),"method":"thread/resume","params":{"threadId":id,"excludeTurns":true}})).await
+/// With its turns, Codex also tells what already waits in them.
+async fn join(ws: &mut Socket, id: &str, turns: bool) -> Result<()> {
+    send(ws, json!({"id":format!("join-{id}"),"method":"thread/resume","params":{"threadId":id,"excludeTurns":!turns}})).await
 }
 
 /// What Codex told about one thread. It stays while another one is on screen.
@@ -597,7 +598,7 @@ async fn follow(
     loop {
         // Codex sends a request only to those that joined its thread.
         for id in &shown.told - &shown.followed {
-            join(&mut ws, &id).await?;
+            join(&mut ws, &id, true).await?;
             shown.followed.insert(id);
         }
         let msg = read(&mut ws).await?;
@@ -639,13 +640,13 @@ async fn follow(
         {
             if !shown.is(id) {
                 shown.switch(Some(id), log, requests, &mut warnings)?;
-            }
                 notes.unsure = true;
+            }
             // One that just started has no saved history yet, so nothing can
             // continue or join it before its first turn.
             if msg["method"] != "thread/started" && !shown.joined {
                 notes.show(id);
-                join(&mut ws, id).await?;
+                join(&mut ws, id, false).await?;
             }
         }
         if let Some(name) = shown.followed(&p["threadId"]) {
@@ -666,6 +667,21 @@ async fn follow(
                 continue;
             }
             thread.joins += 1;
+            // The edit that a subagent asks about began before this observer
+            // joined. Its request follows and does not repeat the changes.
+            if let Some(name) = shown.followed(&joined["id"]) {
+                let turns = joined["turns"].as_array();
+                let items = turns.and_then(|turns| turns.last()?["items"].as_array());
+                for item in items.into_iter().flatten() {
+                    if item["status"] == "inProgress" {
+                        let params = json!({"threadId":asked,"item":item});
+                        requests.note(
+                            &json!({"method":"item/started","params":params}),
+                            Some(name),
+                        );
+                    }
+                }
+            }
             if asked != id || shown.joined {
                 continue;
             }
@@ -996,7 +1012,12 @@ mod tests {
                         let parent = (id == "child").then_some("one");
                         let thread = json!({"id":id,"ephemeral":id == "title",
                             "parentThreadId":parent,"agentNickname":"Popper","status":{"type":"active"}});
-                        let answer = json!({"id":asked["id"],"result":{"thread":thread}});
+                        let mut answer = json!({"id":asked["id"],"result":{"thread":thread}});
+                        if asked["params"]["excludeTurns"] == false {
+                            let edit = json!({"type":"fileChange","id":"f",
+                                "status":"inProgress","changes":["a"]});
+                            answer["result"]["thread"]["turns"] = json!([{"items":[edit]}]);
+                        }
                         send(&mut server, answer).await.unwrap();
                         // Everyone hears of a client that opens a thread.
                         if asked["method"] == "thread/resume" {
@@ -1005,7 +1026,7 @@ mod tests {
                             send(&mut server, opened).await.unwrap();
                             if id == "child" {
                                 let ask = json!({"id":9,"method":"item/fileChange/requestApproval",
-                                    "params":{"threadId":id}});
+                                    "params":{"threadId":id,"itemId":"f"}});
                                 send(&mut server, ask).await.unwrap();
                             }
                         }
@@ -1100,6 +1121,14 @@ mod tests {
         }
 
         #[tokio::test]
+        async fn a_new_conversation_without_a_message_is_not_named_at_the_end() {
+            let first = [started("one", "user", None), begins("one")];
+            let new = [started("two", "user", None)];
+            let (rows, ..) = followed(&[&first, &new]).await;
+            assert_eq!(rows, ["observer/ready one", "observer/changed two"]);
+        }
+
+        #[tokio::test]
         async fn a_subagent_can_ask_after_a_switch_away_and_back() {
             let asks = |flags: Value| state("child", "active", flags);
             let waits = json!(["waitingOnApproval"]);
@@ -1120,15 +1149,8 @@ mod tests {
             assert_eq!(
                 (&open[0]["agent"], &open[0]["id"]),
                 (&"Popper".into(), &9.into())
-        #[tokio::test]
-        async fn a_new_conversation_without_a_message_is_not_named_at_the_end() {
-            let first = [started("one", "user", None), begins("one")];
-            let new = [started("two", "user", None)];
-            let (rows, ..) = followed(&[&first, &new]).await;
-            assert_eq!(rows, ["observer/ready one", "observer/changed two"]);
-        }
-
             );
+            assert_eq!(open[0]["changes"], json!(["a"]));
             let (rows, _, open) = followed(&[&first, &away, &end]).await;
             assert_eq!(open, json!([]));
             let wanted = [

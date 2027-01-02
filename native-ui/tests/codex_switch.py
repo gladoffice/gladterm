@@ -34,11 +34,17 @@ def main(binary):
         # Codex adds its own instructions before the first message of a user.
         requests.append([line for line in said if "environment_context" not in line])
         if "helper" in said[-1]:
-            done = any(item.get("type") == "function_call_output" for item in messages)
-            return ("It is there.", None) if done else ask("helper.txt")
+            done = [m for m in messages if m.get("type") == "function_call_output"]
+            steps = [("", edit("plan.txt")), ask("helper.txt"), ("It is there.", None)]
+            return steps[len(done)]
         if "slowly" in said[-1] and replies:
             time.sleep(12)
         return replies.pop(0)
+
+    def edit(file):
+        patch = ["*** Begin Patch", f"*** Add File: {file}", "+canvas", "*** End Patch"]
+        command = "\n".join(["apply_patch <<'EOF'", *patch, "EOF"])
+        return {"id": file, "cmd": command}
 
     def ask(file):
         return "", {
@@ -140,9 +146,7 @@ def main(binary):
         wait("ready", lambda: state() == "ready")
 
         # An edit shows its changes as its transcript keeps them.
-        edit = ["*** Begin Patch", "*** Add File: sail.txt", "+canvas", "*** End Patch"]
-        edit = "\n".join(["apply_patch <<'EOF'", *edit, "EOF"])
-        say("Paint the sail", ("", {"id": "edit", "cmd": edit}), ("It is set.", None))
+        say("Paint the sail", ("", edit("sail.txt")), ("It is set.", None))
         allow()
         wait("its answer", lambda: "It is set." in chat())
         assert (project / "sail.txt").read_text() == "canvas\n"
@@ -181,6 +185,10 @@ def main(binary):
             "message": "You are a helper",
         }
         say("Ask an agent", ("", spawn), ("It works on it.", None))
+        # It waited before the launcher could join it.
+        wait("its edit", lambda: "make the following edits" in raw(), timeout=20)
+        allow()
+        wait("its edit is there", lambda: (project / "plan.txt").exists())
         wait("request of the agent", lambda: "touch helper.txt" in raw(), timeout=20)
         wait("the service knows it", lambda: state() == "approval")
         wait("Chat names it", lambda: find(Atspi.Role.BUTTON, ASKS))

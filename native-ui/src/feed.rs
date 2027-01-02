@@ -885,6 +885,9 @@ impl Source {
                     after = batch.base + end;
                     let mut records = log::decode(batch.text.as_bytes(), &mut line)?;
                     if checkpoint {
+                        if let Some(calls) = &mut calls {
+                            calls.again();
+                        }
                         anyhow::ensure!(
                             records.first().is_some_and(|r| r["event"] == "checkpoint"),
                             "Invalid Chat checkpoint."
@@ -910,7 +913,7 @@ impl Source {
             if buffered || !records.is_empty() {
                 looks = 5;
             }
-            let details = calls
+            let (details, told) = calls
                 .as_mut()
                 .filter(|_| looks > 0)
                 .and_then(|calls| calls.read().ok())
@@ -919,6 +922,7 @@ impl Source {
                 || buffered
                 || !records.is_empty()
                 || !details.is_empty()
+                || told != Default::default()
                 || pages.count != shown
             {
                 shown = pages.count;
@@ -927,6 +931,7 @@ impl Source {
                         initial: replay,
                         records,
                         details,
+                        told,
                         pages: shown,
                     })
                     .map_err(anyhow::Error::msg)?;
@@ -1180,6 +1185,7 @@ pub(crate) fn replay(adapter: &str, path: &Path) -> Result<()> {
             initial: true,
             records,
             details: Vec::new(),
+            told: Default::default(),
             pages: 1,
         })
         .map_err(anyhow::Error::msg)?;

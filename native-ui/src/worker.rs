@@ -6,8 +6,8 @@ mod agent;
 #[path = "../../shared/opencode.rs"]
 mod opencode;
 pub(crate) use agent::{
-    ANSWERS, MAX_TEXT, PLAN, Pictures, Wanted, calls, is_placeholder, notice, prompt_text, summary,
-    tasks,
+    ANSWERS, MAX_TEXT, PLAN, Pictures, Wanted, calls, is_placeholder, not_sent, notice,
+    prompt_text, summary, tasks, told,
 };
 #[path = "worker/hooks.rs"]
 mod hooks;
@@ -27,6 +27,8 @@ pub struct Request {
     pub records: Vec<serde_json::Value>,
     /// What the calls in these or other records do, by call ID.
     pub details: Vec<(String, calls::Detail)>,
+    /// What the hooks of Claude Code did not report.
+    pub told: told::Told,
     /// How many pages of the conversation Chat shows. See Conversation.
     pub pages: usize,
 }
@@ -333,7 +335,7 @@ impl Worker {
                         let request = match job {
                             Job::Direct(batch,initial,pages) => {
                                 direct=Some(batch);
-                                Request {initial,records:Vec::new(),details:Vec::new(),pages}
+                                Request {initial,records:Vec::new(),details:Vec::new(),told:Default::default(),pages}
                             }
                             Job::History { mut records, checkpoint, done } => {
                                 // Do not render or inspect an intermediate permission.
@@ -389,6 +391,7 @@ impl Worker {
                             // details already belong to the newly selected session.
                             agent.consume(request.records)?;
                             agent.describe(request.details);
+                            agent.tell(request.told);
                             agent.render()?
                         };
                         validate(&reply, agent.conversation.pages)?;
@@ -492,6 +495,7 @@ fn a_failed_adapter_is_named_in_a_short_line() {
             initial: true,
             records: vec![serde_json::json!({})],
             details: vec![],
+            told: Default::default(),
             pages: 1,
         };
         worker.enqueue(request).unwrap();

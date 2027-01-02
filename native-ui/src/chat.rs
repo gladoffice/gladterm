@@ -24,7 +24,9 @@ pub(crate) const PATIENCE: Duration = Duration::from_secs(3);
 const REPORT: Duration = Duration::from_secs(15);
 
 pub(crate) use crate::worker::profile::{Harness, Profile};
-use crate::worker::{BUSY, Live, Place, SessionKey, acp, notice, profile::Detector, rich::Line};
+use crate::worker::{
+    BUSY, Live, Place, SessionKey, acp, not_sent, notice, profile::Detector, rich::Line,
+};
 
 pub(crate) const PROMPT_CHANGED: &str =
     "Draft or session changed. Check the message and send again.";
@@ -1284,7 +1286,7 @@ impl Chat {
                 blocks.iter().map(|b| &*b.text).eq(text.split('\n'))
             };
             if sent.withdrawn && (missing || same()) {
-                doc.sections[i].title = msg("Not sent   ·   {}", &[&tr("You")]);
+                doc.sections[i].title = not_sent();
             }
             // The number of a message can go to another one. Its own text wins.
             if !missing {
@@ -1298,6 +1300,20 @@ impl Chat {
                 section.start = section.start + count - before;
             }
             let moved = |(at, id)| (if at > start { at + count - before } else { at }, id);
+            *edits = edits.drain().map(moved).collect();
+        }
+        // Nobody knows what the user took back at once, and no program saw it.
+        while let Some(i) = doc.sections.iter().position(|section| {
+            section.title == not_sent()
+                && crate::worker::is_placeholder(&doc.blocks[section.start].text)
+        }) {
+            let start = doc.sections.remove(i).start;
+            doc.blocks.remove(start);
+            lines.remove(start);
+            for section in &mut doc.sections[i..] {
+                section.start -= 1;
+            }
+            let moved = |(at, id)| (if at > start { at - 1 } else { at }, id);
             *edits = edits.drain().map(moved).collect();
         }
         crate::worker::limit_links(doc, self.state.pages);
@@ -2632,6 +2648,7 @@ pub(crate) mod tests {
                 initial: true,
                 records: vec![serde_json::json!({"event":"submitted","session_id":"fixture"}); 3],
                 details: vec![],
+                told: Default::default(),
                 pages: 1,
             })
             .unwrap();

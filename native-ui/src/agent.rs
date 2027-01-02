@@ -29,6 +29,8 @@ mod replay;
 pub(crate) mod summary;
 #[path = "worker/tasks.rs"]
 pub(crate) mod tasks;
+#[path = "worker/told.rs"]
+pub(crate) mod told;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Source {
@@ -101,6 +103,11 @@ const NO_TEXT: [&str; 2] = [
 
 pub(crate) fn is_placeholder(text: &str) -> bool {
     NO_TEXT.iter().any(|missing| text == tr(missing))
+}
+
+/// The title of a message that the program never got.
+pub(crate) fn not_sent() -> String {
+    msg("Not sent   ·   {}", &[&tr("You")])
 }
 
 /// A prompt in the view with its lines. One typed in the terminal has no size limit.
@@ -312,8 +319,9 @@ pub(super) struct EventLog {
     first_run: usize,
     // What a call does can arrive before or after the call itself.
     details: std::collections::HashMap<String, calls::Detail>,
-    /// Prompts that wait for their text, by the key that their journal records:
-    /// the ID of an item of Codex, or the check of a message to Claude.
+    /// What the transcript of Claude Code adds.
+    script: told::Script,
+    /// Messages to Codex that wait for their text, by the ID of their item.
     unwritten: Vec<(String, usize)>,
     /// The last texts from the transcript. One can come before its event is read,
     /// and a shortened journal repeats the events.
@@ -710,6 +718,7 @@ impl EventLog {
                 Entry::Message { id, .. } => drop(self.pictures.remove(&id)),
                 Entry::User(n, _) => {
                     self.pictures.remove(&format!("user-{n}"));
+                    self.script.forget(n);
                     self.unwritten.retain(|(_, waits)| *waits != n);
                 }
             }
@@ -1264,7 +1273,11 @@ impl EventLog {
                     screen.blocks.extend(lines);
                     screen.sections.push(Section {
                         id: format!("user-{n}"),
-                        title: "You".into(),
+                        title: if self.script.unsent(*n) {
+                            not_sent()
+                        } else {
+                            "You".into()
+                        },
                         kind: SectionKind::Card,
                         start,
                         count: screen.blocks.len() - start,
@@ -2544,44 +2557,6 @@ mod tests {
         }
         assert_eq!(runs.len(), 1);
         super::super::validate(&reader.render().unwrap(), 1).unwrap();
-    }
-
-    #[test]
-    fn a_prompt_gets_the_text_with_its_check() {
-        let text = |check: &str, text: &str| {
-            let detail = calls::Detail::written(text.into());
-            (calls::prompt(check), detail)
-        };
-        let submit = |check: &str| claude("submitted", json!({"check":check}));
-        let shown = |reader: &mut EventLog| {
-            let doc = reader.render().unwrap();
-            doc.blocks.into_iter().map(|b| b.text).collect::<Vec<_>>()
-        };
-        let unknown = tr("Sent from terminal");
-        let mut reader = EventLog::default();
-        // The same text can wait in the queue twice.
-        let rows = vec![submit("a"), submit("q"), submit("q"), submit("x")];
-        reader.consume(rows).unwrap();
-        assert_eq!(shown(&mut reader), [unknown; 4]);
-        // No hook named the command, and nobody knows the text of "x".
-        reader.describe(vec![
-            text("a", " one"),
-            text("pwd", "pwd"),
-            text("q", "two"),
-        ]);
-        assert_eq!(shown(&mut reader), [" one", "two", "two", unknown]);
-        // These rows were there before their hooks were read.
-        reader.describe(vec![text("b", "three"), text("c", "four")]);
-        let rows = vec![submit("b"), submit("c"), claude("submitted", json!({}))];
-        reader.consume(rows).unwrap();
-        assert_eq!(shown(&mut reader)[4..], ["three", "four", unknown]);
-        // The journal keeps its last turns, and nobody typed "x" yet.
-        reader
-            .resume(&json!({"event":"checkpoint","prompts":1}))
-            .unwrap();
-        let rows = vec![submit("q"), submit("x"), submit("c")];
-        reader.consume(rows).unwrap();
-        assert_eq!(shown(&mut reader), ["two", unknown, "four"]);
     }
 
     #[test]

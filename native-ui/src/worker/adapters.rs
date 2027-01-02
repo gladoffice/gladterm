@@ -106,6 +106,7 @@ impl EventLog {
         self.tasks = Default::default();
         self.session = None;
         self.discard(self.entries.len());
+        self.script.leave();
         self.event_line(tr("Session started"));
     }
 
@@ -344,10 +345,8 @@ impl EventLog {
             }
             "submitted" => {
                 self.begin_claude();
-                let check = r["check"].as_str().map(calls::prompt);
-                let number = self.conversation.prompts;
-                let text = check.and_then(|check| self.text_of(check, number));
-                self.apply(Event::Submitted { text })?;
+                self.script.submitted(r, self.conversation.prompts);
+                self.apply(Event::Submitted { text: None })?;
                 self.batch = self.end();
             }
             "message"
@@ -409,6 +408,7 @@ impl EventLog {
                 }
             }
             "interrupt" => {
+                self.script.ended(r, self.conversation.prompts);
                 self.apply(Event::Idle)?;
                 self.status_line(tr("Interrupted"));
                 self.status = "Interrupted";
@@ -418,13 +418,11 @@ impl EventLog {
             "hook" if r["agent"].is_string() => {}
             "hook" if r["name"] == "PostToolBatch" => self.batch = self.end(),
             "hook" => {
-                self.apply(
-                    if matches!(r["name"].as_str(), Some("Stop" | "StopFailure")) {
-                        Event::Idle
-                    } else {
-                        Event::Busy
-                    },
-                )?;
+                let over = matches!(r["name"].as_str(), Some("Stop" | "StopFailure"));
+                if over {
+                    self.script.ended(r, self.conversation.prompts);
+                }
+                self.apply(if over { Event::Idle } else { Event::Busy })?;
                 if r["name"] == "StopFailure" {
                     let text = r["text"].as_str().filter(|text| !text.is_empty());
                     self.status_line(text.unwrap_or_else(|| tr("Failed")));

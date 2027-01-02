@@ -12,7 +12,12 @@ use super::{
 use crate::chat::form::claude::Call;
 use crate::history;
 use crate::i18n::tr;
-use crate::worker::{SessionKey, calls, notice, profile::Harness, summary};
+use crate::worker::{
+    SessionKey, calls, notice,
+    profile::Harness,
+    summary,
+    told::{self, Told, Typed},
+};
 #[cfg(test)]
 pub(crate) use agy::tests as agy_rows;
 pub(crate) use agy::{Agy, Phase, pending as agy_pending};
@@ -309,6 +314,10 @@ pub(crate) struct Calls {
     writer: Writer,
     log: PathBuf,
     offset: Option<u64>,
+    /// Where the part starts that was read.
+    start: u64,
+    /// The calls up to here are known.
+    described: u64,
 }
 
 enum Writer {
@@ -346,10 +355,19 @@ impl Calls {
             writer,
             log: PathBuf::new(),
             offset: None,
+            start: 0,
+            described: 0,
         }
     }
 
-    pub fn read(&mut self) -> Result<Vec<(String, calls::Detail)>> {
+    /// Chat starts again with a shortened event file. It still knows the calls.
+    pub fn again(&mut self) {
+        if let Writer::Claude(_) = self.writer {
+            self.offset = None;
+        }
+    }
+
+    pub fn read(&mut self) -> Result<Added> {
         let log = match &mut self.writer {
             Writer::Claude(group) => Claude::locate(*group).context("No Claude session")?.log,
             Writer::Codex {
@@ -377,11 +395,12 @@ impl Calls {
         if self.log != log {
             self.log = log;
             self.offset = None;
+            self.described = 0;
         }
         self.follow()
     }
 
-    fn follow(&mut self) -> Result<Vec<(String, calls::Detail)>> {
+    fn follow(&mut self) -> Result<Added> {
         let mut found = Vec::new();
         if let Writer::Codex { thread, .. } = &self.writer {
             tail(
@@ -392,18 +411,29 @@ impl Calls {
                     found.extend(sent(&row, thread));
                 },
             )?;
-            return Ok(found);
+            return Ok((found, Told::default()));
         }
         let log: Arc<Path> = self.log.as_path().into();
+        let mut rows = Vec::new();
+        let first = self.offset.is_none();
+        let (before, described) = (self.offset, self.described);
+        let mut start = None;
         // The first also matches the ID in a result.
         let texts = [
             "\"tool_use",
-            "\"promptSource\"",
+            "\"type\":\"user\"",
             "\"queue-operation\"",
-            "<command-name>",
+            "\"queued_command\"",
         ];
         tail(&self.log, &mut self.offset, &texts, |row, place| {
-            found.extend(typed(&row));
+            start.get_or_insert(place.start);
+            rows.extend(typed(&row).map(|typed| told::Row {
+                start: place.start,
+                typed,
+            }));
+            if place.end <= described {
+                return;
+            }
             for (event, mut detail) in calls::claude(&row) {
                 if let Event::Tool { id, .. } = event {
                     detail.pictures = Picture::returned(&row, &id, &log, &place);
@@ -411,31 +441,67 @@ impl Calls {
                 }
             }
         })?;
-        Ok(found)
+        let end = self.offset.unwrap_or(0);
+        if first {
+            // Only the end of a long file is read at first.
+            self.start = if end > WINDOW {
+                start.unwrap_or(end)
+            } else {
+                0
+            };
+        }
+        self.described = described.max(end);
+        if before == self.offset {
+            return Ok((found, Told::default()));
+        }
+        let told = Told {
+            session: log_id(&self.log).into(),
+            read: self.start..end,
+            rows,
+        };
+        Ok((found, told))
     }
 }
 
-/// A message that the user typed, by its check. One that waits has a row of its own.
-/// Those without a hook, such as shell commands, can be here too.
-fn typed(row: &serde_json::Value) -> Option<(String, calls::Detail)> {
-    let text = if row["type"] == "queue-operation" {
-        let text = row["content"]
-            .as_str()
-            .filter(|_| row["operation"] == "enqueue");
-        text?.to_owned()
-    } else if row["type"] == "user" {
-        let text = words(&row["message"]["content"])?;
-        if row["promptSource"].is_string() && row["origin"]["kind"] == "human" {
-            text
-        } else {
-            notice::typed(&text)?
+/// What a transcript adds to an event file: what calls do, and what the hooks of
+/// Claude Code do not report.
+pub(crate) type Added = (Vec<(String, calls::Detail)>, Told);
+
+/// A message to Claude, by its check. Those without a hook, such as shell commands,
+/// are here too.
+fn typed(row: &serde_json::Value) -> Option<Typed> {
+    use told::Step;
+    let (text, step) = match row["type"].as_str()? {
+        "queue-operation" => (
+            row["content"].as_str()?.to_owned(),
+            match row["operation"].as_str()? {
+                "enqueue" => Step::Queued,
+                "popAll" => Step::Withdrawn,
+                _ => return None,
+            },
+        ),
+        "attachment" if row["attachment"]["type"] == "queued_command" => {
+            (words(&row["attachment"]["prompt"])?, Step::Read)
         }
-    } else {
-        return None;
+        "user" => {
+            let text = words(&row["message"]["content"])?;
+            let queued = row["promptSource"] == "queued";
+            let step = if queued { Step::Read } else { Step::Sent };
+            let human = row["origin"]["kind"] == "human" && row["promptSource"].is_string();
+            let command = notice::typed(&text).filter(|_| !human);
+            (command.unwrap_or(text), step)
+        }
+        _ => return None,
     };
     let check = notice::check(row["sessionId"].as_str().unwrap_or_default(), &text);
     let text = notice::pasted(&text);
-    (!text.trim().is_empty()).then(|| (calls::prompt(check), calls::Detail::written(text)))
+    (!text.trim().is_empty()).then_some(Typed { check, text, step })
+}
+
+fn log_id(log: &Path) -> &str {
+    log.file_stem()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default()
 }
 
 /// A message to Codex, by the ID that its launcher records too.
@@ -1076,10 +1142,7 @@ impl Claude {
 
     /// The exact session, as the CLI names it.
     pub fn id(&self) -> &str {
-        self.log
-            .file_stem()
-            .and_then(|name| name.to_str())
-            .unwrap_or_default()
+        log_id(&self.log)
     }
 
     /// "shell" means that the turn is over and a background command still runs.
@@ -1293,6 +1356,52 @@ pub(crate) fn read_log(log: &Path, offset: &mut Option<u64>) -> Result<Batch> {
         parked: false,
     };
     claude.events(offset, &mut Vec::new())
+}
+
+/// A transcript beside an event file, for tests of Chat.
+#[cfg(test)]
+pub(crate) struct Growing {
+    home: tempfile::TempDir,
+    calls: Calls,
+}
+
+#[cfg(test)]
+impl Growing {
+    pub fn new(session: &str) -> Self {
+        let mut log = Self {
+            home: tempfile::tempdir().unwrap(),
+            calls: Calls::claude(0),
+        };
+        log.open(session);
+        log
+    }
+
+    pub fn open(&mut self, session: &str) {
+        self.calls.log = self.home.path().join(format!("{session}.jsonl"));
+        self.calls.offset = None;
+    }
+
+    /// Add a row and return the size before it, as a hook finds it.
+    pub fn add(&self, row: serde_json::Value) -> u64 {
+        use std::io::Write;
+        let file = std::fs::File::options()
+            .append(true)
+            .create(true)
+            .open(&self.calls.log);
+        let mut file = file.unwrap();
+        let size = file.metadata().unwrap().len();
+        writeln!(file, "{row}").unwrap();
+        size
+    }
+
+    pub fn look(&mut self) -> Added {
+        self.calls.follow().unwrap()
+    }
+
+    pub fn again(&mut self) -> Added {
+        self.calls.again();
+        self.look()
+    }
 }
 
 /// Read a transcript that grows by some rows at a time, for tests of Chat.
@@ -1861,10 +1970,10 @@ mod tests {
         let result = serde_json::json!({"type":"user","message":{"content":[
             {"type":"tool_result","tool_use_id":"a","content":"ok"}]}});
         write!(file, "{request}\n{{\"type\":\"user\"}}\n{result}").unwrap();
-        let ids = |found: Vec<(String, _)>| found.into_iter().map(|(id, _)| id).collect::<Vec<_>>();
+        let ids = |(found, _): Added| found.into_iter().map(|(id, _)| id).collect::<Vec<_>>();
         assert_eq!(ids(follow.follow().unwrap()), ["a"]);
         // The last row is still being written.
-        assert!(follow.follow().unwrap().is_empty());
+        assert_eq!(follow.follow().unwrap(), Added::default());
         writeln!(file).unwrap();
         assert_eq!(ids(follow.follow().unwrap()), ["a"]);
         // Tags that somebody typed stay. Reports of tasks get no text from here.
@@ -1887,23 +1996,24 @@ mod tests {
                 Some("/greet Ann"),
             ),
             (
-                serde_json::json!({"type":"queue-operation","operation":"popAll","content":"Then"}),
+                serde_json::json!({"type":"queue-operation","operation":"dequeue"}),
                 None,
             ),
             (
                 serde_json::json!({"type":"user","promptSource":"system",
                     "origin":{"kind":"task-notification"},"message":{"content":"Done"}}),
-                None,
+                Some("Done"),
             ),
         ] {
             writeln!(file, "{row}").unwrap();
             let session = row["sessionId"].as_str().unwrap_or_default();
-            let found = follow.follow().unwrap();
-            let named = text.map(|text| {
-                let check = calls::prompt(notice::check(session, text));
-                (check, calls::Detail::written(text.into()))
-            });
-            assert_eq!(found, Vec::from_iter(named));
+            let (_, told) = follow.follow().unwrap();
+            let found = told
+                .rows
+                .into_iter()
+                .map(|row| (row.typed.check, row.typed.text));
+            let named = text.map(|text| (notice::check(session, text), text.to_owned()));
+            assert_eq!(found.collect::<Vec<_>>(), Vec::from_iter(named));
         }
         let esc = serde_json::json!({"type":"user",
             "message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}});
@@ -1963,11 +2073,11 @@ mod tests {
         let (start, end) = last.split_at(90);
         write!(file, "{start}").unwrap();
         let found = |id: &str, text: &str| (calls::prompt(id), calls::Detail::written(text.into()));
-        assert_eq!(codex.follow().unwrap(), [found("a", " same")]);
+        assert_eq!(codex.follow().unwrap().0, [found("a", " same")]);
         // Codex was still writing the last row.
-        assert!(codex.follow().unwrap().is_empty());
+        assert!(codex.follow().unwrap().0.is_empty());
         writeln!(file, "{end}").unwrap();
-        assert_eq!(codex.follow().unwrap(), [found("e", "same")]);
+        assert_eq!(codex.follow().unwrap().0, [found("e", "same")]);
     }
 
     #[test]

@@ -192,6 +192,10 @@ struct Hook {
 }
 
 fn project(h: Hook) -> Result<Option<Value>> {
+    // Chat puts what no hook reports, such as `!` commands, in its place by this.
+    // There is no transcript before the first message.
+    let at = (h.transcript_path.as_ref())
+        .map(|path| fs::metadata(path).map_or(0, |transcript| transcript.len()));
     let agent = h.agent_id.filter(|id| !id.is_empty());
     // Only approvals leave a subagent. Its messages and tools are not part of
     // the parent conversation.
@@ -273,6 +277,9 @@ fn project(h: Hook) -> Result<Option<Value>> {
         _ => return Ok(None),
     };
     event["session_id"] = h.session_id.into();
+    if let Some(at) = at {
+        event["at"] = at.into();
+    }
     if let Some(agent) = agent {
         event["agent"] = agent.into();
     }

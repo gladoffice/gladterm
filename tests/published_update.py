@@ -36,6 +36,7 @@ CACHE = HOME / ".cache/gladterm"
 # macOS writes it for every application.
 PREFERENCES = HOME / "Library/Preferences/dev.gladterm.desktop.plist"
 SETTINGS = {"font_size": 17, "close_window": "keep", "notification_sound": "off"}
+VERSION = re.compile(r"\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?")
 COMMAND = "Run this command in a terminal."
 
 
@@ -212,8 +213,12 @@ class Nix(Copy):
 
     def __init__(self, *args):
         super().__init__(*args)
-        commit = "/" + os.environ["OLD_FLAKE"]
-        shell(f"nix profile add github:gladoffice/gladterm{commit}")
+        commit = os.environ["OLD_FLAKE"]
+        if not re.fullmatch("[0-9a-f]{40}", commit):
+            raise SystemExit(f"Not a commit ID: {commit!r}")
+        commit = f"/{commit}"
+        address = f"github:gladoffice/gladterm{commit}"
+        sp.run(["nix", "profile", "add", address], check=True, timeout=900)
         # Forget the commit in the address that the profile follows. The profile is
         # then the one of a person who added the address of the guide back then.
         link = HOME / ".nix-profile"
@@ -333,6 +338,27 @@ class Zip(Copy):
         windows.Package(self.files.parent / "current").extract().rename(self.folder)
         self.next = windows.Package(self.files).extract()
 
+    def in_use(self):
+        """Programs that Explorer cannot overwrite."""
+        return [p.name for p in self.folder.glob("*.exe") if self.windows.in_use(p)]
+
+    def follow_guide(self):
+        """Close the windows and run the command of the guide, as it stands there."""
+        self.windows.close_desktop()
+        guide = Path(__file__).resolve().parents[1] / "docs/guide/README.md"
+        (row,) = re.findall(
+            r"^\| Windows ZIP \|.*", guide.read_text("utf-8"), re.MULTILINE
+        )
+        commands = re.findall("`([^`]+)`", row)
+        same("commands of the guide", len(commands), 1)
+        for command in commands:
+            log("Running in the folder:", command)
+            line = ["powershell", "-NoProfile", "-Command", command]
+            sp.run(line, cwd=self.folder, check=True, timeout=60)
+        # A person needs a moment to get to the folder.
+        time.sleep(5)
+        same("programs in use after the steps of the guide", self.in_use(), [])
+
     def program(self):
         return [self.folder / "gladterm.exe"]
 
@@ -382,6 +408,9 @@ class Test:
     def __init__(self, copy, kind, pictures):
         self.copy, self.kind, self.pictures = copy, kind, pictures
         self.window = None
+        self.layout = []
+        # Who answered the check before and after the update.
+        self.answers = {}
 
     def result(self, *args):
         line = [*map(str, self.copy.program()), *map(str, args)]
@@ -434,7 +463,9 @@ class Test:
         return listed["instance"], [(s["id"], s["pid"]) for s in listed["sessions"]]
 
     def tabs(self):
-        return [(t["name"], len(t["panes"])) for t in self.json("tab", "list")["tabs"]]
+        """Every tab, also without a name, and how many sessions it shows."""
+        listed = self.json("tab", "list")["tabs"]
+        return [(t["name"], len(t["panes"]), len(t["sessions"])) for t in listed]
 
     def folders(self):
         listed = self.json("list")["sessions"]
@@ -479,6 +510,8 @@ class Test:
         for session, _ in self.sessions()[1]:
             self.type(session, 100 + session)
         self.kept("before")
+        self.layout = self.tabs()
+        same("tabs before", [tab[1:] for tab in self.layout], [(1, 1), (2, 2)])
 
     def answer_for_github(self):
         """Pass on what GitHub told the workflow, which has a larger limit."""
@@ -501,6 +534,41 @@ class Test:
         # The failed check counts for a day.
         (STATE / "update.json").unlink(missing_ok=True)
 
+    def check(self):
+        """Ask GitHub by hand. None if it refuses because of too many requests."""
+        result = self.result("update", "check", "--json")
+        if result.returncode == 0:
+            return json.loads(result.stdout)
+        if not re.search(r"http status: (403|429)", result.stderr + result.stdout):
+            raise SystemExit(f"The check for updates failed: {result.stderr}")
+        return None
+
+    def refused(self, when):
+        """Say that this is no proof. The last job of the workflow counts these."""
+        print(
+            f"::warning title=GitHub refused {self.kind}::Too many requests from "
+            f"this address {when} the update. The test goes on with the answer that "
+            "GitHub gave to the token of the workflow.",
+            flush=True,
+        )
+        self.answers[when] = "refused"
+        self.leave()
+        self.answer_for_github()
+        self.open()
+
+    def latest(self):
+        """The new version has to find that nothing newer exists."""
+        if os.environ.pop("GLADTERM_UPDATE_PORT", None):
+            self.leave()
+            self.open()
+        self.answers["after"] = "GitHub"
+        if not (answer := self.check()):
+            self.refused("after")
+            answer = self.check()
+        same("answer after the update", bool(answer), True)
+        same("newer release after the update", answer["release"], None)
+        same("installed version in the answer", answer["installed"], self.copy.new)
+
     def notice(self):
         def found():
             return (self.status() or {}).get("release")
@@ -509,13 +577,13 @@ class Test:
         while not (release := found()) and time.monotonic() < end:
             time.sleep(1)
         if not release:
-            # Other jobs at the same address use up the limit of GitHub.
-            log("::warning::The automatic check found nothing.")
-            self.leave()
-            self.answer_for_github()
-            self.open()
+            # An automatic check hides its failure, so ask again for the reason.
+            if answer := self.check():
+                raise SystemExit(f"Only the check by hand found a release: {answer}")
+            self.refused("before")
             release = wait("the release", found, 30)
         else:
+            self.answers["before"] = "GitHub"
             log("The automatic check found the release without a question.")
         same("release found", release and release["version"], self.copy.new)
         same("dismissed", release["dismissed"], False)
@@ -539,13 +607,12 @@ class Test:
         if isinstance(copy, Zip):
             self.end_sessions()
             time.sleep(3)
-            # Explorer cannot overwrite these. 1.0.0-alpha.1 does not say so.
-            used = [p.name for p in copy.folder.glob("*.exe") if copy.windows.in_use(p)]
-            log("Programs in use after the steps of the notice:", used)
-            if self.status():
-                self.leave()
-            self.text("stop")
-            time.sleep(2)
+            if copy.old == "1.0.0-alpha.1":
+                # Expected for this version alone: its notice leaves out to close the
+                # windows and to stop the service.
+                used = ["gladterm-ui.exe", "gladtermd.exe"]
+                same("programs in use after the notice", sorted(copy.in_use()), used)
+            copy.follow_guide()
         elif isinstance(copy, Image):
             self.leave()
             same("sessions without a window", self.sessions(), before)
@@ -592,7 +659,7 @@ class Test:
 
     def switch(self, before):
         """Continue in the new window, then in the new service."""
-        copy, layout = self.copy, [("Kept title", 2)]
+        copy = self.copy
         if before and not copy.reopens:
             log(self.text("restart", "window"))
 
@@ -609,7 +676,7 @@ class Test:
         same("new window", status["window"]["version"], copy.new)
         self.kept("after")
         if before:
-            same("tabs", [t for t in self.tabs() if t[0]], layout)
+            same("tabs", self.tabs(), self.layout)
             same("service", status["service"]["version"], copy.old)
             same("sessions in the new window", self.sessions(), before)
             for session, _ in before[1]:
@@ -622,12 +689,15 @@ class Test:
             else:
                 folders = self.folders()
                 self.restart_in_window()
-                same("tabs", [t for t in self.tabs() if t[0]], layout)
+                same("tabs", self.tabs(), self.layout)
                 same("folders", self.folders(), folders)
             status = self.status()
             self.kept("at the end")
+        if not before or WINDOWS or MAC:
+            # The guide promises one new shell when the sessions are gone.
+            same("tabs", [tab[1:] for tab in self.tabs()], [(1, 1)])
         same("new service", status["service"]["version"], copy.new)
-        log(self.result("update", "check").stdout.strip())
+        self.latest()
         same("release left", (self.status() or {}).get("release"), None)
         self.picture("updated")
 
@@ -639,9 +709,13 @@ class Test:
         self.end_sessions()
         self.text("stop")
         time.sleep(2)
+        before = self.contents()
         self.copy.remove()
         same("program gone", self.copy.gone(), True)
-        same("settings stay", (CONFIG / "settings.json").exists(), True)
+        after = self.contents()
+        changed = {n for n in before | after if before.get(n) != after.get(n)}
+        same("user files changed by the removal", changed, set())
+        log("User files with the same contents:", *sorted(before))
         left = sorted(self.names() - names)
         log("Left after the removal:", *(f"\n   {name}" for name in left))
         same("search finds the settings", str(CONFIG) in left, True)
@@ -662,6 +736,12 @@ class Test:
         for folder in (CONFIG, STATE):
             shutil.rmtree(folder)
         PREFERENCES.unlink(missing_ok=True)
+
+    def contents(self):
+        """Everything in the folder of settings, and the saved layout."""
+        files = [p for p in CONFIG.rglob("*") if p.is_file()]
+        files.append(STATE / "last-window.json")
+        return {str(p): p.read_bytes() for p in files}
 
     def names(self):
         """Files with our name outside of the downloads and this test."""
@@ -704,6 +784,9 @@ if __name__ == "__main__":
     versions = [
         (files / f / "version").read_text().strip() for f in ("current", "next")
     ]
+    for version in versions:
+        if not VERSION.fullmatch(version):
+            parser.error(f"Not a version: {version!r}")
     os.environ.pop("GLADTERM_UPDATE_PORT", None)
     if WINDOWS:
         sys.path.insert(0, str(Path(__file__).parent))
@@ -719,6 +802,7 @@ if __name__ == "__main__":
     except BaseException:
         test.picture("failure")
         raise
+    (pictures / "github.json").write_text(json.dumps(test.answers))
     print(
         f"{args.kind}: {versions[0]} updated to {versions[1]} with the steps of its notice."
     )

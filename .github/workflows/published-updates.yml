@@ -10,6 +10,9 @@ on:
       only:
         description: One package format, such as deb or setup. Empty for all
         type: string
+  push:
+    branches: [wave/m-update]
+    paths: [.github/workflows/published-updates.yml]
 
 permissions:
   attestations: read
@@ -35,6 +38,10 @@ jobs:
         env:
           ONLY: ${{ inputs.only }}
         run: |
+          [[ $FROM =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || {
+            echo '::error::Enter a version such as 1.0.0-alpha.1.'
+            exit 1
+          }
           jobs=$(jq -nc --arg only "$ONLY" '
             def job($kind; $runner; $image; $files): {$kind, $runner, $image, $files};
             [("ubuntu-24.04", "ubuntu-24.04-arm") as $r | ({"ubuntu-24.04": "x86_64"}[$r] // "aarch64") as $cpu |
@@ -125,10 +132,11 @@ jobs:
           export XDG_RUNTIME_DIR=$RUNNER_TEMP/run
           if [[ '${{ matrix.kind }}' = nix ]]; then
             # The commit that made the flake offer the old version.
-            OLD_FLAKE=$(gh api "repos/gladoffice/gladterm/commits?path=packaging/linux.json" \
-              --jq ".[] | select(.commit.message | startswith(\"Point Linux installers at v$FROM\n\")) | .sha" | head -n1)
+            gh api "repos/gladoffice/gladterm/commits?path=packaging/linux.json&per_page=100" > "$RUNNER_TEMP/commits.json"
+            OLD_FLAKE=$(jq -r --arg title "Point Linux installers at v$FROM" \
+              'first(.[] | select(.commit.message | split("\n")[0] == $title) | .sha) // empty' "$RUNNER_TEMP/commits.json")
             export OLD_FLAKE
-            [[ $OLD_FLAKE ]]
+            [[ $OLD_FLAKE =~ ^[0-9a-f]{40}$ ]]
           else
             brew=/home/linuxbrew/.linuxbrew/bin/brew
             if [[ ! -x $brew ]]; then
@@ -157,3 +165,31 @@ jobs:
           name: published-update-${{ matrix.kind }}-${{ runner.os }}-${{ runner.arch }}
           path: pictures
           retention-days: 14
+
+  # A refused request proves nothing about the real address and its answer.
+  answers:
+    name: Real answers of GitHub
+    needs: update
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: published-update-*
+          path: answers
+      - name: Require one before and one after the update on each system
+        run: |
+          failed=0
+          for system in Linux macOS Windows; do
+            files=(answers/published-update-*-"$system"-*/github.json)
+            # A run of one format does not have every system.
+            if [[ ! -e ${files[0]} ]]; then continue; fi
+            for when in before after; do
+              real=$(jq -s --arg when "$when" 'map(select(.[$when] == "GitHub")) | length' "${files[@]}")
+              echo "$system, $when the update: GitHub answered $real of ${#files[@]} jobs." | tee -a "$GITHUB_STEP_SUMMARY"
+              if ((real == 0)); then
+                echo "::error::GitHub refused every job on $system $when the update. Run them again later."
+                failed=1
+              fi
+            done
+          done
+          exit "$failed"

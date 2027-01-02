@@ -252,6 +252,31 @@ impl Action {
     }
 }
 
+/// Whether the host of a `file://` address means this computer.
+pub fn is_this_computer(host: &str) -> bool {
+    static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    host.is_empty()
+        || host.eq_ignore_ascii_case("localhost")
+        || NAME.get_or_init(host_name).eq_ignore_ascii_case(host)
+}
+
+#[cfg(unix)]
+fn host_name() -> String {
+    let mut name = [0u8; 256];
+    // SAFETY: the last byte stays NUL if a longer name is cut.
+    unsafe { libc::gethostname(name.as_mut_ptr().cast(), name.len() - 1) };
+    std::ffi::CStr::from_bytes_until_nul(&name)
+        .ok()
+        .and_then(|name| name.to_str().ok())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[cfg(windows)]
+fn host_name() -> String {
+    std::env::var("COMPUTERNAME").unwrap_or_default()
+}
+
 /// Whether an update goes to another folder, so that the programs in this one
 /// never change.
 pub fn is_fixed_installation(bin: &std::path::Path) -> bool {

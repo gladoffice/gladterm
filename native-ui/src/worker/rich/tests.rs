@@ -833,6 +833,8 @@ fn file_addresses_name_local_files_only() {
         ("/a%20b/%E6%96%87.md#L3", "/a b/文.md", 3, 0),
         ("/文档/报告.md", "/文档/报告.md", 1, 0),
         ("/100%25.txt", "/100%.txt", 1, 0),
+        ("/C%23/a.cs:3", "/C#/a.cs", 3, 0),
+        ("/a=b.txt", "/a=b.txt", 1, 0),
     ] {
         for host in ["", "localhost"] {
             let address = format!("file://{host}{root}{path}");
@@ -853,8 +855,7 @@ fn file_addresses_name_local_files_only() {
         "/a%00.txt",
         "/a%0Ab.txt",
         "/%E2%80%AEa.txt",
-        "/a.rs%3A12",
-        "/a.rs%23L12",
+        "/a.rs:3:2:1",
         "/a.rs:0",
         "/a.html#part",
         "/a.html?x",
@@ -880,8 +881,21 @@ fn file_addresses_name_local_files_only() {
         assert!(chat_file(address).is_none(), "{address}");
     }
     #[cfg(windows)]
-    for address in ["file:///tmp/a.txt", "file:///C:a.txt"] {
+    for address in [
+        "file:///tmp/a.txt",
+        "file:///C:a.txt",
+        "file:///C:/a.txt%3Ab",
+        "file:///C:/a%5Cb.txt",
+    ] {
         assert!(chat_file(address).is_none(), "{address}");
+    }
+    #[cfg(unix)]
+    for (address, path) in [
+        ("file:///a.rs%3A12", "/a.rs:12"),
+        ("file:///a%23L1", "/a#L1"),
+        ("file:///Why%3F", "/Why?"),
+    ] {
+        assert_eq!(chat_file(address), Some((path.into(), 1, 0)));
     }
     #[cfg(windows)]
     assert_eq!(chat_file("file:///c%3A/a.rs:2").unwrap().0, "c:/a.rs");

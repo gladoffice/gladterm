@@ -1,6 +1,7 @@
 """Follow diagnostic references from a live local PTY into the built-in editor."""
 
 import os
+import subprocess as sp
 import unittest
 
 import classic
@@ -9,6 +10,10 @@ from crash import window
 from editor import keys
 from flow import CLI, click, count, editor_at_right, screen, wait, x
 from hosts import local_service
+
+
+def docks():
+    return sp.check_output([CLI[0], "dock", "list"], text=True)
 
 
 def follow(y):
@@ -52,6 +57,55 @@ class TerminalLocations(ProjectDesktop):
             )
             keys("y", "ctrl+s")
             wait("absolute reference", lambda: self.source.read_text().endswith("y}\n"))
+            self.assertEqual(self.received.read_bytes(), b"")
+
+    def test_ctrl_click_opens_file_addresses_of_this_computer(self):
+        # `ls --hyperlink` writes the name of the computer.
+        self.source.write_text("one\ntwo\nthree\n")
+        named = self.source.with_name("my file.txt")
+        named.write_text("alpha\nbeta\n")
+        cli = [
+            CLI[0],
+            "open",
+            "--",
+            "/bin/sh",
+            "-ec",
+            r"""
+            cd src
+            stty raw -echo
+            printf 'file://%s/main.rs:2\r\n' "$PWD"
+            printf '\033]8;;file://%s%s/my%%20file.txt\033\\named\033]8;;\033\\\r\n' \
+                "$(uname -n)" "$PWD"
+            printf 'file://%s\r\n' "$PWD"
+            exec tee "$HOME/received"
+            """,
+        ]
+        with local_service(), window(cli=cli):
+            wait(
+                "addresses",
+                lambda: self.received.exists() and text_at((21, 64, 86, 82)),
+            )
+            follow(72)
+            editor_at_right()
+            wait(
+                "second line",
+                lambda: screen().getpixel((930, 173)) == classic.CURRENT_LINE,
+            )
+            keys("x", "ctrl+s")
+            wait("the line", lambda: self.source.read_text() == "one\nxtwo\nthree\n")
+            click(120, 310)
+            follow(90)
+
+            def typed():
+                keys("y", "ctrl+s")
+                return "y" in named.read_text()
+
+            wait("the decoded name", typed)
+            click(120, 310)
+            self.assertNotIn("files:", docks())
+            follow(108)
+            wait("the folder in Files", lambda: "files:" in docks())
+            self.assertIn(f"{self.source.parent}\n", docks())
             self.assertEqual(self.received.read_bytes(), b"")
 
 

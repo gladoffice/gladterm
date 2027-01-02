@@ -109,6 +109,18 @@ class MarkdownPreview(ProjectDesktop):
             )
             click(380, 380)
 
+    def test_follow_a_file_address(self):
+        page = Path("src/my page.txt").resolve()
+        page.write_text("the page\n")
+        self.document.write_text(
+            f"# Title\n\n[page](file://{page.parent}/my%20page.txt)\n"
+        )
+        with self.project_window():
+            self.open_document()
+            click(610, 231)
+            wait("the page", lambda: copied(660, 156, 3).strip() == "the page")
+            click(380, 380)
+
     def test_lists_inside_table_cells(self):
         self.document.write_text(
             "# Title\n\n<table><tr><td>\n\n- one\n- two\n\n1. three\n\n2. four\n\n"

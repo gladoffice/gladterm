@@ -1,6 +1,7 @@
 mod location;
 use super::{Cell, Client, Frame, Grid};
 use crate::speech::Spoken;
+use crate::worker::FILE;
 use crate::{
     Mode,
     i18n::msg,
@@ -19,6 +20,11 @@ impl Frame {
             .iter()
             .find(|l| l.row == row && (l.start..l.end).contains(&col))
             .map(|l| l.uri.as_str())
+    }
+
+    /// The same without `file://`, which follows the rules of a printed path.
+    pub(super) fn web_link(&self, point: Cell) -> Option<&str> {
+        self.uri(point).filter(|uri| !uri.starts_with(FILE))
     }
 }
 
@@ -46,8 +52,13 @@ impl Client {
             || !(on_host || self.local_terminal(cx))
             || frame.mode("alt")
             || frame.reports_mouse()
-            || frame.separator(point)
         {
+            return None;
+        }
+        if let Some(uri) = frame.uri(point) {
+            return Location::of_address(uri);
+        }
+        if frame.separator(point) {
             return None;
         }
         // Reuse the grid's wide-character and soft-wrap aware word boundaries.
@@ -62,7 +73,15 @@ impl Client {
         }
         let span = frame.span(point, 2);
         let token = Grid::span_text(frame, span);
-        let line = Grid::span_text(frame, (frame.span(point, 3).0, span.1));
+        let (start, end) = frame.span(point, 3);
+        let line = Grid::span_text(frame, (start, span.1));
+        if line.contains(FILE) {
+            let whole = Grid::span_text(frame, (start, end));
+            let at = Grid::span_text(frame, (start, point)).chars().count();
+            if let Some(address) = crate::worker::address_at(&whole, at.saturating_sub(1)) {
+                return Location::of_address(&address);
+            }
+        }
         if line.strip_suffix(&*token).is_none_or(Location::is_rest) {
             return None;
         }
@@ -75,10 +94,15 @@ impl Client {
             return;
         }
         self.grid.hover_cell = Some(point);
-        let hint = if let Some(uri) = self.frame.uri(point) {
+        let hint = if let Some(uri) = self.frame.web_link(point) {
             Some(uri.to_owned())
         } else {
             self.location_at(point, cx).map(|location| {
+                if let Some(address) = location.address
+                    && self.route.host().is_none()
+                {
+                    return address;
+                }
                 let action = if self.route.host().is_some() {
                     tr("Ctrl+click to open on the host")
                 } else {
@@ -114,7 +138,13 @@ impl Client {
         column: usize,
         cx: &mut Context<Self>,
     ) {
-        self.open_local_location(Location { path, line, column }, true, cx);
+        let location = Location {
+            path,
+            line,
+            column,
+            address: None,
+        };
+        self.open_local_location(location, true, cx);
     }
 
     fn open_local_location(&mut self, location: Location, chat: bool, cx: &mut Context<Self>) {
@@ -132,10 +162,18 @@ impl Client {
                         tr("Cannot read the working folder. Choose a running local terminal.")
                             .to_owned()
                     })?;
+                    let address = location.address.is_some();
+                    let folder = address
+                        .then(|| location.resolve(&cwd, true).ok())
+                        .flatten()
+                        .filter(|path| path.is_dir());
+                    if let Some(folder) = folder {
+                        return Ok(Action::ChatPath(folder, 1, 0));
+                    }
                     let path = location.resolve(&cwd, chat).map_err(|error| {
                         msg("Cannot preview {}. {}", &[&location.path.display(), &error])
                     })?;
-                    let archive = chat
+                    let archive = (chat || address)
                         && location.path.to_str().is_some_and(crate::worker::archive)
                         && path.is_file();
                     Ok::<_, String>(if archive {

@@ -407,7 +407,12 @@ impl Grid {
         }
         let above = self.paint_pictures(frame, bounds, false, still, &mut budget, window);
         for link in &frame.terminal.links {
-            if link.row >= frame.rows || link.end > frame.cols || link.end <= link.start {
+            if link.row >= frame.rows
+                || link.end > frame.cols
+                || link.end <= link.start
+                || link.uri.starts_with(crate::worker::FILE)
+                    && crate::worker::file_address(&link.uri).is_none()
+            {
                 continue;
             }
             let area = rect(link.start, link.row, link.end - link.start);
@@ -942,7 +947,7 @@ impl Client {
         let frame = &self.frame;
         if e.button == MouseButton::Left
             && e.modifiers.secondary(cx)
-            && let Some(uri) = frame.uri(self.cell(e.position))
+            && let Some(uri) = frame.web_link(self.cell(e.position))
         {
             hints::browse(uri, cx);
             return;

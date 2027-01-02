@@ -443,9 +443,14 @@ impl Preview {
             cx.open_url(url.as_str());
             return;
         }
+        if let Some((path, line, column)) = crate::worker::file_address(target) {
+            let line = ((line, column) != (1, 0)).then_some(line);
+            return self.open_local(path.into_owned().into(), line, cx);
+        }
         let (address, anchor) = target.split_once('#').unwrap_or((target, ""));
         let address = address.split('?').next().unwrap_or("");
-        // Only web addresses leave the program. Ignore every other scheme.
+        // Only web addresses leave the program. Ignore every other scheme, and
+        // files of other computers.
         if address.is_empty() || url::Url::parse(address).is_ok() || address.starts_with("//") {
             cx.emit(Event::Failed(msg("Cannot open {}.", &[&target])));
             return;
@@ -454,6 +459,10 @@ impl Preview {
         let line = anchor
             .strip_prefix('L')
             .and_then(|l| l.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok());
+        self.open_local(path, line, cx);
+    }
+
+    fn open_local(&self, path: PathBuf, line: Option<usize>, cx: &mut Context<Self>) {
         let file = path.clone();
         let job = cx.background_spawn(async move { local(file, line) });
         cx.spawn(async move |this, cx| {

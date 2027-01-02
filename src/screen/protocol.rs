@@ -1815,6 +1815,24 @@ mod tests {
     }
 
     #[test]
+    fn only_web_and_file_addresses_become_links() {
+        for &engine in ENGINES {
+            let (mut screen, _) = engine.open(Size(20, 4)).unwrap();
+            for uri in [
+                "file:///a%20b",
+                "other-app://run",
+                "/etc/hosts",
+                "http://a.b",
+            ] {
+                screen.advance(format!("\x1b]8;;{uri}\x07x\x1b]8;;\x07 ").as_bytes());
+            }
+            let links = screen.frame(1, None).unwrap().terminal.links;
+            let links: Vec<_> = links.iter().map(|link| &*link.uri).collect();
+            assert_eq!(links, ["file:///a%20b", "http://a.b"], "{engine:?}");
+        }
+    }
+
+    #[test]
     fn a_resize_never_types_into_the_shell() {
         for &engine in ENGINES {
             for set in [

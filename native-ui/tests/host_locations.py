@@ -36,6 +36,7 @@ NAMES = (
     "./way-out:1",
     f"{SHOP}/long.txt:90000",
     "src/[id]/etc/hosts:1",
+    f"file://{SHOP}/src/main.rs:2",
 )
 
 
@@ -132,6 +133,9 @@ def exercise(front, accept, _ssh_pid):
             shows("Links are not followed here.")
             assert "root:" not in shown()
             capture("host-location-link")
+            # An address without a computer names a file of the host here.
+            follow(7)
+            wait("its address", lambda: "the text of the host\n" in shown())
             assert "this computer" not in everything()
             wait("no helper", lambda: helpers() == 0)
             assert cli("dock", "list")["views"]

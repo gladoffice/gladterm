@@ -92,14 +92,22 @@ pub(crate) fn chat_file(text: &str) -> Option<(Cow<'_, str>, usize, usize)> {
     Some((path.into(), line, column))
 }
 
-const FILE: &str = "file://";
+/// The `file://` address in `text` that has the character `at`.
+pub(crate) fn address_at(text: &str, at: usize) -> Option<String> {
+    let links = detect(text).into_iter().map(|link| link.bounds());
+    let (start, end) = links.into_iter().find(|&(a, b)| (a..b).contains(&at))?;
+    let link: String = text.chars().skip(start).take(end - start).collect();
+    link.starts_with(FILE).then_some(link)
+}
+
+pub(crate) const FILE: &str = "file://";
 
 /// The decoded path of a `file://` address on this computer. A position such as
 /// `:12`, `:12:4` or `#L12` can follow it.
-fn file_address(address: &str) -> Option<(Cow<'_, str>, usize, usize)> {
+pub(crate) fn file_address(address: &str) -> Option<(Cow<'_, str>, usize, usize)> {
     let rest = address.strip_prefix(FILE)?;
     let (host, _) = rest.split_once('/')?;
-    if !host.is_empty() && !host.eq_ignore_ascii_case("localhost") {
+    if !gladterm_control::is_this_computer(host) {
         return None;
     }
     // Windows has the drive behind the slash: `file:///C:/src/main.rs`.
@@ -109,14 +117,16 @@ fn file_address(address: &str) -> Option<(Cow<'_, str>, usize, usize)> {
         let digits = s.as_bytes().get(..2);
         digits.is_some_and(|d| d.iter().all(u8::is_ascii_hexdigit))
     };
-    if !path.split('%').skip(1).all(escape) {
+    // Only the drive has a colon that is not escaped.
+    if after_drive(path).contains([':', '?', '#']) || !path.split('%').skip(1).all(escape) {
         return None;
     }
     let path = percent_encoding::percent_decode_str(path)
         .decode_utf8()
         .ok()?;
     let inside = after_drive(&path);
-    if cfg!(windows) && inside.len() == path.len()
+    // On Windows, `a.txt:b` is a hidden part of a file.
+    if cfg!(windows) && (inside.len() == path.len() || inside.contains(NO_NAME))
         || !sound(inside)
         || inside.ends_with('/') && (line, column) != (1, 0)
     {
@@ -145,17 +155,17 @@ fn file_part(path: &str) -> &str {
     path.rsplit_once('/').map_or(path, |(_, name)| name)
 }
 
+/// Characters that no name on Windows has. In plain text they end a path.
+const NO_NAME: [char; 8] = [':', '?', '|', '*', '<', '>', '"', '\\'];
+
 /// Whether a path is safe to show as a link and has the name of a file.
 fn sound(path: &str) -> bool {
-    let name = file_part(path);
     !(path.contains("//")
-        || path.contains([':', '#', '?', '=', '|', '*', '<', '>', '"', '\\', '`'])
         || path.chars().any(|c| {
             c.is_control() || matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
         })
-        || path.split('/').any(|p| p.trim() != p)
-        || name.ends_with(['.', ',', ';', '!', '。', '，', '；', '！', '？']))
-        && name.chars().any(char::is_alphanumeric)
+        || path.split('/').any(|p| p.trim() != p))
+        && file_part(path).chars().any(char::is_alphanumeric)
 }
 
 fn named_file(text: &str) -> Option<(&str, usize, usize)> {
@@ -170,10 +180,14 @@ fn named_file(text: &str) -> Option<(&str, usize, usize)> {
     if path.ends_with('/') && text != path {
         return None;
     }
-    if !sound(path) {
+    let name = file_part(path);
+    if !sound(path)
+        || path.contains(NO_NAME)
+        || path.contains(['#', '=', '`'])
+        || name.ends_with(['.', ',', ';', '!', '。', '，', '；', '！', '？'])
+    {
         return None;
     }
-    let name = file_part(path);
     let explicit = path.starts_with("./") || path.starts_with("../") || path.starts_with("~/");
     // Exclude and/or, dates, bare domains and slash commands such as /model.
     let nested = path.split('/').nth(2).is_some() && path.chars().any(char::is_alphabetic);

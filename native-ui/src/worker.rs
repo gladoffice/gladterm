@@ -72,7 +72,9 @@ pub(crate) const BUSY: &str = "Chat busy. Check the latest message and try again
 
 use gladterm_plugin::Link;
 mod links;
-pub(crate) use links::{after_drive, archive, chat_file, location_suffix};
+pub(crate) use links::{
+    FILE, address_at, after_drive, archive, chat_file, file_address, location_suffix,
+};
 
 pub(crate) fn limit_links(screen: &mut Screen, pages: usize) {
     // Keep the most recent links actionable and leave older items readable.

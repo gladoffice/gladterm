@@ -138,13 +138,17 @@ pub fn submitted(text: &str) -> bool {
 }
 
 /// A name for a prompt that says nothing about its text. The hook records it, and
-/// Chat finds the text in the transcript of the session.
+/// Chat finds the text in the transcript of the session. Both have the same text,
+/// but the row of a command does not keep the spaces behind its name.
 pub fn check(session: &str, text: &str) -> String {
-    let text = pasted(text);
-    let text = text.split_whitespace().flat_map(str::bytes);
-    let hash = session
-        .bytes()
-        .chain(text)
+    let (name, args) = match text.split_once(char::is_whitespace) {
+        Some((name, args)) if name.starts_with('/') => (name, args.trim()),
+        _ => (text, ""),
+    };
+    let gap = if args.is_empty() { "" } else { " " };
+    let hash = [session, name, gap, args]
+        .into_iter()
+        .flat_map(str::bytes)
         .fold(0x811c_9dc5_u32, |hash, byte| {
             (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
         });

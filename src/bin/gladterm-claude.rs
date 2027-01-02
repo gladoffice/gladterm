@@ -628,7 +628,17 @@ mod tests {
         ] {
             assert_eq!(submit(text.into()), own(text));
         }
-        assert_ne!(own("private"), own("other"));
+        // Chat must not show one of these for the other.
+        for (one, other) in [
+            ("private", "other"),
+            ("Explain \"a b\"", "Explain \"ab\""),
+            ("if x:\n    y()\nz()", "if x:\n    y()\n    z()"),
+            ("/greet a b", "/greet a  b"),
+        ] {
+            assert_ne!(own(one), own(other));
+        }
+        // The transcript has the name and the arguments of a command apart.
+        assert_eq!(own("/greet  Ann "), own("/greet Ann"));
         // Never end the feed because of a field that Chat hardly needs.
         let unnamed = json!({"event":"submitted","session_id":"one"});
         assert_eq!(submit(json!([{"type":"text"}])), unnamed);

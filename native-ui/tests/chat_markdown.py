@@ -19,6 +19,7 @@ REPLY = f"- {ITEM.strip()}\n\n---\n\nLast\n\n> 1. [x] Deploy"
 
 # Every line of these items but the first starts with H.
 NUMBERS = "\n".join(f"{n}. " + "Hhhhh " * 24 for n in (9, 10))
+NUMBERS += "\n    Hhhhh\n\n    Hhhhh"
 
 
 def bright(image, box):
@@ -79,12 +80,12 @@ def aligned():
     """Wrapped lines of numbered items start below the text of the first one."""
     wait("Chat open", ready, timeout=55)
     send("show numbers")
-    lines = wait("four lines", lambda: len(now := edges()) == 4 and now, timeout=40)
+    lines = wait("six lines", lambda: len(now := edges()) == 6 and now, timeout=40)
     if os.getenv("GLADTERM_CAPTURE"):
         screen().save(ROOT / "native-ui/target/chat-markdown-numbers.png")
-    nine, below_nine, ten, below_ten = lines
+    nine, below_nine, ten, *below_ten = lines
     assert ten < nine < below_nine, lines
-    assert abs(below_nine - below_ten) <= 1, lines
+    assert all(abs(below_nine - below) <= 1 for below in below_ten), lines
 
 
 if __name__ == "__main__":

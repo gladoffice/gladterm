@@ -6,7 +6,7 @@ use gladterm_plugin::{Link, Section};
 fn markdown_keeps_copy_ranges_after_unicode_and_nested_emphasis() {
     let source = "**中文🙂 *hello*** with `path` and [Guide](https://example.org/a)";
     let block = paragraph(source.into(), "markdown");
-    let line = markdown::project(&block, 0, false).unwrap();
+    let line = markdown::project(&block, Above::default()).unwrap();
     let shown = line.display.unwrap();
     assert_eq!(
         shown.text,
@@ -38,9 +38,19 @@ fn markdown_keeps_copy_ranges_after_unicode_and_nested_emphasis() {
     );
     assert_eq!(block.text, source);
     // A line break by two spaces changes nothing else.
-    let ended = markdown::project(&paragraph(format!("{source}  "), "markdown"), 0, false).unwrap();
+    let ended = markdown::project(
+        &paragraph(format!("{source}  "), "markdown"),
+        Above::default(),
+    )
+    .unwrap();
     assert_eq!(ended.display.unwrap().text, shown.text);
-    assert!(markdown::project(&paragraph("snake_case  ".into(), "markdown"), 0, false).is_none());
+    assert!(
+        markdown::project(
+            &paragraph("snake_case  ".into(), "markdown"),
+            Above::default()
+        )
+        .is_none()
+    );
 }
 
 #[test]
@@ -48,7 +58,7 @@ fn markdown_copy_preserves_balanced_parentheses_and_adjacent_links() {
     let a = "https://example.org/Rust_(语言)";
     let b = "https://example.org/help?";
     let block = paragraph(format!("**[Rust]({a})**[帮助]({b})。"), "body");
-    let line = markdown::project(&block, 0, false).unwrap();
+    let line = markdown::project(&block, Above::default()).unwrap();
     let shown = line.display.unwrap();
     for text in [&block, &shown] {
         let urls: Vec<_> = text
@@ -75,16 +85,16 @@ fn unsupported_markdown_or_conflicting_copy_ranges_remain_literal() {
         "    - **literal**",
     ] {
         assert!(
-            markdown::project(&paragraph(s.into(), "markdown"), 0, false).is_none(),
+            markdown::project(&paragraph(s.into(), "markdown"), Above::default()).is_none(),
             "{s}"
         );
     }
     let mut block = paragraph("**a** and b".into(), "markdown");
     block.links = vec![Link::Copy(0, 5)];
-    assert!(markdown::project(&block, 0, false).is_none());
+    assert!(markdown::project(&block, Above::default()).is_none());
     let mut block = paragraph("**a**\u{301}".into(), "markdown");
     block.links = vec![Link::Copy(2, 3)];
-    assert!(markdown::project(&block, 0, false).is_none());
+    assert!(markdown::project(&block, Above::default()).is_none());
 }
 
 #[test]
@@ -293,7 +303,7 @@ fn chat_table_keeps_alignment_and_styles_at_displayed_byte_offsets() {
 fn quote_and_list_markers_do_not_replace_literal_symbols() {
     let source = "> - `☑`";
     let block = paragraph(source.into(), "markdown");
-    let line = markdown::project(&block, 0, false).unwrap();
+    let line = markdown::project(&block, Above::default()).unwrap();
     assert!(matches!(
         line.spans.as_slice(),
         [
@@ -315,7 +325,7 @@ fn task_markers_display_checked_state_without_changing_copy_source() {
         ("  2. [ ] **完成**", "  2.  ☐  完成"),
     ] {
         let block = paragraph(source.into(), "markdown");
-        let line = markdown::project(&block, 0, false).unwrap();
+        let line = markdown::project(&block, Above::default()).unwrap();
         let text = line.display.unwrap().text;
         assert_eq!(text, visible);
         let [.., task, done] = line.spans.as_slice() else {
@@ -685,6 +695,38 @@ fn nested_list_items_and_their_text_are_formatted_at_any_depth() {
 }
 
 #[test]
+fn text_of_an_item_stands_below_the_text_of_its_first_line() {
+    let inset = |bullets, numbers| Some(Inset { bullets, numbers });
+    let source = [
+        ("- a", None),
+        ("  - b", inset(1, 0)),
+        ("    1. c", inset(2, 0)),
+        ("       more", inset(2, 1)),
+        ("", None),
+        ("    more of b", inset(2, 0)),
+        ("", None),
+        ("  more of a", inset(1, 0)),
+        ("text", None),
+        ("  aligned", None),
+        ("10. d", None),
+        ("   more of d", inset(0, 1)),
+        ("   - e", inset(0, 1)),
+    ];
+    let lines = Painter::default().chat(&message(&source.map(|(text, _)| text)));
+    for (i, (text, inset)) in source.into_iter().enumerate() {
+        let spans = lines.get(i).map_or(&[][..], |line| &line.spans);
+        let found = match spans.first() {
+            Some((range, Ink::Slot(Slot::Indent(inset)))) => {
+                assert_eq!(range.end, text.len() - text.trim_start().len());
+                Some(*inset)
+            }
+            _ => None,
+        };
+        assert_eq!(found, inset, "{text}");
+    }
+}
+
+#[test]
 fn a_fence_below_a_nested_item_is_a_code_block() {
     let source = [
         "- a",
@@ -974,7 +1016,7 @@ fn chat_paths_distinguish_locations_from_prose_and_uris() {
 fn chat_links_copy_exact_paths_and_urls_after_markdown_projection() {
     let source = "🙂 **README.md**、`src/中文.rs:12:3`, “~/My Files/test.txt” and [source](src/main.rs#L1-L5)。";
     let block = paragraph(source.into(), "body");
-    let shown = markdown::project(&block, 0, false)
+    let shown = markdown::project(&block, Above::default())
         .unwrap()
         .display
         .unwrap();
@@ -996,7 +1038,7 @@ fn chat_links_copy_exact_paths_and_urls_after_markdown_projection() {
     assert_eq!(block.text, source);
     let source = "See [file](<src/my file.rs:3>) and `./logs/latest build`";
     let block = paragraph(source.into(), "body");
-    let shown = markdown::project(&block, 0, false)
+    let shown = markdown::project(&block, Above::default())
         .unwrap()
         .display
         .unwrap();
@@ -1154,7 +1196,7 @@ fn file_addresses_are_links_in_text_lists_and_tables() {
     ] {
         let block = paragraph(source.into(), "body");
         assert_eq!(link_texts(&block), [address]);
-        let display = markdown::project(&block, 0, false)
+        let display = markdown::project(&block, Above::default())
             .unwrap()
             .display
             .unwrap();
@@ -1304,7 +1346,7 @@ fn the_address_of_a_markdown_link_stays_whole_with_chinese_names() {
     ] {
         let block = paragraph(source.into(), "body");
         assert_eq!(link_texts(&block), [target]);
-        let shown = markdown::project(&block, 0, false)
+        let shown = markdown::project(&block, Above::default())
             .unwrap()
             .display
             .unwrap();

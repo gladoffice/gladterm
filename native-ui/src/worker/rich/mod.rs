@@ -29,6 +29,15 @@ pub enum Marker {
 pub enum Slot {
     /// The number of a list item with its delimiter.
     Number,
+    /// The spaces before text of a list item or a nested one.
+    Indent(Inset),
+}
+
+/// The list items around a line, by the kind of their markers.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Inset {
+    pub bullets: u8,
+    pub numbers: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -194,39 +203,58 @@ fn list_item(line: &str) -> Option<&str> {
 /// The list items that the next line can belong to.
 #[derive(Default)]
 struct Items {
-    /// Where the marker and the text of each item start, from the outermost.
-    open: Vec<(usize, usize)>,
+    /// Where the marker and the text of each item start, and whether it has a
+    /// number, from the outermost.
+    open: Vec<(usize, usize, bool)>,
     /// Where the text of the last item starts, or 0 outside of lists. Nested
     /// items and paragraphs can be indented by up to three more spaces. More
     /// than that is code.
     column: usize,
 }
 
+/// What the lines above say about the next one.
+#[derive(Clone, Copy, Default)]
+struct Above {
+    /// The `column` of the items.
+    column: usize,
+    inset: Inset,
+    /// Whether dashes would underline the line above and are no rule.
+    paragraph: bool,
+}
+
 impl Items {
-    fn pass(&mut self, text: &str) {
+    /// Go on below a line. Returns the items around it, without its own.
+    fn pass(&mut self, text: &str) -> Inset {
         let line = text.trim_start_matches(' ');
         let indent = text.len() - line.len();
         if line.trim().is_empty() || indent > self.column + 3 {
-            return;
+            return Inset::default();
         }
         // Below "10." many write three spaces instead of four.
         let inside = self
             .open
             .iter()
-            .take_while(|(at, _)| at + 2 <= indent)
+            .take_while(|(at, ..)| at + 2 <= indent)
             .count();
         self.open.truncate(inside);
+        let numbers = self.open.iter().filter(|item| item.2).count();
+        let inset = Inset {
+            bullets: (inside - numbers).min(99) as u8,
+            numbers: numbers.min(99) as u8,
+        };
         self.column = if let Some(body) = list_item(line) {
             let column = text.len() - body.len();
-            self.open.push((indent, column));
+            let numbered = line.starts_with(|c: char| c.is_ascii_digit());
+            self.open.push((indent, column, numbered));
             column
         } else if inside == 0 {
             0
         } else {
             // Text of an outer item ends the inner ones.
-            let mut columns = self.open.iter().rev().map(|(_, column)| *column);
+            let mut columns = self.open.iter().rev().map(|(_, column, _)| *column);
             columns.find(|c| *c <= indent).unwrap_or(indent)
         };
+        inset
     }
 }
 
@@ -302,15 +330,15 @@ impl Painter {
             if block.style == "markdown"
                 || matches!(block.style.as_str(), "body" | "title" | "label")
             {
-                let above = items.column;
-                items.pass(&block.text);
-                let under = std::mem::replace(
-                    &mut paragraph,
-                    items.column == 0
-                        && !block.text.trim().is_empty()
-                        && !block.text.starts_with(['#', '>', '|']),
-                );
-                if let Some(fence) = Fence::open(&block.text, above) {
+                let above = Above {
+                    column: items.column,
+                    inset: items.pass(&block.text),
+                    paragraph,
+                };
+                paragraph = items.column == 0
+                    && !block.text.trim().is_empty()
+                    && !block.text.starts_with(['#', '>', '|']);
+                if let Some(fence) = Fence::open(&block.text, above.column) {
                     paragraph = false;
                     // Event cards retain their original fences for whole-card
                     // copy. Never pair a fence with a different message. Until
@@ -363,7 +391,7 @@ impl Painter {
                     i = end + 1;
                     continue;
                 }
-                if let Some(line) = markdown::project(block, above, under) {
+                if let Some(line) = markdown::project(block, above) {
                     lines.resize_with(lines.len().max(i + 1), Line::default);
                     lines[i] = line;
                 }

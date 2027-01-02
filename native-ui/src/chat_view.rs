@@ -1488,7 +1488,7 @@ impl ChatView {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .w(px(22.))
+                    .w(px(chat::MARKER))
                     .min_h(px(height))
                     .when(!selected.is_empty(), |s| s.bg(rgb(0x346490)));
                 line = line.child(match marker {
@@ -1531,10 +1531,14 @@ impl ChatView {
                 .whitespace_normal()
                 .when(prose, |s| s.font_features(crate::fonts::Face::prose(prefs)))
                 .child(styled);
-            if let Fragment::Slot(Slot::Number) = part {
-                let width = chat::number_width(prefs);
-                let slot = text.min_w(width).flex().justify_end();
-                line = line.child(slot.whitespace_nowrap());
+            if let Fragment::Slot(slot) = part {
+                let text = text.whitespace_nowrap();
+                line = line.child(match slot {
+                    Slot::Number => text.min_w(chat::number_width(prefs)).flex().justify_end(),
+                    Slot::Indent(inset) => {
+                        text.w(chat::inset_width(inset, prefs)).overflow_hidden()
+                    }
+                });
                 beside = Some(div().flex_1().min_w_0().flex().flex_wrap().items_center());
                 continue;
             }

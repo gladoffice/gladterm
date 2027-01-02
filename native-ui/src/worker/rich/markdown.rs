@@ -1,7 +1,7 @@
 //! A deliberately local Markdown projection. Unsupported constructs leave the
 //! entire source line visible, including image syntax and unknown URLs. HTML
 //! inside a line stays visible as it was written.
-use super::{Emphasis, Gutter, Ink, Line, Marker, Slot};
+use super::{Above, Emphasis, Gutter, Ink, Inset, Line, Marker, Slot};
 use crate::{
     rules,
     worker::{chat_file, links::is_cjk},
@@ -222,13 +222,18 @@ fn marks(source: &str) -> Cow<'_, str> {
     spaced
 }
 
-/// `column` is where the text of the list item above starts, or 0. Dashes below
-/// a `paragraph` underline it and are no rule.
-pub(super) fn project(block: &Block, column: usize, paragraph: bool) -> Option<Line> {
+pub(super) fn project(block: &Block, above: Above) -> Option<Line> {
     // Two spaces at the end are a line break. They show nothing by themselves.
     let source = block.text.trim_end();
     let content = source.trim_start_matches(' ');
-    if !(content.starts_with(['#', '>', '-', '+'])
+    // Keep list indentation in the displayed text and all selection offsets.
+    // Indented code and arbitrary terminal alignment must stay literal.
+    let indent = source.len() - content.len();
+    // A fence can follow in a quote inside an item, which stays literal.
+    let nested = above.column > 0 && indent <= above.column + 3 && !content.starts_with('>');
+    let inside = nested && indent > 0 && above.inset != Inset::default();
+    if !(inside
+        || content.starts_with(['#', '>', '-', '+'])
         || content.starts_with(|c: char| c.is_ascii_digit())
         || source
             .bytes()
@@ -239,11 +244,6 @@ pub(super) fn project(block: &Block, column: usize, paragraph: bool) -> Option<L
     {
         return None;
     }
-    // Keep list indentation in the displayed text and all selection offsets.
-    // Indented code and arbitrary terminal alignment must stay literal.
-    let indent = source.len() - content.len();
-    // A fence can follow in a quote inside an item, which stays literal.
-    let nested = column > 0 && indent <= column + 3 && !content.starts_with('>');
     let skipped = if nested { indent } else { 0 };
     let marked = marks(source);
     let parsed = Parser::new_ext(
@@ -262,7 +262,7 @@ pub(super) fn project(block: &Block, column: usize, paragraph: bool) -> Option<L
     match parsed.peek() {
         Some((Event::Start(Tag::List(_)), _)) => {}
         _ if indent > 0 && !nested => return None,
-        Some((Event::Rule, _)) if paragraph && content.starts_with('-') => return None,
+        Some((Event::Rule, _)) if above.paragraph && content.starts_with('-') => return None,
         // The line under it can be selected and copied as it was written.
         Some((Event::Rule, _)) => {
             return Some(Line {
@@ -280,6 +280,9 @@ pub(super) fn project(block: &Block, column: usize, paragraph: bool) -> Option<L
     let mut text = source[..indent].to_owned();
     let mut pieces: Vec<(Range<usize>, usize)> = vec![];
     let mut spans = vec![];
+    if inside {
+        spans.push((0..indent, Ink::Slot(Slot::Indent(above.inset))));
+    }
     let mut inline = Inline::default();
     let mut link = None;
     for (event, range) in parsed {
@@ -607,7 +610,7 @@ fn mutate_reader_chat_tables_and_links() {
             .collect();
         let mut lines: Vec<_> = blocks
             .iter()
-            .map(|b| project(b, 0, false).unwrap_or_default())
+            .map(|b| project(b, Above::default()).unwrap_or_default())
             .collect();
         tables(&blocks, &mut lines);
         if text == seed {

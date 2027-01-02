@@ -7,7 +7,7 @@ use super::{
 use crate::i18n::{msg, tr};
 use crate::speech::Spoken;
 use crate::theme::{Color, Preferences, Theme};
-use crate::worker::rich::Ink;
+use crate::worker::rich::{Ink, Inset};
 use crate::{
     Handoff, Mode, Projection,
     chat::{Blocker, OPEN_COMPOSER, Profile},
@@ -168,6 +168,14 @@ pub(super) fn line_height(size: f32) -> f32 {
 /// stand above each other.
 pub(super) fn number_width(prefs: &Preferences) -> Pixels {
     px((f32::from(prefs.chat_size) * 2.2).round())
+}
+
+/// The place of a bullet, a checkbox or the bar of a quote.
+pub(super) const MARKER: f32 = 22.;
+
+/// How far the text of these list items is from the edge.
+pub(super) fn inset_width(inset: Inset, prefs: &Preferences) -> Pixels {
+    px(MARKER) * f32::from(inset.bullets) + number_width(prefs) * f32::from(inset.numbers)
 }
 
 /// The color behind the text of a section.

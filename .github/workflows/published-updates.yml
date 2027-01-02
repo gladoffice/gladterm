@@ -10,9 +10,6 @@ on:
       only:
         description: One package format, such as deb or setup. Empty for all
         type: string
-  push:
-    branches: [wave/m-update]
-    paths: [.github/workflows/published-updates.yml]
 
 permissions:
   attestations: read

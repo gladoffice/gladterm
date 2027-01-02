@@ -360,7 +360,8 @@ mod tests {
         for part in TOKEN.captures_iter(source) {
             if let Some(text) = part.get(1) {
                 let text = LINE_BREAK.replace_all(text.as_str(), "");
-                found.push(text.replace("\\\"", "\"").replace("\\n", "\n"));
+                let text = text.replace("\\\"", "\"").replace("\\n", "\n");
+                found.push(text.replace(r"\\", r"\"));
                 continue;
             }
             match &part[0] {

@@ -704,6 +704,7 @@ impl EventLog {
                 // Numbers of prompts and entries go on, so nothing that this
                 // window sent can appear in the other conversation.
                 self.discard(self.entries.len());
+                self.start = self.first_entry;
                 self.approvals.clear();
                 self.set_session(session);
                 self.status = "Connecting…";

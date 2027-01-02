@@ -247,6 +247,37 @@ impl Detail {
     }
 }
 
+/// What only the transcript of Codex tells about a call. It can repeat private
+/// text, so the event log leaves it out.
+pub(crate) fn codex(item: &Value) -> Option<Detail> {
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    match item["type"].as_str()? {
+        "McpToolCall" if item["status"] == "failed" => {
+            // A chain of causes ends with the first one.
+            let error = text(&item["error"]["message"]);
+            let result = text(&item["result"]["content"][0]["text"]);
+            let full = |line: &&str| !line.trim().is_empty();
+            let reason = error.lines().rfind(full);
+            let reason = reason.or_else(|| result.lines().find(full));
+            Some(Detail::failed(reason.unwrap_or_default()))
+        }
+        "CollabAgentToolCall" if item["tool"] == "spawn_agent" => {
+            let parts = [
+                &item["receiver_agents"][0]["agent_nickname"],
+                &item["prompt"],
+            ];
+            let parts = parts.map(text);
+            let parts = parts.iter().filter(|part| !part.trim().is_empty());
+            let line = parts.map(String::as_str).collect::<Vec<_>>().join(" · ");
+            Some(Detail {
+                line: clip(&line, PART),
+                ..Detail::default()
+            })
+        }
+        _ => None,
+    }
+}
+
 /// Tool requests and results in one row of a Claude transcript. A result has no
 /// name. Arguments and output beyond the displayed line are dropped here.
 pub(crate) fn claude(row: &Value) -> Vec<(Event, Detail)> {

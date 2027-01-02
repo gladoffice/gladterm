@@ -218,37 +218,23 @@ fn describe(item: &Value, fields: &mut Value) {
         "imageGeneration" => short(text("savedPath")).to_owned(),
         "dynamicToolCall" => text("tool").to_owned(),
         "subAgentActivity" if item["kind"] == "started" => text("agentPath").to_owned(),
-        // Most models start an agent this way. It has a task and no path.
+        // Most models start an agent this way. It has no path, and its task can
+        // repeat what the user wrote.
         "collabAgentToolCall" if item["tool"] == "spawnAgent" => {
             fields["item"] = "subAgentActivity".into();
-            text("prompt").to_owned()
+            String::new()
         }
         _ => return,
     };
     fields["line"] = activity::clip(&line, LINE).into();
     if failed {
         fields["failed"] = true.into();
-        if let Some(reason) = reason(item) {
-            fields["error"] = activity::clip(&reason, LINE).into();
+        // The message of an MCP server can repeat the arguments. Chat on this
+        // computer reads it from the transcript.
+        if let Some(code) = item["exitCode"].as_i64() {
+            fields["error"] = format!("exit {code}").into();
         }
     }
-}
-
-/// Why a call failed: the status that Codex shows beside a command, without its
-/// output, or what an MCP server answered. A chain of causes ends with the first one.
-fn reason(item: &Value) -> Option<String> {
-    if let Some(code) = item["exitCode"].as_i64() {
-        return Some(format!("exit {code}"));
-    }
-    let mut error = item["error"]["message"]
-        .as_str()
-        .unwrap_or_default()
-        .lines();
-    let result = item["result"]["content"][0]["text"].as_str();
-    error
-        .rfind(|line| !line.trim().is_empty())
-        .or_else(|| result?.lines().find(|line| !line.trim().is_empty()))
-        .map(str::to_owned)
 }
 
 fn project(thread: &str, message: &Value) -> Option<Value> {
@@ -773,23 +759,24 @@ mod tests {
             "arguments":{"query":"private"},"status":"completed","result":"private"}));
         assert_eq!(tool["line"], "docs.search");
         assert!(tool["error"].is_null());
-        for (answer, error) in [
-            (
-                json!({"result":{"content":[{"type":"text","text":"\nNo access\nprivate"}]}}),
-                "No access",
-            ),
-            (
-                json!({"error":{"message":"tool call failed\n\nCaused by:\n    Mcp error: -32000: No index"}}),
-                "Mcp error: -32000: No index",
-            ),
+        // Both can repeat what the user wrote.
+        for answer in [
+            json!({"result":{"content":[{"type":"text","text":"No private"}]}}),
+            json!({"error":{"message":"Failed\n\nCaused by:\n    private"}}),
         ] {
             let mut item = json!({"type":"mcpToolCall","server":"docs","tool":"search",
                 "status":"failed"});
-            item.as_object_mut()
-                .unwrap()
-                .extend(answer.as_object().unwrap().clone());
-            assert_eq!(call(item)["error"], error);
+            let fields = answer.as_object().unwrap().clone();
+            item.as_object_mut().unwrap().extend(fields);
+            let tool = call(item);
+            assert!(tool["failed"] == true && tool["error"].is_null());
         }
+        let agent = call(json!({"type":"collabAgentToolCall","tool":"spawnAgent",
+            "status":"completed","prompt":"private"}));
+        assert_eq!(
+            (&agent["item"], &agent["line"]),
+            (&json!("subAgentActivity"), &json!(""))
+        );
         let plan = json!({"method":"turn/plan/updated","params":{"threadId":"t","turnId":"x",
             "explanation":"private","plan":[{"step":"Read","status":"completed"}]}});
         assert_eq!(

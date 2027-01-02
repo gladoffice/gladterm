@@ -1,7 +1,10 @@
 //! Translate byte ranges in the displayed paragraph to GPUI text runs. Copy
 //! controls can interrupt the paragraph but never appear in these coordinates.
 use crate::worker::rich::Ink;
-use gpui::{FontStyle, FontWeight, HighlightStyle, StyledText, combine_highlights, rgb};
+use gpui::{
+    FontStyle, FontWeight, HighlightStyle, StrikethroughStyle, StyledText, combine_highlights, px,
+    rgb,
+};
 use std::ops::Range;
 
 fn highlight(ink: Ink, light: bool) -> HighlightStyle {
@@ -17,7 +20,10 @@ fn highlight(ink: Ink, light: bool) -> HighlightStyle {
                 style.font_style = Some(FontStyle::Italic);
             }
             if font.strike {
-                style.strikethrough = Some(Default::default());
+                style.strikethrough = Some(StrikethroughStyle {
+                    thickness: px(1.),
+                    color: None,
+                });
             }
             if font.code {
                 let (back, ink) = if light {
@@ -101,4 +107,14 @@ pub(super) fn fragment(
         text.with_highlights(combine_highlights(runs, [(selected, selection)]))
     };
     text.with_font_family_overrides(literal)
+}
+
+#[test]
+fn deleted_text_has_a_line_that_shows() {
+    let ink = Ink::Inline(crate::worker::rich::Emphasis {
+        strike: true,
+        ..Default::default()
+    });
+    let line = highlight(ink, false).strikethrough.unwrap();
+    assert!(line.thickness > px(0.));
 }

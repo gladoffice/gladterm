@@ -68,7 +68,7 @@ impl Control {
 /// The links of a row as they are drawn. A table splits one at a line break.
 pub(super) fn links(block: &Block, table: bool) -> Vec<Range<usize>> {
     let mut found = vec![];
-    for range in super::links(block) {
+    for range in rich::links(block) {
         if !table {
             found.push(range);
             continue;

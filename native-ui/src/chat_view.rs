@@ -29,7 +29,7 @@ use crate::{
     platform::transcript::picture::Picture,
     worker::{
         Block, Conversation,
-        rich::{Gutter, Ink, Line, Marker, Slot},
+        rich::{self, Gutter, Ink, Line, Marker, Slot},
     },
 };
 pub(crate) use editor::{
@@ -246,21 +246,6 @@ enum Fragment {
     Text,
     Marker(Marker),
     Slot(Slot),
-}
-
-/// The links of a text in bytes. Their offsets count Unicode scalar values.
-fn links(block: &Block) -> Vec<Range<usize>> {
-    let mut chars = block.text.char_indices();
-    let mut scalar = 0;
-    let mut at = |target| {
-        while scalar < target {
-            chars.next();
-            scalar += 1;
-        }
-        chars.offset()
-    };
-    let bounds = block.links.iter().map(|link| link.bounds());
-    bounds.map(|(start, end)| at(start)..at(end)).collect()
 }
 
 /// What draws a text. Its links are a part of it.
@@ -1409,7 +1394,7 @@ impl ChatView {
         let mut spans = Vec::new();
         // Text after a list or quote marker wraps beside it.
         let mut beside = None;
-        let links = links(block);
+        let links = rich::links(block);
         for (range, part) in fragments(block, marks) {
             let selected = self
                 .selection
@@ -2042,7 +2027,7 @@ mod tests {
             },
         ];
         assert_eq!(fragments(&blocks[0], &[]), [(0..11, Fragment::Text)]);
-        assert_eq!(links(&blocks[0]), [7..9, 9..11]);
+        assert_eq!(rich::links(&blocks[0]), [7..9, 9..11]);
         let selected = Selection {
             head: (0, 3),
             anchor: (1, 3),

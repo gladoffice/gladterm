@@ -140,7 +140,6 @@ pub(crate) fn file_address(address: &str, side: Side) -> Option<(Cow<'_, str>, u
     let inside = after_drive(&path);
     // On Windows, `a.txt:b` is a hidden part of a file.
     if windows && (inside.len() == path.len() || inside.contains(NO_NAME))
-        || path.contains(crate::chat::form::hidden)
         || !sound(inside)
         || inside.ends_with('/') && (line, column) != (1, 0)
     {
@@ -175,9 +174,7 @@ const NO_NAME: [char; 8] = [':', '?', '|', '*', '<', '>', '"', '\\'];
 /// Whether a path is safe to show as a link and has the name of a file.
 fn sound(path: &str) -> bool {
     !(path.contains("//")
-        || path.chars().any(|c| {
-            c.is_control() || matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-        })
+        || path.contains(|c: char| c.is_control() || crate::chat::form::hidden(c))
         || path.split('/').any(|p| p.trim() != p))
         && file_part(path).chars().any(char::is_alphanumeric)
 }
@@ -422,7 +419,12 @@ pub(crate) fn detect(text: &str, side: Side) -> Vec<Link> {
             continue;
         }
         cursor = at + url_end(tail, before.ends_with("]("), before.ends_with(['`', '<']));
-        if ranges.len() < MAX_LINKS && !text[at..cursor].ends_with("://") {
+        // An address with hidden characters would read as another one.
+        let address = &text[at..cursor];
+        if ranges.len() < MAX_LINKS
+            && !address.ends_with("://")
+            && !address.contains(crate::chat::form::hidden)
+        {
             ranges.push(at..cursor);
         }
         start = cursor;

@@ -184,6 +184,9 @@ def side_by_side():
             wait("the browser got the address", opened.is_file)
             assert opened.read_text().strip() == address
             opened.unlink()
+        # A space parts the two links.
+        report, file = places[4:]
+        assert file.x - report.x - report.width >= 3, (report.x, report.width, file.x)
 
 
 def exercise():

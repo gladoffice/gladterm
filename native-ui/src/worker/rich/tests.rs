@@ -833,6 +833,49 @@ fn bold_text_can_touch_chinese_letters_with_its_punctuation() {
 }
 
 #[test]
+fn links_that_touch_in_the_source_stand_apart() {
+    let (web, file) = ("https://example.test", "/tmp/report.pdf");
+    for (source, visible) in [
+        (
+            format!("[**Ü**]({web}){file} **b**"),
+            format!("Ü  {web} {file} b"),
+        ),
+        (format!("<{web}><{web}/b>"), format!("{web} {web}/b")),
+        (format!("`{file}`{file}"), format!("{file} {file}")),
+        (format!("[a]({web}) {file}"), format!("a  {web} {file}")),
+        (
+            format!("| [Ü]({web}){file} **b** |\n|---|"),
+            format!("Ü  {web} {file} b"),
+        ),
+    ] {
+        let source: Vec<_> = source.split('\n').collect();
+        let doc = message(&source);
+        assert_eq!(copied(&doc), visible);
+        let lines = Painter::default().chat(&doc);
+        let shown = lines[0].display.as_ref().unwrap();
+        assert_eq!(link_texts(shown).len(), 2, "{visible}");
+        for text in link_texts(shown) {
+            assert!(text.starts_with(web) || text == file, "{text}");
+        }
+        if visible.ends_with(" b") {
+            let (bold, _) = lines[0].spans.last().unwrap();
+            assert_eq!(&shown.text[bold.clone()], "b");
+        }
+    }
+}
+
+#[test]
+fn an_address_with_hidden_characters_is_no_link() {
+    for c in ['\u{202e}', '\u{200b}', '\u{2066}', '\u{61c}'] {
+        let address = format!("https://a.test/{c}b");
+        let plain = paragraph(format!("see {address}"), "body");
+        assert!(plain.links.is_empty(), "{c:?}");
+    }
+    let near = paragraph("א \u{202e}https://b.test/tset.a".into(), "body");
+    assert_eq!(link_texts(&near), ["https://b.test/tset.a"]);
+}
+
+#[test]
 fn only_an_unknown_link_or_picture_stays_source() {
     for (source, visible, address) in [
         (

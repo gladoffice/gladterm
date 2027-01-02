@@ -46,6 +46,27 @@ fn remap(block: &Block, text: &str, pieces: &[(Range<usize>, usize)]) -> Vec<Opt
         .collect()
 }
 
+/// Keep a space between two links whose source had only marks there. They would
+/// read as one address.
+fn separate(shown: &mut Block, spans: &mut [(Range<usize>, Ink)]) {
+    let ranges = super::links(shown);
+    for (i, pair) in ranges.windows(2).enumerate().rev() {
+        let at = pair[1].start;
+        if pair[0].end < at {
+            continue;
+        }
+        shown.text.insert(at, ' ');
+        for (span, _) in &mut *spans {
+            span.start += usize::from(span.start >= at);
+            span.end += usize::from(span.end > at);
+        }
+        for link in &mut shown.links[i + 1..] {
+            let (start, end) = link.bounds();
+            *link = Link::Copy(start + 1, end + 1);
+        }
+    }
+}
+
 // The Markdown parser can split a single literal such as ~/src at a potential
 // emphasis marker. Join only contiguous source.
 fn keep(pieces: &mut Vec<(Range<usize>, usize)>, literal: Range<usize>, start: usize) {
@@ -409,12 +430,14 @@ pub(super) fn project(block: &Block, above: Above) -> Option<Line> {
     }
     let links = remap(block, &text, &pieces);
     let links = links.into_iter().collect::<Option<_>>()?;
+    let mut shown = Block {
+        style: style.into(),
+        text,
+        links,
+    };
+    separate(&mut shown, &mut spans);
     Some(Line {
-        display: Some(Box::new(Block {
-            style: style.into(),
-            text,
-            links,
-        })),
+        display: Some(Box::new(shown)),
         spans,
         ..Line::default()
     })
@@ -604,6 +627,7 @@ pub(in crate::worker) fn tables(blocks: &[Block], lines: &mut [Line]) {
                         // changed gets no button instead of a wrong one.
                         let links = remap(original, &shown.text, &pieces);
                         shown.links = links.into_iter().flatten().collect();
+                        separate(shown, &mut row.spans);
                     }
                 }
                 *line = row;

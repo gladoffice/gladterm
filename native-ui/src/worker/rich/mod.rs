@@ -90,6 +90,21 @@ fn language(lang: &str) -> Option<&str> {
     .then_some(lang)
 }
 
+/// The links of a text in bytes. Their offsets count Unicode scalar values.
+pub(crate) fn links(block: &Block) -> Vec<Range<usize>> {
+    let mut chars = block.text.char_indices();
+    let mut scalar = 0;
+    let mut at = |target| {
+        while scalar < target {
+            chars.next();
+            scalar += 1;
+        }
+        chars.offset()
+    };
+    let bounds = block.links.iter().map(|link| link.bounds());
+    bounds.map(|(start, end)| at(start)..at(end)).collect()
+}
+
 /// The columns of spaces and tabs before a line, and the rest of it.
 fn indentation(text: &str) -> (usize, &str) {
     let mut columns = 0;

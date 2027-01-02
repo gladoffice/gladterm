@@ -218,6 +218,11 @@ fn describe(item: &Value, fields: &mut Value) {
         "imageGeneration" => short(text("savedPath")).to_owned(),
         "dynamicToolCall" => text("tool").to_owned(),
         "subAgentActivity" if item["kind"] == "started" => text("agentPath").to_owned(),
+        // Most models start an agent this way. It has a task and no path.
+        "collabAgentToolCall" if item["tool"] == "spawnAgent" => {
+            fields["item"] = "subAgentActivity".into();
+            text("prompt").to_owned()
+        }
         _ => return,
     };
     fields["line"] = activity::clip(&line, LINE).into();

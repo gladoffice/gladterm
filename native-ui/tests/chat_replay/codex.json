@@ -353,6 +353,10 @@
   {"in": {"method": "item/started", "params": {"threadId": "t", "item": {"type": "agentMessage", "id": "r5", "text": ""}, "turnId": "1"}}},
   {"in": {"method": "item/agentMessage/delta", "params": {"threadId": "t", "turnId": "1", "itemId": "r5", "delta": "Aske"}}},
   {"in": {"method": "item/completed", "params": {"threadId": "t", "item": {"type": "agentMessage", "id": "r5", "text": "Asked."}, "turnId": "1"}}},
+  {"in": {"method": "item/started", "params": {"threadId": "t", "item": {"type": "collabAgentToolCall", "id": "c1", "tool": "spawnAgent", "status": "inProgress", "prompt": "Look at\nthe files"}, "turnId": "1"}}},
+  {"in": {"method": "item/completed", "params": {"threadId": "t", "item": {"type": "collabAgentToolCall", "id": "c1", "tool": "spawnAgent", "status": "completed", "prompt": "Look at\nthe files"}, "turnId": "1"}}},
+  {"in": {"method": "item/started", "params": {"threadId": "t", "item": {"type": "collabAgentToolCall", "id": "c2", "tool": "wait", "status": "inProgress", "prompt": null}, "turnId": "1"}}},
+  {"in": {"method": "item/completed", "params": {"threadId": "t", "item": {"type": "collabAgentToolCall", "id": "c2", "tool": "wait", "status": "completed", "prompt": null}, "turnId": "1"}}},
   {"in": {"method": "turn/plan/updated", "params": {"threadId": "t", "turnId": "1", "explanation": "PRIVATE", "plan": [{"step": "Read", "status": "completed"}, {"step": "修复", "status": "inProgress"}]}}},
   {"in": {"method": "item/started", "params": {"threadId": "t", "item": {"type": "plan", "id": "pl", "text": "# Plan 计划\n1. Edit"}, "turnId": "1"}}},
   {"in": {"method": "item/completed", "params": {"threadId": "t", "item": {"type": "plan", "id": "pl", "text": "# Plan 计划\n1. Edit"}, "turnId": "1"}}},
@@ -371,6 +375,7 @@
   "Codex: Found.",
   "Work: Agent · reviewer",
   "Codex: Asked.",
+  "Work: Agent · Look at the files",
   "Plan: - [x] Read\n- [ ] **修复**",
   "Codex: # Plan 计划\n1. Edit"
  ]},

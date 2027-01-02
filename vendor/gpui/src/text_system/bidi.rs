@@ -37,10 +37,16 @@ struct Cluster {
     glyphs: SmallVec<[(FontId, ShapedGlyph); 1]>,
 }
 
-/// The clusters in the order of the text. Core Text gives a mark the index of its own
-/// character, and the others that of its letter. Here it always belongs to its letter.
+/// The clusters in the order of the text. Each starts at a character with a glyph of its
+/// own. A mark can have another index than its letter. It belongs to the letter, or to the
+/// ligature that has the letter.
 fn clusters(layout: &LineLayout, text: &str) -> Vec<Cluster> {
-    let characters: Vec<_> = text.grapheme_indices(true).map(|(at, _)| at).collect();
+    let glyphs = layout.runs.iter().flat_map(|run| &run.glyphs);
+    let mut drawn: Vec<_> = glyphs.map(|glyph| glyph.index).collect();
+    drawn.sort_unstable();
+    let characters: Vec<_> = (text.grapheme_indices(true).map(|(at, _)| at))
+        .filter(|at| *at == 0 || drawn.binary_search(at).is_ok())
+        .collect();
     let mut clusters: Vec<Cluster> = Vec::new();
     for run in &layout.runs {
         for glyph in &run.glyphs {

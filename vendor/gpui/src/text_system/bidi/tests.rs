@@ -644,6 +644,23 @@ fn unusual_glyphs_keep_their_characters() {
     assert_eq!(places.len(), wanted.len());
     assert!(places.zip(wanted).all(|(x, wanted)| close(x, wanted)));
 
+    // A non-joiner with a glyph, behind a ligature of two letters.
+    let layout = LineLayout {
+        width: px(20.),
+        len: 9,
+        runs: vec![ShapedRun {
+            font_id: FontId(1),
+            glyphs: [glyph(7, 0.), glyph(4, 10.), glyph(0, 10.)]
+                .into_iter()
+                .collect(),
+        }],
+        ..Default::default()
+    };
+    let (_, _, order) = arrange(&layout, "لا\u{200c}ه", None, |_, _| SmallVec::new()).unwrap();
+    let carets = [0, 2, 7, 9].map(|at| order.caret(at).1);
+    assert!(carets[0] == px(20.) && carets[2..] == [px(10.), px(0.)]);
+    assert!(carets[1] > px(11.) && carets[1] < px(19.), "{carets:?}");
+
     let empty = LineLayout::default();
     let (_, _, order) = arrange(&empty, "ש", None, |_, _| SmallVec::new()).unwrap();
     assert_eq!(order.caret(0), (0, px(0.)));

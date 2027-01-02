@@ -377,6 +377,32 @@ fn marks_stay_at_their_letters() {
     }
 }
 
+/// A non-joiner or a mark behind "la" leaves the glyph to both of its letters.
+#[test]
+fn letters_of_a_ligature_share_its_width() {
+    let near = |a: Pixels, b: Pixels| f32::from(a - b).abs() < NEAR;
+    for text in ["کالا\u{200c}ها", "سؤالا\u{200c}ت", "لَا\u{64b}", "كِلَا\u{200c}ب"]
+    {
+        let line = lay_out(text, None);
+        let mut right = line.width();
+        for (at, letter) in text.grapheme_indices(true) {
+            let caret = line.position_for_index(at, HEIGHT).unwrap().x;
+            assert!(near(caret, right), "{text:?}: {at} {caret:?} {right:?}");
+            let spans = line.bidi_spans(&(at..at + letter.len())).unwrap();
+            assert_eq!(spans.len(), 1, "{text:?}: {letter:?} at {at}");
+            let span = &spans[0].1;
+            assert!(
+                near(span.end, right) && span.end - span.start > px(1.),
+                "{text:?}: {at} {span:?}"
+            );
+            let middle = point((span.start + span.end) / 2., HEIGHT / 2.);
+            assert_eq!(line.index_for_position(middle, HEIGHT), Ok(at), "{text:?}");
+            right = span.start;
+        }
+        assert!(near(right, px(0.)), "{text:?}: {right:?}");
+    }
+}
+
 /// Up and Down look for the closest caret at the same distance from the left.
 #[test]
 fn a_step_between_equal_lines_keeps_the_place() {

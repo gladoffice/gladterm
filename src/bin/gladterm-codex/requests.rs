@@ -14,9 +14,10 @@ const LIMIT: usize = 512 * 1024;
 
 pub struct Requests {
     path: PathBuf,
-    open: Vec<Value>,
-    /// The files of edits that have not run yet.
-    changes: HashMap<String, Value>,
+    /// Each with the ID of its thread.
+    open: Vec<(Value, Value)>,
+    /// The files of edits that have not run yet, by thread and item.
+    changes: HashMap<(Value, String), Value>,
 }
 
 impl Requests {
@@ -30,49 +31,56 @@ impl Requests {
         requests
     }
 
-    /// Follow one message of the conversation.
-    pub fn note(&mut self, message: &Value) {
+    /// Follow one message of the conversation, or of a subagent with this name.
+    pub fn note(&mut self, message: &Value, agent: Option<&str>) {
         let p = &message["params"];
+        let thread = &p["threadId"];
         let before = self.open.len();
         let item = &p["item"];
         match message["method"].as_str().unwrap_or_default() {
             "item/started" if item["type"] == "fileChange" => {
                 if let Some(id) = item["id"].as_str() {
-                    self.changes.insert(id.to_owned(), item["changes"].clone());
+                    let key = (thread.clone(), id.to_owned());
+                    self.changes.insert(key, item["changes"].clone());
                 }
                 return;
             }
             "item/completed" => {
                 if let Some(id) = item["id"].as_str() {
-                    self.changes.remove(id);
+                    self.changes.remove(&(thread.clone(), id.to_owned()));
                 }
-                if item["type"] != "plan" {
+                if item["type"] != "plan" || agent.is_some() {
                     return;
                 }
-                self.open.retain(|request| request["method"] != "plan");
-                self.push(json!({
-                    "id": item["id"],
-                    "method": "plan",
-                    "params": {"text": item["text"]},
-                }));
+                self.open.retain(|(_, request)| request["method"] != "plan");
+                self.push(
+                    thread,
+                    json!({
+                        "id": item["id"],
+                        "method": "plan",
+                        "params": {"text": item["text"]},
+                    }),
+                );
             }
             // A plan waits for its answer after the turn that wrote it.
             "turn/completed" => {
-                self.changes.clear();
-                self.open.retain(|request| request["method"] == "plan");
+                self.changes.retain(|(other, _), _| other != thread);
+                self.open
+                    .retain(|(other, request)| other != thread || request["method"] == "plan");
                 if self.open.len() == before {
                     return;
                 }
             }
             "turn/started" => {
-                self.changes.clear();
-                self.open.clear();
-                if before == 0 {
+                self.changes.retain(|(other, _), _| other != thread);
+                self.open.retain(|(other, _)| other != thread);
+                if self.open.len() == before {
                     return;
                 }
             }
             "serverRequest/resolved" => {
-                self.open.retain(|request| request["id"] != p["requestId"]);
+                self.open
+                    .retain(|(other, request)| other != thread || request["id"] != p["requestId"]);
                 if self.open.len() == before {
                     return;
                 }
@@ -81,26 +89,45 @@ impl Requests {
             | "item/fileChange/requestApproval"
             | "item/tool/requestUserInput"
             | "mcpServer/elicitation/request") => {
-                let changes = p["itemId"].as_str().and_then(|id| self.changes.get(id));
-                self.push(json!({
+                let key = (
+                    thread.clone(),
+                    p["itemId"].as_str().unwrap_or_default().into(),
+                );
+                let mut request = json!({
                     "id": message["id"],
                     "method": method,
                     "params": p,
-                    "changes": changes,
-                }));
+                    "changes": self.changes.get(&key),
+                });
+                if let Some(name) = agent {
+                    request["agent"] = name.into();
+                }
+                self.push(thread, request);
             }
             _ => return,
         }
         self.write();
     }
 
-    fn push(&mut self, mut request: Value) {
+    fn push(&mut self, thread: &Value, mut request: Value) {
         // Chat must know that there is another one, or it could show one that
         // looks the same instead.
         if request.to_string().len() > LIMIT {
             request = json!({"id":request["id"],"method":request["method"],"params":null});
         }
-        self.open.push(request);
+        // Codex repeats an open request for a client that joins.
+        let same = |(other, old): &(Value, Value)| other == thread && old["id"] == request["id"];
+        self.open.retain(|entry| !same(entry));
+        self.open.push((thread.clone(), request));
+    }
+
+    /// This subagent waits for nothing any more.
+    pub fn forget(&mut self, thread: &str) {
+        let before = self.open.len();
+        self.open.retain(|(other, _)| other != thread);
+        if self.open.len() != before {
+            self.write();
+        }
     }
 
     pub fn clear(&mut self) {
@@ -120,6 +147,7 @@ impl Requests {
 
     /// A reader never sees half of a file.
     fn replace(&self) -> io::Result<()> {
+        let open: Vec<_> = self.open.iter().map(|(_, request)| request).collect();
         let next = self.path.with_extension(std::process::id().to_string());
         let mut options = File::options();
         options.write(true).create(true).truncate(true);
@@ -127,7 +155,7 @@ impl Requests {
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
         options
             .open(&next)?
-            .write_all(&serde_json::to_vec(&self.open)?)?;
+            .write_all(&serde_json::to_vec(&open)?)?;
         fs::rename(next, &self.path)
     }
 }
@@ -151,7 +179,7 @@ mod tests {
             serde_json::from_slice(&fs::read(folder.path().join(REQUESTS)).unwrap()).unwrap()
         };
         let mut note = |method: &str, id: Value, params: Value| {
-            requests.note(&json!({"method":method,"id":id,"params":params}));
+            requests.note(&json!({"method":method,"id":id,"params":params}), None);
             read()
         };
         assert_eq!(read(), json!([]));
@@ -181,6 +209,32 @@ mod tests {
         assert_eq!(open[0]["params"]["text"], "Paint");
         assert_eq!(open.as_array().unwrap().len(), 1);
         assert_eq!(note("turn/started", Value::Null, json!({})), json!([]));
+    }
+
+    #[test]
+    fn a_subagent_has_requests_of_its_own() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut requests = Requests::new(folder.path());
+        let run = "item/commandExecution/requestApproval";
+        for (thread, agent) in [("main", None), ("child", Some("Popper"))] {
+            let params = json!({"threadId":thread,"itemId":"a"});
+            let ask = json!({"method":run,"id":1,"params":params});
+            // Joining again repeats it.
+            requests.note(&ask, agent);
+            requests.note(&ask, agent);
+        }
+        let read = || -> Vec<Value> {
+            serde_json::from_slice(&fs::read(folder.path().join(REQUESTS)).unwrap()).unwrap()
+        };
+        let agents: Vec<_> = read().iter().map(|ask| ask["agent"].clone()).collect();
+        assert_eq!(agents, [Value::Null, "Popper".into()]);
+        let end = json!({"method":"turn/completed","params":{"threadId":"main"}});
+        requests.note(&end, None);
+        assert_eq!(read().len(), 1);
+        requests.forget("main");
+        assert_eq!(read()[0]["params"]["threadId"], "child");
+        requests.forget("child");
+        assert!(read().is_empty());
     }
 
     #[cfg(unix)]

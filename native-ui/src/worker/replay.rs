@@ -706,6 +706,7 @@ fn codex_plan() -> codex::Pending {
         method: "plan".into(),
         params: json!({"text":"# Paint"}),
         changes: Value::Null,
+        agent: None,
     }
 }
 

@@ -31,6 +31,20 @@ pub struct Pending {
     /// The files that an approval of edits is about.
     #[serde(default)]
     pub changes: Value,
+    /// The subagent that asks, as the dialog names it.
+    #[serde(default)]
+    pub agent: Option<String>,
+}
+
+impl Pending {
+    /// The first lines of the dialog of a subagent. None if it has no name, as
+    /// the request could then belong to another one.
+    fn thread(&self) -> Option<Vec<String>> {
+        let Some(name) = &self.agent else {
+            return Some(Vec::new());
+        };
+        (!name.is_empty()).then(|| vec![format!("Thread: {name}")])
+    }
 }
 
 pub fn parse(f: &Frame, requests: &[Pending]) -> Option<Form> {
@@ -63,6 +77,8 @@ pub fn parse(f: &Frame, requests: &[Pending]) -> Option<Form> {
         let form = match request.method.as_str() {
             "item/commandExecution/requestApproval" => command(rows, &hints, request, f.cols),
             "item/fileChange/requestApproval" => edits(rows, &hints, request, f.cols),
+            // How Codex shows these for a subagent is not known.
+            _ if request.agent.is_some() => None,
             // An answer allows nothing, so one that looks the same does no harm.
             "item/tool/requestUserInput" => {
                 let whole = request.params.is_object();
@@ -148,7 +164,7 @@ type Match = Option<Option<Form>>;
 
 fn command(rows: &[Line], hints: &[&str], request: &Pending, cols: usize) -> Match {
     let p = &request.params;
-    let mut about = Vec::new();
+    let mut about = request.thread()?;
     if let Some(name) = p["environmentId"].as_str() {
         about.push(format!("Environment: {name}"));
     }
@@ -309,12 +325,17 @@ fn edits(rows: &[Line], hints: &[&str], request: &Pending, cols: usize) -> Match
     if changes.is_empty() || lines > LINES {
         return None;
     }
-    let mut whole = "Description: Apply proposed file edits".to_owned();
+    let about = request.thread()?;
+    let mut whole = about
+        .iter()
+        .map(|line| format!("{line}\n\n"))
+        .collect::<String>();
+    whole.push_str("Description: Apply proposed file edits");
     for path in paths {
         let path = path.to_str().filter(|path| visible(path))?;
         whole.push_str(&format!("\nDestination: {path}"));
     }
-    let request = new(request, Vec::new(), Body::Changes(changes))?;
+    let request = new(request, about, Body::Changes(changes))?;
     let again = "Yes, and don't ask again for these files (a)";
     let again = Some(again);
     Some(approval(EDITS, &whole, rows, hints, request, again, cols))
@@ -334,7 +355,11 @@ fn approval(
     let [above, rows, []] = split(ended(below(rows, question)?), 0)? else {
         return None;
     };
-    if hints != ["Press enter to confirm or esc to cancel"] || !holds(&texts(above)?, whole) {
+    let keys = hints.iter().map(|hint| {
+        // For the dialog of a subagent.
+        hint.strip_suffix(" or o to open thread").unwrap_or(hint)
+    });
+    if !keys.eq(["Press enter to confirm or esc to cancel"]) || !holds(&texts(above)?, whole) {
         return None;
     }
     let mut form = list(rows, 0, cols)?;
@@ -770,6 +795,7 @@ pub(crate) mod tests {
             method: method.into(),
             params: recorded(params),
             changes: recorded(changes),
+            agent: None,
         }
     }
 
@@ -828,6 +854,42 @@ pub(crate) mod tests {
         let lasting: Vec<_> = form.options.iter().map(|option| option.lasting).collect();
         assert_eq!(lasting, [false, true, false]);
         assert_eq!(form.text_row(), None);
+    }
+
+    #[test]
+    fn a_request_of_a_subagent_names_it() {
+        let of = |agent: &str, mut request: Pending| {
+            request.agent = Some(agent.into());
+            request
+        };
+        let shown = |text: &str| {
+            text.replace("  Environment:", "  Thread: Popper\n\n  Environment:")
+                .replace("  Description:", "  Thread: Popper\n\n  Description:")
+                .replace("to cancel", "to cancel or o to open thread")
+        };
+        let add = || {
+            let files = json!([{"path":"/work/app/new.txt","diff":"a\n","kind":{"type":"add"}}]);
+            pending("item/fileChange/requestApproval", json!({}), files)
+        };
+        let edited = EDITED.replace("  Destination: /work/app/old.txt\n", "");
+        for (text, request) in [(RUN, run(COMMAND)), (edited.as_str(), add())] {
+            let form = show(&shown(text), of("Popper", request.clone())).unwrap();
+            assert_eq!(form.request.unwrap().about[0], "Thread: Popper");
+            // The dialog must name exactly the one that asks.
+            for other in [
+                request.clone(),
+                of("Pop", request.clone()),
+                of("", request.clone()),
+            ] {
+                assert!(show(&shown(text), other).is_none());
+            }
+            assert!(show(text, of("Popper", request.clone())).is_none());
+            let both = [request.clone(), of("Popper", request.clone())];
+            assert!(parse(&frame(48, text), &both).is_some());
+            let both = [request.clone(), of("", request)];
+            assert!(parse(&frame(48, text), &both).is_none());
+        }
+        assert!(show(ASK, of("Popper", ask())).is_none());
     }
 
     #[test]

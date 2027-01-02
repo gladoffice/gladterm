@@ -372,7 +372,10 @@ impl Warnings {
 enum Kind {
     Conversation,
     /// A subagent of this thread.
-    Agent(String),
+    Agent {
+        parent: String,
+        name: String,
+    },
     /// Work of Codex itself, such as finding a title.
     Hidden,
 }
@@ -382,10 +385,22 @@ fn kind(id: &str, info: &Value) -> Result<Kind> {
         return Err("Cannot verify Codex thread metadata".into());
     }
     Ok(match info["parentThreadId"].as_str() {
-        Some(parent) => Kind::Agent(parent.to_owned()),
+        Some(parent) => Kind::Agent {
+            parent: parent.to_owned(),
+            name: agent_name(info),
+        },
         None if info["ephemeral"] == true => Kind::Hidden,
         None => Kind::Conversation,
     })
+}
+
+/// How the TUI names a subagent, or nothing if it has no name.
+fn agent_name(info: &Value) -> String {
+    let text = |key: &str| info[key].as_str().filter(|text| !text.is_empty());
+    match (text("agentNickname"), text("agentRole")) {
+        (Some(name), Some(role)) => format!("{name} [{role}]"),
+        (name, _) => name.unwrap_or_default().to_owned(),
+    }
 }
 
 async fn join(ws: &mut Socket, id: &str) -> Result<()> {
@@ -431,6 +446,8 @@ struct Shown {
     goals: bool,
     /// The subagents whose requests Chat knows.
     told: HashSet<String>,
+    /// Those that this observer joined, for what they ask.
+    followed: HashSet<String>,
 }
 
 impl Shown {
@@ -458,6 +475,7 @@ impl Shown {
         self.unsure = id.is_none();
         self.joined = false;
         self.told.clear();
+        self.followed.clear();
         // A warning needs a turn of the same conversation.
         warnings.turn = None;
         for thread in self.threads.values_mut() {
@@ -471,17 +489,25 @@ impl Shown {
         let mut id = id;
         for _ in 0..self.threads.len() {
             match self.threads.get(id).and_then(|thread| thread.kind.as_ref()) {
-                Some(Kind::Agent(parent)) if self.is(parent) => return true,
-                Some(Kind::Agent(parent)) => id = parent,
+                Some(Kind::Agent { parent, .. }) if self.is(parent) => return true,
+                Some(Kind::Agent { parent, .. }) => id = parent,
                 _ => break,
             }
         }
         false
     }
 
-    /// Tell Chat which subagents began or ended to wait for the user. Their own
-    /// messages do not come here, so the request itself stays in the terminal.
-    fn tell(&mut self, log: &mut Log) -> Result<()> {
+    /// The name of a subagent that this observer joined.
+    fn followed(&self, id: &Value) -> Option<&str> {
+        let id = self.followed.get(id.as_str()?)?;
+        match self.threads.get(id)?.kind.as_ref()? {
+            Kind::Agent { name, .. } => Some(name),
+            _ => None,
+        }
+    }
+
+    /// Tell Chat which subagents began or ended to wait for the user.
+    fn tell(&mut self, log: &mut Log, requests: &mut Requests) -> Result<()> {
         let Some(thread) = self.thread.as_deref().filter(|_| self.joined) else {
             return Ok(());
         };
@@ -490,6 +516,9 @@ impl Shown {
             .map(|(id, _)| id.clone())
             .filter(|id| self.has_agent(id))
             .collect();
+        for id in &self.told - &asks {
+            requests.forget(&id);
+        }
         for (ids, event) in [
             (&asks - &self.told, "item/permissions/requestApproval"),
             (&self.told - &asks, "serverRequest/resolved"),
@@ -563,6 +592,11 @@ async fn follow(
     let mut shown = Shown::default();
     let mut warnings = Warnings::default();
     loop {
+        // Codex sends a request only to those that joined its thread.
+        for id in &shown.told - &shown.followed {
+            join(&mut ws, &id).await?;
+            shown.followed.insert(id);
+        }
         let msg = read(&mut ws).await?;
         let p = &msg["params"];
         let answer = |kind| {
@@ -577,11 +611,11 @@ async fn follow(
             if std::mem::take(&mut thread.shows) {
                 on_screen = Some(id);
             }
-            shown.tell(log)?;
+            shown.tell(log, requests)?;
         } else if let Some(shows) = shown.read(&msg)? {
             let id = p["threadId"].as_str().or(p["thread"]["id"].as_str());
             on_screen = id.filter(|_| shows);
-            shown.tell(log)?;
+            shown.tell(log, requests)?;
         } else if !shown.unsure {
             notes.unsure = true;
             shown.switch(None, log, requests, &mut warnings)?;
@@ -610,6 +644,9 @@ async fn follow(
                 join(&mut ws, id).await?;
             }
         }
+        if let Some(name) = shown.followed(&p["threadId"]) {
+            requests.note(&msg, Some(name));
+        }
         let Some(id) = shown.thread.as_deref() else {
             continue;
         };
@@ -617,8 +654,9 @@ async fn follow(
             let joined = &msg["result"]["thread"];
             let thread = shown.threads.entry(asked.to_owned()).or_default();
             if joined["id"] != asked {
-                // The next turn tries again.
-                if thread.working {
+                // The next turn tries again. The requests of a subagent stay in
+                // the terminal.
+                if thread.working && asked == id {
                     return Err("Cannot join this Codex thread".into());
                 }
                 continue;
@@ -631,17 +669,17 @@ async fn follow(
             log.send(
                 &json!({"event":"observer/ready","threadId":id,"status":joined["status"]["type"]}),
             )?;
-            shown.tell(log)?;
+            shown.tell(log, requests)?;
         } else if shown.joined
             && let Some(event) = project(id, &msg).and_then(|event| warnings.complete(event))
         {
             // The event tells Chat to look here.
-            requests.note(&msg);
+            requests.note(&msg, None);
             log.send(&event)?;
             if event["event"] == "turn/completed" {
                 // Every reader drops the requests of a turn with its end.
                 shown.told.clear();
-                shown.tell(log)?;
+                shown.tell(log, requests)?;
             }
         }
     }
@@ -780,7 +818,13 @@ mod tests {
         info["ephemeral"] = true.into();
         assert_eq!(kind("t", &info).unwrap(), Kind::Hidden);
         info["parentThreadId"] = "parent".into();
-        assert_eq!(kind("t", &info).unwrap(), Kind::Agent("parent".into()));
+        assert_eq!(
+            kind("t", &info).unwrap(),
+            Kind::Agent {
+                parent: "parent".into(),
+                name: String::new(),
+            }
+        );
     }
 
     #[test]
@@ -918,7 +962,7 @@ mod tests {
 
     /// What the launcher logs while an app-server sends these messages.
     #[cfg(unix)]
-    async fn followed(script: &[&[Value]]) -> (Vec<String>, Option<String>) {
+    async fn followed(script: &[&[Value]]) -> (Vec<String>, Option<String>, Value) {
         use tokio_tungstenite::tungstenite::protocol::Role;
         let file = tempfile::NamedTempFile::new().unwrap();
         let folder = tempfile::tempdir().unwrap();
@@ -942,7 +986,7 @@ mod tests {
                     let id = &asked["params"]["threadId"];
                     let parent = (id == "child").then_some("one");
                     let thread = json!({"id":id,"ephemeral":id == "title",
-                        "parentThreadId":parent,"status":{"type":"active"}});
+                        "parentThreadId":parent,"agentNickname":"Popper","status":{"type":"active"}});
                     let answer = json!({"id":asked["id"],"result":{"thread":thread}});
                     send(&mut server, answer).await.unwrap();
                     // Everyone hears of a client that opens a thread.
@@ -950,6 +994,11 @@ mod tests {
                         let goal = goals.get(id).cloned().unwrap_or_default();
                         let opened = opened(id.as_str().unwrap(), goal);
                         send(&mut server, opened).await.unwrap();
+                        if id == "child" {
+                            let ask = json!({"id":9,"method":"item/fileChange/requestApproval",
+                                "params":{"threadId":id}});
+                            send(&mut server, ask).await.unwrap();
+                        }
                     }
                 }
             }
@@ -962,7 +1011,14 @@ mod tests {
             let text = |key: &str| row[key].as_str().unwrap_or("-");
             format!("{} {}", text("event"), text("threadId"))
         });
-        (rows.collect(), Note::read(folder.path()).unwrap().id)
+        let rows: Vec<_> = rows.collect();
+        let note = Note::read(folder.path()).unwrap().id;
+        // Only a known conversation is named when Codex exits.
+        let last = rows.iter().rfind(|row| row.starts_with("observer/changed"));
+        let known = last.is_none_or(|row| row != "observer/changed -");
+        assert_eq!(notes.shown(), note.as_deref().filter(|_| known));
+        let open = std::fs::read(folder.path().join(gladterm_control::REQUESTS)).unwrap();
+        (rows, note, serde_json::from_slice(&open).unwrap())
     }
 
     fn state(id: &str, kind: &str, flags: Value) -> Value {
@@ -1019,13 +1075,13 @@ mod tests {
             begins("child"),
             turn("one", "started"),
         ];
-        let (rows, _) = followed(&[&same]).await;
+        let (rows, ..) = followed(&[&same]).await;
         assert_eq!(rows, TWO[..2]);
         // `/resume` of the first one, which still works.
         let warning = json!({"method":"warning","params":{"threadId":"one","message":"Old"}});
         let unseen = [begins("one"), turn("one", "started")];
         let back = [opened("one", Value::Null), warning, turn("one", "started")];
-        let (rows, note) = followed(&[&two(), &unseen, &back]).await;
+        let (rows, note, _) = followed(&[&two(), &unseen, &back]).await;
         assert_eq!(rows[..5], TWO);
         let wanted = [
             "observer/changed one",
@@ -1053,7 +1109,14 @@ mod tests {
             turn("one", "completed"),
             asks(json!([])),
         ];
-        let (rows, _) = followed(&[&first, &away, &end]).await;
+        let (_, _, open) = followed(&[&first, &away, &end[..3]]).await;
+        assert_eq!(open.as_array().unwrap().len(), 1);
+        assert_eq!(
+            (&open[0]["agent"], &open[0]["id"]),
+            (&"Popper".into(), &9.into())
+        );
+        let (rows, _, open) = followed(&[&first, &away, &end]).await;
+        assert_eq!(open, json!([]));
         let wanted = [
             "observer/changed one",
             "observer/ready one",
@@ -1077,19 +1140,19 @@ mod tests {
             begins("one"),
             turn("one", "started"),
         ];
-        let (rows, note) = followed(&[&two(), &unseen]).await;
+        let (rows, note, _) = followed(&[&two(), &unseen]).await;
         assert_eq!(rows, TWO);
         assert_eq!(note.as_deref(), Some("two"));
-        let (rows, note) = followed(&[&two(), &unseen, &[opened("one", goal(1))]]).await;
+        let (rows, note, _) = followed(&[&two(), &unseen, &[opened("one", goal(1))]]).await;
         assert_eq!(rows[5..], ["observer/changed one", "observer/ready one"]);
         assert_eq!(note.as_deref(), Some("one"));
         // The TUI opened it, or it went on by itself.
         let unsure = [opened("one", goal(2)), begins("one")];
-        let (rows, note) = followed(&[&two(), &unseen, &unsure]).await;
+        let (rows, note, _) = followed(&[&two(), &unseen, &unsure]).await;
         assert_eq!(rows[5..], ["observer/changed -"]);
         assert_eq!(note.as_deref(), Some("two"));
         let again = [state("two", "idle", json!([])), begins("two")];
-        let (rows, _) = followed(&[&two(), &unseen, &unsure, &again]).await;
+        let (rows, ..) = followed(&[&two(), &unseen, &unsure, &again]).await;
         let wanted = [
             "observer/changed -",
             "observer/changed two",

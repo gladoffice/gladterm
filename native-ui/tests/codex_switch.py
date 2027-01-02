@@ -4,6 +4,7 @@ native-ui/tests/run.sh native-ui/tests/codex_switch.py /path/to/codex
 """
 
 import os
+import re
 import sys
 import time
 
@@ -32,7 +33,8 @@ def main(binary):
         # Codex adds its own instructions before the first message of a user.
         requests.append([line for line in said if "environment_context" not in line])
         if "helper" in said[-1]:
-            return ask("helper.txt")
+            done = any(item.get("type") == "function_call_output" for item in messages)
+            return ("It is there.", None) if done else ask("helper.txt")
         if "slowly" in said[-1] and replies:
             time.sleep(12)
         return replies.pop(0)
@@ -172,12 +174,15 @@ def main(binary):
         wait("answer", lambda: "It works on it." in chat())
         assert state() == "approval" and not sends()
         assert not (project / "helper.txt").exists()
-        x("key", "F6")
-        x("sleep", 0.6, "key", "Escape")
+        # The form names who asks, as the terminal does.
+        named = re.search(r"Thread: \w+", raw())[0]
+        wait("form", lambda: any(n.get_name() == named for n in nodes()))
+        yes = wait("yes", lambda: find(Atspi.Role.RADIO_BUTTON, "Yes, proceed (y)"))
+        yes.do_action(0)
+        wait("confirm", lambda: find(Atspi.Role.BUTTON, "Confirm")).do_action(0)
+        wait("its file", lambda: (project / "helper.txt").exists())
         wait("answered", lambda: state() == "ready")
-    print(
-        "Chat followed /new, /resume and the Command Center and named the request of a subagent."
-    )
+    print("Chat followed /new, /resume and the Command Center and answered a subagent.")
 
 
 if __name__ == "__main__":

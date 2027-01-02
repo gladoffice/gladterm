@@ -91,6 +91,16 @@ pub(crate) enum Wanted {
     Prompt { id: String, shown: String },
 }
 
+/// Instead of a prompt whose text is not known, in a live session and in others.
+const NO_TEXT: [&str; 2] = [
+    "Prompt sent · text kept in the sending tab",
+    "Sent from terminal",
+];
+
+pub(crate) fn is_placeholder(text: &str) -> bool {
+    NO_TEXT.iter().any(|missing| text == tr(missing))
+}
+
 /// A prompt in the view with its lines. One typed in the terminal has no size limit.
 /// It gets no more rows than the longest reply can show.
 pub(crate) fn prompt_text(full: &str) -> String {
@@ -300,6 +310,12 @@ pub(super) struct EventLog {
     first_run: usize,
     // What a call does can arrive before or after the call itself.
     details: std::collections::HashMap<String, calls::Detail>,
+    /// The turn that the last prompt of Claude named, if it is known.
+    named: Option<String>,
+    /// Prompts that wait for their text, by their turns.
+    turns: std::collections::HashMap<String, usize>,
+    /// The last text from the transcript, which can come before its hook is read.
+    written: Option<(String, String)>,
     // By the name of a prompt or the ID of a message, until that goes away.
     pictures: std::collections::HashMap<String, Arc<[Picture]>>,
     /// The same by the section of the last projection.
@@ -474,6 +490,20 @@ impl EventLog {
 
     pub(super) fn describe(&mut self, details: Vec<(String, calls::Detail)>) {
         for (id, detail) in details {
+            if id.starts_with(calls::PROMPT) {
+                let Some(number) = self.turns.remove(&id) else {
+                    self.written = Some((id, detail.written));
+                    continue;
+                };
+                for entry in &mut self.entries {
+                    if let Entry::User(n, text) = entry
+                        && *n == number
+                    {
+                        *text = Some(detail.written.clone());
+                    }
+                }
+                continue;
+            }
             let call = self.details.entry(id).or_default();
             call.merge(detail, &mut self.tasks);
         }
@@ -663,7 +693,10 @@ impl EventLog {
                     self.pictures.remove(&id);
                 }
                 Entry::Message { id, .. } => drop(self.pictures.remove(&id)),
-                Entry::User(n, _) => drop(self.pictures.remove(&format!("user-{n}"))),
+                Entry::User(n, _) => {
+                    self.pictures.remove(&format!("user-{n}"));
+                    self.turns.retain(|_, waits| *waits != n);
+                }
             }
         }
         self.first_entry += count;
@@ -1209,13 +1242,8 @@ impl EventLog {
                         self.shown.insert(id, pictures.clone());
                     }
                     let start = screen.blocks.len();
-                    let full = text.as_deref().unwrap_or_else(|| {
-                        tr(if self.live.is_some() {
-                            "Prompt sent · text kept in the sending tab"
-                        } else {
-                            "Sent from terminal"
-                        })
-                    });
+                    let missing = NO_TEXT[usize::from(self.live.is_none())];
+                    let full = text.as_deref().unwrap_or_else(|| tr(missing));
                     let text = prompt_text(full);
                     let lines = text.split('\n').map(|line| paragraph(line.into(), "body"));
                     screen.blocks.extend(lines);
@@ -2431,6 +2459,45 @@ mod tests {
         }
         assert_eq!(runs.len(), 1);
         super::super::validate(&reader.render().unwrap(), 1).unwrap();
+    }
+
+    #[test]
+    fn only_a_prompt_with_a_turn_of_its_own_gets_its_text() {
+        let text = |turn: &str, text: &str| {
+            let detail = calls::Detail::written(text.into());
+            (calls::prompt(turn), detail)
+        };
+        let submit = |turn: &str| claude("submitted", json!({"turn":turn}));
+        let shown = |reader: &mut EventLog| {
+            let doc = reader.render().unwrap();
+            doc.blocks.into_iter().map(|b| b.text).collect::<Vec<_>>()
+        };
+        let unknown = tr("Sent from terminal");
+        let mut reader = EventLog::default();
+        // The second waits in the queue of the first, and can still be withdrawn.
+        // The third waits behind one that came from the queue.
+        let rows = vec![
+            submit("a"),
+            // The start of a session says nothing about the turn.
+            claude("ready", json!({})),
+            submit("a"),
+            submit("q"),
+        ];
+        reader.consume(rows).unwrap();
+        assert_eq!(shown(&mut reader), [unknown; 3]);
+        // The transcript gives no text for "q", because its row is not typed.
+        reader.describe(vec![text("a", " same"), text("b", "same")]);
+        // The row was there before its hook was read.
+        reader.consume(vec![submit("b"), submit("c")]).unwrap();
+        let known = [" same", unknown, unknown, "same", unknown];
+        assert_eq!(shown(&mut reader), known);
+        // A journal that starts later can begin with a queued message.
+        reader
+            .resume(&json!({"event":"checkpoint","prompts":4}))
+            .unwrap();
+        reader.consume(vec![submit("c"), submit("d")]).unwrap();
+        reader.describe(vec![text("c", "before"), text("d", "next")]);
+        assert_eq!(shown(&mut reader), [unknown, "next"]);
     }
 
     #[test]

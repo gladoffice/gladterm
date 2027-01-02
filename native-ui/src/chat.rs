@@ -1268,6 +1268,11 @@ impl Chat {
             };
             let (start, before, count) = (section.start, section.count, sent.shown.len());
             let old = start..start + before;
+            // The number of a message can go to another one. Its own text wins.
+            if !matches!(&doc.blocks[old.clone()], [only] if crate::worker::is_placeholder(&only.text))
+            {
+                continue;
+            }
             let (blocks, looks) = sent.shown.iter().cloned().unzip::<_, _, Vec<_>, Vec<_>>();
             doc.blocks.splice(old.clone(), blocks);
             lines.splice(old, looks);
@@ -2600,6 +2605,7 @@ pub(crate) mod tests {
         let update = results.recv_blocking().unwrap().unwrap();
         let (mut doc, mut lines) = (update.reply, update.lines);
         // A change below the prompts moves with them.
+        let fresh = (doc.clone(), lines.clone());
         let mut edits = HashMap::from([(0, "above".into()), (2, "below".into())]);
         chat.populate(&mut doc, &mut lines, &mut edits);
         let visible: Vec<_> = doc.blocks.iter().map(|b| b.text.as_str()).collect();
@@ -2618,8 +2624,14 @@ pub(crate) mod tests {
         assert_eq!(lines.len(), 4);
         assert_eq!(lines[1].display.as_ref().unwrap().text, "新的追问");
         assert_eq!(edits, [(0, "above".into()), (3, "below".into())].into());
+        // A text that Chat knows already stays.
+        chat.sent[0].text = "another".into();
+        chat.sent[0].shown = crate::worker::rich::prompt("another");
+        chat.populate(&mut doc, &mut lines, &mut edits);
+        assert_eq!(doc.blocks[0].text, "first");
         // A message that was taken back says so above its own text.
         chat.sent[1].withdrawn = true;
+        (doc, lines) = fresh;
         let text = "# 新的追问\nsrc/main.rs:2";
         chat.populate(&mut doc, &mut lines, &mut edits);
         assert!(doc.sections[1].title.contains(tr("You")) && doc.sections[1].title != "You");

@@ -328,7 +328,8 @@ impl EventLog {
             }
             "submitted" => {
                 self.begin_claude();
-                self.apply(Event::Submitted { text: None })?;
+                let text = self.typed(r["turn"].as_str());
+                self.apply(Event::Submitted { text })?;
                 self.batch = self.end();
             }
             "message"
@@ -424,6 +425,21 @@ impl EventLog {
 
     // A hook can be lost, and Esc ends a reply without its final batch. Like
     // the journal, accept late batches for one more turn.
+    /// The text of a new prompt, if the transcript had it already. A queued message
+    /// names the turn that runs, which belongs to the prompt before it. Nobody knows
+    /// that one where a shortened journal starts.
+    fn typed(&mut self, turn: Option<&str>) -> Option<String> {
+        let turn = turn.map(calls::prompt);
+        let last = std::mem::replace(&mut self.named, turn.clone());
+        let own = turn != last && (last.is_some() || self.conversation.prompts == 0);
+        let turn = turn.filter(|_| own)?;
+        let written = self.written.take_if(|(id, _)| *id == turn);
+        if written.is_none() {
+            self.turns.insert(turn, self.conversation.prompts);
+        }
+        written.map(|(_, text)| text)
+    }
+
     fn begin_claude(&mut self) {
         let previous = self.began.replace(self.end()).unwrap_or(0);
         self.close_messages(previous.saturating_sub(self.first_entry));

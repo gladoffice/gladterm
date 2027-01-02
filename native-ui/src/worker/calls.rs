@@ -25,8 +25,9 @@ const PLAN: usize = 32 * 1024;
 const FILES: usize = 100;
 
 /// The key of what one batch says about its prompt with this number.
-pub(crate) fn prompt(number: usize) -> String {
-    format!("{PROMPT}{number}")
+/// By its number in a batch, or by its turn.
+pub(crate) fn prompt(name: impl std::fmt::Display) -> String {
+    format!("{PROMPT}{name}")
 }
 
 pub(crate) const PROMPT: &str = "prompt ";
@@ -76,6 +77,8 @@ pub struct Detail {
     said: Option<Box<Said>>,
     /// A picture that the agent looks at.
     looks: Option<PathBuf>,
+    /// The text of a prompt that was named by its turn.
+    pub written: String,
     /// Pictures of a prompt, or those that a call returned.
     pub pictures: Vec<Picture>,
 }
@@ -93,6 +96,13 @@ impl Detail {
     pub fn pictures(pictures: Vec<Picture>) -> Self {
         Self {
             pictures,
+            ..Self::default()
+        }
+    }
+
+    pub fn written(written: String) -> Self {
+        Self {
+            written,
             ..Self::default()
         }
     }

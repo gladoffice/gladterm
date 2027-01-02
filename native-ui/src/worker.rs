@@ -6,7 +6,8 @@ mod agent;
 #[path = "../../shared/opencode.rs"]
 mod opencode;
 pub(crate) use agent::{
-    ANSWERS, MAX_TEXT, PLAN, Pictures, Wanted, calls, notice, prompt_text, summary, tasks,
+    ANSWERS, MAX_TEXT, PLAN, Pictures, Wanted, calls, is_placeholder, notice, prompt_text, summary,
+    tasks,
 };
 #[path = "worker/hooks.rs"]
 mod hooks;

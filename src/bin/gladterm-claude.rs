@@ -138,6 +138,8 @@ struct Hook {
     tool_name: Option<String>,
     tool_use_id: Option<String>,
     transcript_path: Option<PathBuf>,
+    /// The turn. A queued message has that of the turn before it.
+    prompt_id: Option<String>,
     #[serde(default)]
     prompt: Value,
     #[serde(default)]
@@ -160,7 +162,8 @@ fn project(h: Hook) -> Result<Option<Value>> {
         return Ok(None);
     }
     let mut event = match h.hook_event_name.as_str() {
-        // Keep prompts out of the replay log. The submitting window owns the text.
+        // Keep prompts out of the replay log. Chat can find the text of one by its
+        // turn in the transcript.
         "UserPromptSubmit" => {
             let mut event = json!({"event":"submitted"});
             // Claude submits the result of a background task the same way.
@@ -171,6 +174,8 @@ fn project(h: Hook) -> Result<Option<Value>> {
                 if let Some(task) = notice::inside(text, "task-id") {
                     event["task"] = task.into();
                 }
+            } else if let Some(turn) = h.prompt_id {
+                event["turn"] = turn.into();
             }
             event
         }
@@ -569,6 +574,11 @@ mod tests {
         let own = json!({"event":"submitted","session_id":"one"});
         assert_eq!(submit("private".into()), own);
         assert_eq!(submit("What does <task-notification> mean?".into()), own);
+        let hook = json!({"session_id":"one","hook_event_name":"UserPromptSubmit",
+            "prompt":"private","prompt_id":"a1"});
+        let named = project(serde_json::from_value(hook).unwrap()).unwrap();
+        let turn = json!({"event":"submitted","session_id":"one","turn":"a1"});
+        assert_eq!(named, Some(turn));
         // Never end the feed because of a field that Chat hardly needs.
         assert_eq!(submit(json!([{"type":"text"}])), own);
         let task = "<task-notification>\n<task-id>k1</task-id><summary>Build\n done</summary>\

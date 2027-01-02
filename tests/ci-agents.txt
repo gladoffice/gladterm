@@ -16,6 +16,7 @@
 8 env GLADTERM_CLAUDE=target/agents/claude native-ui/tests/run.sh native-ui/tests/claude_pictures.py
 7 env GLADTERM_CLAUDE=target/agents/claude native-ui/tests/run.sh native-ui/tests/claude_pictures.py --off
 7 env GLADTERM_CLAUDE=target/agents/claude native-ui/tests/run.sh native-ui/tests/claude_pictures.py --tmux
+20 env GLADTERM_CLAUDE=target/agents/claude native-ui/tests/run.sh native-ui/tests/typed_messages.py
 20 native-ui/tests/run.sh native-ui/tests/claude_dialog.py target/agents/claude
 5 env GLADTERM_CLAUDE=target/agents/claude native-ui/tests/run.sh native-ui/tests/claude_busy.py
 6 env GLADTERM_CLAUDE=target/agents/claude native-ui/tests/run.sh native-ui/tests/claude_busy.py --direct

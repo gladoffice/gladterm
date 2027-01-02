@@ -248,7 +248,7 @@ impl Queue {
         }
         let log = self.log.clone();
         let mut offset = self.offset;
-        let result = tail(&log, &mut offset, "\"queue-operation\"", |row, _| {
+        let result = tail(&log, &mut offset, &["\"queue-operation\""], |row, _| {
             if row["type"] == "queue-operation" {
                 self.apply(
                     row["operation"].as_str().unwrap_or_default(),
@@ -283,7 +283,7 @@ impl Queue {
 fn tail(
     log: &Path,
     offset: &mut Option<u64>,
-    text: &str,
+    texts: &[&str],
     mut each: impl FnMut(serde_json::Value, std::ops::Range<u64>),
 ) -> Result<()> {
     let file = open_no_follow(log)?;
@@ -294,7 +294,7 @@ fn tail(
     }
     scan(file, info.len(), offset, |line, end| {
         if let Some(line) = line
-            && std::str::from_utf8(line).is_ok_and(|s| s.contains(text))
+            && std::str::from_utf8(line).is_ok_and(|s| texts.iter().any(|text| s.contains(text)))
             && let Ok(row) = gladterm_control::json::parse(line)
         {
             each(row, end - line.len() as u64..end);
@@ -302,8 +302,8 @@ fn tail(
     })
 }
 
-/// Hooks only record the name and ID of a call. Read what it does from the
-/// transcript, so the event file never holds it.
+/// Hooks only record the name and ID of a call and the turn of a prompt. Read the
+/// rest from the transcript, so the event file never holds it.
 pub(crate) struct Calls {
     group: u32,
     log: PathBuf,
@@ -331,8 +331,10 @@ impl Calls {
     fn follow(&mut self) -> Result<Vec<(String, calls::Detail)>> {
         let mut found = Vec::new();
         let log: Arc<Path> = self.log.as_path().into();
-        // This also matches the ID in a result.
-        tail(&self.log, &mut self.offset, "\"tool_use", |row, place| {
+        // The first also matches the ID in a result.
+        let texts = ["\"tool_use", "\"promptSource\""];
+        tail(&self.log, &mut self.offset, &texts, |row, place| {
+            found.extend(typed(&row));
             for (event, mut detail) in calls::claude(&row) {
                 if let Event::Tool { id, .. } = event {
                     detail.pictures = Picture::returned(&row, &id, &log, &place);
@@ -342,6 +344,18 @@ impl Calls {
         })?;
         Ok(found)
     }
+}
+
+/// A message that the user typed while Claude was idle, by its turn. Only then do
+/// its row and its hook name the same turn.
+fn typed(row: &serde_json::Value) -> Option<(String, calls::Detail)> {
+    if row["promptSource"] != "typed" || row["origin"]["kind"] != "human" {
+        return None;
+    }
+    let turn = row["promptId"].as_str()?;
+    // Commands have another source, so tags of theirs are text here.
+    let text = notice::pasted(&words(&row["message"]["content"])?);
+    (!text.is_empty()).then(|| (calls::prompt(turn), calls::Detail::written(text)))
 }
 
 /// New events, what the calls in them do and queued prompts.
@@ -676,7 +690,7 @@ impl Pending {
                 *seen = OpenCalls::default();
             }
             let open = &mut seen.calls;
-            let read = tail(&log, &mut seen.offset, "\"message\"", |row, _| {
+            let read = tail(&log, &mut seen.offset, &["\"message\""], |row, _| {
                 // The user can only go on after every call of the turn. One that
                 // is still open died with its process. A message that waits in
                 // the queue has another type, and agents get none.
@@ -1134,10 +1148,9 @@ fn content(row: &serde_json::Value) -> Option<(&str, &serde_json::Value)> {
     })
 }
 
-/// The role, the text and whether Claude Code wrote it for the user.
-fn visible_message(row: &serde_json::Value) -> Option<(&str, String, bool)> {
-    let (role, content) = content(row)?;
-    let mut text = match content.as_str() {
+/// The text of a message, which can have several parts.
+fn words(content: &serde_json::Value) -> Option<String> {
+    Some(match content.as_str() {
         Some(s) => s.to_owned(),
         None => content
             .as_array()?
@@ -1146,7 +1159,13 @@ fn visible_message(row: &serde_json::Value) -> Option<(&str, String, bool)> {
             .filter_map(|b| b["text"].as_str())
             .collect::<Vec<_>>()
             .join("\n"),
-    };
+    })
+}
+
+/// The role, the text and whether Claude Code wrote it for the user.
+fn visible_message(row: &serde_json::Value) -> Option<(&str, String, bool)> {
+    let (role, content) = content(row)?;
+    let mut text = words(content)?;
     if text.is_empty() && role == "user" {
         let labels: Vec<_> = picture::numbers(row)
             .into_iter()
@@ -1755,6 +1774,17 @@ mod tests {
         assert!(follow.follow().unwrap().is_empty());
         writeln!(file).unwrap();
         assert_eq!(ids(follow.follow().unwrap()), ["a"]);
+        // Only a message typed at an idle prompt is certain. Its text stays as it is.
+        for source in ["typed", "queued"] {
+            writeln!(
+                file,
+                r#"{{"type": "user", "promptId": "p", "promptSource": "{source}", "origin": {{"kind": "human"}}, "message": {{"content": "<bash-input>ls</bash-input> Why?"}}}}"#
+            )
+            .unwrap();
+        }
+        let found = follow.follow().unwrap();
+        let text = "<bash-input>ls</bash-input> Why?".to_owned();
+        assert_eq!(found, [(calls::prompt("p"), calls::Detail::written(text))]);
         let esc = serde_json::json!({"type":"user",
             "message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}});
         writeln!(file, "{esc}").unwrap();
@@ -1773,6 +1803,8 @@ mod tests {
         assert!(matches!(&events[..], [
             Event::Tool { phase: before, .. },
             Event::Tool { phase: after, .. },
+            Event::Submitted { .. },
+            Event::Submitted { .. },
             Event::Message { id, .. },
             Event::Idle,
         ] if before == "PreToolUse" && after == "PostToolUse" && id.starts_with(notice::STATUS)));

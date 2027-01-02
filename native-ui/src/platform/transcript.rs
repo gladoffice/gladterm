@@ -384,14 +384,14 @@ impl Calls {
     fn follow(&mut self) -> Result<Vec<(String, calls::Detail)>> {
         let mut found = Vec::new();
         if let Writer::Codex { thread, .. } = &self.writer {
-            tail(
-                &self.log,
-                &mut self.offset,
-                &["\"UserMessage\""],
-                |row, _| {
-                    found.extend(sent(&row, thread));
-                },
-            )?;
+            let texts = [
+                "\"UserMessage\"",
+                "\"McpToolCall\"",
+                "\"CollabAgentToolCall\"",
+            ];
+            tail(&self.log, &mut self.offset, &texts, |row, _| {
+                found.extend(item(&row, thread));
+            })?;
             return Ok(found);
         }
         let log: Arc<Path> = self.log.as_path().into();
@@ -438,20 +438,18 @@ fn typed(row: &serde_json::Value) -> Option<(String, calls::Detail)> {
     (!text.trim().is_empty()).then(|| (calls::prompt(check), calls::Detail::written(text)))
 }
 
-/// A message to Codex, by the ID that its launcher records too.
-fn sent(row: &serde_json::Value, thread: &str) -> Option<(String, calls::Detail)> {
+/// A message to Codex or more about a call, by the ID that its launcher records.
+fn item(row: &serde_json::Value, thread: &str) -> Option<(String, calls::Detail)> {
     let (event, item) = (&row["payload"], &row["payload"]["item"]);
-    if event["type"] != "item_completed"
-        || event["thread_id"] != thread
-        || item["type"] != "UserMessage"
-    {
+    if event["type"] != "item_completed" || event["thread_id"] != thread {
         return None;
     }
+    let id = item["id"].as_str()?;
+    if item["type"] != "UserMessage" {
+        return Some((id.to_owned(), calls::codex(item)?));
+    }
     let text = words(&item["content"]).filter(|text| !text.is_empty())?;
-    Some((
-        calls::prompt(item["id"].as_str()?),
-        calls::Detail::written(text),
-    ))
+    Some((calls::prompt(id), calls::Detail::written(text)))
 }
 
 /// New events, what the calls in them do and queued prompts.
@@ -1964,10 +1962,46 @@ mod tests {
         write!(file, "{start}").unwrap();
         let found = |id: &str, text: &str| (calls::prompt(id), calls::Detail::written(text.into()));
         assert_eq!(codex.follow().unwrap(), [found("a", " same")]);
+        // The event log leaves out what can be private.
+        let call = |id: &str, item: serde_json::Value| {
+            let mut row = row("t", "McpToolCall", id, serde_json::Value::Null);
+            let fields = item.as_object().unwrap().clone();
+            let target = &mut row["payload"]["item"];
+            target.as_object_mut().unwrap().extend(fields);
+            row
+        };
         // Codex was still writing the last row.
         assert!(codex.follow().unwrap().is_empty());
         writeln!(file, "{end}").unwrap();
         assert_eq!(codex.follow().unwrap(), [found("e", "same")]);
+        for row in [
+            call("f", serde_json::json!({"status":"completed"})),
+            call(
+                "g",
+                serde_json::json!({"status":"failed","result":
+                {"content":[{"type":"text","text":"\nNo access\nAsk"}]}}),
+            ),
+            call(
+                "h",
+                serde_json::json!({"status":"failed","error":
+                {"message":"failed\n\nCaused by:\n    No index"}}),
+            ),
+            call(
+                "i",
+                serde_json::json!({"type":"CollabAgentToolCall","tool":"spawn_agent",
+                "receiver_agents":[{"agent_nickname":"Popper"}],"prompt":"Look\naround"}),
+            ),
+        ] {
+            writeln!(file, "{row}").unwrap();
+        }
+        let found = codex.follow().unwrap();
+        let ids: Vec<_> = found.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids, ["g", "h", "i"]);
+        let line = |i: usize| calls::line("x", Some(&found[i].1), found[i].1.failed);
+        let failed = crate::i18n::tr("Failed");
+        assert_eq!(line(0), format!("x · {failed} · No access"));
+        assert_eq!(line(1), format!("x · {failed} · No index"));
+        assert_eq!(line(2), "x · Popper · Look around");
     }
 
     #[test]

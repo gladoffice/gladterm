@@ -113,7 +113,7 @@ impl Chat {
         }
     }
 
-    fn codex(&self) -> bool {
+    pub(super) fn codex(&self) -> bool {
         matches!(self.harness.detector, Detector::Native(Harness::Codex))
     }
 

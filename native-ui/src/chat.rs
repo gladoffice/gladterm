@@ -1188,6 +1188,22 @@ impl Chat {
         self.sending = false;
     }
 
+    /// Another conversation in the same terminal has its own numbers, or goes on
+    /// with those of Codex. Nothing in it can confirm what was sent before, except
+    /// the message that made it, and a message that waits there is not part of it.
+    /// Returns whether a message was on its way.
+    fn leaves(&mut self, next: &Conversation, direct: bool) -> bool {
+        let first = self.state.session == Some(SessionKey::FIRST);
+        // The first message of Codex names its conversation only after it was sent.
+        let codex = self.codex() && self.state.session.is_some();
+        (direct || codex) && !first && self.state.left(next.session) && {
+            self.sent.clear();
+            let sending = self.sending;
+            self.withdraw();
+            sending
+        }
+    }
+
     /// The text of the last message once the program has it in its queue. That
     /// can be reported before the result of the write, and only once.
     fn confirmed(&mut self, queued: &[String]) -> Option<String> {
@@ -1437,15 +1453,7 @@ impl Client {
         } else if !state.idle || state.prompts > 0 {
             chat.starting = None;
         }
-        // Another conversation in the same terminal has its own numbers. Nothing
-        // in it can confirm what was sent before, except the message that made it.
-        let first = chat.state.session == Some(SessionKey::FIRST);
-        let moved = direct && !first && chat.state.left(state.session) && {
-            chat.sent.clear();
-            let sending = chat.sending;
-            chat.withdraw();
-            sending
-        };
+        let moved = chat.leaves(&state, direct);
         if state.prompts < chat.state.prompts {
             // A reloaded stream lost part of its tail. Do not assign an old
             // message to the next terminal submission or clear an unsent draft.
@@ -2709,6 +2717,45 @@ pub(crate) mod tests {
         chat.remember(3, long.clone());
         let shown = crate::worker::prompt_text(&long);
         assert_eq!(chat.sent_text("user-3", &shown), Some(&*long));
+    }
+
+    #[test]
+    fn nothing_sent_to_one_codex_conversation_appears_in_the_next() {
+        use serde_json::json;
+        let (worker, results) = crate::worker::Worker::start("codex", None).unwrap();
+        let project = |records| {
+            let request = crate::worker::Request {
+                initial: false,
+                records,
+                details: vec![],
+                pages: 1,
+            };
+            worker.enqueue(request).unwrap();
+            results.recv_blocking().unwrap().unwrap()
+        };
+        let row = |thread: &str, event: &str| {
+            json!({"event":event,"threadId":thread,"turnId":thread,"item":"userMessage",
+                "itemId":thread,"status":"active"})
+        };
+        let begin = ["observer/ready", "turn/started", "item/completed"];
+        let mut chat = Chat::new("codex", None).unwrap();
+        chat.send_as(0, "first of A".into());
+        let update = project(begin.map(|event| row("a", event)).into());
+        let state = update.conversation.unwrap();
+        chat.leaves(&state, false);
+        assert_eq!(chat.sent.len(), 1);
+        chat.state = state;
+        // It waits in the queue of Codex when the user enters `/new`.
+        chat.send_as(1, "private to A".into());
+        let mut rows = vec![json!({"event":"observer/changed","threadId":"b"})];
+        rows.extend(begin.map(|event| row("b", event)));
+        let update = project(rows);
+        chat.leaves(&update.conversation.unwrap(), false);
+        let (mut doc, mut lines) = (update.reply, update.lines);
+        assert!(doc.sections.iter().any(|section| section.id == "user-1"));
+        chat.populate(&mut doc, &mut lines, &mut HashMap::new());
+        assert!(chat.sent.is_empty() && doc.blocks.iter().all(|b| !b.text.contains("of A")));
+        assert!(doc.blocks.iter().all(|b| !b.text.contains("private")));
     }
 
     #[test]

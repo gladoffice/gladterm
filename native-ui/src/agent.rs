@@ -294,6 +294,9 @@ pub(super) struct EventLog {
     turn: Option<String>,
     // The Codex turn is over.
     ended: bool,
+    /// The launcher of Codex does not know which conversation is on screen. A
+    /// later event can name it, so only the end of the log counts.
+    pub(super) unsure: bool,
     messages: codex_messages::Messages,
     // Where the last Claude turn began, also one without a prompt.
     began: Option<usize>,
@@ -796,6 +799,12 @@ impl EventLog {
     }
 
     pub(super) fn render(&mut self) -> Result<Screen, String> {
+        if self.unsure {
+            return Err(tr(
+                "Conversation changed. Use Terminal or start another gladterm codex session.",
+            )
+            .into());
+        }
         self.show_plans();
         self.show_said();
         self.note_times();
@@ -2119,9 +2128,11 @@ mod tests {
         // The number of a prompt sent earlier is never used again.
         assert_eq!(reader.conversation.prompts, 2);
         assert!(!reader.conversation.idle);
-        // An older launcher does not go on with the other conversation.
+        // Nobody can tell which one is on screen, until a later event does.
         let end = reader.update(vec![json!({"event":"observer/changed"})]);
         assert!(end.is_err_and(|e| e.starts_with("Conversation changed")));
+        let named = json!({"event":"observer/changed","threadId":"two"});
+        assert!(reader.update(vec![named]).is_ok());
     }
 
     #[test]

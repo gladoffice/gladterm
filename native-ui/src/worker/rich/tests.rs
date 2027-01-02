@@ -907,6 +907,14 @@ fn an_open_fence_ends_with_its_item() {
 }
 
 #[test]
+fn long_indentation_is_removed_in_one_pass() {
+    let code = " ".repeat(60_000) + "x";
+    let start = std::time::Instant::now();
+    assert_eq!(unindent("  ```", &code).len(), code.len() - 2);
+    assert!(start.elapsed().as_millis() < 500, "{:?}", start.elapsed());
+}
+
+#[test]
 fn only_an_unknown_link_or_picture_stays_source() {
     for (source, visible, address) in [
         (

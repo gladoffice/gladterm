@@ -120,12 +120,20 @@ fn indentation(text: &str) -> (usize, &str) {
 
 /// A line of code without the indentation of its fence.
 pub(crate) fn unindent<'a>(fence: &str, code: &'a str) -> &'a str {
-    let (columns, _) = indentation(fence);
-    let blank = code.len() - indentation(code).1.len();
-    // A tab that reaches further stays.
-    let mut cuts = (0..=blank).rev();
-    let cut = cuts.find(|at| indentation(&code[..*at]).0 <= columns);
-    &code[cut.unwrap_or(0)..]
+    let (limit, _) = indentation(fence);
+    let mut columns = 0;
+    for (at, c) in code.char_indices() {
+        columns += match c {
+            ' ' => 1,
+            '\t' => 4 - columns % 4,
+            _ => return &code[at..],
+        };
+        // A tab that reaches further stays.
+        if columns > limit {
+            return &code[at..];
+        }
+    }
+    ""
 }
 
 /// The code of a fence as its box shows it.

@@ -539,6 +539,7 @@ impl Client {
             .as_ref()
             .and_then(|t| self.chat.as_ref()?.harness.helper(t));
         let guarded = source.guarded();
+        let local = source.local_path().is_some();
         let logged_claude = source.logged_claude();
         self.conversation.set_queue(Vec::new(), false);
         if let Some(chat) = &mut self.chat {
@@ -645,10 +646,10 @@ impl Client {
                         else {
                             return;
                         };
-                        let edit_source = if guarded {
+                        let edit_source = if local {
                             update.session
                         } else {
-                            revision.as_ref().and_then(Review::claude).map(|c| c.id().to_owned())
+                            revision.as_ref().and_then(Review::saved).map(|shown| shown.id)
                         };
                         let open = conversation.map_or(!doc.readonly, |state| {
                             state.reviewable(doc.readonly, logged_claude)

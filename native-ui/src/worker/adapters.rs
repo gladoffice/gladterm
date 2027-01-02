@@ -910,3 +910,14 @@ pub(super) fn activity<'a>(
     };
     (state, title)
 }
+
+/// The calls whose changes the program itself keeps.
+pub(super) fn edits(source: Option<Source>, name: &str) -> bool {
+    match source {
+        Some(Source::Claude) => matches!(name, "Edit" | "MultiEdit" | "Write"),
+        Some(Source::Codex) => name == "fileChange",
+        Some(Source::OpenCode) => matches!(name, "edit" | "write" | "patch"),
+        Some(Source::Agy) => matches!(name, "edit_file" | "write_file"),
+        _ => false,
+    }
+}

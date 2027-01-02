@@ -43,6 +43,7 @@ use index::Index;
 pub use index::stop_indexing;
 pub use locate::locate;
 use log::{Log, Scratch};
+pub(crate) use opencode::tools as opencode_calls;
 pub use session::{Entry, Info, Page, Reader, local_time};
 pub use transcript::{Held, Message, Shown, Transcript, codex_log};
 

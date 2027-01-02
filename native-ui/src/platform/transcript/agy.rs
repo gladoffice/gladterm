@@ -194,7 +194,7 @@ pub(crate) fn pending(group: u32) -> Vec<Call> {
 pub(super) struct Calls(VecDeque<Call>);
 
 impl Calls {
-    fn read(&mut self, row: &Value, offset: u64, folder: &str, batch: &mut Batch) {
+    pub(super) fn read(&mut self, row: &Value, offset: u64, folder: &str, batch: &mut Batch) {
         let content = row["content"].as_str().unwrap_or_default();
         let failed = row["status"] == "ERROR";
         let mut say = |id: String, text: String| {

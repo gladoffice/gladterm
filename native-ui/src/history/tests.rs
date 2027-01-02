@@ -2501,3 +2501,23 @@ fn a_running_codex_is_found_by_the_time_in_its_id() {
         assert_eq!(find(other), None);
     }
 }
+
+#[test]
+fn chat_finds_the_edits_of_opencode_by_their_ids() {
+    let home = tempfile::tempdir().unwrap();
+    let data = OpenCode::new(home.path());
+    data.session("ses_a", "/work", None);
+    data.session("ses_b", "/work", None);
+    let call = |id: &str| json!({"type":"tool","id":id,"name":"edit","state":{"input":id}});
+    data.add("ses_a", 1, "assistant", json!({}));
+    data.part("ses_a", 1, 0, call("one"));
+    data.part("ses_a", 1, 1, call("two"));
+    data.add("ses_a", 2, "assistant", json!({}));
+    data.part("ses_a", 2, 0, call("three"));
+    data.add("ses_b", 1, "assistant", json!({}));
+    data.part("ses_b", 1, 0, call("other"));
+    let path = home.path().join(".local/share/opencode/opencode.db");
+    let ids = ["three", "other", "one"].map(String::from);
+    let found = super::opencode::tools_in(&path, "ses_a", &ids).unwrap();
+    assert_eq!(found, [Some(call("three")), None, Some(call("one"))]);
+}

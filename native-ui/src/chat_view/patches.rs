@@ -1,5 +1,11 @@
 use super::{ChatView, Client, Control, Layout, form::patch_line, tr};
-use crate::{platform::transcript::patch, theme::Preferences};
+use crate::{
+    platform::transcript::{
+        edits::{self, Origin},
+        patch,
+    },
+    theme::Preferences,
+};
 use gpui::{AnyElement, Context, Div, Stateful, Task, div, prelude::*, px, rgb};
 use std::collections::HashMap;
 
@@ -59,11 +65,10 @@ impl ChatView {
         };
         let session = session.clone();
         let id = id.clone();
-        let group = match mode {
-            crate::Mode::Chat(crate::Projection::Events { target, .. }) => target
-                .as_ref()
-                .filter(|t| t.program == "claude")
-                .map(|t| t.group),
+        let origin = match mode {
+            crate::Mode::Chat(crate::Projection::Events { target, .. }) => {
+                target.as_ref().and_then(Origin::new)
+            }
             _ => None,
         };
         self.rows.pause_following_tail();
@@ -73,12 +78,12 @@ impl ChatView {
             let task = cx.spawn(async move |this, cx| {
                 let key = call.clone();
                 let result = cx
-                    .background_spawn(async move { patch::read(group, &session, &call) })
+                    .background_spawn(async move { edits::read(origin, &session, &[call]).pop() })
                     .await;
                 let _ = this.update(cx, |page, cx| {
                     let view = &mut page.conversation;
                     if let Some(open) = view.patches.open.get_mut(&key) {
-                        open.result = Some(result);
+                        open.result = result;
                         // The list follows the end again while a short text is there.
                         view.rows.pause_following_tail();
                         view.remeasure();

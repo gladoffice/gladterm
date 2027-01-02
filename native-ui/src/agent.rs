@@ -1141,9 +1141,8 @@ impl EventLog {
         // trim() bounds the number of entries.
         for entry in entries {
             let failed = self.call_state(entry) == Some(ActivityState::Failed);
-            if source == Some(Source::Claude)
-                && let Entry::Tool { id, name, .. } = entry
-                && matches!(name.as_str(), "Edit" | "MultiEdit" | "Write")
+            if let Entry::Tool { id, name, .. } = entry
+                && adapters::edits(source, name)
                 && !id.is_empty()
             {
                 self.edits.insert(screen.blocks.len(), id.clone());
@@ -1963,6 +1962,28 @@ mod tests {
         assert_eq!(reader.edits.len(), 4);
         for i in [0, 2, 3, 4] {
             assert_eq!(reader.edits[&i], format!("call-{i}"));
+        }
+    }
+
+    #[test]
+    fn an_edit_of_each_program_can_show_its_changes() {
+        for (source, edit, other) in [
+            (Source::Claude, "Write", "Bash"),
+            (Source::Codex, "fileChange", "commandExecution"),
+            (Source::OpenCode, "edit", "shell"),
+            (Source::Agy, "write_file", "run_command"),
+        ] {
+            let mut reader = EventLog::default();
+            reader.expect(source);
+            let events = [other, edit].map(|name| Event::Tool {
+                id: format!("id-{name}"),
+                name: name.into(),
+                phase: "PreToolUse".into(),
+            });
+            reader
+                .direct(super::super::Direct::Transcript(events.into(), vec![]))
+                .unwrap();
+            assert_eq!(reader.edits, [(1, format!("id-{edit}"))].into());
         }
     }
 

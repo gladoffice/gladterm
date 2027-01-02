@@ -2,6 +2,7 @@
 //! locks its conversation. Never choose a transcript by recency or directory
 //! alone, even if only one file is present.
 mod agy;
+pub(crate) mod edits;
 pub(crate) mod patch;
 pub(crate) mod picture;
 use super::{

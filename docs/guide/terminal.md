@@ -193,7 +193,7 @@ Your messages and the replies show Markdown formatted. Only a message with Markd
 
 **Disable Chat mode** on the same page keeps agents in their terminal. An open Chat goes back to its terminal and keeps its draft. It first waits until the agent reports a message that is on its way, for at most 15 seconds, and until you finish composing text with an input method. Nothing new can be sent meanwhile. If no report comes, or if you press **F6** earlier, the sent text stays as a draft. Look in the terminal before you send it again. **F6** and the commands that open Chat only say that Chat is disabled, and no Chat reads a conversation. The adapter of OpenCode still reads its session, because the status of the agent comes from there. A conversation over ACP has no terminal and stays in Chat. Turn the setting off again and press **F6** to continue.
 
-[OpenCode](../agents.md#opencode-in-chat) needs version 2. On Linux this also works for Antigravity (`agy`). Chat shows each of its answers when it is complete, and edits without a diff. See [Antigravity in its terminal](../agents.md#antigravity-in-its-terminal).
+[OpenCode](../agents.md#opencode-in-chat) needs version 2. On Linux this also works for Antigravity (`agy`). Chat shows each of its answers when it is complete. See [Antigravity in its terminal](../agents.md#antigravity-in-its-terminal).
 
 Another recognized ACP program has no such switch, because GladTerm cannot show its conversation in Chat. To start another conversation with the same agent, right-click its tab and choose **New ACP conversation**, or find it in the command palette. It opens in a new tab in the same folder. Your program keeps running in its own tab.
 
@@ -212,4 +212,4 @@ Click **Tasks** above the message box to see the full Claude Code or Codex check
 
 When you scroll up or switch tabs, **New messages** marks the first arrival and **Latest** shows the count. In Chat, press **Alt+Shift+Page Up** or **Alt+Shift+Page Down** (Option instead of Alt on macOS) to jump to your previous or next message.
 
-In Chat, **Enter** sends when enabled and **Shift+Enter** adds a line. You can also write to Codex while it works. Chat shows the message as **Queued** for as long as Codex lists it. With Claude Code, Codex and Antigravity, **Esc** twice [stops the turn and **Shift+Tab** changes the mode](../agents.md#stop-a-turn-or-change-the-mode-in-chat). See [agent setup](../agents.md) and [extensions](../extensions/README.md).
+In Chat, **Enter** sends when enabled and **Shift+Enter** adds a line. You can also write to Codex while it works. Chat shows the message as **Queued** for as long as Codex lists it. With Claude Code, Codex, OpenCode and Antigravity, **Esc** twice [stops the turn](../agents.md#stop-a-turn-or-change-the-mode-in-chat). Except with OpenCode, **Shift+Tab** changes the mode. See [agent setup](../agents.md) and [extensions](../extensions/README.md).

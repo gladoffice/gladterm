@@ -278,6 +278,7 @@ A terminal session ends when its service stops or the computer restarts. GladTer
 | Claude Code | `claude --resume ID` | Event hooks of the GladTerm launcher, or the session list that Claude Code keeps for its running processes. One with another `CLAUDE_CONFIG_DIR` than the window does not come back |
 | Codex | `codex resume ID` | The app-server used by the GladTerm launcher. For Codex started with `--no-daemon` on Linux or macOS, the transcript that it wrote last. Otherwise only the ID in `codex resume ID`, also after `/new` |
 | OpenCode, if it started with [Chat](#opencode-in-chat) | `opencode --session ID` | The Chat connection |
+| Antigravity, on Linux | `agy --conversation ID` | The lock on the conversation that it shows |
 | [ACP agents](#continuing-a-saved-acp-conversation) | `gladterm run NAME --acp --resume ID` | The ACP session, if the agent can load or resume sessions |
 | Pi and other known agents that report it | The reported command | [OSC 7577](#programs-that-report-how-to-resume-them) |
 
@@ -373,11 +374,11 @@ sid=$(./gladterm claude --cd ~/project --detach)
 
 ### Stop a turn or change the mode in Chat
 
-While Claude Code, Codex or Antigravity works in its terminal, click **Stop** above the conversation or press **Esc** twice within a second in the composer. GladTerm sends one Escape to the program. Your draft stays. A single **Esc** only closes a list, such as the command suggestions.
+While Claude Code, Codex, OpenCode or Antigravity works in its terminal, click **Stop** above the conversation or press **Esc** twice within a second in the composer. GladTerm sends one Escape to the program, or asks the service of OpenCode to stop. Your draft stays. A single **Esc** only closes a list, such as the command suggestions.
 
-Press **Shift+Tab** in the composer to pass that key to the program. Claude Code changes its permission mode with it. The line of the program below the composer shows the current one.
+Except with OpenCode, press **Shift+Tab** in the composer to pass that key to the program. Claude Code changes its permission mode with it. The line of the program below the composer shows the current one.
 
-Both keys need the original prompt on the screen. While a dialog is open, use its form or the original prompt. For other keys, such as **Ctrl+O**, press **F6**.
+The keys that GladTerm sends need the original prompt on the screen. While a dialog is open, use its form or the original prompt. For other keys, such as **Ctrl+O**, press **F6**.
 
 ### Native commands in Chat
 

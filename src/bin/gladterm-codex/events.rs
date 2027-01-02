@@ -68,6 +68,7 @@ impl Notes {
             note: Note {
                 id,
                 directory: env::current_dir()?,
+                home: None,
             },
             unsure: false,
         };

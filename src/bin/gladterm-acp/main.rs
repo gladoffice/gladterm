@@ -312,7 +312,12 @@ impl Agent {
         {
             let id = Some(self.session.clone());
             // Losing the note only means that this pane cannot be continued.
-            let _ = Note { id, directory }.write(&dir);
+            let _ = Note {
+                id,
+                directory,
+                home: None,
+            }
+            .write(&dir);
         }
     }
 
@@ -681,6 +686,7 @@ async fn serve(
         Note {
             id: resume.clone(),
             directory: env::current_dir()?,
+            home: None,
         }
         .write(dir)?;
         println!("GladTerm ACP · Connection log · F6 opens Chat");

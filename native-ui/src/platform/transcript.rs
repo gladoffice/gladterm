@@ -810,7 +810,7 @@ fn claude_home() -> Option<PathBuf> {
     if let Some(home) = HOME.with_borrow(Clone::clone) {
         return Some(home);
     }
-    crate::chat_commands::claude_home()
+    gladterm_control::claude_home()
 }
 
 /// The folder that this Claude Code uses, if its shell or an alias chose another
@@ -1082,13 +1082,18 @@ impl Claude {
         })
     }
 
+    /// Whether `claude --resume` finds the conversations of this configuration
+    /// folder. It looks only in the usual one.
+    pub fn resumes_in(home: &Path) -> bool {
+        claude_home().is_some_and(|usual| usual == home)
+    }
+
     /// The conversation of this process and the directory it belongs to.
     /// There is nothing to continue before its first message.
     pub fn conversation(group: u32) -> Result<Option<(String, String)>> {
-        // `claude --resume` looks only in the usual folder.
-        let usual = claude_home();
-        let found = Self::advertised(group)?
-            .filter(|(claude, _)| claude.revision.is_some() && claude.home() == usual.as_deref());
+        let found = Self::advertised(group)?.filter(|(claude, _)| {
+            claude.revision.is_some() && claude.home().is_some_and(Self::resumes_in)
+        });
         Ok(found.map(|(claude, directory)| (claude.id().to_owned(), directory)))
     }
 

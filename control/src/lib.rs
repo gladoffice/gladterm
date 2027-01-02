@@ -33,7 +33,9 @@ pub use client::{
     acp_program, agent_command, app_id, bind_window, exchange, lost_reply, note_active,
     runtime_dir, runtime_dir_of, stream,
 };
-pub use conversation::{ANTIGRAVITY, Conversation, Note, REQUESTS, plain_program, program_stem};
+pub use conversation::{
+    ANTIGRAVITY, Conversation, Note, REQUESTS, claude_home, plain_program, program_stem,
+};
 pub use launcher::{is_ours, session_program};
 #[cfg(target_os = "macos")]
 pub use platform::in_desktop_session;

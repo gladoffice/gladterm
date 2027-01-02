@@ -170,6 +170,7 @@ async fn prepare(dir: &Path, program: &Path, args: &[String]) -> Result<(Observe
     let note = Note {
         id: resumed,
         directory: env::current_dir()?,
+        home: None,
     };
     note.write(dir).map_err(|_| NO_FILES)?;
     if !config::observable(args) {

@@ -171,6 +171,8 @@ fn launch(project: &Path, program: &Path, args: &[OsString]) -> Result<ExitCode>
     let note = Note {
         id: resume.map(str::to_owned),
         directory: env::current_dir()?,
+        // A shell can have chosen another one than the desktop has.
+        home: gladterm_control::claude_home().map(|home| home.to_string_lossy().into_owned()),
     };
     note.write(&dir)?;
     let mut claude = gladterm_control::agent_command(program);
@@ -844,6 +846,7 @@ mod tests {
         let start = Note {
             id: None,
             directory: "/work".into(),
+            home: None,
         };
         start.write(dir.path()).unwrap();
         let hook = |id: &str, name: &str, source: Option<&str>, agent: &str| {
@@ -890,6 +893,7 @@ mod tests {
             let note = Note {
                 id: None,
                 directory: "/work".into(),
+                home: None,
             };
             note.write(dir.path()).unwrap();
         };

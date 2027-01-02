@@ -3,6 +3,7 @@ use super::{
     acp::{Choice, Field, Review},
     event::{Event, MOST, Tool},
     journal::LINE as LINE_OF_LOG,
+    observer::File,
     permission,
 };
 use crate::activity::{LINE, clip, short};
@@ -78,6 +79,19 @@ pub fn call(name: &str, input: &Value) -> String {
         Some(folder) if name == "shell" => clip(&format!("cd {} && {line}", short(folder)), LINE),
         _ => clip(short(line), LINE),
     }
+}
+
+/// A message with a mark for each of its files, as the TUI shows it.
+pub fn files(mut text: String, files: &[File]) -> String {
+    for (i, file) in files.iter().enumerate() {
+        text.push_str(match i {
+            0 if text.is_empty() => "file ",
+            0 => "\n\nfile ",
+            _ => "\nfile ",
+        });
+        text.push_str(&clip(&file.name, LINE));
+    }
+    text
 }
 
 /// The line that the TUI shows when work in the background ends.

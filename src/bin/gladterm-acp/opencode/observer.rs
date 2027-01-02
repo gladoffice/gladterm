@@ -143,6 +143,8 @@ struct Message {
     #[serde(default)]
     text: String,
     #[serde(default)]
+    files: Vec<File>,
+    #[serde(default)]
     description: String,
     #[serde(default)]
     metadata: Value,
@@ -159,6 +161,12 @@ struct Message {
     command: Option<String>,
     #[serde(rename = "shellID")]
     shell: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct File {
+    #[serde(default)]
+    pub name: String,
 }
 
 #[derive(Default, Deserialize)]
@@ -265,7 +273,10 @@ impl Item {
     fn read(item: &Value) -> Self {
         let text = |key: &str| item["payload"][key].as_str().unwrap_or_default().to_owned();
         match item["type"].as_str() {
-            Some("user") => Self::User(text("text")),
+            Some("user") => {
+                let files = Vec::deserialize(&item["payload"]["files"]);
+                Self::User(text::files(text("text"), &files.unwrap_or_default()))
+            }
             Some("synthetic") => Self::Task(text::task(
                 &text("description"),
                 &item["payload"]["metadata"],
@@ -1295,7 +1306,7 @@ impl View {
             }
         };
         match message.kind.as_str() {
-            "user" => records.push(Event::Said(message.text)),
+            "user" => records.push(Event::Said(text::files(message.text, &message.files))),
             "synthetic" if !message.description.is_empty() => {
                 let task = text::task(&message.description, &message.metadata);
                 records.push(Event::Note(task));
@@ -1586,6 +1597,28 @@ mod tests {
         let records = history(&mut view("ses_a"), Page::deserialize(&page).unwrap(), None);
         let notice = |text: &str| Event::Notice(text.into());
         assert_eq!(records, [notice("Busy."), notice("No credit.")]);
+    }
+
+    #[tokio::test]
+    async fn a_message_names_its_files() {
+        let files = json!([{"name": "p.png", "data": "iVBO"}, {"name": "a\nb.txt"}]);
+        let message = json!({"text": "[Image 1] what is this", "files": files});
+        let item = json!({"type": "user", "payload": message});
+        let data = json!({"inboxID": "msg_1", "item": item});
+        let rows = recorded(&[
+            ("session.inbox.enqueued", data.clone()),
+            ("session.inbox.delivered", data),
+        ])
+        .await;
+        let text = "[Image 1] what is this\n\nfile p.png\nfile a b.txt";
+        assert_eq!(rows[0]["data"]["text"], text);
+        let mut message = message;
+        message["id"] = "msg_1".into();
+        message["type"] = "user".into();
+        let page = json!({"cursor": {}, "data": [message]});
+        let page = Page::deserialize(page).unwrap();
+        let records = history(&mut view("ses_a"), page, None);
+        assert_eq!(records, [Event::Said(text.into())]);
     }
 
     #[tokio::test]

@@ -976,15 +976,17 @@ impl Tabs {
             .groups
             .get(self.group)
             .is_some_and(|group| keys.contains(&group.selected));
-        // A tab that has just opened has the keyboard before it is drawn.
-        let new = w.focused(cx).is_some_and(|focus| !focus.is_rendered(w));
-        let typing =
-            new || self.pages.iter().any(|(key, page)| {
-                keys.contains(key) && page.read(cx).focus.contains_focused(w, cx)
-            }) || self
-                .focused_views(w, cx)
-                .and_then(|view| self.tool_id(&self.editor_item(&view)?))
-                .is_some_and(|key| keys.contains(&key));
+        let typing = self.pages.iter().any(|(key, page)| {
+            let page = page.read(cx);
+            // Until a new tab is drawn, only the handles that it starts with tell.
+            keys.contains(key)
+                && (page.focus.contains_focused(w, cx)
+                    || page.focus.is_focused(w)
+                    || page.conversation.text_focused(w, cx))
+        }) || self
+            .focused_views(w, cx)
+            .and_then(|view| self.tool_id(&self.editor_item(&view)?))
+            .is_some_and(|key| keys.contains(&key));
         self.remember_closed(keys, cx);
         self.remove_pages(keys, w, cx);
         // Only now, as the dialog or menu of a closed tab gives it away.

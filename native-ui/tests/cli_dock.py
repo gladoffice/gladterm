@@ -55,6 +55,23 @@ def editor_beside_files(cli):
     cli.text("dock", "hide", "left")
 
 
+def editor_keeps_keyboard(cli):
+    """A tab that closes right after takes nothing from a new Editor."""
+    pane = cli.json("tab", "new", "--focus")["pane"]
+    cli.json("dock", "show", "editor", "--focus")
+    cli.text("tab", "close", "--pane", pane, "--keep")
+    x("type", "note")
+
+    def column():
+        (document,) = cli.json("editor", "list")["documents"]
+        return document["column"]
+
+    wait("text in the Editor", lambda: column() == 5)
+    x("key", "ctrl+z")
+    wait("an empty Editor", lambda: column() == 1)
+    cli.text("dock", "hide", "editor")
+
+
 def exercise(cli):
     """Test each command, a wrong target, an agent and the focus."""
     listing = cli.json("dock", "list")
@@ -153,6 +170,7 @@ def exercise(cli):
 
     narrow_sessions(cli)
     editor_beside_files(cli)
+    editor_keeps_keyboard(cli)
 
     # Another window. From now on each command needs its number.
     own = ("--window", cli.window)

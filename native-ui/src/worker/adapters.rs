@@ -350,7 +350,15 @@ impl EventLog {
             "submitted" => {
                 self.begin_claude();
                 self.script.submitted(r, self.conversation.prompts);
+                let (waits, status) = (!self.conversation.idle, self.status);
+                let works = waits && self.open_tool().is_some();
+                if !waits {
+                    self.turn_from = self.end();
+                }
                 self.apply(Event::Submitted { text: None })?;
+                if works {
+                    self.status = status;
+                }
                 self.batch = self.end();
             }
             "message"

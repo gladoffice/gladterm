@@ -302,6 +302,8 @@ pub(super) struct EventLog {
     messages: codex_messages::Messages,
     // Where the last Claude turn began, also one without a prompt.
     began: Option<usize>,
+    // Where Claude was idle last. Messages since then wait for the running turn.
+    turn_from: usize,
     // Calls of the running Claude batch start at this absolute number.
     batch: usize,
     entries: Vec<Entry>,
@@ -593,6 +595,7 @@ impl EventLog {
         self.timed += usize::from(i < self.timed);
         self.script.insert(i);
         self.batch += usize::from(i < self.batch);
+        self.turn_from += usize::from(i < self.turn_from);
         self.began = self.began.map(|n| n + usize::from(i < n));
     }
 
@@ -745,6 +748,7 @@ impl EventLog {
         self.script.remove(i);
         self.timed -= usize::from(i < self.timed);
         self.batch -= usize::from(i < self.batch);
+        self.turn_from -= usize::from(i < self.turn_from);
         self.began = self.began.map(|n| n - usize::from(i < n));
     }
 
@@ -1131,7 +1135,13 @@ impl EventLog {
             }
             last = Some(entry);
         }
-        let live = last.filter(|_| piece.end == self.entries.len() && !self.conversation.idle);
+        // Claude reads a message that waits only after the call.
+        let waits = open
+            && source == Some(Source::Claude)
+            && self.first_entry + piece.start >= self.turn_from
+            && (self.entries[piece.end..].iter()).all(|entry| matches!(entry, Entry::User(..)));
+        let ends = piece.end == self.entries.len() || waits;
+        let live = last.filter(|_| ends && !self.conversation.idle);
         let state = if (waiting || live.is_some()) && self.conversation.permission {
             ActivityState::Attention
         } else if live.is_some() {
@@ -2593,6 +2603,34 @@ mod tests {
         }
         assert_eq!(runs.len(), 1);
         super::super::validate(&reader.render().unwrap(), 1).unwrap();
+    }
+
+    #[test]
+    fn a_call_goes_on_while_a_message_waits() {
+        let tool = |phase: &str| claude("tool", json!({"id":"a","name":"Bash","phase":phase}));
+        let submit = || claude("submitted", json!({}));
+        let state = |reader: &mut EventLog| {
+            let doc = reader.render().unwrap();
+            let work = |s: &Section| match s.kind {
+                SectionKind::Activity { state } => Some(state),
+                _ => None,
+            };
+            (doc.sections.iter().find_map(work).unwrap(), reader.status)
+        };
+        let mut reader = EventLog::default();
+        reader.expect(Source::Claude);
+        let rows = vec![submit(), tool("PreToolUse"), submit()];
+        reader.consume(rows).unwrap();
+        assert_eq!(state(&mut reader), (ActivityState::Running, "Tool event"));
+        reader.consume(vec![tool("PostToolUse")]).unwrap();
+        assert_eq!(state(&mut reader).0, ActivityState::Finished);
+        // Nobody says that a call ended with its turn.
+        let mut reader = EventLog::default();
+        reader.expect(Source::Claude);
+        let stop = claude("hook", json!({"name":"Stop"}));
+        let rows = vec![submit(), tool("PreToolUse"), stop, submit()];
+        reader.consume(rows).unwrap();
+        assert_eq!(state(&mut reader), (ActivityState::Unknown, "Thinking"));
     }
 
     #[test]

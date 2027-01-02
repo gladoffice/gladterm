@@ -2189,6 +2189,24 @@ mod tests {
             assert_eq!(id, "notice-output-7");
             assert_eq!(text, " Context usage\n⛀ Free space");
         }
+        for (text, expected) in [
+            (
+                "Set model to `Opus 5` and `high`",
+                "Set model to Opus 5 and high",
+            ),
+            ("one ` mark", "one ` mark"),
+            ("```\na\n```", "```\na\n```"),
+        ] {
+            let row = local(&format!(
+                "<local-command-stdout>{text}</local-command-stdout>"
+            ));
+            assert!(
+                matches!(message(&row, 1), Some(Event::Message { text, .. }) if text == expected)
+            );
+        }
+        // A program can print them.
+        let bash = user("<bash-stdout>`a`</bash-stdout>");
+        assert!(matches!(message(&bash, 1), Some(Event::Message { text, .. }) if text == "`a`"));
         let bash = user("<bash-stdout>hi</bash-stdout><bash-stderr>oh</bash-stderr>");
         assert!(matches!(message(&bash, 1), Some(Event::Message { text, .. }) if text == "hi\noh"));
         // The user can send such tags as a message. Its row ends the wait for it.

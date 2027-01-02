@@ -64,7 +64,10 @@ pub fn output(row: &Value) -> Option<String> {
             return None;
         }
         let (part, next) = inner.split_once(&format!("</{tag}>"))?;
-        let part = without_escapes(part);
+        let mut part = without_escapes(part);
+        if tag.starts_with("local") {
+            part = without_code_marks(&part);
+        }
         let part = part.trim_matches('\n').trim_end();
         if !part.trim().is_empty() {
             out.push_str(if out.is_empty() { "" } else { "\n" });
@@ -73,6 +76,21 @@ pub fn output(row: &Value) -> Option<String> {
         rest = next.trim_start();
     }
     (rest.is_empty() && !out.is_empty() && row["isSidechain"] != true).then(|| shorten(&out))
+}
+
+/// Claude Code draws what stands between two such marks on a line in a color.
+fn without_code_marks(text: &str) -> String {
+    let lines = text.split('\n').map(|line| {
+        let parts: Vec<_> = line.split('`').collect();
+        // An empty part is a longer mark, as around a block of code.
+        let inside = parts.iter().skip(1).step_by(2);
+        if parts.len() % 2 == 1 && inside.clone().all(|part| !part.is_empty()) {
+            parts.concat()
+        } else {
+            line.to_owned()
+        }
+    });
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 /// Drop colors, links and other control sequences from the output of a program.

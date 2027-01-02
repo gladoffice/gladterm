@@ -40,6 +40,9 @@ struct Reader {
     state: State,
     notice: Option<(u64, State)>,
     pending: HashSet<String>,
+    /// The observer of OpenCode settles each request itself. One of a subagent
+    /// can wait longer than the turn.
+    settles: bool,
     requests: Approvals,
     sessions: Sessions,
 }
@@ -54,6 +57,7 @@ impl Activity {
                 state: State::Unknown,
                 notice: None,
                 pending: HashSet::new(),
+                settles: false,
                 requests: Approvals::default(),
                 sessions: Sessions::default(),
             }),
@@ -159,7 +163,9 @@ impl Reader {
 
     fn finish(&mut self, state: State) {
         self.revision = None;
-        self.pending.clear();
+        if !self.settles || state == State::Unknown || state == State::Unavailable {
+            self.pending.clear();
+        }
         // The log ended or skipped ahead. Nothing in it can settle a request.
         if matches!(state, State::Unavailable | State::Unknown) {
             self.requests = Approvals::default();
@@ -170,7 +176,7 @@ impl Reader {
         } else {
             state
         };
-        if state != State::Unknown {
+        if state != State::Unknown && self.pending.is_empty() {
             self.notice = Some((self.offset, state));
         }
     }
@@ -190,6 +196,7 @@ impl Reader {
             _ => {}
         }
         self.requests.apply(e);
+        self.settles |= e["data"]["view"].is_number();
         match kind {
             "observer/error" | "observer/changed" => self.finish(Unavailable),
             "observer/listening" if self.state == Unknown => self.state = Ready,
@@ -201,7 +208,9 @@ impl Reader {
             // The TUI shows another conversation, or nobody can tell which.
             "view" | "issue" => self.finish(Unknown),
             "submitted" => {
-                self.pending.clear();
+                if !self.settles {
+                    self.pending.clear();
+                }
                 self.state = Working;
             }
             // The observer can join after the first turn ended.
@@ -694,6 +703,29 @@ mod tests {
         ] {
             writeln!(file, "{row}").unwrap();
             assert_eq!(tracker.read().0, expected, "{row}");
+        }
+    }
+
+    #[test]
+    fn a_subagent_of_opencode_waits_beyond_the_turn() {
+        let (tracker, mut file) = log();
+        for (row, expected) in [
+            (
+                r#"{"event":"view","data":{"view":1,"session":"a"}}"#,
+                Unknown,
+            ),
+            (r#"{"event":"working"}"#, Working),
+            (r#"{"event":"permission","data":1}"#, Approval),
+            (r#"{"event":"finished","data":"end_turn"}"#, Approval),
+            (r#"{"event":"submitted","data":{"view":1}}"#, Approval),
+            (r#"{"event":"finished","data":"end_turn"}"#, Approval),
+            (r#"{"event":"resolved","data":1}"#, Ready),
+        ] {
+            writeln!(file, "{row}").unwrap();
+            let (state, notice) = tracker.read();
+            assert_eq!(state, expected, "{row}");
+            let waits = state == Approval;
+            assert_eq!(notice.is_some_and(|(_, kind)| kind == Approval), waits);
         }
     }
 

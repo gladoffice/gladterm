@@ -425,7 +425,7 @@ Pour le chat, GladTerm enregistre un fichier d’événements sur l’ordinateur
 
 Enregistré dans le fichier d’événements :
 
-- les marqueurs des messages envoyés, sans leur texte
+- les marqueurs des messages envoyés avec l’ID de leur tour, sans leur texte
 - les réponses de l’assistant et les indications de progression de l’écran d’origine
 - le résumé d’une ligne d’une tâche d’arrière-plan terminée
 - le message d’erreur d’une demande ayant échoué
@@ -444,7 +444,8 @@ Le texte de l’assistant peut encore contenir ces informations.
 Le chat conserve certaines données supplémentaires en mémoire uniquement :
 
 - Dans une session locale, il utilise l’ID de l’appel pour lire la description, la commande ou le chemin d’un appel, le nombre de lignes modifiées et la première ligne d’une erreur dans la transcription que Claude Code conserve. Il abrège ces lignes et ne les écrit jamais dans le fichier d’événements.
-- L’onglet actuel conserve les 32 derniers messages envoyés depuis le chat pour les afficher. Les messages envoyés depuis l’écran d’origine ou avant la reconnexion sont représentés par des indications de remplacement.
+- L’onglet actuel conserve les 32 derniers messages envoyés depuis le chat pour les afficher.
+- Dans une session locale, il lit les autres messages dans la même transcription, par exemple ceux saisis dans le terminal ou envoyés avant la réouverture de la fenêtre. Il ne le fait que pour un message envoyé pendant que Claude Code était inactif et dont le tour est certain. Les messages en file d’attente, les commandes, les messages situés avant les 4 derniers Mio de la transcription et ceux d’une session sur un autre ordinateur affichent **Envoyé depuis le terminal**.
 
 Seule la partie la plus récente des longues conversations apparaît dans le chat. Appuyez sur F6 pour afficher l’écran d’origine complet.
 

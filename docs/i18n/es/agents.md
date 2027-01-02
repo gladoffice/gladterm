@@ -425,7 +425,7 @@ Para el chat, GladTerm guarda un archivo de eventos en el equipo que ejecuta la 
 
 Se guarda en el archivo de eventos:
 
-- marcadores de los mensajes enviados, sin su texto
+- marcadores de los mensajes enviados con el ID de su turno, sin su texto
 - las respuestas del asistente y las actualizaciones de progreso mostradas en la pantalla original
 - el resumen de una sola línea de una tarea en segundo plano terminada
 - el error de una solicitud fallida
@@ -444,7 +444,8 @@ El texto del asistente puede contener aún esa información.
 El chat conserva algunas cosas más solo en memoria:
 
 - En una sesión local, utiliza el ID de llamada para leer la descripción, el comando o la ruta de una llamada, el número de líneas cambiadas y la primera línea de un error a partir de la transcripción que conserva Claude Code. Abrevia estas líneas y nunca las escribe en el archivo de eventos.
-- La pestaña actual conserva las últimas 32 instrucciones enviadas desde el chat para mostrarlas. Las instrucciones enviadas desde la pantalla original o antes de volver a conectarte aparecen como marcadores de posición.
+- La pestaña actual conserva las últimas 32 instrucciones enviadas desde el chat para mostrarlas.
+- En una sesión local, lee otros mensajes de la misma transcripción, como los escritos en la terminal o los enviados antes de volver a abrir la ventana. Solo lo hace con un mensaje enviado mientras Claude Code estaba inactivo y cuyo turno es seguro. Los mensajes en cola, los comandos, los mensajes anteriores a los últimos 4 MiB de la transcripción y los de una sesión en otro equipo muestran **Enviado desde la terminal**.
 
 Solo la parte más reciente de las conversaciones largas aparece en el chat. Pulsa F6 para ver la pantalla original completa.
 

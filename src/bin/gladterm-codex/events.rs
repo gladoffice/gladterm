@@ -57,7 +57,7 @@ impl Log {
 pub struct Notes {
     events: PathBuf,
     note: Note,
-    /// Nobody can tell which conversation is on screen.
+    /// Nobody can tell which conversation is on screen, or nothing can continue it.
     unsure: bool,
 }
 
@@ -640,6 +640,7 @@ async fn follow(
             if !shown.is(id) {
                 shown.switch(Some(id), log, requests, &mut warnings)?;
             }
+                notes.unsure = true;
             // One that just started has no saved history yet, so nothing can
             // continue or join it before its first turn.
             if msg["method"] != "thread/started" && !shown.joined {
@@ -1021,10 +1022,11 @@ mod tests {
             });
             let rows: Vec<_> = rows.collect();
             let note = Note::read(folder.path()).unwrap().id;
-            // Only a known conversation is named when Codex exits.
-            let last = rows.iter().rfind(|row| row.starts_with("observer/changed"));
-            let known = last.is_none_or(|row| row != "observer/changed -");
-            assert_eq!(notes.shown(), note.as_deref().filter(|_| known));
+            // When Codex exits, only the conversation on screen is named. One
+            // without a message cannot be continued.
+            let last = rows.iter().rfind(|row| row.starts_with("observer/"));
+            let ready = last.and_then(|row| row.strip_prefix("observer/ready "));
+            assert_eq!(notes.shown(), ready);
             let open = std::fs::read(folder.path().join(gladterm_control::REQUESTS)).unwrap();
             (rows, note, serde_json::from_slice(&open).unwrap())
         }
@@ -1118,6 +1120,14 @@ mod tests {
             assert_eq!(
                 (&open[0]["agent"], &open[0]["id"]),
                 (&"Popper".into(), &9.into())
+        #[tokio::test]
+        async fn a_new_conversation_without_a_message_is_not_named_at_the_end() {
+            let first = [started("one", "user", None), begins("one")];
+            let new = [started("two", "user", None)];
+            let (rows, ..) = followed(&[&first, &new]).await;
+            assert_eq!(rows, ["observer/ready one", "observer/changed two"]);
+        }
+
             );
             let (rows, _, open) = followed(&[&first, &away, &end]).await;
             assert_eq!(open, json!([]));

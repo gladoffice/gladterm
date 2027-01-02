@@ -159,6 +159,11 @@ fn on_right(section: &Section, prefs: &Preferences) -> bool {
     !prefs.chat_one_side && section.id.starts_with("user-")
 }
 
+/// The height of a line of ordinary text at this font size.
+pub(super) fn line_height(size: f32) -> f32 {
+    (size * 1.56).round()
+}
+
 /// The color behind the text of a section.
 pub(super) fn surface(section: &Section, theme: &Theme) -> Color {
     if !is_spoken(section) {
@@ -715,7 +720,7 @@ impl ChatView {
             .flex_none()
             .px_3()
             .py(px(2.))
-            .line_height(px((body * 1.56).round()))
+            .line_height(px(line_height(body)))
             .text_size(px(body))
             .text_color(rgb(surface.ink(0xdce3ee)));
         let user = s.id.starts_with("user-");

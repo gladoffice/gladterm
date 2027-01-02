@@ -1447,6 +1447,8 @@ impl ChatView {
         let prose =
             section.is_some_and(|i| chat.is_some() && self.is_prose(index, i, style, gutter));
         let mut spans = Vec::new();
+        // Text after a list or quote marker wraps beside it.
+        let mut beside = None;
         for (range, part) in fragments(block, marks) {
             let selected = self
                 .selection
@@ -1454,21 +1456,31 @@ impl ChatView {
                 .map_or(0..0, |s| s.within(row, range.clone()));
             if let Fragment::Marker(marker) = part {
                 let ui = theme.ui();
+                let size = f32::from(prefs.chat_size);
+                let height = if chat.is_some() {
+                    chat::line_height(size)
+                } else {
+                    size + 9.
+                };
                 let slot = div()
                     .flex_none()
                     .flex()
                     .items_center()
                     .justify_center()
                     .w(px(22.))
-                    .h(px(20.))
+                    .min_h(px(height))
                     .when(!selected.is_empty(), |s| s.bg(rgb(0x346490)));
                 line = line.child(match marker {
                     Marker::Bullet => {
                         slot.child(crate::icon!("circle-fill", 5.).text_color(rgb(ui.muted)))
                     }
                     Marker::Task(done) => slot.child(crate::icons::checkbox(done, ui)),
-                    Marker::Quote => slot.child(div().w(px(3.)).h_full().bg(rgb(ui.accent))),
+                    Marker::Quote => slot
+                        .self_stretch()
+                        .items_stretch()
+                        .child(div().w(px(3.)).bg(rgb(ui.accent))),
                 });
+                beside = Some(div().flex_1().min_w_0().flex().flex_wrap().items_center());
                 continue;
             }
             let code = matches!(style, "code" | "added" | "removed");
@@ -1491,11 +1503,20 @@ impl ChatView {
                 .whitespace_normal()
                 .when(prose, |s| s.font_features(crate::fonts::Face::prose(prefs)))
                 .child(styled);
-            line = if matches!(part, Fragment::Link(_)) {
-                self.link(row, line, text, range, light, cx)
-            } else {
-                line.child(text)
+            let add = |to: Div| {
+                if matches!(part, Fragment::Link(_)) {
+                    self.link(row, to, text, range, light, cx)
+                } else {
+                    to.child(text)
+                }
             };
+            match beside.take() {
+                Some(text) => beside = Some(add(text)),
+                None => line = add(line),
+            }
+        }
+        if let Some(text) = beside {
+            line = line.flex_nowrap().items_start().child(text);
         }
         if chat.is_some() && style == "label" && self.layout.code_below(index) > 0 {
             // List rows measure their own box, excluding any outer margin.

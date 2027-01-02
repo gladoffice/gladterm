@@ -26,7 +26,7 @@ use tokio::{
     io::AsyncReadExt,
     sync::{mpsc, oneshot},
     task::JoinHandle,
-    time::{Instant, sleep, sleep_until, timeout},
+    time::{Instant, sleep, sleep_until, timeout, timeout_at},
 };
 
 /// Chat shows this many messages of a conversation that was there before.
@@ -1072,8 +1072,10 @@ impl Observer {
                 if shown.readonly {
                     return rejected(CHILD);
                 }
-                if self.differs(&shown.session, &service, agent).await {
-                    return rejected(OTHER);
+                match self.differs(&shown.session, &service, agent, until).await {
+                    Some(false) => {}
+                    Some(true) => return rejected(OTHER),
+                    None => return Ok(Reply::Busy(BUSY.into())),
                 }
                 // This also starts a turn if none runs, and never steers one.
                 let body = json!({"text": text, "delivery": "queue"});
@@ -1164,21 +1166,29 @@ impl Observer {
     }
 
     /// Whether the TUI has an agent or a model selected that a message from here
-    /// would not use. What is unknown does not hold it back.
-    async fn differs(&self, session: &str, service: &Service, agent: Option<String>) -> bool {
+    /// would not use. None if the service does not say what it would use. What
+    /// the TUI does not tell holds nothing back.
+    async fn differs(
+        &self,
+        session: &str,
+        service: &Service,
+        agent: Option<String>,
+        until: Instant,
+    ) -> Option<bool> {
         if agent.is_none() && self.picked.is_none() {
-            return false;
+            return Some(false);
         }
         let path = format!("/api/session/{session}");
-        let info = timeout(LEAST, service.get::<Data<Session>>(&path)).await;
-        let Ok(Ok(Data { data: info })) = info else {
-            return false;
-        };
+        // The message itself needs the rest of the time.
+        let info = timeout_at(until - LEAST, service.get::<Data<Session>>(&path)).await;
+        let Data { data: info } = info.ok()?.ok()?;
         // The TUI writes the name with capitals.
         let agents = agent.zip(info.agent);
         let models = self.picked.as_ref().zip(info.model.as_ref());
-        agents.is_some_and(|(shown, used)| shown.to_lowercase() != used.to_lowercase())
-            || models.is_some_and(|(shown, used)| shown != used)
+        Some(
+            agents.is_some_and(|(shown, used)| shown.to_lowercase() != used.to_lowercase())
+                || models.is_some_and(|(shown, used)| shown != used),
+        )
     }
 
     /// The view that a command was meant for, if the TUI still shows it.
@@ -2013,6 +2023,31 @@ mod tests {
                 _ => panic!("{agent:?} {model}"),
             }
         }
+    }
+
+    #[tokio::test]
+    async fn a_message_waits_if_the_service_does_not_say_which_agent_it_would_use() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("events.jsonl");
+        std::fs::File::create(&path).unwrap();
+        let mut log = log(&path);
+        let mut observer = observer(dir.path(), "ses_a");
+        let (service, server) = silent().await;
+        observer.service = Some(service);
+        observer.view = Some(view("ses_a"));
+        let command = Command::Send {
+            view: 1,
+            text: "hello".into(),
+            agent: Some("Plan".into()),
+        };
+        let until = Instant::now() + SETTLE;
+        let claim = Claim::default();
+        let reply = observer.command(command, until, &claim, &mut log);
+        assert!(matches!(reply.await.unwrap(), Reply::Busy(text) if text == BUSY));
+        // Only the question went out, and not the message.
+        server.accept().await.unwrap();
+        let more = timeout(Duration::from_millis(50), server.accept()).await;
+        assert!(more.is_err());
     }
 
     /// A service that takes a request and never answers.

@@ -263,6 +263,7 @@ mod tests {
         assert_eq!((said.prefix.as_str(), said.truncated), ("", false));
         assert!(status.contains("\0? new\0") && status.contains(" file\0"));
         assert!(!status.contains(" same\0"));
+        assert!(files() == before);
         let (_, patch) = ask(&root, change("file")).unwrap();
         assert!(patch.contains("\n-old\n+changed\n") && !patch.contains("inner"));
         let (_, patch) = ask(&root, change("same")).unwrap();
@@ -270,7 +271,10 @@ mod tests {
         let id = head(&root);
         let (_, commit) = ask(&root, Request::GitCommit { id }).unwrap();
         assert!(commit.contains("first") && commit.contains("\n+old\n"));
-        let after = files();
+        let mut after = files();
+        // A diff can still correct the times in the index.
+        let index = root.join(".git/index");
+        after.insert(index.clone(), before[&index].clone());
         let changed = |path: &&PathBuf| before.get(*path) != after.get(*path);
         let paths = before.keys().chain(after.keys()).filter(changed);
         assert_eq!(paths.collect::<Vec<_>>(), Vec::<&PathBuf>::new());

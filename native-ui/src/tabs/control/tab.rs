@@ -984,8 +984,8 @@ impl Tabs {
                     || page.focus.is_focused(w)
                     || page.conversation.text_focused(w, cx))
         }) || self
-            .focused_views(w, cx)
-            .and_then(|view| self.tool_id(&self.editor_item(&view)?))
+            .focused_tool(w, cx)
+            .and_then(|item| self.tool_id(&item))
             .is_some_and(|key| keys.contains(&key));
         self.remember_closed(keys, cx);
         self.remove_pages(keys, w, cx);

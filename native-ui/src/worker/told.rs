@@ -28,6 +28,8 @@ pub(crate) struct Row {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Typed {
     pub check: String,
+    /// The turn that this message started. An older launcher records only that.
+    pub turn: Option<String>,
     pub text: String,
     pub step: Step,
 }
@@ -49,14 +51,31 @@ struct Written {
 
 /// A prompt without its row.
 struct Waiting {
-    check: String,
+    name: Name,
     /// The size of the transcript when the hook ran. The row stands behind it.
     at: Option<u64>,
     prompt: usize,
 }
 
+#[derive(PartialEq)]
+enum Name {
+    Check(String),
+    Turn(String),
+}
+
+impl Name {
+    fn fits(&self, typed: &Typed) -> bool {
+        match self {
+            Self::Check(check) => *check == typed.check,
+            Self::Turn(turn) => typed.turn.as_ref() == Some(turn),
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Script {
+    /// The turn that an older launcher named last.
+    turn: Option<String>,
     new: Told,
     read: Range<u64>,
     written: Vec<Written>,
@@ -76,9 +95,19 @@ impl Script {
 
     /// The number of a message that the journal reports.
     pub fn submitted(&mut self, record: &Value, prompt: usize) {
-        if let Some(check) = record["check"].as_str() {
+        let name = if let Some(check) = record["check"].as_str() {
+            Some(Name::Check(check.into()))
+        } else {
+            // A message that waits names the turn that runs, which belongs to the
+            // one before it. Nobody knows that where a shortened file starts.
+            let turn = record["turn"].as_str().map(str::to_owned);
+            let last = std::mem::replace(&mut self.turn, turn.clone());
+            let own = turn != last && (last.is_some() || prompt == 0);
+            turn.filter(|_| own).map(Name::Turn)
+        };
+        if let Some(name) = name {
             self.waiting.push(Waiting {
-                check: check.into(),
+                name,
                 at: record["at"].as_u64(),
                 prompt,
             });
@@ -138,7 +167,7 @@ impl Script {
         let mut found = Vec::new();
         for row in self.written.iter_mut().filter(|row| row.prompt.is_none()) {
             let fits = |waits: &Waiting| {
-                waits.check == row.typed.check && waits.at.is_none_or(|at| at <= row.start)
+                waits.name.fits(&row.typed) && waits.at.is_none_or(|at| at <= row.start)
             };
             let last = (self.waiting.iter().filter(|w| fits(w)))
                 .map(|w| w.at)
@@ -302,6 +331,7 @@ mod tests {
             start,
             typed: Typed {
                 check: "c".into(),
+                turn: None,
                 text: text.into(),
                 step: Step::Queued,
             },
@@ -315,6 +345,22 @@ mod tests {
             rows: vec![row(10, "one"), row(50, "two")],
         });
         assert_eq!(shown(&mut reader), ["one", "two", tr("Sent from terminal")]);
+    }
+
+    #[test]
+    fn records_of_an_older_launcher_still_find_their_text() {
+        let mut log = Growing::new("s");
+        for (turn, text) in [("t1", "one"), ("t2", "three")] {
+            let mut row = typed(text, "typed");
+            row["promptId"] = turn.into();
+            log.add(row);
+        }
+        let submit = |turn: &str| json!({"event":"submitted","session_id":"s","turn":turn});
+        // The second one waited and names the turn of the first.
+        let rows = vec![submit("t1"), submit("t1"), submit("t2"), submit("t3")];
+        let unknown = tr("Sent from terminal");
+        let now = ["one", unknown, "three", unknown];
+        assert_eq!(shown(&mut chat(rows, &mut log)), now);
     }
 
     #[test]

@@ -495,7 +495,14 @@ fn typed(row: &serde_json::Value) -> Option<Typed> {
     };
     let check = notice::check(row["sessionId"].as_str().unwrap_or_default(), &text);
     let text = notice::pasted(&text);
-    (!text.trim().is_empty()).then_some(Typed { check, text, step })
+    let typed = row["promptSource"] == "typed";
+    let turn = row["promptId"].as_str().filter(|_| typed);
+    (!text.trim().is_empty()).then(|| Typed {
+        check,
+        turn: turn.map(Into::into),
+        text,
+        step,
+    })
 }
 
 fn log_id(log: &Path) -> &str {

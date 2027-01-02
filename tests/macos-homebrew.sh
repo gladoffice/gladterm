@@ -215,6 +215,8 @@ if command -v gladterm; then exit 1; fi
 # With --zap it also deletes what macOS and GladTerm saved.
 preferences=~/Library/Preferences/dev.gladterm.desktop.plist
 touch "$preferences"
+# Homebrew forgets the trust with the uninstallation.
+trust
 brew uninstall --cask --zap --force "$name"
 [[ ! -e ~/.config/gladterm && ! -e $preferences ]]
 brew untap gladterm-test/tap

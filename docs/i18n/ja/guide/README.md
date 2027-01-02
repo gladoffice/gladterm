@@ -69,12 +69,13 @@ GladTermはインストールに使った方法で更新してください。パ
 | --- | --- |
 | ウェブサイトのスクリプト | `curl -fsSL https://gladterm.com/install.sh \| sh`をもう一度実行します |
 | tar.gzアーカイブ | 新しいアーカイブを展開し、中の`scripts/install.sh`を実行します |
-| deb、rpm、Archのパッケージ | 新しいパッケージをダウンロードし、`apt`、`dnf`または`pacman`で[インストールします](../linux-release.md#install-a-system-package) |
+| deb、rpm、Archのパッケージ | 新しいパッケージをダウンロードし、`apt`、`dnf`、`zypper`または`pacman`で[インストールします](../linux-release.md#install-a-system-package) |
 | AppImage | [新しいファイルに置き換え](../linux-release.md#run-an-appimage)、実行権限を付けます |
 | Nixプロファイル | `nix profile upgrade gladterm`を実行します |
 | macOSアプリ | GladTermを終了し、「アプリケーション」フォルダー内のものを置き換えます |
 | Homebrew | `brew update && brew upgrade --cask gladterm`を実行します |
-| WindowsのインストーラーまたはZIP | [新しいインストーラーを実行するか、フォルダーを置き換えます](../windows.md#update) |
+| Windowsのインストーラー | [新しいインストーラーを実行します](../windows.md#update) |
+| WindowsのZIP | セッションを終了し、`gladterm stop`を実行してすべてのウィンドウを閉じ、[フォルダーを置き換えます](../windows.md#update) |
 | ソースのチェックアウト | 新しいリリースをチェックアウトし、以下の手順に従います |
 
 開いているウィンドウと実行中のサービスは、読み込み済みのバージョンを使い続けます。新しいバージョンを使うには[再起動して](#restart-after-an-update)ください。

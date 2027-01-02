@@ -196,7 +196,7 @@ cargo build --release --locked
 
 ## アンインストールまたはロールバックする
 
-動作中のGladTermを削除する前に、[デーモンを停止](#switch-the-daemon)してください。システムパッケージの場合は`sudo apt remove gladterm`、`sudo dnf remove gladterm`、`sudo pacman -R gladterm`のいずれかを実行します。ユーザー設定はホームディレクトリに残ります。古いバージョンに戻すには、その後で[検証済み](#verify-the-download)の旧版パッケージをインストールしてください。AppImageなら、前の版のファイルを起動します。
+動作中のGladTermを削除する前に、[デーモンを停止](#switch-the-daemon)してください。システムパッケージの場合は`sudo apt remove gladterm`、`sudo dnf remove gladterm`、`sudo zypper remove gladterm`、`sudo pacman -R gladterm`のいずれかを実行します。ユーザー設定はホームディレクトリに残ります。古いバージョンに戻すには、その後で[検証済み](#verify-the-download)の旧版パッケージをインストールしてください。AppImageなら、前の版のファイルを起動します。
 
 ユーザー単位でインストールした場合は、**現在の**ビルドのインストールに使った展開済みディレクトリまたはチェックアウトから、アンインストーラーを実行してください。
 

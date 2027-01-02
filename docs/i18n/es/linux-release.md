@@ -196,7 +196,7 @@ Sustituye `~/.local/bin/gladterm` en los comandos siguientes por `/usr/bin/gladt
 
 ## Desinstalar o volver a una versión anterior
 
-[Detén el servicio](#switch-the-daemon) antes de retirar una instalación que funciona. Para un paquete del sistema, ejecuta `sudo apt remove gladterm`, `sudo dnf remove gladterm` o `sudo pacman -R gladterm`. La configuración de usuario permanece en tu directorio personal. Para volver a una versión anterior, instala luego el archivo del paquete [verificado](#verify-the-download) de esa versión. Para un AppImage, inicia el archivo anterior.
+[Detén el servicio](#switch-the-daemon) antes de retirar una instalación que funciona. Para un paquete del sistema, ejecuta `sudo apt remove gladterm`, `sudo dnf remove gladterm`, `sudo zypper remove gladterm` o `sudo pacman -R gladterm`. La configuración de usuario permanece en tu directorio personal. Para volver a una versión anterior, instala luego el archivo del paquete [verificado](#verify-the-download) de esa versión. Para un AppImage, inicia el archivo anterior.
 
 Para una instalación por usuario, ejecuta el desinstalador desde el directorio extraído o la copia del repositorio que instaló la compilación **actual**.
 

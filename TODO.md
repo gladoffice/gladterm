@@ -46,7 +46,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 - [ ] Try the index of conversations with real transcripts on macOS and Windows, and with more than 100 GB on Linux. With 105 GiB of made-up transcripts on Linux, a [benchmark](bench/conversations.md) passed, but the index reached its limit and most searches took minutes.
 - [ ] Verify LAN pairing, revocation and a user-provided Cloudflare Tunnel on separate physical devices. The [test with network namespaces](mobile/README.md#run-the-tests) covers separate hosts on one computer.
 - [ ] Finish the macOS port on Intel and Apple silicon and test it on real Macs, including macOS 11 and Apple silicon. Sign and notarize the DMG. The [Homebrew Cask](docs/packaging.md#homebrew) already offers the unsigned one.
-- [ ] Verify that an installed alpha.1 reports the next published release and shows the right update steps for each package format.
+- [x] Verify that an installed alpha.1 reports the next published release and shows the right update steps for each package format. For the Windows ZIP it leaves out `gladterm stop` and closing the windows. The [guide](docs/guide/README.md#update-or-uninstall) behind its button names both.
 - [x] Try the marks of prompts and commands with the development version of Zsh 5.10 and on macOS. The [tests of Zsh](tests/test_shell_marks.py) pass with both.
 - [ ] Test Windows 10, a real SSH host and a screen reader such as NVDA on Windows.
 - [x] Let `gladterm tab reopen` [open an older local tab](docs/guide/workspace.md#reopen-a-closed-tab) when the tab closed last belongs to another host. The shortcut still reopens the last tab of any host.
@@ -88,7 +88,7 @@ Use this list for release decisions and issues for individual bugs. Check an ite
 
 - [x] Build and test the changes of 2026-12-31 on Linux, macOS and Windows. They were [read as whole paths](docs/reviews.md). GitHub's checks for all three systems pass on `f2aefd29`.
 - [x] Try the real programs once with the beta candidate: Claude Code 2.1.357 with `/fork` and `/tui` followed by a message from Chat, and **Ctrl+Z** in Codex 0.179.0 and OpenCode 2.6.6. This was a trial by script on Linux. Dialogs of Claude Code without a hook have [a test](native-ui/tests/claude_dialog.py).
-- [ ] Update an installed 1.0.0-alpha.1 to the beta once with each package format.
+- [x] Update an installed 1.0.0-alpha.1 to the beta once with each package format. A [workflow](.github/workflows/published-updates.yml) did this with the published files on GitHub's runners, x64 and ARM64. Nobody has tried it on a real desktop.
 - [x] Before the tag: translate the release notes, build the preview packages by hand on `main` and see the website run pass. Follow the [release steps](docs/packaging.md).
 - [x] Update the Homebrew tap by hand right after the release if the secret `HOMEBREW_TAP_KEY` is not set. It offers `v1.0.0-beta.1`.
 

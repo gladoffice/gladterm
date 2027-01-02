@@ -69,12 +69,13 @@ Actualiza GladTerm del mismo modo que lo instalaste. La [guía de instalación](
 | --- | --- |
 | Script del sitio web | Vuelve a ejecutar `curl -fsSL https://gladterm.com/install.sh \| sh` |
 | Archivo tar.gz | Extrae el nuevo archivo y ejecuta su `scripts/install.sh` |
-| Paquete deb, rpm o Arch | Descarga el nuevo paquete e [instálalo](../linux-release.md#install-a-system-package) con `apt`, `dnf` o `pacman` |
+| Paquete deb, rpm o Arch | Descarga el nuevo paquete e [instálalo](../linux-release.md#install-a-system-package) con `apt`, `dnf`, `zypper` o `pacman` |
 | AppImage | [Sustituye el archivo](../linux-release.md#run-an-appimage) por el nuevo y dale permiso de ejecución |
 | Perfil de Nix | Ejecuta `nix profile upgrade gladterm` |
 | Aplicación macOS | Sal de GladTerm y sustitúyelo en Aplicaciones |
 | Homebrew | Ejecuta `brew update && brew upgrade --cask gladterm` |
-| Instalador de Windows o ZIP | [Ejecuta el nuevo instalador o sustituye la carpeta](../windows.md#update) |
+| Instalador de Windows | [Ejecuta el nuevo instalador](../windows.md#update) |
+| ZIP de Windows | Finaliza tus sesiones, ejecuta `gladterm stop`, cierra todas las ventanas y [sustituye la carpeta](../windows.md#update) |
 | Copia del código fuente | Obtén la nueva versión y sigue los pasos de abajo |
 
 Las ventanas abiertas y el servicio en ejecución conservan la versión que cargaron. [Reinícialos](#restart-after-an-update) para usar la nueva.

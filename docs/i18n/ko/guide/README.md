@@ -69,12 +69,13 @@ GladTerm은 설치한 방법과 동일한 방법으로 업데이트합니다. [�
 | --- | --- |
 | 웹사이트 스크립트 | `curl -fsSL https://gladterm.com/install.sh \| sh`를 다시 실행합니다. |
 | tar.gz 아카이브 | 새 아카이브를 풀고 그 안의 `scripts/install.sh`를 실행합니다. |
-| deb, rpm 또는 Arch 패키지 | 새 패키지를 다운로드하고 `apt`, `dnf` 또는 `pacman`으로 [설치](../linux-release.md#install-a-system-package)합니다. |
+| deb, rpm 또는 Arch 패키지 | 새 패키지를 다운로드하고 `apt`, `dnf`, `zypper` 또는 `pacman`으로 [설치](../linux-release.md#install-a-system-package)합니다. |
 | AppImage | [파일을 교체](../linux-release.md#run-an-appimage)하고 실행 권한을 부여합니다. |
 | Nix 프로필 | `nix profile upgrade gladterm`을 실행합니다. |
 | macOS 앱 | GladTerm을 종료하고 응용 프로그램 폴더의 앱을 교체합니다. |
 | Homebrew | `brew update && brew upgrade --cask gladterm`을 실행합니다. |
-| Windows 설치 프로그램 또는 ZIP | [새 설치 프로그램을 실행하거나 폴더를 교체](../windows.md#update)합니다. |
+| Windows 설치 프로그램 | [새 설치 프로그램을 실행](../windows.md#update)합니다. |
+| Windows ZIP | 세션을 종료하고 `gladterm stop`을 실행한 뒤 모든 창을 닫고 [폴더를 교체](../windows.md#update)합니다. |
 | 소스 체크아웃 | 새 릴리스를 체크아웃한 다음 아래 단계를 따릅니다. |
 
 열린 창과 실행 중인 서비스는 불러온 버전을 계속 사용합니다. 새 버전을 사용하려면 [다시 시작](#restart-after-an-update)하세요.

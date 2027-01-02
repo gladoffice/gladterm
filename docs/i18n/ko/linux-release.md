@@ -196,7 +196,7 @@ cargo build --release --locked
 
 ## 제거하거나 이전 버전으로 돌아가기
 
-정상 작동하는 설치를 제거하기 전에 [데몬을 중지](#switch-the-daemon)하세요. 시스템 패키지는 `sudo apt remove gladterm`, `sudo dnf remove gladterm`, `sudo pacman -R gladterm`으로 제거합니다. 사용자 설정은 홈 디렉터리에 남습니다. 이전 버전으로 돌아가려면 그 버전의 [검증된](#verify-the-download) 패키지 파일을 설치하세요. AppImage는 이전 파일을 실행하세요.
+정상 작동하는 설치를 제거하기 전에 [데몬을 중지](#switch-the-daemon)하세요. 시스템 패키지는 `sudo apt remove gladterm`, `sudo dnf remove gladterm`, `sudo zypper remove gladterm`, `sudo pacman -R gladterm`으로 제거합니다. 사용자 설정은 홈 디렉터리에 남습니다. 이전 버전으로 돌아가려면 그 버전의 [검증된](#verify-the-download) 패키지 파일을 설치하세요. AppImage는 이전 파일을 실행하세요.
 
 사용자별 설치에서는 **현재** 빌드를 설치할 때 압축을 푼 디렉터리나 체크아웃에서 제거 프로그램을 실행하세요.
 

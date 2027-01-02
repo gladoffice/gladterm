@@ -195,6 +195,9 @@ def exercise(api, sid, project, provider, log):
         wait(name, lambda: f"{name} · OfflineDemo" in raw().splitlines()[-4])
         x("key", "F6")
         wait("Chat", chat_active)
+        # An Enter right after the switch can come before the composer.
+        wait_ready()
+        at_rest()
 
     switch("Plan")
     sent = len(provider.prompts)
@@ -316,7 +319,10 @@ def exercise(api, sid, project, provider, log):
     x("type", "/cd src")
     wait("folder", lambda: "/cd src" in raw())
     x("sleep", 1, "key", "Return", "sleep", 1, "key", "Return")
-    wait("moved", lambda: "Moved to" in raw())
+    # Chat loads the conversation again. It sends nothing for the old view.
+    folder = str(project / "src")
+    wait("moved", lambda: rows("view")[-1]["data"].get("directory") == folder)
+    wait("loaded", lambda: rows("view", "ready")[-1]["event"] == "ready")
     x("key", "F6")
     wait("Chat", chat_active)
     wait_ready()

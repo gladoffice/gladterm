@@ -1,0 +1,163 @@
+# Install a published version, let it find the latest release on GitHub and do
+# what its notice says, once for each package format. Nothing is built.
+name: Update a published version
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: Version to start from
+        default: 1.0.0-alpha.1
+      only:
+        description: One package format, such as deb or setup. Empty for all
+        type: string
+  push:
+    branches: [wave/m-update]
+    paths:
+      - .github/workflows/published-updates.yml
+      - tests/published_update.py
+
+permissions:
+  attestations: read
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.only }}
+  cancel-in-progress: true
+
+env:
+  FROM: ${{ inputs.from || '1.0.0-alpha.1' }}
+  GH_TOKEN: ${{ github.token }}
+  GLADTERM_DISPOSABLE: 1
+  PYTHONUTF8: 1
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      jobs: ${{ steps.plan.outputs.jobs }}
+    steps:
+      - id: plan
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          jobs=$(jq -nc --arg only "$ONLY" '
+            def job($kind; $runner; $image; $files): {$kind, $runner, $image, $files};
+            [("ubuntu-24.04", "ubuntu-24.04-arm") as $r | ({"ubuntu-24.04": "x86_64"}[$r] // "aarch64") as $cpu |
+              job("deb"; $r; "ubuntu:24.04"; "*-linux-\({x86_64: "amd64", aarch64: "arm64"}[$cpu]).deb"),
+              job("rpm"; $r; "fedora:latest"; "*-linux-\($cpu).rpm"),
+              job("zypper"; $r; "opensuse/tumbleweed"; "*-linux-\($cpu).rpm"),
+              job("arch"; $r; (if $cpu == "x86_64" then "archlinux:latest" else "archlinuxarm" end); "*-\($cpu).pkg.tar.zst"),
+              job("appimage"; $r; "ubuntu:24.04"; "*-linux-\($cpu).AppImage"),
+              job("targz"; $r; "ubuntu:24.04"; "*-linux-\($cpu).tar.gz"),
+              job("homebrew"; $r; ""; ""),
+              job("nix"; $r; ""; "")]
+            + [("macos-15-intel", "macos-15") as $r | ({"macos-15": "aarch64"}[$r] // "x86_64") as $cpu |
+              job("dmg"; $r; ""; "*-macos-\($cpu).dmg"), job("homebrew"; $r; ""; "")]
+            + [("windows-2025", "windows-11-arm") as $r | ({"windows-2025": "x86_64"}[$r] // "aarch64") as $cpu |
+              job("setup", "zip"; $r; ""; "*-windows-\($cpu)*")]
+            | map(select($only == "" or .kind == $only))')
+          echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
+
+  update:
+    name: ${{ matrix.kind }} (${{ matrix.runner }})
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Download both releases
+        shell: bash
+        env:
+          FILES: ${{ matrix.files }}
+        run: |
+          latest=$(gh release view --repo gladoffice/gladterm --json tagName --jq .tagName | tr -d '\r')
+          mkdir -p files/current files/next pictures
+          for folder in current next; do
+            case $folder in current) tag=v$FROM ;; next) tag=$latest ;; esac
+            printf '%s\n' "${tag#v}" > "files/$folder/version"
+            if [[ $FILES ]]; then
+              gh release download "$tag" --repo gladoffice/gladterm --dir "files/$folder" --pattern "$FILES"
+              for file in "files/$folder"/gladterm-*; do
+                if [[ $file != *.sha256 ]]; then .github/attested.sh "$tag" "$file"; fi
+              done
+            fi
+          done
+      # Arch Linux publishes no container for ARM64.
+      - name: Import Arch Linux ARM
+        if: matrix.image == 'archlinuxarm'
+        run: |
+          curl -fsSL --retry 3 http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz |
+            sudo docker import - archlinuxarm-base
+          docker build -t archlinuxarm - <<'DOCKERFILE'
+          FROM archlinuxarm-base
+          RUN sed -i 's/^#\?DisableSandbox.*//; s/^\[options\]/[options]\nDisableSandbox/' /etc/pacman.conf \
+              && pacman-key --init && pacman-key --populate archlinuxarm
+          DOCKERFILE
+      - name: Update in a container
+        if: matrix.image
+        run: |
+          docker run --rm -e PUBLISHED=1 -v "$PWD:/work" -w /work '${{ matrix.image }}' \
+            bash tests/linux-update.sh '${{ matrix.kind }}' files pictures
+
+      - if: runner.os == 'Linux' && !matrix.image
+        run: |
+          .github/apt.sh xvfb xdotool imagemagick mesa-vulkan-drivers libxkbcommon-x11-0 fonts-dejavu-core
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        if: matrix.kind == 'nix'
+        with:
+          enable_kvm: false
+      - name: Update on Linux
+        if: runner.os == 'Linux' && !matrix.image
+        env:
+          DISPLAY: ':7'
+          XDG_SESSION_TYPE: x11
+          LP_NUM_THREADS: 2
+          GLADTERM_GPU: 1
+          PIPEWIRE_REMOTE: none
+          PULSE_SERVER: unix:/dev/null
+          ALSA_CONFIG_PATH: /dev/null
+          SHELL: /bin/bash
+        run: |
+          Xvfb :7 -screen 0 1280x960x24 &> /dev/null &
+          mkdir -m 700 "$RUNNER_TEMP/run"
+          export XDG_RUNTIME_DIR=$RUNNER_TEMP/run
+          if [[ '${{ matrix.kind }}' = nix ]]; then
+            # The commit that made the flake offer the old version.
+            OLD_FLAKE=$(gh api "repos/gladoffice/gladterm/commits?path=packaging/linux.json" \
+              --jq ".[] | select(.commit.message | startswith(\"Point Linux installers at v$FROM\n\")) | .sha" | head -n1)
+            export OLD_FLAKE
+            [[ $OLD_FLAKE ]]
+          else
+            brew=/home/linuxbrew/.linuxbrew/bin/brew
+            if [[ ! -x $brew ]]; then
+              curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh > "$RUNNER_TEMP/brew.sh"
+              NONINTERACTIVE=1 bash "$RUNNER_TEMP/brew.sh"
+            fi
+            eval "$($brew shellenv)"
+          fi
+          python3 tests/published_update.py '${{ matrix.kind }}' files pictures
+      - name: Update on macOS
+        if: runner.os == 'macOS'
+        run: |
+          # The CLI needs a short socket path.
+          mkdir -m 700 /private/tmp/gt
+          export XDG_RUNTIME_DIR=/private/tmp/gt
+          python3 tests/published_update.py '${{ matrix.kind }}' files pictures
+      - uses: ./.github/actions/windows-rights
+        if: runner.os == 'Windows'
+      - name: Update on Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: python tests/published_update.py '${{ matrix.kind }}' files pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: published-update-${{ matrix.kind }}-${{ runner.os }}-${{ runner.arch }}
+          path: pictures
+          retention-days: 14

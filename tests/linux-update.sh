@@ -4,6 +4,7 @@
 #
 # usage: tests/linux-update.sh KIND FILES PICTURES
 # FILES has a folder for each version, and the older one is current/.
+# With PUBLISHED=1 both are releases, and published_update.py asks GitHub itself.
 # Or, as a regular user with two unpacked Linux archives:
 # tests/linux-update.sh rollback OLD_DIRECTORY NEW_DIRECTORY
 set -euo pipefail
@@ -76,6 +77,17 @@ case $kind in
         cp /tmp/site/cert.pem /usr/local/share/ca-certificates/test.crt
         update-ca-certificates > /dev/null ;;
 esac
+if [[ ${PUBLISHED:-} ]]; then
+    Xvfb :7 -screen 0 1280x960x24 &> /dev/null &
+    sleep 2
+    chown tester "$pictures"
+    cd "$home"
+    exec sudo -u tester env HOME="$home" XDG_RUNTIME_DIR=/run/tester DISPLAY=:7 SHELL=/bin/bash \
+        LANG=C.UTF-8 XDG_SESSION_TYPE=x11 LP_NUM_THREADS=2 GLADTERM_GPU=1 GLADTERM_DISPOSABLE=1 \
+        PIPEWIRE_REMOTE=none PULSE_SERVER=unix:/dev/null ALSA_CONFIG_PATH=/dev/null \
+        ${APPIMAGE_EXTRACT_AND_RUN:+APPIMAGE_EXTRACT_AND_RUN=1} \
+        python3 -I "$OLDPWD/tests/published_update.py" "$kind" "$files" "$pictures"
+fi
 
 cat > /tmp/releases.py <<'PY'
 """Answer as the release list of GitHub, and serve the website installer."""

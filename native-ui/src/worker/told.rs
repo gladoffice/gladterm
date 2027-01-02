@@ -327,8 +327,27 @@ impl EventLog {
             if let Some(from) = row.back {
                 self.go_back(from, row.place.end);
             }
+            if !past {
+                self.add_pictures(&row);
+            }
             self.show(row, past);
             self.trim();
+        }
+    }
+
+    /// The pictures of a message whose hook ran.
+    fn add_pictures(&mut self, row: &Row) {
+        let end = row.place.end;
+        let own = |row: &&Written| row.place.end == end || row.read == Some(end);
+        let written = self.script.written.iter().find(own);
+        let Some(prompt) = written.and_then(|row| row.prompt) else {
+            return;
+        };
+        for (event, detail) in &row.shown {
+            if matches!(event, Event::Submitted { .. }) && !detail.pictures.is_empty() {
+                let pictures = detail.pictures.as_slice().into();
+                self.pictures.insert(format!("user-{prompt}"), pictures);
+            }
         }
     }
 
@@ -744,6 +763,19 @@ mod tests {
         log.open("s");
         assert_eq!(shown(&mut chat(rows, &mut log)), now);
     }
+    #[test]
+    fn a_typed_message_has_its_pictures() {
+        let mut log = Growing::new("s");
+        let mut row = typed("[Image #1] look", "typed");
+        row["message"]["content"] = json!([{"type":"text","text":"[Image #1] look"},
+            {"type":"image","source":{"data":"AA=="}}]);
+        row["imagePasteIds"] = json!([1]);
+        log.add(row);
+        let mut reader = chat(vec![submit("[Image #1] look", 0)], &mut log);
+        assert_eq!(shown(&mut reader), ["[Image #1] look"]);
+        assert_eq!(reader.shown.values().map(|p| p.len()).sum::<usize>(), 1);
+    }
+
     #[test]
     fn a_continued_conversation_shows_its_history() {
         let mut log = Growing::new("s");

@@ -541,6 +541,7 @@ pub(crate) mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_link_to_another_conversation_is_never_read() {
         let data = Data::new();

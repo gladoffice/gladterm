@@ -33,7 +33,7 @@ git diff 36178313 -- native-ui/src/chat.rs
 | Code read | `e3191428`: Chat shows the text of messages that you typed in the terminal. `d963873a` and `eea9e2b2`: glyphs of one letter and its marks are placed together |
 | Models | Codex (`gpt-6.3-astra`) read a first version of the first part, its replacement, and the second part once. Claude Opus 5.6 wrote the code and the repairs. |
 | Findings | The first version matched messages by their text and had nine points, such as a withdrawn message that looked sent. The replacement uses the turn that Claude Code names and had two. One in the second part: a letter of some Persian words could not be selected. |
-| Outcome | The first version was thrown away. The Persian words were repaired with one rule in `961ff254` and have a test with real fonts. That repair was not read again. |
+| Outcome | The first version was thrown away. The Persian words were repaired with one rule in `961ff254` and have a test with real fonts. Codex read that repair and found nothing. In the same reading it found nothing in `f5c1b8fc`, which lets the service recognize the desktop of the Nix package. |
 | Known and left | A message that you type as literal `<agent-message>` tags can lend its text to the next queued one. Short literal `<pasted_content>` tags in a message are not shown. |
 
 ### 2027-01-02 · Before the release of beta.1

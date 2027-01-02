@@ -97,6 +97,9 @@ const NO_TEXT: [&str; 2] = [
     "Sent from terminal",
 ];
 
+/// How many texts of prompts to keep for hooks that are read later.
+const WRITTEN: usize = 32;
+
 pub(crate) fn is_placeholder(text: &str) -> bool {
     NO_TEXT.iter().any(|missing| text == tr(missing))
 }
@@ -310,12 +313,10 @@ pub(super) struct EventLog {
     first_run: usize,
     // What a call does can arrive before or after the call itself.
     details: std::collections::HashMap<String, calls::Detail>,
-    /// The turn that the last prompt of Claude named, if it is known.
-    named: Option<String>,
-    /// Prompts that wait for their text, by their turns.
-    turns: std::collections::HashMap<String, usize>,
-    /// The last text from the transcript, which can come before its hook is read.
-    written: Option<(String, String)>,
+    /// Prompts of Claude that wait for their text, by their checks.
+    unwritten: Vec<(String, usize)>,
+    /// The last texts from the transcript, which can come before their hooks are read.
+    written: std::collections::VecDeque<(String, String)>,
     // By the name of a prompt or the ID of a message, until that goes away.
     pictures: std::collections::HashMap<String, Arc<[Picture]>>,
     /// The same by the section of the last projection.
@@ -491,17 +492,16 @@ impl EventLog {
     pub(super) fn describe(&mut self, details: Vec<(String, calls::Detail)>) {
         for (id, detail) in details {
             if id.starts_with(calls::PROMPT) {
-                let Some(number) = self.turns.remove(&id) else {
-                    self.written = Some((id, detail.written));
-                    continue;
-                };
                 for entry in &mut self.entries {
                     if let Entry::User(n, text) = entry
-                        && *n == number
+                        && self.unwritten.contains(&(id.clone(), *n))
                     {
                         *text = Some(detail.written.clone());
                     }
                 }
+                self.unwritten.retain(|(check, _)| *check != id);
+                self.written.truncate(WRITTEN - 1);
+                self.written.push_front((id, detail.written));
                 continue;
             }
             let call = self.details.entry(id).or_default();
@@ -695,7 +695,7 @@ impl EventLog {
                 Entry::Message { id, .. } => drop(self.pictures.remove(&id)),
                 Entry::User(n, _) => {
                     self.pictures.remove(&format!("user-{n}"));
-                    self.turns.retain(|_, waits| *waits != n);
+                    self.unwritten.retain(|(_, waits)| *waits != n);
                 }
             }
         }
@@ -2462,42 +2462,34 @@ mod tests {
     }
 
     #[test]
-    fn only_a_prompt_with_a_turn_of_its_own_gets_its_text() {
-        let text = |turn: &str, text: &str| {
+    fn a_prompt_gets_the_text_with_its_check() {
+        let text = |check: &str, text: &str| {
             let detail = calls::Detail::written(text.into());
-            (calls::prompt(turn), detail)
+            (calls::prompt(check), detail)
         };
-        let submit = |turn: &str| claude("submitted", json!({"turn":turn}));
+        let submit = |check: &str| claude("submitted", json!({"check":check}));
         let shown = |reader: &mut EventLog| {
             let doc = reader.render().unwrap();
             doc.blocks.into_iter().map(|b| b.text).collect::<Vec<_>>()
         };
         let unknown = tr("Sent from terminal");
         let mut reader = EventLog::default();
-        // The second waits in the queue of the first, and can still be withdrawn.
-        // The third waits behind one that came from the queue.
-        let rows = vec![
-            submit("a"),
-            // The start of a session says nothing about the turn.
-            claude("ready", json!({})),
-            submit("a"),
-            submit("q"),
-        ];
+        // The same text can wait in the queue twice.
+        let rows = vec![submit("a"), submit("q"), submit("q"), submit("x")];
         reader.consume(rows).unwrap();
-        assert_eq!(shown(&mut reader), [unknown; 3]);
-        // The transcript gives no text for "q", because its row is not typed.
-        reader.describe(vec![text("a", " same"), text("b", "same")]);
-        // The row was there before its hook was read.
-        reader.consume(vec![submit("b"), submit("c")]).unwrap();
-        let known = [" same", unknown, unknown, "same", unknown];
-        assert_eq!(shown(&mut reader), known);
-        // A journal that starts later can begin with a queued message.
-        reader
-            .resume(&json!({"event":"checkpoint","prompts":4}))
-            .unwrap();
-        reader.consume(vec![submit("c"), submit("d")]).unwrap();
-        reader.describe(vec![text("c", "before"), text("d", "next")]);
-        assert_eq!(shown(&mut reader), [unknown, "next"]);
+        assert_eq!(shown(&mut reader), [unknown; 4]);
+        // No hook named the command, and nobody knows the text of "x".
+        reader.describe(vec![
+            text("a", " one"),
+            text("pwd", "pwd"),
+            text("q", "two"),
+        ]);
+        assert_eq!(shown(&mut reader), [" one", "two", "two", unknown]);
+        // These rows were there before their hooks were read.
+        reader.describe(vec![text("b", "three"), text("c", "four")]);
+        let rows = vec![submit("b"), submit("c"), claude("submitted", json!({}))];
+        reader.consume(rows).unwrap();
+        assert_eq!(shown(&mut reader)[4..], ["three", "four", unknown]);
     }
 
     #[test]

@@ -302,7 +302,7 @@ fn tail(
     })
 }
 
-/// Hooks only record the name and ID of a call and the turn of a prompt. Read the
+/// Hooks only record the name and ID of a call and a check of a prompt. Read the
 /// rest from the transcript, so the event file never holds it.
 pub(crate) struct Calls {
     group: u32,
@@ -332,7 +332,12 @@ impl Calls {
         let mut found = Vec::new();
         let log: Arc<Path> = self.log.as_path().into();
         // The first also matches the ID in a result.
-        let texts = ["\"tool_use", "\"promptSource\""];
+        let texts = [
+            "\"tool_use",
+            "\"promptSource\"",
+            "\"queue-operation\"",
+            "<command-name>",
+        ];
         tail(&self.log, &mut self.offset, &texts, |row, place| {
             found.extend(typed(&row));
             for (event, mut detail) in calls::claude(&row) {
@@ -346,16 +351,27 @@ impl Calls {
     }
 }
 
-/// A message that the user typed while Claude was idle, by its turn. Only then do
-/// its row and its hook name the same turn.
+/// A message that the user typed, by its check. One that waits has a row of its own.
+/// Those without a hook, such as shell commands, can be here too.
 fn typed(row: &serde_json::Value) -> Option<(String, calls::Detail)> {
-    if row["promptSource"] != "typed" || row["origin"]["kind"] != "human" {
+    let text = if row["type"] == "queue-operation" {
+        let text = row["content"]
+            .as_str()
+            .filter(|_| row["operation"] == "enqueue");
+        text?.to_owned()
+    } else if row["type"] == "user" {
+        let text = words(&row["message"]["content"])?;
+        if row["promptSource"].is_string() && row["origin"]["kind"] == "human" {
+            text
+        } else {
+            notice::typed(&text)?
+        }
+    } else {
         return None;
-    }
-    let turn = row["promptId"].as_str()?;
-    // Commands have another source, so tags of theirs are text here.
-    let text = notice::pasted(&words(&row["message"]["content"])?);
-    (!text.is_empty()).then(|| (calls::prompt(turn), calls::Detail::written(text)))
+    };
+    let check = notice::check(row["sessionId"].as_str().unwrap_or_default(), &text);
+    let text = notice::pasted(&text);
+    (!text.trim().is_empty()).then(|| (calls::prompt(check), calls::Detail::written(text)))
 }
 
 /// New events, what the calls in them do and queued prompts.
@@ -1774,17 +1790,44 @@ mod tests {
         assert!(follow.follow().unwrap().is_empty());
         writeln!(file).unwrap();
         assert_eq!(ids(follow.follow().unwrap()), ["a"]);
-        // Only a message typed at an idle prompt is certain. Its text stays as it is.
-        for source in ["typed", "queued"] {
-            writeln!(
-                file,
-                r#"{{"type": "user", "promptId": "p", "promptSource": "{source}", "origin": {{"kind": "human"}}, "message": {{"content": "<bash-input>ls</bash-input> Why?"}}}}"#
-            )
-            .unwrap();
+        // Tags that somebody typed stay. Reports of tasks get no text from here.
+        let human = serde_json::json!({"kind":"human"});
+        let command = "<command-message>greet</command-message>\n\
+            <command-name>/greet</command-name>\n<command-args>Ann</command-args>";
+        for (row, text) in [
+            (
+                serde_json::json!({"type":"user","promptSource":"typed","origin":human,
+                    "message":{"content":"<bash-input>ls</bash-input> Why?"}}),
+                Some("<bash-input>ls</bash-input> Why?"),
+            ),
+            (
+                serde_json::json!({"type":"queue-operation","operation":"enqueue",
+                    "sessionId":"s","content":"Then  this\none"}),
+                Some("Then  this\none"),
+            ),
+            (
+                serde_json::json!({"type":"user","message":{"content":command}}),
+                Some("/greet Ann"),
+            ),
+            (
+                serde_json::json!({"type":"queue-operation","operation":"popAll","content":"Then"}),
+                None,
+            ),
+            (
+                serde_json::json!({"type":"user","promptSource":"system",
+                    "origin":{"kind":"task-notification"},"message":{"content":"Done"}}),
+                None,
+            ),
+        ] {
+            writeln!(file, "{row}").unwrap();
+            let session = row["sessionId"].as_str().unwrap_or_default();
+            let found = follow.follow().unwrap();
+            let named = text.map(|text| {
+                let check = calls::prompt(notice::check(session, text));
+                (check, calls::Detail::written(text.into()))
+            });
+            assert_eq!(found, Vec::from_iter(named));
         }
-        let found = follow.follow().unwrap();
-        let text = "<bash-input>ls</bash-input> Why?".to_owned();
-        assert_eq!(found, [(calls::prompt("p"), calls::Detail::written(text))]);
         let esc = serde_json::json!({"type":"user",
             "message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}});
         writeln!(file, "{esc}").unwrap();
@@ -1805,6 +1848,7 @@ mod tests {
             Event::Tool { phase: after, .. },
             Event::Submitted { .. },
             Event::Submitted { .. },
+            Event::Message { .. },
             Event::Message { id, .. },
             Event::Idle,
         ] if before == "PreToolUse" && after == "PostToolUse" && id.starts_with(notice::STATUS)));

@@ -137,6 +137,20 @@ pub fn submitted(text: &str) -> bool {
         .any(|tag| text.starts_with(tag) && text.ends_with(&format!("</{}>", &tag[1..])))
 }
 
+/// A name for a prompt that says nothing about its text. The hook records it, and
+/// Chat finds the text in the transcript of the session.
+pub fn check(session: &str, text: &str) -> String {
+    let text = pasted(text);
+    let text = text.split_whitespace().flat_map(str::bytes);
+    let hash = session
+        .bytes()
+        .chain(text)
+        .fold(0x811c_9dc5_u32, |hash, byte| {
+            (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+        });
+    format!("{hash:08x}")
+}
+
 pub fn inside<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
     let rest = text.split_once(&format!("<{tag}>"))?.1;
     Some(rest.split_once(&format!("</{tag}>"))?.0.trim())

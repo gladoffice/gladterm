@@ -138,8 +138,6 @@ struct Hook {
     tool_name: Option<String>,
     tool_use_id: Option<String>,
     transcript_path: Option<PathBuf>,
-    /// The turn. A queued message has that of the turn before it.
-    prompt_id: Option<String>,
     #[serde(default)]
     prompt: Value,
     #[serde(default)]
@@ -162,8 +160,8 @@ fn project(h: Hook) -> Result<Option<Value>> {
         return Ok(None);
     }
     let mut event = match h.hook_event_name.as_str() {
-        // Keep prompts out of the replay log. Chat can find the text of one by its
-        // turn in the transcript.
+        // Keep prompts out of the replay log. Chat can find the text of one by
+        // this check in the transcript.
         "UserPromptSubmit" => {
             let mut event = json!({"event":"submitted"});
             // Claude submits the result of a background task the same way.
@@ -174,8 +172,8 @@ fn project(h: Hook) -> Result<Option<Value>> {
                 if let Some(task) = notice::inside(text, "task-id") {
                     event["task"] = task.into();
                 }
-            } else if let Some(turn) = h.prompt_id {
-                event["turn"] = turn.into();
+            } else if let Some(text) = h.prompt.as_str() {
+                event["check"] = notice::check(&h.session_id, text).into();
             }
             event
         }
@@ -571,16 +569,21 @@ mod tests {
                 .unwrap()
                 .unwrap()
         };
-        let own = json!({"event":"submitted","session_id":"one"});
-        assert_eq!(submit("private".into()), own);
-        assert_eq!(submit("What does <task-notification> mean?".into()), own);
-        let hook = json!({"session_id":"one","hook_event_name":"UserPromptSubmit",
-            "prompt":"private","prompt_id":"a1"});
-        let named = project(serde_json::from_value(hook).unwrap()).unwrap();
-        let turn = json!({"event":"submitted","session_id":"one","turn":"a1"});
-        assert_eq!(named, Some(turn));
+        let own = |text: &str| {
+            let check = notice::check("one", text);
+            json!({"event":"submitted","session_id":"one","check":check})
+        };
+        for text in [
+            "private",
+            "What does <task-notification> mean?",
+            "<bash-stdout>hi</bash-stdout>",
+        ] {
+            assert_eq!(submit(text.into()), own(text));
+        }
+        assert_ne!(own("private"), own("other"));
         // Never end the feed because of a field that Chat hardly needs.
-        assert_eq!(submit(json!([{"type":"text"}])), own);
+        let unnamed = json!({"event":"submitted","session_id":"one"});
+        assert_eq!(submit(json!([{"type":"text"}])), unnamed);
         let task = "<task-notification>\n<task-id>k1</task-id><summary>Build\n done</summary>\
             <result>private</result></task-notification>\n";
         assert_eq!(submit(task.into())["notice"], "Build done");
@@ -588,8 +591,8 @@ mod tests {
         let mail = "<agent-message from=\"a\">private</agent-message>";
         assert_eq!(submit(mail.into())["notice"], "");
         // The user can paste a log that only begins like one.
-        assert_eq!(submit(format!("{task}\nWhy did this fail?").into()), own);
-        assert_eq!(submit("<bash-stdout>hi</bash-stdout>".into()), own);
+        let question = format!("{task}\nWhy did this fail?");
+        assert_eq!(submit(question.clone().into()), own(&question));
     }
 
     #[test]

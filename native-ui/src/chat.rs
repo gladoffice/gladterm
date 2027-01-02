@@ -1277,18 +1277,23 @@ impl Chat {
             };
             let (start, before, count) = (section.start, section.count, sent.shown.len());
             let old = start..start + before;
+            let blocks = &doc.blocks[old.clone()];
+            let missing = matches!(blocks, [only] if crate::worker::is_placeholder(&only.text));
+            let same = || {
+                let text = crate::worker::prompt_text(&sent.text);
+                blocks.iter().map(|b| &*b.text).eq(text.split('\n'))
+            };
+            if sent.withdrawn && (missing || same()) {
+                doc.sections[i].title = msg("Not sent   ·   {}", &[&tr("You")]);
+            }
             // The number of a message can go to another one. Its own text wins.
-            if !matches!(&doc.blocks[old.clone()], [only] if crate::worker::is_placeholder(&only.text))
-            {
+            if !missing {
                 continue;
             }
             let (blocks, looks) = sent.shown.iter().cloned().unzip::<_, _, Vec<_>, Vec<_>>();
             doc.blocks.splice(old.clone(), blocks);
             lines.splice(old, looks);
             doc.sections[i].count = count;
-            if sent.withdrawn {
-                doc.sections[i].title = msg("Not sent   ·   {}", &[&tr("You")]);
-            }
             for section in &mut doc.sections[i + 1..] {
                 section.start = section.start + count - before;
             }
@@ -2647,6 +2652,10 @@ pub(crate) mod tests {
         assert_eq!(doc.blocks[1].text, "# 新的追问");
         assert_eq!(chat.sent_text("user-1", text), Some(text));
         assert_eq!(chat.sent_text("user-0", text), None);
+        // So does one whose text came from the transcript.
+        doc.sections[1].title = "You".into();
+        chat.populate(&mut doc, &mut lines, &mut edits);
+        assert_ne!(doc.sections[1].title, "You");
         // Copy has all of a message that the view cuts.
         let long = "x\r\n".repeat(32767);
         chat.remember(3, long.clone());

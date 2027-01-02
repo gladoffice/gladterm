@@ -425,7 +425,7 @@ For Chat, GladTerm saves an event file on the computer that runs the session, un
 
 Saved in the event file:
 
-- markers for submitted messages with the ID of their turn, without their text
+- markers for submitted messages with a short checksum, without their text
 - assistant replies and the progress updates shown in the original screen
 - the one-line summary of a finished background task
 - the error of a failed request
@@ -445,7 +445,7 @@ Chat keeps some more in memory only:
 
 - In a local session, it uses the call ID to read the description, command or path of a call, the number of changed lines and the first line of an error from the transcript that Claude Code keeps. It shortens these lines and never writes them to the event file.
 - The current tab keeps the last 32 prompts sent from Chat for display.
-- In a local session, it reads other messages from the same transcript, such as those typed in Terminal or sent before the window was reopened. It does so only for a message that was sent while Claude Code was idle and whose turn is certain. Queued messages, commands, messages before the last 4 MiB of the transcript and those of a session on another computer show **Sent from terminal**.
+- In a local session, it reads other messages from the same transcript, such as those typed in Terminal or sent before the window was reopened. This includes queued messages and your own slash commands. Messages that it cannot find there, such as those before the last 4 MiB of the transcript or in a session on another computer, show **Sent from terminal**.
 
 Only the most recent part of long conversations appears in Chat. Press F6 for the full original screen.
 

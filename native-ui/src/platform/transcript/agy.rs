@@ -53,6 +53,20 @@ fn transcript(lock: &Path) -> Option<PathBuf> {
     })
 }
 
+/// The conversation whose lock this is.
+pub(crate) fn locked_id(lock: &Path) -> Option<&str> {
+    transcript(lock).and(lock.file_stem()?.to_str())
+}
+
+/// `DATA/conversations/ID.db` belongs to `DATA/presence/ID.lock`.
+fn database_lock(path: &Path) -> Option<PathBuf> {
+    let folder = path.parent()?;
+    let known = folder.file_name()? == "conversations" && path.extension()? == "db";
+    let lock = folder.with_file_name("presence").join(path.file_stem()?);
+    let lock = lock.with_extension("lock");
+    (known && locked_id(&lock).is_some()).then_some(lock)
+}
+
 /// The only lock of a conversation that this process holds.
 fn lock(group: u32) -> Option<PathBuf> {
     let locks = process::locked_files(group, |path| transcript(path).is_some()).ok()?;
@@ -101,9 +115,47 @@ impl Agy {
         })
     }
 
+    /// The conversation that the process shows and where it runs. There is
+    /// nothing to continue before its first message. An error means that nobody
+    /// can tell.
+    pub fn conversation(pid: u32) -> std::io::Result<Option<(String, PathBuf)>> {
+        let usual = std::env::home_dir().map(|home| home.join(".gemini/antigravity-cli"));
+        Self::conversation_in(pid, &usual.and_then(|dir| dir.canonicalize().ok()))
+    }
+
+    fn conversation_in(
+        pid: u32,
+        usual: &Option<PathBuf>,
+    ) -> std::io::Result<Option<(String, PathBuf)>> {
+        let locks = process::locked_files(pid, |path| locked_id(path).is_some())?;
+        let folder = process::working_directory(pid)?;
+        // `agy --conversation` looks only in the usual folder.
+        let found = <[_; 1]>::try_from(locks)
+            .ok()
+            .map(|[lock]| lock)
+            .filter(|lock| lock.ancestors().nth(2) == usual.as_deref());
+        let found = found.and_then(|lock| Self::open(lock, String::new(), Phase::Unknown));
+        Ok(found
+            .filter(|agy| agy.revision.is_some())
+            .and_then(|agy| Some((agy.id()?.to_owned(), folder))))
+    }
+
     /// Whether the program still has no conversation, whatever its screen shows.
     pub fn starts(group: u32) -> bool {
         lock(group).is_none() && unused(group)
+    }
+
+    /// Whether this process shows a conversation that another one has locked.
+    /// A program that is starting has none open, and one between two of its
+    /// own conversations has none that somebody else holds.
+    pub fn elsewhere(group: u32) -> bool {
+        let locked = process::locked_files(group, |path| locked_id(path).is_some());
+        locked.is_ok_and(|locks| locks.is_empty())
+            && process::open_files(group, |path| database_lock(path).is_some())
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|path| database_lock(path))
+                .any(|lock| process::locked_by_another(&lock, group))
     }
 
     /// Whether the process shows this conversation right now.
@@ -312,14 +364,20 @@ fn output(content: &str) -> &str {
     text.trim()
 }
 
-/// The first line of an error.
+/// The text of an error, or the first line of a command that failed. Its
+/// output follows.
 fn reason(row: &Value) -> String {
     let error = row["error"].as_str().filter(|text| !text.trim().is_empty());
     let text = output(error.or(row["content"].as_str()).unwrap_or_default());
     let text = text
         .strip_prefix("Encountered error in step execution: ")
         .unwrap_or(text);
-    calls::clip(text.lines().next().unwrap_or_default(), calls::LINE)
+    let text = if row["status"] == "ERROR" {
+        text
+    } else {
+        text.lines().next().unwrap_or_default()
+    };
+    calls::clip(text, calls::LINE)
 }
 
 #[cfg(test)]
@@ -438,6 +496,51 @@ pub(crate) mod tests {
     }
 
     #[cfg(unix)]
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_a_conversation_with_messages_in_the_usual_folder_continues() {
+        let (data, other) = (Data::new(), Data::new());
+        let usual = |data: &Data| data.0.path().canonicalize().ok();
+        let found = |data| Agy::conversation_in(std::process::id(), &usual(data)).unwrap();
+        assert_eq!(found(&data), None);
+        let lock = std::fs::File::create(data.lock()).unwrap();
+        lock.lock().unwrap();
+        assert_eq!(found(&data), None);
+        data.write("{}\n");
+        let here = std::env::current_dir().unwrap();
+        assert_eq!(found(&data), Some((ID.to_owned(), here)));
+        assert_eq!(found(&other), None);
+        // The program of another conversation that is open elsewhere too.
+        drop(lock);
+        assert_eq!(found(&data), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_a_conversation_that_another_process_holds_is_elsewhere() {
+        let data = Data::new();
+        let root = data.0.path().canonicalize().unwrap();
+        std::fs::create_dir(root.join("conversations")).unwrap();
+        let database = std::fs::File::create(root.join(format!("conversations/{ID}.db")));
+        let show = |file: std::process::Stdio| {
+            let mut child = std::process::Command::new("sleep");
+            child.arg("9").stdin(file).spawn().unwrap()
+        };
+        let mut starting = show(std::process::Stdio::null());
+        let mut second = show(database.unwrap().into());
+        let lock = std::fs::File::create(data.lock()).unwrap();
+        // Between two of its own conversations nobody holds the old one.
+        assert!(!Agy::elsewhere(second.id()));
+        lock.lock().unwrap();
+        assert!(Agy::elsewhere(second.id()));
+        assert!(!Agy::elsewhere(starting.id()));
+        assert!(!Agy::elsewhere(std::process::id()));
+        for child in [&mut starting, &mut second] {
+            child.kill().unwrap();
+            child.wait().unwrap();
+        }
+    }
+
     #[test]
     fn a_link_to_another_conversation_is_never_read() {
         let data = Data::new();

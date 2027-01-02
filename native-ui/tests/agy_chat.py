@@ -1,5 +1,6 @@
 """Show the terminal of a local stand-in for Antigravity in Chat."""
 
+import fcntl
 import json
 import os
 import shutil
@@ -30,6 +31,7 @@ from flow import (
 FORM = (20, 120, 920, 700)
 FIRST = "0c1d2e3f-0000-4000-8000-000000000001"
 SECOND = "0c1d2e3f-0000-4000-8000-000000000002"
+OTHER = "0c1d2e3f-0000-4000-8000-000000000003"
 
 # Draws the screens of Antigravity 1.6.4, locks its conversation and writes the
 # transcript. Everything it receives goes to a file.
@@ -38,7 +40,7 @@ import base64, fcntl, json, os, signal, sys, time, tty
 from pathlib import Path
 
 DATA = Path.home() / "agy-data"
-FIRST, SECOND = sys.argv[1:]
+FIRST, SECOND, OTHER = sys.argv[1:]
 MUTED, BLUE, END = "\x1b[90m", "\x1b[94m", "\x1b[0m"
 COMMAND = "wc -c a.txt"
 DIALOGS = {
@@ -63,7 +65,7 @@ PANEL = [
     " ┃ self: Runner needs approval for Bash", " ┃", " ┃ " + COMMAND, " ┃",
     " ┃ ctrl+k approve · alt+j manage",
 ]
-lock = dialog = None
+lock = dialog = queued = None
 shown = []
 name, text, row, checked = "", "", 0, set()
 
@@ -127,6 +129,7 @@ def finish(answer):
 
 
 def submit(message):
+    global queued, database
     note(sent=message)
     if os.path.exists("stuck"):
         return
@@ -137,6 +140,11 @@ def submit(message):
         hold(FIRST)
     if message == "/new":
         return hold(SECOND)
+    if message == "/elsewhere":
+        # Another terminal has locked it. Only the files show what is open.
+        lock.close()
+        database = open(DATA / "conversations" / f"{OTHER}.db", "w")
+        return report("idle")
     if message == "/rewind":
         # Only the first message and its answer stay.
         rows = transcript().read_text().splitlines(True)
@@ -153,6 +161,9 @@ def submit(message):
         shown.extend(PANEL)
         return request("Approve subagent action")
     if message == "long":
+        return report("working")
+    if message == "queue":
+        queued = "typed in Terminal"
         return report("working")
     if message == "plan":
         return request("Approve plan")
@@ -177,8 +188,12 @@ def draw(*_):
     else:
         lines = [" ▄▀▀▄   Antigravity CLI 1.6.4", " ▀  ▀   /work", "", *shown]
         row_above = len(lines) + 1
-        lines += [rule, f"{BLUE}>{END} {text}", rule]
-        lines.append("" if text else f"{MUTED}? for shortcuts{END}")
+        hint = "" if text else "? for shortcuts"
+        if queued:
+            lines += ["⣾ Thinking...", f"▸ {queued} (alt+m to send immediately)"]
+            row_above += 2
+            hint = "  Press up to edit queued messages"
+        lines += [rule, f"{BLUE}>{END} {text}", rule, f"{MUTED}{hint}{END}"]
         end = f"\x1b[{row_above + 1};{3 + len(text)}H\x1b[?25h"
     screen = "\r\n".join(lines)
     os.write(1, f"\x1b[?2026h\x1b[?2004h\x1b[H\x1b[2J{screen}{end}\x1b[?2026l".encode())
@@ -189,6 +204,13 @@ def wait_for_subagent(*_):
     request("Approve subagent action")
     draw()
     note(waits=True)
+
+
+def run_queued(*_):
+    global queued
+    message, queued = queued, None
+    submit(message)
+    draw()
 
 
 def key(value):
@@ -227,9 +249,11 @@ def keys(data):
 
 
 tty.setraw(0)
-(DATA / "presence").mkdir(parents=True, exist_ok=True)
+for folder in "presence", "conversations":
+    (DATA / folder).mkdir(parents=True, exist_ok=True)
 signal.signal(signal.SIGWINCH, draw)
 signal.signal(signal.SIGUSR1, wait_for_subagent)
+signal.signal(signal.SIGUSR2, run_queued)
 report("idle")
 draw()
 note(ready=True)
@@ -275,7 +299,7 @@ def exercise(api):
 
     with window(cli=[APP, "open", "--cd", work, "--", *BASH]):
         wait("shell", terminal_active)
-        x("type", f"{program} -I {script} {FIRST} {SECOND}")
+        x("type", f"{program} -I {script} {FIRST} {SECOND} {OTHER}")
         x("key", "Return")
         wait("plain agy", foreground)
         wait("its prompt", lambda: notes("ready"))
@@ -407,6 +431,12 @@ def exercise(api):
         plain = notice()
         x("key", "Escape")
         wait("hint to press Escape again", lambda: notice() != plain)
+        # It goes when the first press no longer counts.
+        hint = notice()
+        wait("hint gone", lambda: notice() != hint)
+        plain = notice()
+        x("key", "Escape")
+        wait("hint to press Escape again", lambda: notice() != plain)
         at_rest()
         hint, before = notice(), notes("key")
         os.kill(foreground(), signal.SIGUSR1)
@@ -422,6 +452,19 @@ def exercise(api):
         wait("Chat again", chat_active)
         wait("badge gone", lambda: not asks())
         x("sleep", 1)
+        at_rest()
+
+        # A message that waits for the end of the turn stands above the composer.
+        def waiting():
+            """The color behind it, also behind the messages of the user."""
+            return count((52, 54, 58), (30, 645, 910, 680)) > 5000
+
+        send("queue")
+        wait("queued message", waiting)
+        capture("chat-agy-queue")
+        os.kill(foreground(), signal.SIGUSR2)
+        wait("it runs", lambda: notes("sent")[-1:] == ["typed in Terminal"])
+        wait("queue empty", lambda: not waiting())
         at_rest()
 
         # A dialog that differs from the transcript stays in the original.
@@ -467,9 +510,25 @@ def exercise(api):
             lambda: log.exists() and "second" in log.read_text(),
         )
 
-        # A draft in the original prompt blocks sending.
+        # Chat closes and says that another terminal has the conversation open.
         x("key", "F6")
         wait("Terminal", terminal_active)
+        other = (home / "agy-data/presence" / f"{OTHER}.lock").open("w")
+        fcntl.flock(other, fcntl.LOCK_EX)
+        x("type", "/elsewhere")
+        x("key", "Return")
+        wait("another conversation", lambda: notes("sent")[-1:] == ["/elsewhere"])
+        x("sleep", 3, "key", "F6")
+        at_rest()
+        assert terminal_active()
+        capture("chat-agy-elsewhere")
+        x("type", "/new")
+        x("key", "Return")
+        wait("own conversation", lambda: notes("sent")[-1:] == ["/new"])
+        wait("Chat offered again", terminal_selected)
+        x("sleep", 2)
+
+        # A draft in the original prompt blocks sending.
         x("type", "half")
         x("key", "F6")
         wait("Chat again", chat_active)

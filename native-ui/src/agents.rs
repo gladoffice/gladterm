@@ -111,7 +111,8 @@ impl Launch {
     /// Note it for a conversation that a launcher reported.
     pub fn record(&self, conversation: &mut Conversation) {
         let agent = &conversation.agent;
-        if conversation.launcher && (self.entry == *agent || terminal::runs(&self.entry, agent)) {
+        if conversation.has_entry() && (self.entry == *agent || terminal::runs(&self.entry, agent))
+        {
             conversation.entry.clone_from(&self.entry);
             conversation.unasked = self.unasked;
         }

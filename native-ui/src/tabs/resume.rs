@@ -12,7 +12,7 @@ use crate::{
     platform::{
         conversation::{self, Running},
         process,
-        transcript::Claude,
+        transcript::{Agy, Claude},
     },
     theme::{Preferences, Theme, ui_text},
 };
@@ -59,7 +59,7 @@ impl Sleeping {
             program_name(&conversation)
         } else if let Some(name) = Kind::Tui.name(&conversation.entry) {
             name
-        } else if let Some(harness) = Harness::lookup(&conversation.agent) {
+        } else if let Some(harness) = Harness::find(&conversation.agent) {
             harness.title().to_owned()
         } else {
             let name = conversation.acp().unwrap_or(&conversation.agent);
@@ -191,6 +191,8 @@ impl Check {
                         .map(|(id, directory)| (id, directory.into()))
                 } else if agent == "codex" {
                     conversation::codex_thread(pid)?.zip(process::working_directory(pid).ok())
+                } else if agent == "agy" {
+                    Agy::conversation(pid).ok()?
                 } else {
                     None
                 };
@@ -586,7 +588,7 @@ impl Drop for Claim {
 }
 
 fn already_running() -> String {
-    tr("This conversation is already running. Look for it in another tab, in Sessions or in another terminal.").to_owned()
+    tr(crate::feed::ALREADY_RUNNING).to_owned()
 }
 
 /// The program and its arguments, and whether they need no question. Nothing
@@ -605,7 +607,7 @@ fn command(
         launcher::terminal::resumed(conversation, |id| resolve(Kind::Tui, id))
     {
         (agent.name, agent.program, agent.args)
-    } else if let Some(harness) = Harness::lookup(&conversation.agent) {
+    } else if let Some(harness) = Harness::find(&conversation.agent) {
         (
             harness.title().to_owned(),
             harness.program().to_owned(),
@@ -1445,15 +1447,16 @@ mod tests {
         let bin = tempfile::tempdir().unwrap();
         let helpers = ["gladterm-claude", "gladterm-codex", "gladterm-acp"];
         install(bin.path(), &helpers);
-        install(bin.path(), &["claude", "codex", "opencode"]);
+        install(bin.path(), &["claude", "codex", "opencode", "agy"]);
         let path = |name: &str| installed(bin.path(), name);
         let id = "0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01";
         let argv = |agent: &str, entry: &str, args: &str| {
             let saved = Conversation {
                 agent: agent.into(),
                 entry: entry.into(),
-                // OpenCode has only an option that skips questions.
-                unasked: agent == "opencode",
+                // These have only an option that skips questions.
+                unasked: matches!(agent, "opencode" | "agy"),
+                launcher: agent != "agy",
                 ..conversation(id)
             };
             let own = Agent {
@@ -1492,10 +1495,17 @@ mod tests {
                 "--auto",
                 "--auto --prompt x",
             ),
+            (
+                "agy",
+                vec![path("agy")],
+                "--dangerously-skip-permissions",
+                "--dangerously-skip-permissions --conversation x",
+            ),
         ] {
             let resume = match agent {
                 "claude" => "--resume",
                 "codex" => "resume",
+                "agy" => "--conversation",
                 _ => "--session",
             };
             let mut plain = helper;

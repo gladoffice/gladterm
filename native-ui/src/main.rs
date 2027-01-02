@@ -177,6 +177,8 @@ struct Client {
     feed: Option<feed::Source>,
     chat: Option<Box<chat::Chat>>,
     acp_offer: Option<(String, Option<String>)>,
+    /// Another terminal has the conversation of this Antigravity open.
+    elsewhere: bool,
     /// The entry of the New menu that started the program in this terminal.
     launched: Option<crate::agents::Launch>,
     /// The agent that the service sees in this terminal right now.
@@ -906,7 +908,7 @@ impl Client {
                 let later = agent.is_some_and(|name| chat::Harness::in_terminal(name).is_some());
                 self.status(
                     if later {
-                        feed::NO_CONVERSATION
+                        feed::no_conversation(self.elsewhere)
                     } else {
                         ACP_HINT
                     },

@@ -119,7 +119,10 @@ pub(super) fn list_in(
 /// The messages in this transcript of Antigravity. There is no file before the
 /// first message, such as after `/new`.
 pub fn antigravity(log: &Path) -> Option<Transcript> {
-    if !log.exists() {
+    if log
+        .symlink_metadata()
+        .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
+    {
         return Some(Transcript::Held(Arc::default()));
     }
     let root = log.ancestors().nth(4)?;

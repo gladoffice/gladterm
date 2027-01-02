@@ -38,6 +38,10 @@ pub(crate) const CONVERSATION_CHANGED: &str =
 pub(crate) const ANOTHER_CLAUDE: &str =
     "Another Claude Code reports here. Use Terminal or start Claude Code in a new tab.";
 
+/// Counts only for a moment, so it does not stay longer.
+const PRESS_AGAIN: &str = "Press Esc again to stop.";
+const TWICE: Duration = Duration::from_secs(1);
+
 const CLEAR_DRAFT: &str = "Clear the original draft in Terminal before sending from Chat.";
 
 pub(crate) const OPEN_COMPOSER: &str = "Ctrl+Shift+E: open the composer.";
@@ -315,6 +319,40 @@ fn agy_blocker(f: &Frame) -> Option<Blocker> {
     });
     let ready = idle && f.cursor == Some((2, row));
     (!ready).then_some(Blocker::Paused(CHECK_PROMPT))
+}
+
+/// The messages that wait for the end of the turn in Antigravity, as far as it
+/// shows them. They stand right above the prompt, and the line below it names
+/// the key to edit them. None of them counts if the screen looks different.
+pub(crate) fn agy_queue(f: &Frame) -> Vec<String> {
+    let queue = || {
+        if f.exit.is_some() || f.offset != 0 {
+            return None;
+        }
+        let (row, end) = agy_input(f)?;
+        let mut below = f.lines[end + 1..].iter().map(|line| run_text(line));
+        below.find(|text| {
+            text.trim_start()
+                .starts_with("Press up to edit queued messages")
+        })?;
+        // The upper rule of the prompt stands between them.
+        let above = f.lines[..row - 1].iter().rev().map(|line| run_text(line));
+        let mut items = above
+            .map_while(|text| {
+                text.strip_prefix("▸ ")
+                    .map(|text| text.trim_end().to_owned())
+            })
+            .map(|text| {
+                let (text, key) = text
+                    .strip_suffix(" to send immediately)")?
+                    .rsplit_once(" (")?;
+                (!key.contains(' ')).then(|| text.to_owned())
+            })
+            .collect::<Option<Vec<_>>>()?;
+        items.reverse();
+        Some(items)
+    };
+    queue().unwrap_or_default()
 }
 
 /// Whether only the welcome of Antigravity stands above its prompt. Messages,
@@ -1793,7 +1831,11 @@ impl Client {
     pub(crate) fn escape_twice(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let chat = self.chat.as_mut().unwrap();
         let first = chat.escaped.take();
-        if first.is_some_and(|at| at.elapsed() < Duration::from_secs(1)) {
+        if first.is_some_and(|at| at.elapsed() < TWICE) {
+            if self.notice == PRESS_AGAIN {
+                self.notice.clear();
+                cx.notify();
+            }
             match self.service_turn() {
                 Some(view) => self.acp_command(acp::Command::Stop { view }, window, cx),
                 None => self.press_key(true, window, cx),
@@ -1801,8 +1843,25 @@ impl Client {
             return true;
         }
         chat.escaped = Some(Instant::now());
-        self.status("Press Esc again to stop.", cx);
+        self.press_again(cx);
         false
+    }
+
+    fn press_again(&mut self, cx: &mut Context<Self>) {
+        self.status(PRESS_AGAIN, cx);
+        cx.spawn(async |this, cx| {
+            async_io::Timer::after(TWICE).await;
+            let _ = this.update(cx, |this, cx| {
+                // A later Escape shows it again and has its own time.
+                let chat = this.chat.as_ref();
+                let newer = chat.and_then(|chat| chat.escaped);
+                if this.notice == PRESS_AGAIN && newer.is_none_or(|at| at.elapsed() >= TWICE) {
+                    this.notice.clear();
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     /// Press Shift+Tab, or Escape to stop the turn, in the original program. As
@@ -1850,7 +1909,7 @@ impl Client {
             return;
         }
         if stop && self.chat.as_ref().unwrap().state.turn() != seen.turn() {
-            return self.status("Press Esc again to stop.", cx);
+            return self.press_again(cx);
         }
         // Escape rejects a request that opens right now. Shift+Tab could approve
         // it, so nothing may have been logged since.
@@ -3504,6 +3563,30 @@ pub(crate) mod tests {
             mutate(&mut changed);
             assert_eq!(blocker(&changed), wait);
         }
+    }
+
+    #[test]
+    fn waiting_messages_of_antigravity_are_read_only_from_their_known_layout() {
+        // As in the recorded screen of version 1.6.4.
+        let edit = "  Press up to edit queued messages      Model · low";
+        let listed = |rows: &str, below: &str| {
+            let text = format!("[RULE]\n> Earlier\n{rows}\n[RULE]\n>\n[RULE]\n{below}");
+            agy_queue(&form::tests::frame(60, &text))
+        };
+        let one = "⣾ Thinking about it...\n▸ Say two. (alt+m to send immediately)";
+        let two = format!("{one}\n▸ 再说(三) (alt+m to send immediately)");
+        assert_eq!(listed(one, edit), ["Say two."]);
+        assert_eq!(listed(&two, edit), ["Say two.", "再说(三)"]);
+        // Without the line below, as in a reply, or with a row nobody knows.
+        assert!(listed(one, "? for shortcuts").is_empty());
+        assert!(listed(&format!("{one}\n"), edit).is_empty());
+        assert!(listed(&format!("{one}\n  goes on"), edit).is_empty());
+        assert!(listed("▸ Thought for 2s, 432 tokens", edit).is_empty());
+        let other = one.replace("▸", "▸ Thought for 2s\n▸");
+        assert!(listed(&other, edit).is_empty());
+        let mut back = form::tests::frame(60, "");
+        back.offset = 1;
+        assert!(agy_queue(&back).is_empty());
     }
 
     #[test]

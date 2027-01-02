@@ -38,7 +38,7 @@ impl Note {
 /// Everything needed to continue one conversation with its own program.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Conversation {
-    /// `claude`, `codex`, `opencode`, `acp:NAME` or `program`.
+    /// `claude`, `codex`, `opencode`, `agy`, `acp:NAME` or `program`.
     pub agent: String,
     /// The entry in Settings that started it, or `acp:NAME`. Empty for a typed
     /// command.
@@ -72,6 +72,8 @@ impl Conversation {
             && match self.agent.as_str() {
                 "claude" | "codex" => uuid(&self.id) && self.argv.is_empty(),
                 "opencode" => plain(&self.id) && self.argv.is_empty(),
+                // Its own lock names the conversation, without a launcher.
+                "agy" => uuid(&self.id) && self.argv.is_empty() && !self.launcher,
                 "program" => self.id.is_empty() && !self.launcher && plain_program(&self.argv),
                 _ => {
                     self.argv.is_empty()
@@ -80,6 +82,12 @@ impl Conversation {
                         && plain(&self.id)
                 }
             }
+    }
+
+    /// Whether an entry of the + menu can have started it. Antigravity needs no
+    /// launcher of ours.
+    pub fn has_entry(&self) -> bool {
+        self.launcher || self.agent == "agy"
     }
 
     /// Whether no other agent can have a conversation with this ID. ACP agents
@@ -109,6 +117,7 @@ impl Conversation {
         let command = match self.agent.as_str() {
             "codex" => "resume",
             "opencode" => "--session",
+            "agy" => "--conversation",
             _ => "--resume",
         };
         [command, &self.id]
@@ -252,6 +261,13 @@ mod tests {
             }
         }
         assert!(conversation("acp:agy", "ses_1").valid());
+        let mut agy = conversation("agy", ID);
+        assert_eq!(agy.arguments(), ["--conversation", ID]);
+        assert!(!agy.valid());
+        agy.launcher = false;
+        assert!(agy.valid());
+        agy.id = "--continue".into();
+        assert!(!agy.valid());
         assert!(!conversation("claude", "ses_1").valid());
         assert!(!conversation("acp:--x", ID).valid());
         assert!(!conversation("vim", ID).valid());

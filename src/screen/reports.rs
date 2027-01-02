@@ -25,6 +25,8 @@ pub(super) fn clean(s: &str) -> bool {
 
 /// A text of a report. It only labels the state, which counts without it too.
 fn decode(value: &str, limit: usize) -> String {
+    // Four characters are three bytes, so the start of a long text is valid.
+    let value = value.get(..limit.div_ceil(3) * 4).unwrap_or(value);
     let bytes = BASE64_STANDARD
         .decode(value)
         .or_else(|_| BASE64_STANDARD_NO_PAD.decode(value))
@@ -32,6 +34,27 @@ fn decode(value: &str, limit: usize) -> String {
     let mut text = super::notices::line(&bytes);
     text.truncate(text.floor_char_boundary(limit));
     text
+}
+
+/// Whether these bytes together start a report.
+pub(super) fn starts(sequence: &[u8], more: &[u8]) -> bool {
+    let start = b"\x1b]7501;";
+    sequence.iter().chain(more).take(start.len()).eq(start)
+}
+
+/// Take more of a report that is getting long, but only the start of each text.
+/// `decode` needs no more, and what follows a text counts. False if it still
+/// does not fit.
+pub(super) fn append(report: &mut Vec<u8>, more: &[u8], limit: usize) -> bool {
+    more.chunks(4096).all(|part| {
+        report.extend_from_slice(part);
+        if report.len() > limit {
+            let fields = report.split(|b| *b == b':');
+            let fields: Vec<_> = fields.map(|f| &f[..f.len().min(4096)]).collect();
+            *report = fields.join(&b':');
+        }
+        report.len() <= limit
+    })
 }
 
 fn segment(s: &str) -> bool {
@@ -107,9 +130,6 @@ impl Reports {
         }
     }
     pub fn update(&mut self, s: &str, t: &mut Terminal) -> Option<()> {
-        if s.len() + 9 > 4096 {
-            return None;
-        }
         let mut fields = std::collections::HashMap::new();
         for pair in s.split(':') {
             let Some((key, value)) = pair.split_once('=') else {

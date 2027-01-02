@@ -103,10 +103,25 @@ impl Ask {
     }
 }
 
+/// Why there is no Chat of Antigravity.
+pub(crate) fn no_conversation(elsewhere: bool) -> &'static str {
+    if elsewhere {
+        ALREADY_RUNNING
+    } else {
+        NO_CONVERSATION
+    }
+}
+
+pub(crate) fn is_no_conversation(notice: &str) -> bool {
+    [false, true].map(no_conversation).contains(&notice)
+}
+
 /// Antigravity holds no conversation before the first message, and none that
 /// another terminal has open.
 pub(crate) const NO_CONVERSATION: &str =
     "No conversation to show here yet. Send a message in Terminal first.";
+
+pub(crate) const ALREADY_RUNNING: &str = "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.";
 
 const NO_SESSION: &str = "No usable Claude Code session file. Check Terminal.";
 
@@ -227,6 +242,7 @@ impl Client {
                 let mut retry: Option<Instant> = None;
                 let mut reading = None;
                 let mut queue = Queue::default();
+                let mut listed = Vec::new();
                 loop {
                     if let Some(since) = retry {
                         this.update(cx, |page, cx| {
@@ -242,7 +258,15 @@ impl Client {
                         pages.or_after(300).await;
                     }
                     let phase = if harness == Harness::Agy {
-                        this.read_with(cx, |page, _| crate::chat::agy_phase(&page.frame))?
+                        // Its screen alone tells what waits for the turn to end.
+                        this.update(cx, |page, cx| {
+                            let now = crate::chat::agy_queue(&page.frame);
+                            if now != listed {
+                                listed.clone_from(&now);
+                                page.receive_queue(now, cx);
+                            }
+                            crate::chat::agy_phase(&page.frame)
+                        })?
                     } else {
                         Phase::Unknown
                     };
@@ -258,7 +282,8 @@ impl Client {
                                 Session::locate_again(harness, group, phase, home.as_deref());
                             let waiting = match &found {
                                 Ok(Some(Session::Claude(claude))) => queue.update(Ok(Some(claude))),
-                                Ok(_) => queue.update(Ok(None)),
+                                Ok(Some(Session::Agy(_))) => None,
+                                Ok(None) => queue.update(Ok(None)),
                                 Err(_) => None,
                             };
                             (found, queue, waiting)
@@ -300,7 +325,10 @@ impl Client {
                         {
                             // It can hold no lock for a moment between two of them.
                             missing += 1;
-                            anyhow::ensure!(last.is_some() && missing < 4, NO_CONVERSATION);
+                            if last.is_none() || missing >= 4 {
+                                let look = async move { Agy::elsewhere(group) };
+                                anyhow::bail!(no_conversation(cx.background_spawn(look).await));
+                            }
                         }
                         pages.or_after(300).await;
                         continue;

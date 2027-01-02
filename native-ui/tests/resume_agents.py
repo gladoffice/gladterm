@@ -107,6 +107,27 @@ print("Fake Pi is ready")
 sys.stdin.read()
 """
 
+# Lock the conversation like the real program, after its first message.
+AGY = f"""#!/usr/bin/python3
+import fcntl, json, os, sys
+from pathlib import Path
+args = sys.argv[1:]
+with open({str(CALLS)!r}, "a") as calls:
+    print(json.dumps(["agy", os.getcwd(), args]), file=calls)
+if {LOST!r} in args:
+    sys.exit("conversation not found")
+data = Path.home() / ".gemini/antigravity-cli"
+sid = args[args.index("--conversation") + 1] if "--conversation" in args else {SECOND!r}
+log = data / "brain" / sid / ".system_generated/logs/transcript_full.jsonl"
+log.parent.mkdir(parents=True, exist_ok=True)
+(data / "presence").mkdir(exist_ok=True)
+lock = open(data / "presence" / (sid + ".lock"), "w")
+fcntl.flock(lock, fcntl.LOCK_EX)
+log.write_text(json.dumps(dict(source="USER_EXPLICIT", type="USER_INPUT", content="Hi")) + "\\n")
+print("\\x1b]7501;state=idle\\x1b\\\\Fake Antigravity is ready")
+sys.stdin.read()
+"""
+
 
 @contextmanager
 def service():
@@ -446,6 +467,53 @@ def reported(project):
         wait("saved again", lambda: agents() == [expected])
 
 
+def antigravity(project):
+    """Its lock names the conversation, without a launcher or a report."""
+    SAVED.unlink()
+    CALLS.write_text("")
+    expected = conversation("agy", SECOND, project, launcher=False)
+    with service() as (daemon, api):
+        api.call("spawn", argv=[str(BIN / "agy")], cwd=str(project), cols=100, rows=40)
+        with window(cli=[CLI[0], "attach", "1"]) as wid:
+            title(wid, "Session 1")
+            wait("saved lock", lambda: agents() == [expected], timeout=40)
+            os.kill(int(x("getwindowpid", wid)), signal.SIGKILL)
+        daemon.kill()
+    layout = SAVED.read_text()
+    resumed = ["agy", str(project), ["--conversation", SECOND]]
+
+    # Another terminal shows it already. The second one must not start.
+    CALLS.write_text("")
+    with sp.Popen([BIN / "agy"], cwd=project, stdin=sp.PIPE) as other:
+        wait("other terminal", calls)
+        with service() as (_, api), window(cli=[CLI[0]]) as wid:
+            title(wid, "Resume Antigravity · project")
+            sleep(1)
+            capture("resume-agy-elsewhere")
+            assert len(calls()) == 1 and not api.call("list")["sessions"]
+            other.terminate()
+            other.wait()
+            x("key", "Return")
+            wait("resumed after it ended", lambda: calls()[1:] == [resumed])
+            SAVED.unlink()
+            close_window(wid)
+            wait("saved again", lambda: agents() == [expected])
+
+    # The pane stays if the program does not know the conversation.
+    SAVED.write_text(layout.replace(SECOND, LOST))
+    CALLS.write_text("")
+    with service() as (_, api), window(cli=[CLI[0]]) as wid:
+        wait(
+            "tried",
+            lambda: calls() == [["agy", str(project), ["--conversation", LOST]]],
+        )
+        wait("failed session removed", lambda: not api.call("list")["sessions"])
+        title(wid, "Resume Antigravity · project")
+        capture("resume-agy-failed")
+        stays(calls())
+        close_window(wid)
+
+
 def other_reports(project):
     """A report of more than the session started with waits for a click."""
     own, copy = BIN / "pi", project / "pi"
@@ -512,7 +580,7 @@ def other_reports(project):
 
 def main():
     BIN.mkdir(parents=True)
-    for name, source in ("claude", CLAUDE), ("codex", CODEX), ("pi", PI):
+    for name, source in ("claude", CLAUDE), ("codex", CODEX), ("pi", PI), ("agy", AGY):
         (BIN / name).write_text(source)
         (BIN / name).chmod(0o755)
     SETTINGS.parent.mkdir(parents=True)
@@ -524,6 +592,7 @@ def main():
     restart(project, missing)
     disabled()
     SETTINGS.write_text('{"close_tab":"keep","close_window":"keep"}')
+    antigravity(project)
     bus = accessibility_bus()
     Atspi.init()
     try:

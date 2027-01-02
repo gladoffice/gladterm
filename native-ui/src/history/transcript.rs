@@ -85,29 +85,30 @@ impl Held {
     }
 }
 
-fn saved_as(homes: Homes, agent: Agent, id: &str) -> Option<Source> {
-    let never = AtomicBool::new(false);
-    sources(&homes.only(agent), &never, &mut Report::default())
-        .into_iter()
-        .find(|source| match agent {
-            Agent::Codex => {
-                source.name().ends_with(id)
-                    && source
-                        .open()
-                        .and_then(|mut log| codex_header(&mut log))
-                        .is_ok_and(|header| header["id"] == id)
-            }
-            _ => source.name() == id,
-        })
+/// The file in which a running Codex saves this conversation. Its ID begins with
+/// the time when it was made, and the file is in the folder of that day.
+pub fn codex_log(id: &str) -> Option<PathBuf> {
+    codex_log_in(&Homes::new().codex?.join("sessions"), id)
 }
 
-/// The file in which Codex saves this conversation.
-pub fn codex_log(id: &str) -> Option<PathBuf> {
-    let source = saved_as(Homes::new(), Agent::Codex, id)?;
-    // Codex unpacks an old one beside it before it writes more.
-    Some(match source.path() {
-        path if source.packed() => path.with_extension(""),
-        path => path,
+pub(super) fn codex_log_in(sessions: &Path, id: &str) -> Option<PathBuf> {
+    let digits = id.replace('-', "");
+    if digits.as_bytes().get(12) != Some(&b'7') {
+        return None;
+    }
+    let millis = i64::from_str_radix(digits.get(..12)?, 16).ok()?;
+    let made = Timestamp::from_millisecond(millis).ok()?;
+    let name = format!("-{id}.jsonl");
+    // Codex can use another time zone than this window.
+    [0, -24, 24].into_iter().find_map(|hours| {
+        let day = made
+            .checked_add(jiff::SignedDuration::from_hours(hours))
+            .ok()?;
+        let entries = fs::read_dir(sessions.join(day.strftime("%Y/%m/%d").to_string())).ok()?;
+        entries.flatten().map(|entry| entry.path()).find(|path| {
+            let file = path.file_name().and_then(|file| file.to_str());
+            file.is_some_and(|file| file.starts_with("rollout-") && file.ends_with(&name))
+        })
     })
 }
 
@@ -122,7 +123,21 @@ impl Transcript {
         }
         let id = held.session.as_str();
         let agent = held.native.filter(|_| !id.is_empty());
-        let saved = agent.and_then(|agent| saved_as(homes, agent, id));
+        let saved = agent.and_then(|agent| {
+            let never = AtomicBool::new(false);
+            sources(&homes.only(agent), &never, &mut Report::default())
+                .into_iter()
+                .find(|source| match agent {
+                    Agent::Codex => {
+                        source.name().ends_with(id)
+                            && source
+                                .open()
+                                .and_then(|mut log| codex_header(&mut log))
+                                .is_ok_and(|header| header["id"] == id)
+                    }
+                    _ => source.name() == id,
+                })
+        });
         saved.map_or_else(|| Self::Held(held.into()), Self::Saved)
     }
 

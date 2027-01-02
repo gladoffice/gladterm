@@ -2461,3 +2461,26 @@ fn a_folder_that_does_not_answer_holds_few_threads_and_no_search() {
         thread::sleep(Duration::from_millis(20));
     }
 }
+
+#[test]
+fn a_running_codex_is_found_by_the_time_in_its_id() {
+    let home = tempfile::tempdir().unwrap();
+    let find = |id: &str| super::transcript::codex_log_in(home.path(), id);
+    // Made on 2027-01-02 at 14:08 UTC.
+    let id = "01a2d6ba-fe39-7573-8f4d-59ce224b448b";
+    let write = |day: &str, name: &str| {
+        let day = home.path().join(day);
+        std::fs::create_dir_all(&day).unwrap();
+        std::fs::write(day.join(name), "").unwrap();
+        day.join(name)
+    };
+    // Codex unpacks an old one before it goes on.
+    write("2027/01/02", &format!("rollout-a-{id}.jsonl.zst"));
+    write("2027/01/05", &format!("rollout-a-{id}.jsonl"));
+    assert_eq!(find(id), None);
+    let log = write("2027/01/03", &format!("rollout-a-{id}.jsonl"));
+    assert_eq!(find(id), Some(log));
+    for other in ["", "é", "01a2d6ba-fe39-4573-8f4d-59ce224b448b"] {
+        assert_eq!(find(other), None);
+    }
+}

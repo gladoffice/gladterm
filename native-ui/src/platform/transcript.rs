@@ -21,11 +21,11 @@ use gladterm_plugin::harness::Event;
 use picture::Picture;
 use serde::Deserialize;
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     env,
     io::{BufRead, BufReader, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -318,13 +318,15 @@ enum Writer {
         /// The folder with the note of the launcher.
         events: PathBuf,
         thread: String,
-        searches: u8,
+        searched: Option<Instant>,
     },
 }
 
-/// Searching lists every saved conversation. Codex can keep them in a folder that
-/// this window does not know.
-const SEARCHES: u8 = 5;
+/// The transcripts of Codex by thread. Each switch of tabs starts another reader.
+static FOUND: Mutex<BTreeMap<String, PathBuf>> = Mutex::new(BTreeMap::new());
+/// Codex can keep them in a folder that this window does not know. Do not look
+/// there again for each part of a reply.
+const SEARCH: Duration = Duration::from_millis(250);
 
 impl Calls {
     pub fn claude(group: u32) -> Self {
@@ -335,7 +337,7 @@ impl Calls {
         Self::new(Writer::Codex {
             events: events.to_owned(),
             thread: String::new(),
-            searches: 0,
+            searched: None,
         })
     }
 
@@ -353,20 +355,22 @@ impl Calls {
             Writer::Codex {
                 events,
                 thread,
-                searches,
+                searched,
             } => {
                 let note = gladterm_control::Note::read(events);
-                let id = note.and_then(|note| note.id).context("No Codex thread")?;
-                if *thread != id {
-                    (*thread, *searches) = (id, 0);
-                    self.log = PathBuf::new();
-                }
-                if self.log.as_os_str().is_empty() {
-                    ensure!(*searches < SEARCHES);
-                    *searches += 1;
-                    history::codex_log(thread).context("No Codex transcript")?
+                *thread = note.and_then(|note| note.id).context("No Codex thread")?;
+                let found = FOUND.lock().unwrap().get(thread).cloned();
+                if let Some(log) = found {
+                    log
                 } else {
-                    self.log.clone()
+                    // The first document of Chat does not wait for a search.
+                    let first = searched.is_none();
+                    let last = searched.get_or_insert_with(Instant::now);
+                    ensure!(!first && last.elapsed() >= SEARCH);
+                    *last = Instant::now();
+                    let log = history::codex_log(thread).context("No Codex transcript")?;
+                    FOUND.lock().unwrap().insert(thread.clone(), log.clone());
+                    log
                 }
             }
         };

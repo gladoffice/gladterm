@@ -148,6 +148,44 @@ def flowing():
         opened.unlink()
 
 
+# Links in a list, in one table row, with hidden
+# characters before one, side by side, and one that opens nothing.
+FIRST, SECOND = "https://example.test/first", "https://example.test/second"
+PRIVATE = "https://alice@example.test/"
+SIDES = f"""- {FIRST}
+
+| One | Two |
+|---|---|
+| {FIRST} | {SECOND} |
+
+א \u202e{SECOND}
+
+[Report]({FIRST})/tmp/report.pdf
+
+{PRIVATE}"""
+
+
+def side_by_side():
+    """Each link has its own press, place and name."""
+    opened = Path.home() / "browser"
+    cli = [CLI[0], "run", "python3", "--acp", "--", "-c", agent(SIDES)]
+    with window(cli=cli):
+        wait("Chat open", ready)
+        send("show links")
+        until("all links", lambda: len(shown("link")) == 6)
+        named = [node.get_name() for node in shown("link")]
+        file = "/tmp/report.pdf"
+        assert named == [FIRST, FIRST, SECOND, SECOND, FIRST, file], named
+        if os.getenv("GLADTERM_CAPTURE"):
+            screen().save(ROOT / "native-ui/target/chat-links-sides.png")
+        places = [node.get_extents(Atspi.CoordType.WINDOW) for node in shown("link")]
+        for place, address in zip(places[1:4], named[1:4], strict=True):
+            click(place.x + place.width // 2, place.y + place.height // 2)
+            wait("the browser got the address", opened.is_file)
+            assert opened.read_text().strip() == address
+            opened.unlink()
+
+
 def exercise():
     home = Path.home()
     project = home / "example"
@@ -275,13 +313,13 @@ while True:
 )
 
 
-def nodes(wanted):
-    """The role and name of everything with this state, as a screen reader hears it."""
+def find(wanted, take):
+    """Something of every node with this state."""
     while GLib.MainContext.default().iteration(False):
         pass
     try:
         return [
-            (node.get_role_name(), node.get_name())
+            take(node)
             for node in descendants(Atspi.get_desktop(0))
             if node.get_state_set().contains(wanted)
         ]
@@ -289,6 +327,20 @@ def nodes(wanted):
         if error.domain != "atspi_error":
             raise
         return []
+
+
+def nodes(wanted):
+    """The role and name of everything with this state, as a screen reader hears it."""
+    return find(wanted, lambda node: (node.get_role_name(), node.get_name()))
+
+
+def shown(role, name=None):
+    """The nodes on the screen with this role."""
+    found = find(
+        Atspi.StateType.SHOWING,
+        lambda node: (node, node.get_role_name(), node.get_name()),
+    )
+    return [n for n, kind, text in found if kind == role and name in (None, text)]
 
 
 def names():
@@ -524,6 +576,7 @@ if __name__ == "__main__":
         bus = accessibility_bus()
         Atspi.init()
         try:
+            side_by_side()
             by_keyboard()
             file_address()
         finally:

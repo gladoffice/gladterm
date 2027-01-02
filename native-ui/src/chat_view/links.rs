@@ -4,10 +4,14 @@
 use super::{ChatView, Client, Layout, buttons::Control, buttons::Cursor};
 use gpui::{
     AnyElement, App, AvailableSpace, Bounds, ClickEvent, Context, Div, Edges, Element, ElementId,
-    Entity, GlobalElementId, InspectorElementId, LayoutId, MouseButton, Pixels, Role, Stateful,
-    StyledText, TextLayout, Window, div, point, prelude::*, px,
+    Entity, GlobalElementId, InspectorElementId, LayoutId, MouseButton, Pixels, Role, SharedString,
+    Stateful, StyledText, TextLayout, Window, div, point, prelude::*, px,
 };
-use std::{ops::Range, rc::Rc};
+use std::{
+    hash::{DefaultHasher, Hash, Hasher},
+    ops::Range,
+    rc::Rc,
+};
 
 /// A text with its links.
 pub(super) struct Linked {
@@ -18,7 +22,8 @@ pub(super) struct Linked {
 struct Link {
     /// Its place in this text.
     range: Range<usize>,
-    address: String,
+    address: SharedString,
+    id: ElementId,
     row: usize,
     control: Control,
     /// Whether the keyboard is on it.
@@ -27,8 +32,16 @@ struct Link {
     client: Entity<Client>,
 }
 
+/// A link is the same one only with the same address at the same place in the
+/// whole text of its row. Its tooltip and a press on it end with it.
+fn id(row: usize, start: usize, address: &str) -> ElementId {
+    let mut hash = DefaultHasher::new();
+    (row, start, address).hash(&mut hash);
+    ("link", hash.finish()).into()
+}
+
 /// The parts of the rows that a range of a drawn text covers.
-pub(super) fn areas(text: &TextLayout, range: &Range<usize>) -> Vec<Bounds<Pixels>> {
+fn areas(text: &TextLayout, range: &Range<usize>) -> Vec<Bounds<Pixels>> {
     let (origin, height) = (text.bounds().origin, text.line_height());
     let (mut top, mut first) = (px(0.), 0);
     let mut found = vec![];
@@ -76,7 +89,8 @@ impl ChatView {
             let control = Control::of_link(&shown[range.clone()], range.start);
             Link {
                 range: range.start - start..range.end - start,
-                address: shown[range.clone()].to_owned(),
+                address: shown[range.clone()].to_owned().into(),
+                id: id(row, range.start, &shown[range.clone()]),
                 row,
                 control,
                 current: self.cursor
@@ -99,7 +113,7 @@ impl Link {
     /// The area above one row of the link. Only the first one has a name.
     fn area(&self, part: usize, bounds: Bounds<Pixels>, cx: &App) -> Stateful<Div> {
         let (row, control) = (self.row, self.control);
-        let id = ElementId::from(("open-link", self.range.start));
+        let id = self.id.clone();
         let area = match part {
             0 => div().id(id),
             _ => div().id((id, part.to_string())),
@@ -218,5 +232,23 @@ impl Element for Linked {
         }
         self.text
             .paint(id, inspector, bounds, state, &mut (), w, cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_link_is_its_place_and_its_address() {
+        let address = "https://example.com";
+        assert_eq!(id(3, 4, address), id(3, 4, address));
+        for other in [
+            id(3, 24, address),
+            id(4, 4, address),
+            id(3, 4, "https://example.com.other.test"),
+        ] {
+            assert_ne!(other, id(3, 4, address));
+        }
     }
 }

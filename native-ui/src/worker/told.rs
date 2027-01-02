@@ -37,6 +37,15 @@ pub(crate) struct Row {
     pub back: Option<u64>,
 }
 
+impl Row {
+    /// The pictures of a message that a hook reports.
+    fn pictures(&mut self) -> Vec<Picture> {
+        let message = |(event, _): &&mut (Event, _)| matches!(event, Event::Submitted { .. });
+        let shown = self.shown.iter_mut().find(message);
+        shown.map_or_else(Vec::new, |(_, detail)| std::mem::take(&mut detail.pictures))
+    }
+}
+
 /// The messages of a conversation. Each row names the one before it, so one that
 /// follows an earlier row shows that the user went back. Nothing tells this before
 /// the next message, or if the user went back to the very start.
@@ -100,6 +109,8 @@ struct Written {
     /// Where Claude took it from the queue.
     read: Option<u64>,
     typed: Typed,
+    /// Until the message is known.
+    pictures: Vec<Picture>,
     prompt: Option<usize>,
 }
 
@@ -250,7 +261,7 @@ impl Script {
         passed && !(self.written.iter()).any(|row| row.prompt.is_none() && row.place.start >= at)
     }
 
-    fn add(&mut self, typed: Typed, place: Range<u64>) {
+    fn add(&mut self, typed: Typed, pictures: Vec<Picture>, place: Range<u64>) {
         let waits =
             |row: &&mut Written| row.typed.check == typed.check && row.typed.step == Step::Queued;
         let queued = self.written.iter_mut().find(waits);
@@ -258,14 +269,29 @@ impl Script {
             (Step::Read | Step::Withdrawn, Some(row)) => {
                 row.typed.step = typed.step;
                 row.read = (typed.step == Step::Read).then_some(place.end);
+                row.pictures = pictures;
             }
             (Step::Withdrawn, None) => {}
             _ => self.written.push(Written {
                 place,
                 read: None,
                 typed,
+                pictures,
                 prompt: None,
             }),
+        }
+    }
+
+    /// A command without a hook is no message, also if it waited in the queue.
+    fn ran(&mut self, text: &str) {
+        let shell = text.strip_prefix("! ");
+        let waited = self.written.iter().position(|row| {
+            row.prompt.is_none()
+                && row.typed.step == Step::Queued
+                && [Some(text), shell].contains(&Some(&row.typed.text))
+        });
+        if let Some(i) = waited {
+            self.written.remove(i);
         }
     }
 
@@ -321,33 +347,19 @@ impl EventLog {
         for mut row in rows {
             let past = self.script.past >= Some(row.place.end);
             if let Some(typed) = row.typed.take().filter(|_| !past) {
-                self.script.add(typed, row.place.clone());
+                if row.unreported {
+                    self.script.ran(&typed.text);
+                } else {
+                    let pictures = row.pictures();
+                    self.script.add(typed, pictures, row.place.clone());
+                }
             }
             self.settle();
             if let Some(from) = row.back {
                 self.go_back(from, row.place.end);
             }
-            if !past {
-                self.add_pictures(&row);
-            }
             self.show(row, past);
             self.trim();
-        }
-    }
-
-    /// The pictures of a message whose hook ran.
-    fn add_pictures(&mut self, row: &Row) {
-        let end = row.place.end;
-        let own = |row: &&Written| row.place.end == end || row.read == Some(end);
-        let written = self.script.written.iter().find(own);
-        let Some(prompt) = written.and_then(|row| row.prompt) else {
-            return;
-        };
-        for (event, detail) in &row.shown {
-            if matches!(event, Event::Submitted { .. }) && !detail.pictures.is_empty() {
-                let pictures = detail.pictures.as_slice().into();
-                self.pictures.insert(format!("user-{prompt}"), pictures);
-            }
         }
     }
 
@@ -380,13 +392,24 @@ impl EventLog {
                 *place = end.max(*place);
             }
         }
+        for row in &mut self.script.written {
+            let Some(prompt) = row.prompt.filter(|_| !row.pictures.is_empty()) else {
+                continue;
+            };
+            let pictures = std::mem::take(&mut row.pictures);
+            let shown = |e: &Entry| matches!(e, Entry::User(n, _) if *n == prompt);
+            if self.entries.iter().any(shown) {
+                self.pictures
+                    .insert(format!("user-{prompt}"), pictures.into());
+            }
+        }
     }
 
     /// Remove what came after the user sent a message that is gone now. The one
     /// that shows this ends at `end`.
     fn go_back(&mut self, from: u64, end: u64) {
         let row = |n: usize| self.script.written.iter().find(|row| row.prompt == Some(n));
-        let gone = |i: usize, entry: &Entry| {
+        let gone = |i: usize, entry: &Entry, last: bool| {
             let place = self.script.places.get(&(self.first_entry + i));
             let place = match entry {
                 Entry::User(n, _) if *n < UNCOUNTED => {
@@ -395,10 +418,18 @@ impl EventLog {
                 }
                 _ => place.copied(),
             };
-            place.is_some_and(|place| (from..end).contains(&place))
+            match place {
+                Some(place) => (from..end).contains(&place),
+                // A progress update has no place. It goes with what it follows.
+                None => last && !matches!(entry, Entry::User(..)),
+            }
         };
-        let gone: Vec<_> = (self.entries.iter().enumerate())
-            .map(|(i, entry)| gone(i, entry))
+        let all = self.entries.iter().enumerate();
+        let gone: Vec<_> = all
+            .scan(false, |last, (i, entry)| {
+                *last = gone(i, entry, *last);
+                Some(*last)
+            })
             .collect();
         // The reply to the new message can be here already.
         let new = self.entries.iter().position(|entry| {
@@ -763,6 +794,89 @@ mod tests {
         log.open("s");
         assert_eq!(shown(&mut chat(rows, &mut log)), now);
     }
+    #[test]
+    fn a_shell_command_does_not_make_a_message_taken_back_look_sent() {
+        for queued in [false, true] {
+            let mut log = Growing::new("s");
+            let mut rows = vec![submit("go", 0)];
+            let at = log.add(typed("go", "typed")) + 1;
+            rows.push(submit("gone", at));
+            if queued {
+                log.add(queue("enqueue", "pwd"));
+            }
+            let end = log.add(json!({"type":"user"}));
+            rows.push(stop(end));
+            log.add(json!({"type":"user","sessionId":"s",
+                "message":{"content":"<bash-input>pwd</bash-input>"}}));
+            let now = shown(&mut chat(rows, &mut log));
+            let unknown = format!("Not sent: {}", tr("Sent from terminal"));
+            assert_eq!(now, ["go", &unknown, "! pwd"], "{queued}");
+        }
+    }
+
+    #[test]
+    fn progress_goes_away_with_its_turn() {
+        let mut log = Growing::new("s");
+        let linked = |mut row: Value, id: &str, after: &str| {
+            row["uuid"] = id.into();
+            row["parentUuid"] = after.into();
+            row
+        };
+        let progress = |text: &str| {
+            let id = format!("{}{text}", summary::ID);
+            json!({"event":"message","session_id":"s","message_id":id,
+                "index":0,"delta":text,"final":true})
+        };
+        let mut rows = vec![submit("one", 0), progress("Reading")];
+        log.add(linked(typed("one", "typed"), "1", ""));
+        let at = log.add(linked(json!({"type":"system"}), "2", "1"));
+        rows.extend([stop(at), submit("two", at), progress("Building")]);
+        log.add(linked(typed("two", "typed"), "3", "2"));
+        let at = log.add(linked(json!({"type":"system"}), "4", "3"));
+        rows.extend([stop(at), submit("three", at), progress("Testing")]);
+        log.add(linked(typed("three", "typed"), "5", "2"));
+        let now = shown(&mut chat(rows, &mut log)).join("\n");
+        assert!(!now.contains("two") && !now.contains("Building"), "{now}");
+        assert!(now.contains("Reading") && now.contains("Testing"), "{now}");
+    }
+
+    #[test]
+    fn a_picture_without_text_reaches_its_message() {
+        let image = json!({"type":"image","source":{"data":"AA=="}});
+        let waiting = json!({"type":"attachment","uuid":"a","sessionId":"s","attachment":{
+            "type":"queued_command","commandMode":"prompt","humanTurn":true,
+            "origin":{"kind":"human"},"imagePasteIds":[9],"prompt":[image.clone()]}});
+        let mut sent = typed("", "typed");
+        sent["message"]["content"] = json!([image]);
+        sent["imagePasteIds"] = json!([9]);
+        for row in [waiting, sent] {
+            let mut log = Growing::new("s");
+            log.add(row);
+            let mut reader = chat(vec![submit("[Image #9]", 0)], &mut log);
+            assert_eq!(shown(&mut reader), ["[Image #9]"]);
+            assert_eq!(reader.shown["user-0"].len(), 1);
+        }
+    }
+
+    #[test]
+    fn a_picture_can_come_before_the_event_of_its_message() {
+        let mut log = Growing::new("s");
+        let mut rows = vec![submit("one", 0)];
+        log.add(typed("one", "typed"));
+        let mut reader = chat(rows.clone(), &mut log);
+        let mut row = typed("", "typed");
+        row["message"]["content"] = json!([{"type":"text","text":"[Image #1] look"},
+            {"type":"image","source":{"data":"AA=="}}]);
+        row["imagePasteIds"] = json!([1]);
+        let at = log.add(row);
+        tell(&mut reader, &mut log);
+        rows.push(submit("[Image #1] look", at));
+        reader.consume(rows.split_off(1)).unwrap();
+        reader.tell(Told::default());
+        assert_eq!(shown(&mut reader), ["one", "[Image #1] look"]);
+        assert_eq!(reader.shown["user-1"].len(), 1);
+    }
+
     #[test]
     fn a_typed_message_has_its_pictures() {
         let mut log = Growing::new("s");

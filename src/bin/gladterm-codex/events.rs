@@ -451,6 +451,7 @@ async fn follow(
             if info["threadSource"] == "user" && conversation(id, info)? {
                 shown.asked.clear();
                 shown.switch(id, log, requests)?;
+                // A warning needs a turn of the same conversation.
                 warnings.turn = None;
             }
             continue;
@@ -509,6 +510,7 @@ async fn follow(
                     return log.send(&json!({"event":"observer/changed"}));
                 }
                 shown.switch(id, log, requests)?;
+                warnings.turn = None;
                 join(&mut ws, id).await?;
             }
             continue;
@@ -889,7 +891,9 @@ mod tests {
             begins("two"),
             turn("two"),
         ];
-        let script = [&first[..], &same, &new, &[begins("one"), turn("one")]].concat();
+        let warning = json!({"method":"warning","params":{"threadId":"one","message":"Old"}});
+        let resumed = [begins("one"), warning, turn("one")];
+        let script = [&first[..], &same, &new, &resumed].concat();
         let (rows, note) = followed(script).await;
         let wanted = [
             "observer/ready one",

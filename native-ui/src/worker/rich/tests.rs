@@ -876,6 +876,37 @@ fn an_address_with_hidden_characters_is_no_link() {
 }
 
 #[test]
+fn an_open_fence_ends_with_its_item() {
+    let source = [
+        "- Preview",
+        "  ```sh",
+        "  echo one",
+        "",
+        "- Publish",
+        "  echo **two**",
+    ];
+    let doc = message(&source);
+    assert_eq!(
+        copied(&doc),
+        "•  Preview\nsh\necho one\n\n•  Publish\n  echo two"
+    );
+    let code = |doc: &Screen| {
+        let lines = Painter::default().chat(doc);
+        lines.iter().filter(|line| line.code).count()
+    };
+    assert_eq!(code(&doc), 1);
+    // The fence of the next item is another one.
+    let more = [&source[..], &["  ```", "  echo three", "  ```"]].concat();
+    assert_eq!(code(&message(&more)), 2);
+    assert!(copied(&message(&more)).ends_with("echo two\nSource\necho three\n"));
+    assert_eq!(code(&message(&["- a", "  ```sh", "  b", "c"])), 1);
+    // A reply that is cut in the second item is no code.
+    let body = source.join("\n");
+    assert_eq!(carried(&body, body.find("echo one").unwrap()), 2);
+    assert_eq!(carried(&body, body.find("echo **").unwrap()), 0);
+}
+
+#[test]
 fn only_an_unknown_link_or_picture_stays_source() {
     for (source, visible, address) in [
         (

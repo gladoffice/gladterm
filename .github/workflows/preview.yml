@@ -292,20 +292,21 @@ jobs:
           fi
           early=' This is an early version, so keep another terminal installed.'
           if [[ $stage == Stable ]]; then early=; fi
+          # The update notice of GladTerm shows this text as it is, without Markdown.
           cat > "$RUNNER_TEMP/notes.md" <<NOTES
-          **Linux x64 and ARM64** · **macOS and Windows $windows early previews** · $tag ($stage)
+          GladTerm $tag ($stage) is available for Linux on x64 and ARM64, with early previews for macOS and for Windows on $windows.
 
-          GladTerm is a terminal for people who keep many shells and coding agents open. Programs keep running when you close the window, and files, an editor, Git and Chat for agents such as Claude Code and Codex sit beside them. It is made for Linux first.$early
+          Before you upgrade, copy your settings. You may need the copy to go back. Open windows and the service keep the old version until you restart them. Restarting the service ends every terminal. How to upgrade, what behaves differently and how to go back:
+          https://github.com/$GH_REPO/blob/$tag/docs/alpha-notes.md#before-you-upgrade
 
           New in this version:
 
           $NEWS
 
-          Before you upgrade, copy your settings. You may need the copy to go back. Open windows and the service keep the old version until you restart them. Restarting the service ends every terminal. How to upgrade, what behaves differently and how to go back:
-          https://github.com/$GH_REPO/blob/$tag/docs/alpha-notes.md#before-you-upgrade
-
           All changes and known limits:
           https://github.com/$GH_REPO/blob/$tag/docs/alpha-notes.md
+
+          GladTerm is a terminal for people who keep many shells and coding agents open. Programs keep running when you close the window, and files, an editor, Git and Chat for agents such as Claude Code and Codex sit beside them. It is made for Linux first.$early
 
           On Linux, this command installs GladTerm for your account. It gets the new version a few minutes after the release:
 

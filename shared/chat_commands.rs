@@ -11,13 +11,6 @@ const HEADER: u64 = 16 * 1024;
 const VISITED: usize = 1024;
 const DEPTH: usize = 6;
 
-pub fn claude_home() -> Option<PathBuf> {
-    env::var_os("CLAUDE_CONFIG_DIR")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| env::home_dir().map(|h| h.join(".claude")))
-}
-
 /// Entries found first win. Claude Code prefers skills over commands and the
 /// home folder over the project.
 pub fn discover(program: &str, cwd: Option<&Path>) -> Vec<(String, String)> {
@@ -26,7 +19,7 @@ pub fn discover(program: &str, cwd: Option<&Path>) -> Vec<(String, String)> {
     let project = project_folders(cwd);
     match program {
         "claude" => {
-            let roots: Vec<_> = claude_home()
+            let roots: Vec<_> = gladterm_control::claude_home()
                 .into_iter()
                 .chain(project.iter().map(|dir| dir.join(".claude")))
                 .collect();

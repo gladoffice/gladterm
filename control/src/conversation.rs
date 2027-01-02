@@ -2,7 +2,7 @@
 //! reports, and the desktop saves it to continue there after a restart.
 use serde::{Deserialize, Serialize};
 use std::{
-    fs, io,
+    env, fs, io,
     io::Read,
     path::{Path, PathBuf},
 };
@@ -20,6 +20,18 @@ pub struct Note {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     pub directory: PathBuf,
+    /// The configuration folder of this Claude Code, see `claude_home`. Other
+    /// agents and older launchers do not name one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home: Option<String>,
+}
+
+/// Where a Claude Code with the variables of this process keeps its files.
+pub fn claude_home() -> Option<PathBuf> {
+    env::var_os("CLAUDE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| env::home_dir().map(|h| h.join(".claude")))
 }
 
 impl Note {
@@ -286,6 +298,7 @@ mod tests {
         let mut note = Note {
             id: None,
             directory: "/tmp".into(),
+            home: Some("/home/a/.claude".into()),
         };
         for id in [None, Some(ID.to_owned())] {
             note.id = id;

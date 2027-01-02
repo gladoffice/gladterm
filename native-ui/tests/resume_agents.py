@@ -467,6 +467,37 @@ def reported(project):
         wait("saved again", lambda: agents() == [expected])
 
 
+def other_account(project):
+    """A shell chose another configuration, where a new Claude Code does not look."""
+    SAVED.unlink()
+    start = [ROOT / "target/release/gladterm-claude", project, BIN / "claude"]
+    for folder, expected in (
+        (HOME / ".claude", conversation("claude", FIRST, project)),
+        (HOME / ".claude-work", None),
+    ):
+        CALLS.write_text("")
+        # The variable alone must not decide, only where it leads.
+        script = 'export CLAUDE_CONFIG_DIR="$0"; "$@"'
+        shell = ["/bin/bash", "-c", script, folder, *start]
+        with service() as (_, api):
+            argv = [str(arg) for arg in shell]
+            api.call("spawn", argv=argv, events="claude", cols=100, rows=40)
+            with window(cli=[CLI[0], "attach", "1"]) as wid:
+                title(wid, "Session 1")
+                wait(
+                    "Claude",
+                    lambda: (
+                        "Fake Claude is ready"
+                        in visible(api.call("poll", id=1, after=0, wait=0))
+                    ),
+                )
+                close_window(wid)
+                wait("saved", lambda: saved() is not None)
+                assert agents() == [expected], (folder, agents())
+                SAVED.unlink()
+    SAVED.write_text("{}")
+
+
 def antigravity(project):
     """Its lock names the conversation, without a launcher or a report."""
     SAVED.unlink()
@@ -592,6 +623,7 @@ def main():
     restart(project, missing)
     disabled()
     SETTINGS.write_text('{"close_tab":"keep","close_window":"keep"}')
+    other_account(project)
     antigravity(project)
     bus = accessibility_bus()
     Atspi.init()

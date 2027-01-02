@@ -746,6 +746,7 @@ fn an_incomplete_search_never_says_that_a_conversation_is_free() {
     let mut note = Note {
         id: None,
         directory: "/tmp".into(),
+        home: None,
     };
     note.write(events.path()).unwrap();
     assert_eq!(
@@ -785,6 +786,7 @@ fn a_short_id_is_certain_only_for_the_same_agent() {
         let note = Note {
             id: Some(id.into()),
             directory: "/tmp".into(),
+            home: None,
         };
         note.write(events.path()).unwrap();
         let proc = tempfile::tempdir().unwrap();
@@ -933,6 +935,7 @@ fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
     let mut note = Note {
         id: Some(other.into()),
         directory: "/work".into(),
+        home: None,
     };
     note.write(events.path()).unwrap();
     let proc = tempfile::tempdir().unwrap();
@@ -1104,6 +1107,7 @@ fn real_processes_are_found_by_name_file_note_and_folder() {
     let note = Note {
         id: Some(id.into()),
         directory: root.clone(),
+        home: None,
     };
     note.write(&root).unwrap();
     let start = |name: &str, folder: &Path, variable: &str, value: &Path| {

@@ -177,6 +177,12 @@ impl Check {
             Self::Keep => return None,
             Self::Gone => None,
             Self::Note(events, agent) => Note::read(&events).and_then(|note| {
+                if note
+                    .home
+                    .is_some_and(|home| !Claude::resumes_in(home.as_ref()))
+                {
+                    return None;
+                }
                 Some(Conversation {
                     agent,
                     entry: String::new(),
@@ -1836,6 +1842,31 @@ mod tests {
             unasked: true,
         };
         assert_eq!(restart(Some(other)).0, None);
+    }
+
+    #[test]
+    fn only_a_claude_with_the_usual_configuration_continues() {
+        use crate::platform::transcript::HOME;
+        let events = tempfile::tempdir().unwrap();
+        HOME.set(Some("/home/a/.claude".into()));
+        let id = "0198c5a2-7d1e-7c40-9f3a-5b6c7d8e9f01";
+        // An older launcher does not name its folder.
+        for (home, continues) in [
+            (None, true),
+            (Some("/home/a/.claude"), true),
+            (Some("/home/a/.claude-work"), false),
+        ] {
+            let note = Note {
+                id: Some(id.into()),
+                directory: "/tmp".into(),
+                home: home.map(str::to_owned),
+            };
+            note.write(events.path()).unwrap();
+            let check = Check::Note(events.path().to_owned(), "claude".into());
+            let found = check.read().unwrap();
+            assert_eq!(found.is_some(), continues, "{home:?}");
+        }
+        HOME.set(None);
     }
 
     #[test]

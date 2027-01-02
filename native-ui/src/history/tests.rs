@@ -1894,6 +1894,7 @@ fn finds_prompts_and_replies_of_opencode() {
     let note = gladterm_control::Note {
         id: Some("ses_two".into()),
         directory: "/work".into(),
+        home: None,
     };
     note.write(events.path()).unwrap();
     let mut noted = held("");

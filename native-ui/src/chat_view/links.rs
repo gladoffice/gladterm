@@ -32,6 +32,12 @@ struct Link {
     client: Entity<Client>,
 }
 
+/// The links in a drawn part of a text.
+pub(super) fn inside(links: &[Range<usize>], part: &Range<usize>) -> Vec<Range<usize>> {
+    let inside = |link: &&Range<usize>| part.start <= link.start && link.end <= part.end;
+    links.iter().filter(inside).cloned().collect()
+}
+
 /// A link is the same one only with the same address at the same place in the
 /// whole text of its row. Its tooltip and a press on it end with it.
 fn id(row: usize, start: usize, address: &str) -> ElementId {
@@ -250,5 +256,13 @@ mod tests {
         ] {
             assert_ne!(other, id(3, 4, address));
         }
+    }
+
+    #[test]
+    fn a_part_has_only_its_own_links() {
+        let links = [2..9, 12..20];
+        assert!(inside(&links, &(0..2)).is_empty());
+        assert_eq!(inside(&links, &(2..11)), links[..1]);
+        assert_eq!(inside(&links, &(2..20)), links);
     }
 }

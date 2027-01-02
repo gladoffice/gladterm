@@ -1438,12 +1438,7 @@ impl ChatView {
             }
             let code = matches!(style, "code" | "added" | "removed");
             let family = prose.then_some(prefs.chat_family.as_str());
-            // A marker has no links.
-            let links = if part == Fragment::Text {
-                &links[..]
-            } else {
-                &[]
-            };
+            let links = &links::inside(&links, &range);
             let styled = paint::fragment(
                 &block.text,
                 range.clone(),

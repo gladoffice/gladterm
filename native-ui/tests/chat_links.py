@@ -148,11 +148,11 @@ def flowing():
         opened.unlink()
 
 
-# Links in a list, in one table row, with hidden
+# Links in a list with spaces before it, in one table row, with hidden
 # characters before one, side by side, and one that opens nothing.
 FIRST, SECOND = "https://example.test/first", "https://example.test/second"
 PRIVATE = "https://alice@example.test/"
-SIDES = f"""- {FIRST}
+SIDES = f"""  - {FIRST}
 
 | One | Two |
 |---|---|

@@ -319,7 +319,7 @@ impl Painter {
         for section in &doc.sections {
             let start = section.start;
             let end = start + section.count;
-            self.prose(doc, next..start, &mut lines);
+            self.prose(doc, next..start, false, &mut lines);
             lines.resize_with(end, Line::default);
             let blocks = &doc.blocks[start..end];
             match section.kind {
@@ -341,7 +341,8 @@ impl Painter {
                         lines[start..end].clone_from_slice(&projected);
                         (old, projected)
                     } else {
-                        self.prose(doc, start..end, &mut lines);
+                        let reply = section.id.starts_with("message-");
+                        self.prose(doc, start..end, reply, &mut lines);
                         // A trimmed reply can start inside a fence. The agent
                         // styles those lines as code. Parse only what follows.
                         let carried = blocks.iter().take_while(|b| b.style == "code").count();
@@ -356,17 +357,18 @@ impl Painter {
                     self.messages.insert(section.id.clone(), entry);
                 }
                 SectionKind::Card | SectionKind::Activity { .. } => {
-                    self.prose(doc, start..end, &mut lines)
+                    self.prose(doc, start..end, false, &mut lines)
                 }
             }
             next = end;
         }
-        self.prose(doc, next..doc.blocks.len(), &mut lines);
+        self.prose(doc, next..doc.blocks.len(), false, &mut lines);
         self.syntax.finish_frame();
         lines
     }
 
-    fn prose(&mut self, doc: &Screen, range: Range<usize>, lines: &mut Vec<Line>) {
+    /// The last fence of a `reply` can still be open.
+    fn prose(&mut self, doc: &Screen, range: Range<usize>, reply: bool, lines: &mut Vec<Line>) {
         let mut i = range.start;
         let mut items = Items::default();
         let mut paragraph = false;
@@ -386,18 +388,14 @@ impl Painter {
                 if let Some(fence) = Fence::open(&block.text, above.column) {
                     paragraph = false;
                     // Event cards retain their original fences for whole-card
-                    // copy. Never pair a fence with a different message. Until
-                    // a streamed fence closes, the rest of the message is code
-                    // and stays literal.
+                    // copy. Never pair a fence with a different message.
                     let start = i + 1;
-                    let Some(count) = doc.blocks[start..range.end]
+                    let count = doc.blocks[start..range.end]
                         .iter()
-                        .position(|b| fence.closed_by(&b.text) || fence.inner(&b.text).is_none())
-                    else {
-                        break;
-                    };
-                    let end = start + count;
-                    if !fence.closed_by(&doc.blocks[end].text) {
+                        .position(|b| fence.closed_by(&b.text) || fence.inner(&b.text).is_none());
+                    let end = start + count.unwrap_or(range.end - start);
+                    let closed = count.is_some() && fence.closed_by(&doc.blocks[end].text);
+                    if count.is_some() && !closed {
                         // The quote ended first. This line is not part of it.
                         i = end;
                         continue;
@@ -406,10 +404,10 @@ impl Painter {
                     // nested fence.
                     if fence.quote == 0
                         && !fence.item
-                        && count > 0
-                        && doc.blocks[end].links.is_empty()
+                        && end > start
+                        && (closed && doc.blocks[end].links.is_empty() || !closed && reply)
                     {
-                        lines.resize_with(lines.len().max(end + 1), Line::default);
+                        lines.resize_with(lines.len().max(end), Line::default);
                         let title = if fence.info.is_empty() {
                             "Source"
                         } else {
@@ -423,19 +421,23 @@ impl Painter {
                             line.gutter = Some(Gutter::Code(n + 1));
                         }
                         let code = unindented(&block.text, &doc.blocks[start..end]);
-                        self.syntax
-                            .paint(fence.language(), &code, &mut lines[start..end]);
+                        // A reply adds to open code many times. Its colors can wait.
+                        if closed {
+                            self.syntax
+                                .paint(fence.language(), &code, &mut lines[start..end]);
+                            lines.resize_with(lines.len().max(end + 1), Line::default);
+                            lines[end].display = Some(Box::new(Block {
+                                text: String::new(),
+                                style: "body".into(),
+                                links: vec![],
+                            }));
+                        }
                         if let Cow::Owned(code) = code {
                             for (line, block) in lines[start..end].iter_mut().zip(code) {
                                 line.display = Some(Box::new(block));
                             }
                         }
-                        lines[end].display = Some(Box::new(Block {
-                            text: String::new(),
-                            style: "body".into(),
-                            links: vec![],
-                        }));
-                        for line in &mut lines[i..=end] {
+                        for line in &mut lines[i..end + usize::from(closed)] {
                             line.inset = above.inset;
                         }
                     }
@@ -464,7 +466,7 @@ pub fn prompt(text: &str) -> Vec<(Block, Line)> {
     };
     super::limit_links(&mut doc, 1);
     let mut lines = Vec::new();
-    Painter::default().prose(&doc, 0..doc.blocks.len(), &mut lines);
+    Painter::default().prose(&doc, 0..doc.blocks.len(), false, &mut lines);
     lines.resize_with(doc.blocks.len(), Line::default);
     markdown::tables(&doc.blocks, &mut lines);
     doc.blocks.into_iter().zip(lines).collect()

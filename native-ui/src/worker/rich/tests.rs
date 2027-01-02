@@ -478,7 +478,7 @@ fn shorter_other_and_labelled_fences_do_not_close_a_block() {
 }
 
 #[test]
-fn streamed_fence_is_literal_until_it_closes() {
+fn streamed_fence_is_plain_code_until_it_closes() {
     let mut source = vec![
         "**a**",
         "```python title=x",
@@ -487,20 +487,29 @@ fn streamed_fence_is_literal_until_it_closes() {
         "```py",
         "**b**",
     ];
-    assert_eq!(
-        copied(&message(&source)),
-        source.join("\n").replace("**a**", "a")
+    let code = "a\npython title=x\ndef __init__(self)\n~~~\n```py\n**b**";
+    let doc = message(&source);
+    assert_eq!(copied(&doc), code);
+    let lines = Painter::default().chat(&doc);
+    assert_eq!(lines[5].gutter, Some(Gutter::Code(4)));
+    assert!(
+        lines[2..]
+            .iter()
+            .all(|line| line.code && line.spans.is_empty())
     );
+    // An own message shows what was typed.
+    let mut own = doc.clone();
+    own.sections[0].id = "user-0".into();
+    assert_eq!(copied(&own), source.join("\n").replace("**a**", "a"));
+    // Without a line of code there is nothing to show yet.
+    assert_eq!(copied(&message(&source[..2])), "a\n```python title=x");
+
     source.push("```");
     let doc = message(&source);
-    assert_eq!(
-        copied(&doc),
-        "a\npython title=x\ndef __init__(self)\n~~~\n```py\n**b**\n"
-    );
-    assert_eq!(
-        Painter::default().chat(&doc)[5].gutter,
-        Some(Gutter::Code(4))
-    );
+    assert_eq!(copied(&doc), format!("{code}\n"));
+    let lines = Painter::default().chat(&doc);
+    assert_eq!(lines[5].gutter, Some(Gutter::Code(4)));
+    assert!(lines[2].spans.iter().any(|span| span.1 == Ink::Keyword));
 }
 
 #[test]

@@ -403,7 +403,7 @@ impl EventLog {
     /// that shows this ends at `end`.
     fn go_back(&mut self, from: u64, end: u64) {
         let row = |n: usize| self.script.written.iter().find(|row| row.prompt == Some(n));
-        let gone = |i: usize, entry: &Entry| {
+        let gone = |i: usize, entry: &Entry, last: bool| {
             let place = self.script.places.get(&(self.first_entry + i));
             let place = match entry {
                 Entry::User(n, _) if *n < UNCOUNTED => {
@@ -412,10 +412,18 @@ impl EventLog {
                 }
                 _ => place.copied(),
             };
-            place.is_some_and(|place| (from..end).contains(&place))
+            match place {
+                Some(place) => (from..end).contains(&place),
+                // A progress update has no place. It goes with what it follows.
+                None => last && !matches!(entry, Entry::User(..)),
+            }
         };
-        let gone: Vec<_> = (self.entries.iter().enumerate())
-            .map(|(i, entry)| gone(i, entry))
+        let all = self.entries.iter().enumerate();
+        let gone: Vec<_> = all
+            .scan(false, |last, (i, entry)| {
+                *last = gone(i, entry, *last);
+                Some(*last)
+            })
             .collect();
         // The reply to the new message can be here already.
         let new = self.entries.iter().position(|entry| {
@@ -798,6 +806,32 @@ mod tests {
             let unknown = format!("Not sent: {}", tr("Sent from terminal"));
             assert_eq!(now, ["go", &unknown, "! pwd"], "{queued}");
         }
+    }
+
+    #[test]
+    fn progress_goes_away_with_its_turn() {
+        let mut log = Growing::new("s");
+        let linked = |mut row: Value, id: &str, after: &str| {
+            row["uuid"] = id.into();
+            row["parentUuid"] = after.into();
+            row
+        };
+        let progress = |text: &str| {
+            let id = format!("{}{text}", summary::ID);
+            json!({"event":"message","session_id":"s","message_id":id,
+                "index":0,"delta":text,"final":true})
+        };
+        let mut rows = vec![submit("one", 0), progress("Reading")];
+        log.add(linked(typed("one", "typed"), "1", ""));
+        let at = log.add(linked(json!({"type":"system"}), "2", "1"));
+        rows.extend([stop(at), submit("two", at), progress("Building")]);
+        log.add(linked(typed("two", "typed"), "3", "2"));
+        let at = log.add(linked(json!({"type":"system"}), "4", "3"));
+        rows.extend([stop(at), submit("three", at), progress("Testing")]);
+        log.add(linked(typed("three", "typed"), "5", "2"));
+        let now = shown(&mut chat(rows, &mut log)).join("\n");
+        assert!(!now.contains("two") && !now.contains("Building"), "{now}");
+        assert!(now.contains("Reading") && now.contains("Testing"), "{now}");
     }
 
     #[test]

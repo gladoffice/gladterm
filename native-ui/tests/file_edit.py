@@ -407,8 +407,13 @@ class FileEdit(ProjectDesktop):
             click(380, 380)
             keys("ctrl+comma")
             settings_window(wid, "GladTerm · Settings")
-            keys("ctrl+3", *(["Tab"] * 13), "Return")  # Reset layout
-            keys("Tab", "Return", "Escape", "Escape")
+            keys("ctrl+3", *(["Tab"] * 14), "Return")  # Reset layout
+            # The refused question stays and darkens the window until Escape.
+            keys("Tab", "Return", "sleep", 0.5)
+            shade = screen().getpixel((190, 600))
+            keys("Escape", "sleep", 0.5)
+            self.assertNotEqual(screen().getpixel((190, 600)), shade)
+            keys("Escape")
             return_to_main(wid)
             self.assertEqual(self.source.read_text(), original)
             click(670, 149)

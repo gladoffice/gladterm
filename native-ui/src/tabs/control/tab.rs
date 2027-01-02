@@ -976,8 +976,10 @@ impl Tabs {
             .groups
             .get(self.group)
             .is_some_and(|group| keys.contains(&group.selected));
+        // A tab that has just opened has the keyboard before it is drawn.
+        let new = w.focused(cx).is_some_and(|focus| !focus.is_rendered(w));
         let typing =
-            self.pages.iter().any(|(key, page)| {
+            new || self.pages.iter().any(|(key, page)| {
                 keys.contains(key) && page.read(cx).focus.contains_focused(w, cx)
             }) || self
                 .focused_views(w, cx)

@@ -24,9 +24,17 @@ pub enum Marker {
     Rule,
 }
 
+/// Text with a place of its own before the rest of the line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Slot {
+    /// The number of a list item with its delimiter.
+    Number,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Ink {
     Marker(Marker),
+    Slot(Slot),
     Inline(Emphasis),
     Keyword,
     Function,

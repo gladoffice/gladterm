@@ -318,11 +318,11 @@ fn task_markers_display_checked_state_without_changing_copy_source() {
         let line = markdown::project(&block, 0, false).unwrap();
         let text = line.display.unwrap().text;
         assert_eq!(text, visible);
-        assert_eq!(
-            line.spans[0].1,
-            Ink::Marker(Marker::Task(source.contains("[x]")))
-        );
-        assert_eq!(&text[line.spans[1].0.clone()], "完成");
+        let [.., task, done] = line.spans.as_slice() else {
+            panic!("{source}")
+        };
+        assert_eq!(task.1, Ink::Marker(Marker::Task(source.contains("[x]"))));
+        assert_eq!(&text[done.0.clone()], "完成");
         assert_eq!(block.text, source);
     }
 }
@@ -631,7 +631,17 @@ fn ordered_lists_keep_their_source_markers() {
         ("> 4) item", "▎ 4)  item"),
         ("- 5) item", "•  5)  item"),
     ] {
-        assert_eq!(copied(&message(&[source])), visible);
+        let doc = message(&[source]);
+        assert_eq!(copied(&doc), visible);
+        // The number has a place of its own, so that long text wraps beside it.
+        let lines = Painter::default().chat(&doc);
+        let shown = &lines[0].display.as_ref().unwrap().text;
+        let number = lines[0]
+            .spans
+            .iter()
+            .find(|s| s.1 == Ink::Slot(Slot::Number));
+        let number = &shown[number.unwrap().0.clone()];
+        assert!(number.ends_with([' ']) && number.starts_with(|c: char| c.is_ascii_digit()));
     }
 }
 

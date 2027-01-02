@@ -164,6 +164,12 @@ pub(super) fn line_height(size: f32) -> f32 {
     (size * 1.56).round()
 }
 
+/// The place of a list number with its dot. Two digits have room, so 9 and 10
+/// stand above each other.
+pub(super) fn number_width(prefs: &Preferences) -> Pixels {
+    px((f32::from(prefs.chat_size) * 2.2).round())
+}
+
 /// The color behind the text of a section.
 pub(super) fn surface(section: &Section, theme: &Theme) -> Color {
     if !is_spoken(section) {

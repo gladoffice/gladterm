@@ -14,7 +14,11 @@ from workspace import send
 from tests.opencode_acp import ready
 
 ITEM = "An item " + "with more words than one line of this window has room for " * 3
-REPLY = f"- {ITEM.strip()}\n\n---\n\nLast"
+REPLY = f"- {ITEM.strip()}\n\n---\n\nLast\n\n> 1. [x] Deploy"
+
+
+# Every line of these items but the first starts with H.
+NUMBERS = "\n".join(f"{n}. " + "Hhhhh " * 24 for n in (9, 10))
 
 
 def bright(image, box):
@@ -50,13 +54,43 @@ def exercise():
     drag(67, top + 6, 500, y + 34)
     keys("ctrl+c")
     wait("copy the dashes", lambda: clipboard() == f"{ITEM.strip()}\n\n---\n\nLast")
+    # A number and a checkbox in a quote. Clicks there ended the window once.
+    drag(121, y + 69, 300, y + 69)
+    keys("ctrl+c")
+    wait("copy the task", lambda: clipboard() == "Deploy")
+
+
+def edges():
+    """Where each line of text in the reply starts."""
+    image = screen().crop((40, 252, 700, 660)).convert("L")
+    rows = [image.crop((0, y, 660, y + 1)) for y in range(image.height)]
+    found, start = [], None
+    for y, row in enumerate(rows):
+        if max(row.tobytes()) > 180:
+            start = y if start is None else start
+        elif start is not None:
+            band = image.crop((0, start, 660, y)).point(lambda v: 255 * (v > 130))
+            found.append(band.getbbox()[0])
+            start = None
+    return found
+
+
+def aligned():
+    """Wrapped lines of numbered items start below the text of the first one."""
+    wait("Chat open", ready, timeout=55)
+    send("show numbers")
+    lines = wait("four lines", lambda: len(now := edges()) == 4 and now, timeout=40)
+    if os.getenv("GLADTERM_CAPTURE"):
+        screen().save(ROOT / "native-ui/target/chat-markdown-numbers.png")
+    nine, below_nine, ten, below_ten = lines
+    assert ten < nine < below_nine, lines
+    assert abs(below_nine - below_ten) <= 1, lines
 
 
 if __name__ == "__main__":
     if os.getenv("GLADTERM_NATIVE_TEST") != "1":
         raise RuntimeError("Run via native-ui/tests/run.sh")
-    with (
-        local_service(),
-        window(cli=[APP, "run", "python3", "--acp", "--", "-c", agent(REPLY)]),
-    ):
-        exercise()
+    for reply, check in [(REPLY, exercise), (NUMBERS, aligned)]:
+        cli = [APP, "run", "python3", "--acp", "--", "-c", agent(reply)]
+        with local_service(), window(cli=cli):
+            check()

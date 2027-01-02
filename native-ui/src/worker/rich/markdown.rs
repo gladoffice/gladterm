@@ -1,7 +1,7 @@
 //! A deliberately local Markdown projection. Unsupported constructs leave the
 //! entire source line visible, including image syntax and unknown URLs. HTML
 //! inside a line stays visible as it was written.
-use super::{Emphasis, Gutter, Ink, Line, Marker};
+use super::{Emphasis, Gutter, Ink, Line, Marker, Slot};
 use crate::{
     rules,
     worker::{chat_file, links::is_cjk},
@@ -312,8 +312,10 @@ pub(super) fn project(block: &Block, column: usize, paragraph: bool) -> Option<L
                 if digits == 0 {
                     return None;
                 }
+                let start = text.len();
                 text.push_str(&marker[..=digits]);
                 text.push_str("  ");
+                spans.push((start..text.len(), Ink::Slot(Slot::Number)));
                 continue;
             }
             Event::Start(Tag::List(None)) => {

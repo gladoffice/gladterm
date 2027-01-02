@@ -11,7 +11,7 @@ fn highlight(ink: Ink, light: bool) -> HighlightStyle {
     let mut style = HighlightStyle::default();
     let color = match ink {
         // One after other text has no element of its own.
-        Ink::Marker(_) => return style,
+        Ink::Marker(_) | Ink::Slot(_) => return style,
         Ink::Inline(font) => {
             if font.bold {
                 style.font_weight = Some(FontWeight::BOLD);

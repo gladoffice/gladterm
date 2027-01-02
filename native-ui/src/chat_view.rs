@@ -28,7 +28,7 @@ use crate::{
     platform::transcript::picture::Picture,
     worker::{
         Block, Conversation,
-        rich::{Gutter, Ink, Line, Marker},
+        rich::{Gutter, Ink, Line, Marker, Slot},
     },
 };
 pub(crate) use editor::{
@@ -245,6 +245,7 @@ enum Fragment {
     Text,
     Link(usize),
     Marker(Marker),
+    Slot(Slot),
 }
 
 // Plugin offsets count Unicode scalar values. Convert monotonically, only
@@ -263,11 +264,15 @@ fn fragments(block: &Block, marks: &[(Range<usize>, Ink)]) -> Vec<(Range<usize>,
     let mut end = 0;
     // Markdown markers precede all prose and links in a paragraph.
     for (range, ink) in marks {
-        let Ink::Marker(marker) = ink else { break };
+        let part = match ink {
+            Ink::Marker(marker) => Fragment::Marker(*marker),
+            Ink::Slot(slot) => Fragment::Slot(*slot),
+            _ => break,
+        };
         if end < range.start {
             result.push((end..range.start, Fragment::Text));
         }
-        result.push((range.clone(), Fragment::Marker(*marker)));
+        result.push((range.clone(), part));
         end = range.end;
     }
     for (i, link) in block.links.iter().enumerate() {
@@ -1526,6 +1531,13 @@ impl ChatView {
                 .whitespace_normal()
                 .when(prose, |s| s.font_features(crate::fonts::Face::prose(prefs)))
                 .child(styled);
+            if let Fragment::Slot(Slot::Number) = part {
+                let width = chat::number_width(prefs);
+                let slot = text.min_w(width).flex().justify_end();
+                line = line.child(slot.whitespace_nowrap());
+                beside = Some(div().flex_1().min_w_0().flex().flex_wrap().items_center());
+                continue;
+            }
             let add = |to: Div| {
                 if matches!(part, Fragment::Link(_)) {
                     self.link(row, to, text, range, light, cx)

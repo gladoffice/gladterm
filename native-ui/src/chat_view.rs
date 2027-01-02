@@ -285,6 +285,28 @@ fn fragments(block: &Block, marks: &[(Range<usize>, Ink)]) -> Vec<(Range<usize>,
     result
 }
 
+/// The text closest to a point, with its start and its place. Text that was not
+/// drawn has none and is skipped.
+fn nearest(
+    spans: &[(usize, TextLayout)],
+    p: Point<Pixels>,
+) -> Option<(usize, &TextLayout, Bounds<Pixels>)> {
+    let drawn = spans
+        .iter()
+        .filter_map(|(start, layout)| Some((*start, layout, layout.drawn_bounds()?)));
+    drawn.min_by_key(|(_, _, b)| {
+        let dy = (b.top() - p.y).max(p.y - b.bottom()).max(px(0.));
+        let dx = (b.left() - p.x).max(p.x - b.right()).max(px(0.));
+        (dy, dx)
+    })
+}
+
+#[test]
+fn text_that_was_not_drawn_takes_no_click() {
+    let spans = [(0, StyledText::new("1.").layout().clone())];
+    assert!(nearest(&spans, point(px(1.), px(1.))).is_none());
+}
+
 fn paragraph(style: &str, prefs: &crate::theme::Preferences) -> Div {
     let code = matches!(style, "added" | "removed" | "code");
     let face = if code {
@@ -1178,23 +1200,17 @@ impl ChatView {
             }
             // The empty margin to the right selects through the final letter.
             // Copy controls occupy space but never contribute text.
-            let (start, layout) = spans.iter().min_by_key(|(_, layout)| {
-                let b = layout.bounds();
-                let dy = (b.top() - p.y).max(p.y - b.bottom()).max(px(0.));
-                let dx = (b.left() - p.x).max(p.x - b.right()).max(px(0.));
-                (dy, dx)
-            })?;
+            let (start, layout, b) = nearest(&spans, p)?;
             // Above or below its text a layout ignores the column.
-            let b = layout.bounds();
             let p = point(p.x, p.y.min(b.bottom() - px(1.)).max(b.top()));
             let index = crate::platform::text::clicked(layout, p, clicks);
             Some(match source {
                 Source::Message(row, _) => (*row, start + index),
                 Source::Status(rows) => {
-                    let text = &rows[*start];
+                    let text = &rows[start];
                     let shown = layout.text();
                     let byte = status_byte(text, &shown, index);
-                    (*start, byte)
+                    (start, byte)
                 }
             })
         };
@@ -1484,6 +1500,8 @@ impl ChatView {
                         .child(div().w_full().h(px(1.)).bg(rgb(ui.border))),
                 });
                 if marker != Marker::Rule {
+                    // The number of `> 1. [x]` stands between two markers.
+                    line = line.children(beside.take().map(|text: Div| text.flex_none()));
                     beside = Some(div().flex_1().min_w_0().flex().flex_wrap().items_center());
                 }
                 continue;

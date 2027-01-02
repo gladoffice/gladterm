@@ -1051,6 +1051,11 @@ impl TextLayout {
             .collect()
     }
 
+    /// The bounds of this layout, or none before it was drawn.
+    pub fn drawn_bounds(&self) -> Option<Bounds<Pixels>> {
+        self.0.borrow().as_ref()?.bounds
+    }
+
     /// The bounds of this layout.
     pub fn bounds(&self) -> Bounds<Pixels> {
         self.0.borrow().as_ref().unwrap().bounds.unwrap()

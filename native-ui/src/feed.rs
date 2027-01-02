@@ -103,10 +103,25 @@ impl Ask {
     }
 }
 
+/// Why there is no Chat of Antigravity.
+pub(crate) fn no_conversation(elsewhere: bool) -> &'static str {
+    if elsewhere {
+        ALREADY_RUNNING
+    } else {
+        NO_CONVERSATION
+    }
+}
+
+pub(crate) fn is_no_conversation(notice: &str) -> bool {
+    [false, true].map(no_conversation).contains(&notice)
+}
+
 /// Antigravity holds no conversation before the first message, and none that
 /// another terminal has open.
 pub(crate) const NO_CONVERSATION: &str =
     "No conversation to show here yet. Send a message in Terminal first.";
+
+pub(crate) const ALREADY_RUNNING: &str = "This conversation is already running. Look for it in another tab, in Sessions or in another terminal.";
 
 const NO_SESSION: &str = "No usable Claude Code session file. Check Terminal.";
 
@@ -310,7 +325,10 @@ impl Client {
                         {
                             // It can hold no lock for a moment between two of them.
                             missing += 1;
-                            anyhow::ensure!(last.is_some() && missing < 4, NO_CONVERSATION);
+                            if last.is_none() || missing >= 4 {
+                                let look = async move { Agy::elsewhere(group) };
+                                anyhow::bail!(no_conversation(cx.background_spawn(look).await));
+                            }
                         }
                         pages.or_after(300).await;
                         continue;

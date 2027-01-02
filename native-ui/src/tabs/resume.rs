@@ -588,7 +588,7 @@ impl Drop for Claim {
 }
 
 fn already_running() -> String {
-    tr("This conversation is already running. Look for it in another tab, in Sessions or in another terminal.").to_owned()
+    tr(crate::feed::ALREADY_RUNNING).to_owned()
 }
 
 /// The program and its arguments, and whether they need no question. Nothing

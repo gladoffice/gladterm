@@ -58,6 +58,15 @@ pub(crate) fn locked_id(lock: &Path) -> Option<&str> {
     transcript(lock).and(lock.file_stem()?.to_str())
 }
 
+/// `DATA/conversations/ID.db` belongs to `DATA/presence/ID.lock`.
+fn database_lock(path: &Path) -> Option<PathBuf> {
+    let folder = path.parent()?;
+    let known = folder.file_name()? == "conversations" && path.extension()? == "db";
+    let lock = folder.with_file_name("presence").join(path.file_stem()?);
+    let lock = lock.with_extension("lock");
+    (known && locked_id(&lock).is_some()).then_some(lock)
+}
+
 /// The only lock of a conversation that this process holds.
 fn lock(group: u32) -> Option<PathBuf> {
     let locks = process::locked_files(group, |path| transcript(path).is_some()).ok()?;
@@ -134,6 +143,19 @@ impl Agy {
     /// Whether the program still has no conversation, whatever its screen shows.
     pub fn starts(group: u32) -> bool {
         lock(group).is_none() && unused(group)
+    }
+
+    /// Whether this process shows a conversation that another one has locked.
+    /// A program that is starting has none open, and one between two of its
+    /// own conversations has none that somebody else holds.
+    pub fn elsewhere(group: u32) -> bool {
+        let locked = process::locked_files(group, |path| locked_id(path).is_some());
+        locked.is_ok_and(|locks| locks.is_empty())
+            && process::open_files(group, |path| database_lock(path).is_some())
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|path| database_lock(path))
+                .any(|lock| process::locked_by_another(&lock, group))
     }
 
     /// Whether the process shows this conversation right now.
@@ -485,6 +507,32 @@ pub(crate) mod tests {
         // The program of another conversation that is open elsewhere too.
         drop(lock);
         assert_eq!(found(&data), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_a_conversation_that_another_process_holds_is_elsewhere() {
+        let data = Data::new();
+        let root = data.0.path().canonicalize().unwrap();
+        std::fs::create_dir(root.join("conversations")).unwrap();
+        let database = std::fs::File::create(root.join(format!("conversations/{ID}.db")));
+        let show = |file: std::process::Stdio| {
+            let mut child = std::process::Command::new("sleep");
+            child.arg("9").stdin(file).spawn().unwrap()
+        };
+        let mut starting = show(std::process::Stdio::null());
+        let mut second = show(database.unwrap().into());
+        let lock = std::fs::File::create(data.lock()).unwrap();
+        // Between two of its own conversations nobody holds the old one.
+        assert!(!Agy::elsewhere(second.id()));
+        lock.lock().unwrap();
+        assert!(Agy::elsewhere(second.id()));
+        assert!(!Agy::elsewhere(starting.id()));
+        assert!(!Agy::elsewhere(std::process::id()));
+        for child in [&mut starting, &mut second] {
+            child.kill().unwrap();
+            child.wait().unwrap();
+        }
     }
 
     #[test]

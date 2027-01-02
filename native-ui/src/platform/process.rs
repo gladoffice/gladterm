@@ -28,7 +28,7 @@ pub(super) use system::{
 #[cfg(windows)]
 pub use system::{adopt, keep_log, lower_priority, start_service, use_console};
 #[cfg(target_os = "linux")]
-pub(super) use system::{locked_files, open_files};
+pub(super) use system::{locked_by_another, locked_files, open_files};
 /// A pipe of a child without waiting for it. Windows can only read these with
 /// another thread.
 #[cfg(windows)]
@@ -61,6 +61,11 @@ pub(super) fn locked_files(
     _: impl Fn(&std::path::Path) -> bool,
 ) -> io::Result<Vec<std::path::PathBuf>> {
     Err(io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(super) fn locked_by_another(_: &std::path::Path, _: u32) -> bool {
+    false
 }
 
 /// Let this thread work in the background.

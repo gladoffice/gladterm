@@ -1326,7 +1326,8 @@ impl Client {
                         let cwd = crate::platform::process::working_directory(job.group)
                             .ok()
                             .and_then(|path| path.into_os_string().into_string().ok());
-                        Some((job.group, native, program, cwd))
+                        let elsewhere = !known && transcript::Agy::elsewhere(job.group);
+                        Some((job.group, native, program, cwd, elsewhere))
                     })
                     .await;
                 if this
@@ -1339,7 +1340,7 @@ impl Client {
                             // conversation is gone.
                             let open = !matches!(page.mode, Mode::Terminal);
                             let plugin = page.feed.as_ref().map(|feed| feed.plugin.as_str());
-                            if offer.as_ref().is_some_and(|(pid, h, program, _)| {
+                            if offer.as_ref().is_some_and(|(pid, h, program, ..)| {
                                 *pid == group
                                     && (h.is_some() || open && plugin == Some(program.as_str()))
                             }) {
@@ -1350,8 +1351,9 @@ impl Client {
                         if page.feed.is_some() {
                             return;
                         }
+                        let elsewhere = matches!(offer, Some((.., true)));
                         let acp = match offer {
-                            Some((pid, Some(h), _, cwd)) => {
+                            Some((pid, Some(h), _, cwd, _)) => {
                                 // A native TUI already owns this PTY. Never launch another
                                 // process when its shell did not install the event hooks.
                                 page.bind_events(
@@ -1362,19 +1364,22 @@ impl Client {
                                 if let Some(chat) = &mut page.chat {
                                     chat.open_when_ready = false;
                                 }
-                                if page.notice == crate::feed::NO_CONVERSATION {
+                                if crate::feed::is_no_conversation(&page.notice) {
                                     page.notice.clear();
                                 }
                                 cx.notify();
                                 return;
                             }
-                            Some((_, None, program, cwd)) => Some((format!("acp:{program}"), cwd)),
+                            Some((_, None, program, cwd, _)) => {
+                                Some((format!("acp:{program}"), cwd))
+                            }
                             None => None,
                         };
-                        if page.acp_offer != acp {
+                        if page.acp_offer != acp || page.elsewhere != elsewhere {
                             page.acp_offer = acp;
+                            page.elsewhere = elsewhere;
                             if page.notice == crate::ACP_HINT
-                                || page.notice == crate::feed::NO_CONVERSATION
+                                || crate::feed::is_no_conversation(&page.notice)
                             {
                                 page.notice.clear();
                             }
@@ -1469,6 +1474,7 @@ impl Client {
             frame: frame.into(),
             chat: None,
             acp_offer: None,
+            elsewhere: false,
             launched,
             recognized: None,
             named: None,

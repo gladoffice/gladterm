@@ -92,6 +92,28 @@ pub fn locked_files(pid: u32, wanted: impl Fn(&Path) -> bool) -> io::Result<Vec<
     Processes::new().locked(pid, wanted)
 }
 
+/// Whether another process holds an exclusive flock on this file.
+pub fn locked_by_another(path: &Path, pid: u32) -> bool {
+    let holders = || {
+        let inode = fs::metadata(path).ok()?.ino().to_string();
+        let locks = fs::read_to_string("/proc/locks").ok()?;
+        // `1: FLOCK  ADVISORY  WRITE 4711 00:2d:815 0 EOF`
+        let found = locks.lines().filter_map(|line| {
+            let words: Vec<_> = line.split_whitespace().collect();
+            let [_, "FLOCK", _, "WRITE", holder, file, ..] = words[..] else {
+                return None;
+            };
+            let holder: u32 = holder.parse().ok()?;
+            (file.rsplit(':').next() == Some(&inode) && holder != pid).then_some(holder)
+        });
+        // Another disk can have the same number.
+        Some(found.collect::<Vec<_>>().into_iter().any(|holder| {
+            locked_files(holder, |file| file == path).is_ok_and(|files| !files.is_empty())
+        }))
+    };
+    holders().unwrap_or(false)
+}
+
 /// The open files that `wanted` accepts.
 pub fn open_files(pid: u32, wanted: impl Fn(&Path) -> bool) -> io::Result<Vec<PathBuf>> {
     files(Path::new(&format!("/proc/{pid}")), wanted, |_| true)

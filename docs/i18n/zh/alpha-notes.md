@@ -34,7 +34,7 @@ GladTerm是一款终端，适合同时打开多个Shell和编程智能体的人�
 
 - **deb、rpm、Arch软件包、tar.gz或网站安装脚本**：安装后，在**设置→关于与更新**中选择**重启窗口**。
 - **AppImage**：下载新文件并设为可执行。关闭所有窗口，选择**保持运行**，再打开新文件。
-- **Nix**：运行`nix profile upgrade gladterm`；如果你用`nix run --refresh github:gladoffice/gladterm`启动它，就运行这条命令。关闭所有窗口，选择**保持运行**，再重新打开GladTerm。
+- **Nix**：运行`nix profile upgrade gladterm`。如果你没有安装，而是每次直接用Nix启动，则运行`nix run --refresh github:gladoffice/gladterm`。关闭所有窗口，选择**保持运行**，再重新打开GladTerm。
 - **macOS或Linux上的Homebrew**：先结束会话并退出GladTerm，再在另一款终端中运行`gladterm stop`，然后运行`brew update && brew upgrade --cask gladterm`。
 - **macOS磁盘映像**：关闭所有窗口，选择**保持运行**，并退出GladTerm。在**应用程序**中替换它，再重新打开。
 - **Windows安装程序**：运行它，并保留默认选项**保留所有会话**。然后在**设置→关于与更新**中选择**重启窗口**。

@@ -555,6 +555,15 @@ impl Observer {
         Ok(())
     }
 
+    /// The service drops the open requests of a turn that ends, without a word.
+    fn settle_all(&mut self, session: &str, log: &mut Log) -> Result<()> {
+        let ended = |_: &u64, request: &mut Pending| request.session == session;
+        for (key, _) in self.pending.extract_if(.., ended) {
+            log.append(Event::Resolved(key))?;
+        }
+        Ok(())
+    }
+
     /// Show the conversation as the service has it now, and follow it.
     async fn load(&mut self, log: &mut Log) -> Result<()> {
         let Some(session) = self.shown.clone() else {
@@ -790,6 +799,15 @@ impl Observer {
         let (Some(from), Some(shown)) = (from, self.shown.clone()) else {
             return Ok(());
         };
+        let ended = matches!(
+            kind,
+            "session.execution.succeeded"
+                | "session.execution.interrupted"
+                | "session.execution.failed"
+        );
+        if ended {
+            self.settle_all(from, log)?;
+        }
         match kind {
             "permission.asked" | "form.created" => {
                 if from == shown || self.related(&shown, from).await {
@@ -804,11 +822,7 @@ impl Observer {
             "form.replied" | "form.cancelled" => {
                 return self.settle(data["id"].as_str().unwrap_or_default(), log);
             }
-            "session.execution.succeeded"
-            | "session.execution.interrupted"
-            | "session.execution.failed"
-                if from != shown =>
-            {
+            _ if ended && from != shown => {
                 // Asked again if it ever starts another turn.
                 self.family.remove(from);
                 return Ok(());
@@ -871,9 +885,7 @@ impl Observer {
                     log.append(Event::Working)?;
                 }
             }
-            "session.execution.succeeded"
-            | "session.execution.interrupted"
-            | "session.execution.failed" => {
+            _ if ended => {
                 if !std::mem::take(&mut view.running) {
                     return Ok(());
                 }
@@ -1575,6 +1587,44 @@ mod tests {
         // Other notes of the service have no source.
         let other = text::task("Continuing after restart", &Value::Null);
         assert_eq!(other, "Continuing after restart");
+    }
+
+    #[tokio::test]
+    async fn a_request_ends_with_the_turn_that_asked() {
+        let ask = json!({"id": "per_1", "action": "shell", "resources": ["ls"]});
+        let rows = recorded(&[
+            ("session.execution.started", json!({})),
+            ("permission.asked", ask),
+            ("session.execution.interrupted", json!({})),
+        ])
+        .await;
+        let rows: Vec<_> = rows.iter().map(|row| row["event"].clone()).collect();
+        assert_eq!(rows, ["working", "permission", "resolved", "finished"]);
+    }
+
+    /// A subagent that is stopped asks for nothing any more, either.
+    #[tokio::test]
+    async fn a_request_ends_with_the_subagent_that_asked() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("events.jsonl");
+        std::fs::File::create(&path).unwrap();
+        let mut log = log(&path);
+        let mut observer = observer(dir.path(), "ses_a");
+        observer.view = Some(view("ses_a"));
+        observer.family.insert("ses_b".into(), true);
+        for (kind, session) in [
+            ("permission.asked", "ses_a"),
+            ("permission.asked", "ses_b"),
+            ("session.execution.interrupted", "ses_b"),
+        ] {
+            let data = json!({"id": format!("per_{session}"), "sessionID": session,
+                "action": "shell", "resources": ["ls"]});
+            let event = json!({"type": kind, "data": data});
+            observer.event(&event, false, &mut log).await.unwrap();
+        }
+        assert_eq!(names(&path), ["permission", "permission", "resolved"]);
+        let left: Vec<_> = observer.pending.values().map(|r| &r.session).collect();
+        assert_eq!(left, ["ses_a"]);
     }
 
     #[test]

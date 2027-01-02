@@ -85,7 +85,7 @@ struct Fence<'a> {
 }
 
 impl<'a> Fence<'a> {
-    /// `column` is that of the list item above, as `content_column` counts it.
+    /// `column` is that of the list item above, as `Items` counts it.
     fn open(mut text: &'a str, column: usize) -> Option<Self> {
         let mut quote = 0;
         while let Some(rest) = unquote(text) {
@@ -142,7 +142,8 @@ impl<'a> Fence<'a> {
 /// opened above it. The closing fence is one of them.
 pub(super) fn carried(body: &str, start: usize) -> usize {
     let mut open: Option<Fence> = None;
-    let (mut at, mut count, mut column) = (0, 0, 0);
+    let (mut at, mut count) = (0, 0);
+    let mut items = Items::default();
     for raw in body.split_inclusive('\n') {
         let line = raw.lines().next().unwrap_or_default();
         let inside = open.as_ref().is_some_and(|f| f.inner(line).is_some());
@@ -151,8 +152,8 @@ pub(super) fn carried(body: &str, start: usize) -> usize {
         } else if at >= start {
             break;
         } else {
-            open = Fence::open(line, column);
-            column = content_column(line, column);
+            open = Fence::open(line, items.column);
+            items.pass(line);
         }
         at += raw.len();
         if at > start && (inside || open.is_some()) {
@@ -182,19 +183,42 @@ fn list_item(line: &str) -> Option<&str> {
     (1..=4).contains(&(rest.len() - body.len())).then_some(body)
 }
 
-/// Where the text of the last list item starts, or 0 outside of lists. Nested
-/// items and paragraphs can be indented by up to three more spaces. `column` is
-/// the result for the lines above.
-fn content_column(text: &str, column: usize) -> usize {
-    let line = text.trim_start_matches(' ');
-    let indent = text.len() - line.len();
-    if line.trim().is_empty() || indent > column + 3 {
-        return column;
-    }
-    match list_item(line) {
-        Some(body) => text.len() - body.len(),
-        None if indent == 0 => 0,
-        None => column,
+/// The list items that the next line can belong to.
+#[derive(Default)]
+struct Items {
+    /// Where the marker and the text of each item start, from the outermost.
+    open: Vec<(usize, usize)>,
+    /// Where the text of the last item starts, or 0 outside of lists. Nested
+    /// items and paragraphs can be indented by up to three more spaces. More
+    /// than that is code.
+    column: usize,
+}
+
+impl Items {
+    fn pass(&mut self, text: &str) {
+        let line = text.trim_start_matches(' ');
+        let indent = text.len() - line.len();
+        if line.trim().is_empty() || indent > self.column + 3 {
+            return;
+        }
+        // Below "10." many write three spaces instead of four.
+        let inside = self
+            .open
+            .iter()
+            .take_while(|(at, _)| at + 2 <= indent)
+            .count();
+        self.open.truncate(inside);
+        self.column = if let Some(body) = list_item(line) {
+            let column = text.len() - body.len();
+            self.open.push((indent, column));
+            column
+        } else if inside == 0 {
+            0
+        } else {
+            // Text of an outer item ends the inner ones.
+            let mut columns = self.open.iter().rev().map(|(_, column)| *column);
+            columns.find(|c| *c <= indent).unwrap_or(indent)
+        };
     }
 }
 
@@ -263,18 +287,18 @@ impl Painter {
 
     fn prose(&mut self, doc: &Screen, range: Range<usize>, lines: &mut Vec<Line>) {
         let mut i = range.start;
-        let mut column = 0;
+        let mut items = Items::default();
         let mut paragraph = false;
         while i < range.end {
             let block = &doc.blocks[i];
             if block.style == "markdown"
                 || matches!(block.style.as_str(), "body" | "title" | "label")
             {
-                let above = column;
-                column = content_column(&block.text, above);
+                let above = items.column;
+                items.pass(&block.text);
                 let under = std::mem::replace(
                     &mut paragraph,
-                    column == 0
+                    items.column == 0
                         && !block.text.trim().is_empty()
                         && !block.text.starts_with(['#', '>', '|']),
                 );

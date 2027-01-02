@@ -650,6 +650,16 @@ fn nested_list_items_and_their_text_are_formatted_at_any_depth() {
             &["1. a", "", "   See `src/main.rs:2:5`.", "", "   - b"],
             "1.  a\n\n   See src/main.rs:2:5.\n\n   •  b",
         ),
+        // Three spaces below a wide number.
+        (
+            &["10. a", "", "   See `b`.", "   - c", "", "   **d**"],
+            "10.  a\n\n   See b.\n   •  c\n\n   d",
+        ),
+        // Text of an outer item ends the nested one. The code is its own.
+        (
+            &["- a", "  - b", "", "  c:", "", "      # d", "      e"],
+            "•  a\n  •  b\n\n  c:\n\n      # d\n      e",
+        ),
         // Code by its indentation, in the list and after it.
         (&["- a", "", "      **b**"], "•  a\n\n      **b**"),
         (

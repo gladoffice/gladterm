@@ -683,6 +683,7 @@ def chat():
     log = wait("conversation", lambda: find(Atspi.Role.LOG, "Chat"))
     rows = [n.get_name() for n in descendants(log) if n.get_role_name() == "label"]
     assert any(row.startswith("word0 word1") for row in rows), rows
+    assert "first line" in rows and "second" in rows, rows
 
     # The menu of the messages takes the focus of the document.
     row = next(n for n in descendants(log) if n.get_name() == "first line")

@@ -49,8 +49,9 @@ def copy(source, dest, asks):
 listener = socket.socket(socket.AF_UNIX)
 with open(target + ".pid", "w") as file:
     file.write(str(os.getpid()))
-listener.bind(local)  # ssh also listens at once. A window takes the file as ready.
+listener.bind(local + "~")
 listener.listen()
+os.rename(local + "~", local)  # A window takes the file as ready.
 while True:
     client = listener.accept()[0]
     server = socket.socket(socket.AF_UNIX)

@@ -374,13 +374,29 @@ fn paragraph<'a>(rows: impl Iterator<Item = (&'a Line<'a>, &'a str)>, cols: usiz
     text
 }
 
+fn blank(runs: &std::sync::Arc<[Run]>) -> bool {
+    runs.iter().all(|run| run.1.trim().is_empty())
+}
+
+/// The last row of a dialog. In a conversation with a name, Claude draws a
+/// border with the name below it.
+fn last_row(f: &Frame) -> Option<usize> {
+    let last = f.lines.iter().rposition(|runs| !blank(runs))?;
+    let line = Line::new(&f.lines[last]);
+    let named = line.end + 1 >= f.cols && super::labeled(&line.text);
+    if named {
+        f.lines[..last].iter().rposition(|runs| !blank(runs))
+    } else {
+        Some(last)
+    }
+}
+
 pub fn parse(f: &Frame) -> Option<Form> {
     if f.exit.is_some() || f.offset != 0 {
         return None;
     }
     // Most screens end here, so look at the footer before anything else.
-    let blank = |runs: &std::sync::Arc<[Run]>| runs.iter().all(|run| run.1.trim().is_empty());
-    let last = f.lines.iter().rposition(|runs| !blank(runs))?;
+    let last = last_row(f)?;
     let foot = f.lines[..last].iter().rposition(blank)? + 1;
     let mut footer = String::new();
     let mut indent = None;
@@ -1017,6 +1033,23 @@ pub(crate) mod tests {
         let checked: Vec<_> = form.options.iter().map(|o| o.checked).collect();
         assert_eq!(checked, [true, false, false]);
         assert_eq!(form.finish, "Submit");
+    }
+
+    #[test]
+    fn the_name_of_the_conversation_can_stand_below() {
+        for dialog in [SINGLE, TABS, SUBMIT, PLAN] {
+            let form = parse(&frame(48, dialog));
+            assert!(form.is_some());
+            for name in ["Short", "修复 菜单"] {
+                let border = "─".repeat(48 - 3 - name.width());
+                let named = format!("{dialog}{border} {name} ─\n");
+                assert_eq!(parse(&frame(48, &named)), form, "{named}");
+            }
+            // Only one full border is such a name.
+            for other in ["─── Short ─\n".into(), format!("{}\n", "─".repeat(48))] {
+                refused(&format!("{dialog}{other}"));
+            }
+        }
     }
 
     #[test]

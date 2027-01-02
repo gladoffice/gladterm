@@ -3,7 +3,7 @@
 use super::{
     Action, Body, Change, Choice, Form, Item, Kind, Line, Own, Request, choice,
     exact::{hidden, holds, torn, visible, visible_command},
-    join, numbered, one_arrow, same_text, wrapped,
+    join, last_row, numbered, one_arrow, same_text, wrapped,
 };
 use crate::wire::Frame;
 use serde_json::Value;
@@ -38,7 +38,7 @@ pub fn parse(f: &Frame, calls: &[Call], shown: Option<&Form>) -> Option<Form> {
         return None;
     }
     let lines: Vec<_> = f.lines.iter().map(|runs| Line::new(runs)).collect();
-    let last = lines.iter().rposition(|line| !line.blank())?;
+    let last = last_row(f)?;
     let top = lines[..last]
         .iter()
         .rposition(|line| rule(line, '─', f.cols))?;
@@ -977,6 +977,14 @@ pub(crate) mod tests {
         let lasting: Vec<_> = form.options.iter().map(|option| option.lasting).collect();
         assert_eq!(lasting, [false, true, false]);
         assert_eq!(form.text_row(), Some(2));
+    }
+
+    #[test]
+    fn the_name_of_the_conversation_can_stand_below() {
+        let named = format!("{BASH}{} Short ─\n", "─".repeat(40));
+        let form = show(BASH, bash("touch new.txt && echo done"));
+        assert!(form.is_some());
+        assert_eq!(show(&named, bash("touch new.txt && echo done")), form);
     }
 
     /// A window with 110 columns.

@@ -142,6 +142,14 @@ impl Harness {
     }
 }
 
+/// A border of Claude with a padded label just before its last stroke, such as
+/// the state or the name of the conversation.
+fn labeled(border: &str) -> bool {
+    let rest = border.trim_start_matches('─');
+    let label = rest.strip_prefix(' ').and_then(|s| s.strip_suffix(" ─"));
+    rest.len() < border.len() && label.is_some_and(|s| !s.trim().is_empty() && !s.contains('─'))
+}
+
 // Bind to the last framed prompt, never to an arbitrary row number. Scrolling
 // away from live output disqualifies both the status extraction and input.
 fn prompt_row(f: &Frame, h: Harness) -> Option<usize> {
@@ -165,13 +173,10 @@ fn prompt_row(f: &Frame, h: Harness) -> Option<usize> {
             col += run.5;
             text.push_str(&run.1);
         }
-        // Claude can put a padded status label just before the last stroke of
-        // the top border. The bottom border stays unbroken. Colors split the
-        // row differently in each version, so only the text counts.
-        let rest = text.trim_start_matches('─');
-        let label = rest.strip_prefix(' ').and_then(|s| s.strip_suffix(" ─"));
-        let labeled = label.is_some_and(|s| !s.trim().is_empty() && !s.contains('─'));
-        col == f.cols && text.starts_with('─') && (rest.is_empty() || upper && labeled)
+        // The bottom border stays unbroken. Colors split the row differently in
+        // each version, so only the text counts.
+        let plain = text.starts_with('─') && text.trim_start_matches('─').is_empty();
+        col == f.cols && (plain || upper && labeled(&text))
     };
     (1..f.lines.len().saturating_sub(1)).rev().find(|&y| {
         let line = &f.lines[y];

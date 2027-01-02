@@ -2075,6 +2075,41 @@ mod tests {
     }
 
     #[test]
+    fn answers_to_codex_follow_their_question() {
+        let row = |event: &str| {
+            json!({"event":event,"threadId":"t","turnId":"1","requestId":"r",
+            "item":"question","itemId":"q"})
+        };
+        let mut reader = EventLog::default();
+        reader.expect(Source::Codex);
+        let ask = row("item/permissions/requestApproval");
+        reader
+            .update(vec![row("turn/started"), ask.clone(), ask])
+            .unwrap();
+        let mut answered = row("serverRequest/resolved");
+        answered.as_object_mut().unwrap().remove("itemId");
+        let screen = reader.update(vec![answered]).unwrap();
+        let title = screen.sections.last().unwrap().title.clone();
+        assert!(title.starts_with(tr("Question")), "{title}");
+        assert!(
+            !reader
+                .entries
+                .iter()
+                .any(|entry| reader.call_state(entry).is_some_and(is_open))
+        );
+        let questions = json!([{"id":"a","question":"Which?"}]);
+        let answers = json!({"a":{"answers":["Blue"]}});
+        reader.describe(vec![(
+            "q".into(),
+            calls::codex_answers(&questions, &answers),
+        )]);
+        let screen = reader.render().unwrap();
+        let section = screen.sections.last().unwrap();
+        assert!(section.id.starts_with(ANSWERS));
+        assert_eq!(screen.blocks.last().unwrap().text, "→ Blue");
+    }
+
+    #[test]
     fn a_pasted_notice_confirms_only_its_own_draft() {
         let mut reader = EventLog::default();
         let row = json!({"event":"submitted","session_id":"s","notice":"Done"});

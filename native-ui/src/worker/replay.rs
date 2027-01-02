@@ -962,6 +962,16 @@ fn said(source: Source, run: &[Value]) -> Said {
                 continue;
             }
             ("tool", _) => (get("id"), get("name")),
+            ("item/permissions/requestApproval", "question") => (get("itemId"), item),
+            ("serverRequest/resolved", _) => {
+                for (_, end) in calls
+                    .iter_mut()
+                    .filter(|(call, _)| call.ends_with(" question: "))
+                {
+                    *end = "done";
+                }
+                continue;
+            }
             (_, "subAgentActivity") if !row["line"].is_string() => continue,
             (
                 _,

@@ -326,13 +326,7 @@ pub(crate) fn claude(row: &Value) -> Vec<(Event, Detail)> {
 fn request(name: &str, input: &Value, folder: &str) -> Detail {
     match name {
         "AskUserQuestion" => {
-            let questions = parts(&input["questions"], |question| {
-                question["question"].as_str().map(str::to_owned)
-            });
-            return Detail {
-                line: clip(&questions, PART),
-                ..Detail::default()
-            };
+            return asked(&input["questions"]);
         }
         "ExitPlanMode" => {
             let plan = input["plan"].as_str().unwrap_or_default().trim();
@@ -511,6 +505,42 @@ pub(crate) fn agy_answers(input: &Value, text: &str) -> Detail {
     result(&json!({"questions": questions, "answers": answers}))
 }
 
+/// Codex answers each question by its ID, with the chosen option and maybe a note.
+pub(crate) fn codex_answers(questions: &Value, answers: &Value) -> Detail {
+    let mut lines = Vec::new();
+    for question in questions.as_array().into_iter().flatten() {
+        let (Some(text), Some(id)) = (question["question"].as_str(), question["id"].as_str())
+        else {
+            continue;
+        };
+        let given = answers[id]["answers"].as_array().into_iter().flatten();
+        let mut given = given.filter_map(Value::as_str).peekable();
+        if given.peek().is_none() || question["isSecret"] == true {
+            continue;
+        }
+        lines.push(text.replace(char::is_control, " "));
+        lines.extend(given.map(|answer| {
+            let answer = answer.strip_prefix("user_note: ").unwrap_or(answer);
+            format!("{ANSWER}{}", answer.replace(char::is_control, " "))
+        }));
+    }
+    Detail {
+        answers: whole(&lines),
+        ..asked(questions)
+    }
+}
+
+/// The questions that a call asks the user.
+pub(crate) fn asked(questions: &Value) -> Detail {
+    let questions = parts(questions, |question| {
+        question["question"].as_str().map(str::to_owned)
+    });
+    Detail {
+        line: clip(&questions, PART),
+        ..Detail::default()
+    }
+}
+
 fn parts(list: &Value, text: impl Fn(&Value) -> Option<String>) -> String {
     let list = list.as_array().into_iter().flatten();
     list.filter_map(text).collect::<Vec<_>>().join(" · ")
@@ -587,6 +617,10 @@ fn chosen(value: &Value) -> String {
             lines.push(format!("{ANSWER}{}", rest.replace(char::is_control, " ")));
         }
     }
+    whole(&lines)
+}
+
+fn whole(lines: &[String]) -> String {
     let mut text = lines.join("\n");
     text.truncate(text.floor_char_boundary(PLAN));
     text

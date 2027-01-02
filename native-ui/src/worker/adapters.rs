@@ -21,6 +21,9 @@ fn id<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
     Ok(value)
 }
 
+/// What OpenCode and our launcher of Codex call a question to the user.
+const QUESTION: &str = "question";
+
 impl EventLog {
     pub(super) fn native_record(&mut self, r: Value) -> Result<(), String> {
         let name = r["event"].as_str().unwrap_or("");
@@ -283,6 +286,7 @@ impl EventLog {
                 self.status = "Working";
             }
             "turn/completed" => {
+                self.end_questions();
                 match r["status"].as_str() {
                     Some("interrupted") => self.status_line(tr("Interrupted")),
                     Some("failed") => self.status_line(tr("Failed")),
@@ -301,11 +305,15 @@ impl EventLog {
                     return Err(tr("Missing request ID. Check permissions in Terminal.").into());
                 }
                 let id = key.to_string();
+                if let Some(call) = r["itemId"].as_str().filter(|_| r["item"] == QUESTION) {
+                    self.tool(call, Some(QUESTION), Some("Started"));
+                }
                 self.apply(if n == "serverRequest/resolved" {
                     Event::Resolved { id }
                 } else {
                     Event::Permission { id }
                 })?;
+                self.end_questions();
                 self.conversation.idle = self.ended && self.approvals.is_empty();
             }
             "error" => {
@@ -317,6 +325,21 @@ impl EventLog {
             _ => {}
         }
         Ok(())
+    }
+
+    /// A question of Codex is over once nothing waits for the user.
+    fn end_questions(&mut self) {
+        for entry in self
+            .entries
+            .iter_mut()
+            .filter(|_| self.approvals.is_empty())
+        {
+            if let Entry::Tool { name, phase, .. } = entry
+                && name == QUESTION
+            {
+                *phase = "Finished".into();
+            }
+        }
     }
 
     fn claude(&mut self, name: &str, r: &Value) -> Result<(), String> {
@@ -880,9 +903,8 @@ pub(super) fn activity<'a>(
         (Some(Source::OpenCode), "shell") => tr("Shell command"),
         (Some(Source::OpenCode), "subagent") => tr("Agent"),
         (Some(Source::OpenCode), "websearch") => tr("Web search"),
-        (Some(Source::OpenCode), "question") | (Some(Source::Claude), "AskUserQuestion") => {
-            tr("Question")
-        }
+        (Some(Source::Codex | Source::OpenCode), QUESTION)
+        | (Some(Source::Claude), "AskUserQuestion") => tr("Question"),
         (_, name) if crate::worker::caption(name, 120) => name,
         _ => tr("Tool event"),
     };

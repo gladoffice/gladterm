@@ -290,10 +290,14 @@ fn project(thread: &str, message: &Value) -> Option<Value> {
         "item/permissions/requestApproval"
         | "item/fileChange/requestApproval"
         | "item/commandExecution/requestApproval"
-        | "item/tool/requestUserInput"
         | "mcpServer/elicitation/request"
         | "serverRequest/resolved" => {
             json!({"requestId":p.get("requestId").unwrap_or(&message["id"])})
+        }
+        // A question is no item of Codex. Its ID leads to the answers in the
+        // transcript.
+        "item/tool/requestUserInput" => {
+            json!({"requestId":message["id"],"item":"question","itemId":p["itemId"]})
         }
         // Codex shows an error once it stops trying again. Until then the turn
         // goes on.
@@ -784,14 +788,19 @@ mod tests {
             project("t", &approval),
             Some(json!({"threadId":"t","event":"item/permissions/requestApproval","requestId":2}))
         );
-        for method in [
-            "item/tool/requestUserInput",
-            "mcpServer/elicitation/request",
-        ] {
-            let question = json!({"id":2,"method":method,"params":{"threadId":"t",
+        let question = |method: &str| {
+            let question = json!({"id":2,"method":method,"params":{"threadId":"t","itemId":"q",
                 "questions":[{"question":"private"}],"message":"private"}});
-            assert_eq!(project("t", &question), project("t", &approval));
-        }
+            project("t", &question)
+        };
+        let mut asked = project("t", &approval).unwrap();
+        assert_eq!(
+            question("mcpServer/elicitation/request"),
+            Some(asked.clone())
+        );
+        // Its answers are in the transcript, below this ID.
+        (asked["item"], asked["itemId"]) = ("question".into(), "q".into());
+        assert_eq!(question("item/tool/requestUserInput"), Some(asked));
     }
 
     #[test]

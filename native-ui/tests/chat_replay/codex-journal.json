@@ -178,7 +178,7 @@
   [{"event":"item/started","item":"userMessage","itemId":"u1","threadId":"t","turnId":"1"}],
   [{"event":"item/completed","item":"userMessage","itemId":"u1","threadId":"t","turnId":"1"}],
   [{"event":"thread/status/changed","status":"active","threadId":"t"}],
-  [{"event":"item/permissions/requestApproval","requestId":0,"threadId":"t"}],
+  [{"event":"item/permissions/requestApproval","item":"question","itemId":"q","requestId":0,"threadId":"t"}],
   [{"event":"serverRequest/resolved","requestId":0,"threadId":"t"}],
   [{"event":"item/permissions/requestApproval","requestId":1,"threadId":"t"}],
   [{"event":"serverRequest/resolved","requestId":1,"threadId":"t"}],

@@ -341,7 +341,8 @@ impl Call {
             let detail = calls::agy_answers(&self.input, text);
             self.event("PostToolUse", detail, batch);
         } else {
-            self.event("PostToolUse", calls::Detail::default(), batch);
+            let detail = calls::agy_done(&self.name, &self.input);
+            self.event("PostToolUse", detail, batch);
         }
     }
 }

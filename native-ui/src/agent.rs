@@ -1177,7 +1177,7 @@ impl EventLog {
             ActivityState::Running
         } else if totals.failed + totals.declined > 0 {
             ActivityState::Failed
-        } else if open {
+        } else if open || totals.lost > 0 {
             ActivityState::Unknown
         } else {
             ActivityState::Finished

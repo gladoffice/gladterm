@@ -265,6 +265,11 @@ impl Detail {
     /// Read the fields that the Codex launcher records.
     pub fn codex(row: &Value) -> Self {
         let number = |key: &str| row[key].as_u64().unwrap_or(0).min(MOST as u64) as usize;
+        // At the start these are only what it wants to change.
+        let changed = |key| match row["event"] == "item/started" {
+            true => 0,
+            false => number(key),
+        };
         Self {
             failed: row["failed"] == true,
             declined: row["declined"] == true,
@@ -276,8 +281,8 @@ impl Detail {
                 _ => None,
             },
             files: number("files"),
-            added: number("added"),
-            removed: number("removed"),
+            added: changed("added"),
+            removed: changed("removed"),
             ..Self::default()
         }
     }
@@ -497,10 +502,6 @@ pub(crate) fn agy(name: &str, input: &Value, folder: &str) -> Detail {
                 let plan = content.trim();
                 detail.plan = plan[..plan.floor_char_boundary(PLAN)].into();
             }
-            // Nothing tells what an existing file contained before.
-            if input["Overwrite"] != true {
-                detail.added = content.lines().count();
-            }
             inside(first(&["Path"]), folder).to_owned()
         }
         "call_mcp_tool" => {
@@ -524,6 +525,17 @@ pub(crate) fn agy(name: &str, input: &Value, folder: &str) -> Detail {
         }
     };
     detail.line = clip(&line, PART);
+    detail
+}
+
+/// How many lines a call of Antigravity that succeeded has added.
+pub(crate) fn agy_done(name: &str, input: &Value) -> Detail {
+    let mut detail = Detail::default();
+    // Nothing tells what an existing file contained before.
+    if name == "write_file" && input["Overwrite"] != true {
+        let content = input["Content"].as_str().unwrap_or_default();
+        detail.added = content.lines().count();
+    }
     detail
 }
 
@@ -732,6 +744,8 @@ pub(crate) fn line(name: &str, detail: Option<&Detail>, failed: bool) -> String 
                 .map(|detail| detail.error.clone())
                 .filter(|error| !error.is_empty()),
         );
+    } else if detail.is_some_and(|detail| detail.lost) {
+        parts.push(tr("Status unknown").into());
     }
     clip(&parts.join(" · "), LINE)
 }
@@ -766,6 +780,7 @@ pub(crate) struct Totals {
     pub calls: usize,
     pub failed: usize,
     pub declined: usize,
+    pub lost: usize,
 }
 
 impl Totals {
@@ -776,6 +791,7 @@ impl Totals {
         let declined = failed && detail.is_some_and(|detail| detail.declined);
         self.declined += usize::from(declined);
         self.failed += usize::from(failed && !declined);
+        self.lost += usize::from(!failed && detail.is_some_and(|detail| detail.lost));
         if let Some(detail) = detail.filter(|_| !failed) {
             self.added += detail.added;
             self.removed += detail.removed;
@@ -810,6 +826,7 @@ impl Totals {
         part(count(others, "Used {} tool", "Used {} tools"));
         part((self.failed, msg("{} failed", &[&self.failed])));
         part((self.declined, msg("{} declined", &[&self.declined])));
+        part((self.lost, tr("Status unknown").into()));
         parts.join(tr(", "))
     }
 }
@@ -1003,6 +1020,15 @@ mod tests {
     }
 
     #[test]
+    fn a_codex_edit_counts_only_once_it_is_done() {
+        let row = |event: &str| json!({"event":event,"line":"a.txt","files":1,"added":10});
+        let mut edit = Detail::codex(&row("item/started"));
+        assert_eq!(line("Edit", Some(&edit), false), "Edit · a.txt");
+        edit.merge(Detail::codex(&row("item/completed")), &mut Tasks::default());
+        assert_eq!(line("Edit", Some(&edit), false), "Edit · a.txt · +10 −0");
+    }
+
+    #[test]
     fn a_title_counts_each_kind_of_call() {
         let mut totals = Totals::default();
         for _ in 0..3 {
@@ -1037,6 +1063,7 @@ mod tests {
             calls: 9,
             failed: 1,
             declined: 0,
+            lost: 0,
         };
         assert_eq!(
             all.title(),

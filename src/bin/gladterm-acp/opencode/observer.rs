@@ -764,8 +764,7 @@ impl Observer {
             return Ok(());
         };
         let items = view.inbox.iter().filter_map(|(_, item)| match item {
-            // Without a turn there is nothing to wait for.
-            Item::User(text) if view.running => Some(text.clone()),
+            Item::User(text) => Some(text.clone()),
             _ => None,
         });
         let queued: Vec<_> = items.collect();
@@ -828,7 +827,10 @@ impl Observer {
                 let id = word("inboxID");
                 if !view.known.contains(id) && !view.inbox.iter().any(|(old, _)| old == id) {
                     view.inbox.push((id.to_owned(), item));
-                    self.queue(log)?;
+                    // Without a turn it starts one and does not wait.
+                    if view.running {
+                        self.queue(log)?;
+                    }
                 }
             }
             "session.inbox.cancelled" => {
@@ -880,8 +882,11 @@ impl Observer {
                         "failed"
                     }
                 };
-                self.queue(log)?;
                 log.append(Event::Finished(reason.into()))?;
+                // Chat empties its list there, but after Stop OpenCode keeps
+                // what still waits.
+                view.queued.clear();
+                self.queue(log)?;
             }
             "session.retry.scheduled" if data["attempt"] == 1 => fault(&data["error"], log)?,
             "session.compaction.ended" => log.append(Event::Compacted)?,
@@ -1444,6 +1449,49 @@ mod tests {
                 Kind::Question(question) => !question.fields.is_empty(),
             });
         assert_eq!(open.collect::<Vec<_>>(), [true, true, false, false]);
+    }
+
+    /// Record these events of a conversation that is open and idle.
+    async fn recorded(events: &[(&str, Value)]) -> Vec<Value> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("events.jsonl");
+        std::fs::File::create(&path).unwrap();
+        let mut log = log(&path);
+        let mut observer = observer(dir.path(), "ses_a");
+        observer.view = Some(view("ses_a"));
+        for (kind, data) in events {
+            let mut data = data.clone();
+            data["sessionID"] = "ses_a".into();
+            let event = json!({"type": kind, "data": data});
+            observer.event(&event, false, &mut log).await.unwrap();
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        let rows = text.lines().map(serde_json::from_str::<Value>);
+        rows.map(|row| row.unwrap()).collect()
+    }
+
+    #[tokio::test]
+    async fn a_message_that_waits_after_stop_stays_in_the_queue() {
+        let message = |id: &str| {
+            let item = json!({"type": "user", "payload": {"text": id}});
+            json!({"inboxID": id, "item": item})
+        };
+        let rows = recorded(&[
+            ("session.inbox.enqueued", message("one")),
+            ("session.execution.started", json!({})),
+            ("session.inbox.delivered", message("one")),
+            ("session.inbox.enqueued", message("two")),
+            ("session.execution.interrupted", json!({})),
+            ("session.inbox.cancelled", message("two")),
+        ])
+        .await;
+        let rows: Vec<_> = rows
+            .iter()
+            .filter(|row| ["queue", "finished"].contains(&row["event"].as_str().unwrap()))
+            .map(|row| row["data"].clone())
+            .collect();
+        let (two, none) = (json!(["two"]), json!([]));
+        assert_eq!(rows, [two.clone(), json!("cancelled"), two, none]);
     }
 
     #[test]

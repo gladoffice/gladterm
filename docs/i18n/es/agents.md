@@ -465,6 +465,7 @@ El chat y la TUI de OpenCode 2 muestran la misma conversación. Haz clic en **Op
 
 - **Conversaciones.** El chat sigue los cambios de `/new`, `/sessions` y otros cambios de conversación en la TUI. Muestra los últimos 100 mensajes de una conversación previa, hasta 512 KiB. La conversación de un subagente es de solo lectura, así que también la detienes en la terminal. El chat no muestra el razonamiento.
 - **Envío.** Los mensajes van a la conversación que muestra la TUI. Si has cambiado de conversación entretanto, GladTerm conserva el borrador y te avisa. Durante un turno, el mensaje espera en la cola de OpenCode. En la pantalla inicial, GladTerm escribe el primer mensaje en el prompt vacío, porque OpenCode crea la conversación desde ahí. Nada se envía dos veces.
+- **Detener.** Haz clic en **Detener** encima de la conversación o pulsa **Esc** dos veces dentro de un segundo en el área de redacción. Los mensajes en cola se conservan. OpenCode los procesa junto con tu próximo mensaje.
 - **Comandos.** Usa Terminal para los comandos `/` y `!`.
 - **Solicitudes.** Las solicitudes de permiso y las preguntas, incluidas las de los subagentes, aparecen en ambas vistas. Cuenta la primera respuesta y la otra vista cierra la solicitud. **Permitir** en el chat concede permiso una sola vez. Usa Terminal para establecer una regla permanente y para las preguntas que el chat no pueda mostrar completas.
 

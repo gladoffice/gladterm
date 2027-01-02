@@ -909,6 +909,11 @@ impl Client {
             .is_some_and(|live| live.running && !live.cancelling && !live.readonly);
         let native = self.can_stop();
         let running = running || native;
+        let keys = if native || self.service_turn().is_some() {
+            "Esc Esc"
+        } else {
+            ""
+        };
         let turn = s.prompts;
         let stop = (chat.live.is_some() && h.is_opencode()).then_some(s.view);
         let paused = blocked && s.idle && !h.draft_only();
@@ -1031,7 +1036,7 @@ impl Client {
             )
             .when(running && !watching && self.frame.exit.is_none(), |row| {
                 row.child(
-                    symbol_with_keys(cx, "Stop", if native { "Esc Esc" } else { "" })
+                    symbol_with_keys(cx, "Stop", keys)
                         .text_color(rgb(stopping.1))
                         .bg(rgb(stopping.0))
                         .on_click(cx.listener(move |client, _, w, cx| {

@@ -1724,13 +1724,32 @@ impl Client {
         self.live_activity() == Some(crate::overview::State::Working) && self.takes_key().is_some()
     }
 
+    /// The view of OpenCode whose turn can be stopped from here. Its service
+    /// takes the command, so the screen does not matter.
+    pub(crate) fn service_turn(&self) -> Option<usize> {
+        let chat = self.chat.as_ref()?;
+        let live = chat.live.as_ref()?;
+        (chat.harness.is_opencode()
+            && live.running
+            && !live.cancelling
+            && !live.readonly
+            && !self.view.watching()
+            && self.frame.exit.is_none()
+            && !self.form_visible()
+            && !chat.permission_blocks(&self.frame))
+        .then_some(chat.state.view)
+    }
+
     /// Escape in the composer. The second of two stops the turn. One alone also
     /// closes lists, and is easily pressed by mistake.
     pub(crate) fn escape_twice(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let chat = self.chat.as_mut().unwrap();
         let first = chat.escaped.take();
         if first.is_some_and(|at| at.elapsed() < Duration::from_secs(1)) {
-            self.press_key(true, window, cx);
+            match self.service_turn() {
+                Some(view) => self.acp_command(acp::Command::Stop { view }, window, cx),
+                None => self.press_key(true, window, cx),
+            }
             return true;
         }
         chat.escaped = Some(Instant::now());

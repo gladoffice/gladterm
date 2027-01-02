@@ -184,6 +184,31 @@ def exercise(api, sid, project, provider, log):
     wait("ready", lambda: state() == "ready")
     wait_ready()
 
+    # Escape twice stops the turn. What waits stays in the queue, and the next
+    # message takes it along.
+    provider.go.clear()
+    x("type", "slow")
+    x("key", "Return")
+    wait("turn to stop", lambda: provider.prompts[-1] == "slow")
+    x("type", "kept")
+    x("key", "Return")
+    wait("waiting", lambda: rows("queue")[-1]["data"] == ["kept"])
+    x("key", "Escape")
+    x("sleep", 1.5)
+    assert state() == "working", "one Escape stopped the turn"
+    x("key", "Escape", "sleep", 0.2, "key", "Escape")
+    wait("stopped", lambda: rows("finished")[-1]["data"] == "cancelled")
+    wait("still waiting", lambda: rows("finished", "queue")[-1]["data"] == ["kept"])
+    provider.go.set()
+    wait_ready()
+    x("type", "after")
+    x("key", "Return")
+    wait("both answered", lambda: provider.prompts[-1] in ("kept", "after"))
+    wait("empty queue", lambda: rows("queue")[-1]["data"] == [])
+    wait("ready again", lambda: state() == "ready")
+    assert recorded("kept") and recorded("after")
+    wait_ready()
+
     def allow():
         # Keys that were on their way do not decide. A click counts.
         for _ in range(3):
@@ -312,7 +337,7 @@ def main():
                 daemon.terminate()
                 sp.run(["opencode", "service", "stop"], check=False)
                 provider.shutdown()
-    print("OpenCode TUI and Chat: one conversation, queue, approval, question, /new.")
+    print("OpenCode TUI and Chat: conversation, queue, Stop, approval, question, /new.")
 
 
 if __name__ == "__main__":

@@ -32,9 +32,10 @@ pub fn soon() -> Instant {
     Instant::now() + Duration::from_secs(3)
 }
 
-/// Where the shell of a terminal is now. This only reads the name.
-pub fn directory(pid: u32) -> Option<PathBuf> {
-    crate::process::directory(crate::process::shell(pid)).filter(|dir| dir.is_absolute())
+/// Where the program of a session is now, by the first process of the session.
+/// This only reads the name.
+pub fn directory(first: u32) -> Option<PathBuf> {
+    crate::process::directory(crate::process::of_session(first)).filter(|dir| dir.is_absolute())
 }
 
 /// Run what can wait for a dead network folder away from the thread that serves

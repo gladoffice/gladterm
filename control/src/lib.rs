@@ -7,6 +7,7 @@ pub mod crash_log;
 pub mod files;
 pub mod git;
 pub mod json;
+mod launcher;
 #[cfg(unix)]
 pub mod no_locks;
 pub mod permission;
@@ -33,6 +34,7 @@ pub use client::{
     runtime_dir, runtime_dir_of, stream,
 };
 pub use conversation::{ANTIGRAVITY, Conversation, Note, REQUESTS, plain_program, program_stem};
+pub use launcher::{is_ours, session_program};
 #[cfg(target_os = "macos")]
 pub use platform::in_desktop_session;
 pub use platform::{

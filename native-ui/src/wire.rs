@@ -861,10 +861,11 @@ impl Entry {
 /// Shared, because the answer can arrive after the pane is gone.
 pub type LastFolder = Arc<Mutex<Option<String>>>;
 
-/// Remember where a process on this computer is now. This only reads its name,
-/// because the folder itself can be on a network drive that does not answer.
-pub fn note_folder(pid: u32, found: &LastFolder) {
-    let folder = crate::platform::process::working_directory(pid).ok();
+/// Remember where a session on this computer is now, by its first process. This
+/// only reads the name of the folder, which can be on a network drive that does
+/// not answer.
+pub fn note_folder(first: u32, found: &LastFolder) {
+    let folder = crate::platform::process::session_directory(first).ok();
     if let Some(folder) = folder.and_then(|path| path.into_os_string().into_string().ok()) {
         *found.lock().unwrap() = Some(folder);
     }

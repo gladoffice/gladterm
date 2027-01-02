@@ -36,22 +36,17 @@ pub fn is_window(pid: u32) -> bool {
         .is_some_and(|name| name.starts_with("gladterm-ui"))
 }
 
-/// The shell of a terminal is its first program. Claude Code can move to another
-/// folder, such as a worktree, but its launcher stays where it was.
+/// The program of a session by its first process. See `session_program`.
 #[cfg(unix)]
-pub fn shell(leader: u32) -> u32 {
-    let launcher = |pid: &u32| {
-        executable(*pid).is_some_and(|path| path.file_name() == Some("gladterm-claude".as_ref()))
+pub fn of_session(first: u32) -> u32 {
+    let name = |pid| program(&executable(pid)?);
+    let started = |pid| {
+        let mut started = started_by(pid).unwrap_or_default();
+        // macOS has an order of its own.
+        started.sort_by_key(|pid| any_identity(*pid).map(|process| process.start));
+        started
     };
-    if !launcher(&leader) {
-        return leader;
-    }
-    // On macOS another copy of the launcher watches both.
-    let started = started_by(leader).unwrap_or_default();
-    started
-        .into_iter()
-        .find(|pid| !launcher(pid))
-        .unwrap_or(leader)
+    gladterm_control::session_program(first, name, started)
 }
 
 /// Whether this is a shell without a script or a command to run.
@@ -134,10 +129,11 @@ pub fn is_idle_shell(leader: u32, group: u32, program: &str) -> bool {
     group == leader && is_interactive_shell(leader, program) && waits_alone(leader)
 }
 
-/// Whether this process of the shell is its only one and has started nothing.
-pub fn runs_only(leader: u32, pid: u32) -> bool {
-    let shell = shell(leader);
-    (pid == shell || started_by(shell).is_some_and(|all| all == [pid]))
+/// Whether this process of a session is its only one, perhaps below its shell,
+/// and has started nothing.
+pub fn runs_only(first: u32, pid: u32) -> bool {
+    let program = of_session(first);
+    (pid == program || started_by(program).is_some_and(|all| all == [pid]))
         && started_by(pid).is_some_and(|all| all.is_empty())
 }
 

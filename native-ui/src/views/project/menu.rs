@@ -4,7 +4,7 @@ use super::{Choice, SHOWN, recent, short_path};
 use crate::{
     context_menu::{Actions, Item},
     i18n::{shortcut, tr},
-    platform::{files, process::working_directory, shortcuts::words, ssh::mounts},
+    platform::{files, process::session_directory, shortcuts::words, ssh::mounts},
     tabs::session_title,
     theme::Theme,
     views::{
@@ -82,7 +82,7 @@ async fn terminals(socket: String) -> Option<Vec<Terminal>> {
         name: e.name.unwrap_or_else(|| session_title(e.id)),
         folder: (e.current.map(PathBuf::from))
             // An older service does not tell the current folder.
-            .or_else(|| working_directory(e.pid).ok())
+            .or_else(|| session_directory(e.pid).ok())
             .or_else(|| e.directory.map(PathBuf::from)),
     });
     Some(terminals.collect())

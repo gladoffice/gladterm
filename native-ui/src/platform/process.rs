@@ -83,6 +83,29 @@ pub fn lower_priority() {
 }
 pub use system::{STDIN, working_directory};
 
+/// Where the program of a session is now, by the first process of the session.
+pub fn session_directory(first: u32) -> io::Result<std::path::PathBuf> {
+    working_directory(Processes::new().of_session(first))
+}
+
+impl Processes {
+    /// See `session_program`.
+    fn of_session(&self, first: u32) -> u32 {
+        let started = |parent| {
+            let (all, _) = self.list().unwrap_or_default();
+            let children = all
+                .into_iter()
+                .filter(|pid| self.parent(*pid).is_ok_and(|found| found == parent));
+            let mut children: Vec<_> = children
+                .map(|pid| (self.age(pid).unwrap_or_default(), pid))
+                .collect();
+            children.sort_by(|(a, _), (b, _)| b.total_cmp(a));
+            children.into_iter().map(|(_, pid)| pid).collect()
+        };
+        gladterm_control::session_program(first, |pid| self.name(pid).ok(), started)
+    }
+}
+
 /// Keep buffers of photos out of the heap. By default glibc learns from the
 /// first ones to keep up to 32 MiB at the end of the heap of every thread, where
 /// `trim_heap` cannot free them. Call this before other threads start.
@@ -373,4 +396,40 @@ pub fn launcher_name(group: u32, program: String) -> String {
             .then(|| name.to_owned())
     };
     launcher().unwrap_or(program)
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn the_folder_of_a_session_is_that_of_the_program_behind_our_launcher() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path().canonicalize().unwrap();
+    let tree = root.join("worktree");
+    std::fs::create_dir(&tree).unwrap();
+    for (name, expected) in [("gladterm-claude", &tree), ("bash", &root)] {
+        let program = root.join(name);
+        std::os::unix::fs::symlink("/bin/sh", &program).unwrap();
+        let mut child = process::Command::new(program)
+            .args(["-c", "(cd worktree && exec sleep 60) & read line; kill $!"])
+            .current_dir(&root)
+            .stdin(process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let all = Processes::new();
+        let moved = || {
+            let (list, _) = all.list().unwrap();
+            let mut children = list
+                .into_iter()
+                .filter(|pid| all.parent(*pid).is_ok_and(|parent| parent == child.id()));
+            children.any(|pid| all.folder(pid).is_ok_and(|folder| folder == tree))
+        };
+        while !moved() {
+            assert!(Instant::now() < deadline, "{name} started nothing");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let found = session_directory(child.id()).unwrap();
+        drop(child.stdin.take());
+        child.wait().unwrap();
+        assert_eq!(&found, expected, "{name}");
+    }
 }

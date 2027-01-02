@@ -421,22 +421,27 @@ pub fn foreground(leader: u32) -> Option<u32> {
     Some(current.pid)
 }
 
-/// The shell behind the first program of a terminal: our launcher or the
-/// program with which Git for Windows starts its Bash.
-pub fn shell(leader: u32) -> u32 {
+/// The program of a session by its first process. See `session_program`. It can
+/// also be behind the program with which Git for Windows starts its Bash.
+pub fn of_session(first: u32) -> u32 {
     let table = table();
-    let Some(entry) = table.iter().find(|entry| entry.pid == leader) else {
-        return leader;
+    let name = |pid| {
+        let entry = table.iter().find(|entry| entry.pid == pid)?;
+        Some(stem(&entry.name).to_owned())
     };
-    let wrapper = match stem(&entry.name) {
-        name if name.starts_with("gladterm") => true,
-        "bash" => executable(leader).is_some_and(|path| {
+    let started = |pid| {
+        children(&table, pid)
+            .iter()
+            .map(|entry| entry.pid)
+            .collect()
+    };
+    let program = gladterm_control::session_program(first, name, started);
+    let wrapper = name(program).is_some_and(|name| name == "bash")
+        && executable(program).is_some_and(|path| {
             path.ends_with("bin\\bash.exe") && !path.ends_with("usr\\bin\\bash.exe")
-        }),
-        _ => false,
-    };
-    let inner = || Some(children(&table, leader).first()?.pid);
-    wrapper.then(inner).flatten().unwrap_or(leader)
+        });
+    let bash = || Some(children(&table, program).first()?.pid);
+    wrapper.then(bash).flatten().unwrap_or(program)
 }
 
 /// Whether one process is another one or was started below it.

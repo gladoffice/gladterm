@@ -52,14 +52,18 @@ fn scan(
         // Another user has other conversations. Read what is public anyway.
         let mine = all.own(pid);
         visible |= mine;
-        let found = shows(all, pid, conversation).and_then(|found| {
+        let found = all.name(pid).and_then(|name| {
+            if gladterm_control::is_ours(&name) {
+                return noted(all, pid, &name, conversation);
+            }
+            let found = shows(all, pid, conversation)?;
             let agent = conversation.agent.as_str();
-            // Only Antigravity can prove that its arguments are out of date.
-            if !mine || found != Running::No && agent != "agy" {
+            // Only these can prove that their arguments are out of date.
+            if !mine || found != Running::No && !matches!(agent, "agy" | "claude") {
                 return Ok(found);
             }
             match agent {
-                "claude" => claude(all, pid, conversation, registered),
+                "claude" => claude(all, pid, conversation, found, registered),
                 "codex" => codex.look(all, pid, conversation),
                 "agy" => agy(all, pid, conversation, found),
                 "program" if !reported.contains(&pid) => program(all, pid, conversation),
@@ -86,16 +90,18 @@ fn scan(
 }
 
 /// Claude Code lists the conversation of each process, also after a switch.
-/// One that is not in the list could show any conversation of its folder.
+/// One that is not in the list could show any conversation of its folder, or the
+/// one in its arguments (`named`).
 fn claude(
     all: &Processes,
     pid: u32,
     conversation: &Conversation,
+    named: Running,
     registered: &dyn Fn(u32) -> Option<String>,
 ) -> io::Result<Running> {
     let known = all.is_claude(pid);
     if matches!(known, Ok(false)) {
-        return Ok(Running::No);
+        return Ok(named);
     }
     // This can read the variables of the process, so ask only for Claude Code.
     if let Some(id) = registered(pid) {
@@ -106,11 +112,10 @@ fn claude(
             Running::No
         });
     }
-    known?;
-    // The launcher of Claude Code can have a project with this name.
-    if all.name(pid)? == "gladterm-claude" {
-        return Ok(Running::No);
+    if named != Running::No {
+        return Ok(named);
     }
+    known?;
     // It gets into the list in its first moments. An older version never does.
     if starting(&all.command(pid)?) && all.age(pid)? < STARTUP {
         return Ok(Running::No);
@@ -188,10 +193,7 @@ fn program(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result
 /// The original program of an ACP agent can show the same conversation. Only
 /// our launcher notes what it shows.
 fn acp(all: &Processes, pid: u32, agent: &str, conversation: &Conversation) -> io::Result<Running> {
-    if !runs(&all.command(pid)?, agent.as_bytes())
-        || all.name(pid)? == "gladterm-acp"
-        || launched(all, pid, "gladterm-acp")?
-    {
+    if !runs(&all.command(pid)?, agent.as_bytes()) || launched(all, pid, "gladterm-acp")? {
         return Ok(Running::No);
     }
     same_folder(all, pid, conversation)
@@ -385,6 +387,80 @@ fn codex_argument(pid: u32) -> Option<String> {
     String::from_utf8(arguments.next()?).ok()
 }
 
+/// What a launcher of ours wrote down about the agent behind it. Its arguments
+/// never count, because the agent can have switched since. Claude Code tells
+/// itself what it shows. An error means that this could be the conversation.
+fn noted(
+    all: &Processes,
+    pid: u32,
+    launcher: &str,
+    conversation: &Conversation,
+) -> io::Result<Running> {
+    let command = all.command(pid)?;
+    // It has ended and waits for its parent, or has an agent without a note.
+    if command.is_empty()
+        || !conversation.argv.is_empty()
+        || !matches!(launcher, "gladterm-codex" | "gladterm-acp")
+    {
+        return Ok(Running::No);
+    }
+    let own = match conversation.agent.as_str() {
+        "claude" => false,
+        "codex" => launcher == "gladterm-codex",
+        _ => launcher == "gladterm-acp",
+    };
+    let unique = conversation.unique();
+    if !own && !unique {
+        return Ok(Running::No);
+    }
+    let variables = match all.environment(pid) {
+        Err(_) if !own => return Ok(Running::No),
+        variables => variables?,
+    };
+    let variable = |name: &[u8]| {
+        let mut all = variables.split(|&c| c == 0);
+        all.find_map(|entry| entry.strip_prefix(name))
+    };
+    let note = variable(b"GLADTERM_EVENT_DIR=").and_then(|path| Note::read(&path_from(path)));
+    let Some(note) = note else {
+        return if own {
+            Err(io::ErrorKind::NotFound.into())
+        } else {
+            Ok(Running::No)
+        };
+    };
+    if note.id.as_ref() != Some(&conversation.id) {
+        return Ok(Running::No);
+    }
+    // For example Codex behind its ACP adapter.
+    if !own {
+        return Ok(Running::Elsewhere);
+    }
+    // Two ACP agents can choose the same ID. The helper says which one it
+    // reads. One that an older version started leaves only its command.
+    let plain = |agent: &str| {
+        gladterm_control::acp_program(agent.strip_prefix("acp:").unwrap_or(agent)).to_owned()
+    };
+    let reader = variable(b"GLADTERM_EVENT_READER=").and_then(|agent| str::from_utf8(agent).ok());
+    if let Some(agent) = reader {
+        return Ok(if plain(agent) == plain(&conversation.agent) {
+            Running::Elsewhere
+        } else {
+            Running::No
+        });
+    }
+    let same = conversation.acp().is_none_or(|agent| {
+        launches(&command)
+            .and_then(|program| str::from_utf8(file_name(program)).ok())
+            .is_some_and(|program| same_program(plain(program).as_bytes(), plain(agent).as_bytes()))
+    });
+    Ok(if unique || same {
+        Running::Elsewhere
+    } else {
+        Running::Unknown
+    })
+}
+
 /// An error means that this process could have the conversation open.
 fn shows(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result<Running> {
     let command = all.command(pid)?;
@@ -404,54 +480,9 @@ fn shows(all: &Processes, pid: u32, conversation: &Conversation) -> io::Result<R
     }
     // Agents choose short names for ACP sessions. Another program can use the
     // same. A UUID is unique, for example that of Codex behind its adapter.
-    let unique = conversation.unique();
-    // Our launchers note what their agent shows.
-    let helper = match conversation.agent.as_str() {
-        "claude" => None,
-        "codex" => Some("gladterm-codex"),
-        _ => Some("gladterm-acp"),
-    };
-    if let Some(helper) = helper
-        && all.name(pid)? == helper
-    {
-        let variables = all.environment(pid)?;
-        let variable = |name: &[u8]| {
-            let mut all = variables.split(|&c| c == 0);
-            all.find_map(|entry| entry.strip_prefix(name))
-        };
-        let note = variable(b"GLADTERM_EVENT_DIR=")
-            .and_then(|path| Note::read(&path_from(path)))
-            .ok_or(io::ErrorKind::NotFound)?;
-        // Two ACP agents can choose the same ID. The helper says which one it
-        // reads. One that an older version started leaves only its command.
-        let plain = |agent: &str| {
-            gladterm_control::acp_program(agent.strip_prefix("acp:").unwrap_or(agent)).to_owned()
-        };
-        let reader =
-            variable(b"GLADTERM_EVENT_READER=").and_then(|agent| str::from_utf8(agent).ok());
-        if note.id.as_ref() == Some(&conversation.id) {
-            match reader {
-                Some(agent) if plain(agent) == plain(&conversation.agent) => {
-                    return Ok(Running::Elsewhere);
-                }
-                Some(_) => return Ok(Running::No),
-                None => {}
-            }
-            let same = conversation.acp().is_none_or(|agent| {
-                launches(&command)
-                    .and_then(|program| str::from_utf8(file_name(program)).ok())
-                    .is_some_and(|program| {
-                        same_program(plain(program).as_bytes(), plain(agent).as_bytes())
-                    })
-            });
-            return Ok(if unique || same {
-                Running::Elsewhere
-            } else {
-                Running::Unknown
-            });
-        }
-    }
-    Ok(found(unique && continues(&command, &conversation.id)))
+    Ok(found(
+        conversation.unique() && continues(&command, &conversation.id),
+    ))
 }
 
 /// The program in `gladterm-acp [--resume ID] DIR PROGRAM [ARG ...]`.
@@ -728,6 +759,9 @@ fn an_incomplete_search_never_says_that_a_conversation_is_free() {
         Running::Elsewhere
     );
 
+    // No two agents have the same UUID.
+    note.id = None;
+    note.write(events.path()).unwrap();
     // A folder in place of the file cannot be read, even by root.
     let hidden = process("30", "node", "");
     fs::remove_file(hidden.join("cmdline")).unwrap();
@@ -919,6 +953,10 @@ fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
     }
     let launched = || scan(&Processes::in_folder(proc.path()), &codex, &[], &|_| None);
     assert_eq!(launched(), Running::No);
+    // It switched since the launcher started it.
+    let command = format!("gladterm-codex\0/work\0codex\0resume\0{id}\0");
+    fs::write(proc.path().join("1/cmdline"), command).unwrap();
+    assert_eq!(launched(), Running::No);
     note.id = Some(id.into());
     note.write(events.path()).unwrap();
     assert_eq!(launched(), Running::Elsewhere);
@@ -981,6 +1019,15 @@ fn an_agent_that_can_switch_counts_unless_its_conversation_is_known() {
     let mut nine = [("bash", "bash", "/work", 0, &[][..]); 9];
     nine[8] = plain("/work");
     assert_eq!(look(&nine, &claude, &[]), Running::No);
+    // It switched. Its launcher and its own arguments still name the old one.
+    let launcher = format!("gladterm-claude /work claude --resume {id}");
+    let resumed = format!("claude --settings a --resume {id}");
+    nine[7] = ("gladterm-claude", launcher.as_str(), "/work", 0, &[][..]);
+    nine[8] = ("claude", resumed.as_str(), "/work", 8, &[][..]);
+    assert_eq!(look(&nine, &claude, &[]), Running::No);
+    // Nothing else tells what this one shows.
+    nine[0] = nine[8];
+    assert_eq!(look(&nine, &claude, &[]), Running::Elsewhere);
 
     let pi = conversation("program", &["pi", "--session", "a"]);
     let same = ("node", "node /opt/pi --session a", "/work", 0, &[][..]);

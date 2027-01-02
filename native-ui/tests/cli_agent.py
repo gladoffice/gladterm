@@ -149,6 +149,9 @@ with open(os.path.join(here, "received"), "wb", buffering=0) as received:
                 hook("Stop")
                 if text == "leave":
                     switch()
+                if text == "move":
+                    # Like the worktree tool. The launcher stays in the project.
+                    os.chdir(os.path.join(os.environ["HOME"], "worktree"))
                 if text == "twice":
                     # The user sends the next message right after this turn.
                     time.sleep(0.15)
@@ -575,6 +578,20 @@ def reopen(cli, project):
     x("sleep", 2)
     assert len(list(HOME.glob("runs/*"))) == before, "an old entry came back"
 
+    # Without its conversation a tab opens a shell where the agent was last.
+    tree = HOME / "worktree"
+    tree.mkdir()
+    cli.text("settings", "set", "resume_agents=false")
+    agent = start(cli, "start", "claude", "--cwd", project, "--message", "move")
+    cli.text(*agent.on("wait", "--timeout", 20))
+    cli.text("tab", "close", "--end", "--pane", agent.pane)
+    shell = cli.json("tab", "reopen", "--focus")
+    rows = cli.api.call("list", folders=True)["sessions"]
+    [folder] = (r["current_directory"] for r in rows if r["id"] == shell["session"])
+    assert folder == str(tree), folder
+    cli.text("tab", "close", "--end", "--pane", shell["pane"])
+    cli.text("settings", "set", "resume_agents=true")
+
 
 def close_while_starting(cli, project):
     """A window that closes ends the agent that it was still starting."""
@@ -773,6 +790,14 @@ def resume(cli, project):
     cli.fails(DENIED, "agent", "resume", OLD)
     cli.fails(DENIED, "agent", "resume", OLD, "--closed-elsewhere")
     assert len(list(HOME.glob("runs/*"))) == before
+    # After a switch only old arguments still name it.
+    left = cli.fails(UNKNOWN, *agent.on("message", "leave", "--wait", "--timeout", 20))
+    assert "another conversation" in left, left
+    cli.text(*agent.on("message", "here", "--wait", "--timeout", 20))
+    # Saving a layout looks for conversations, so the window knows this one.
+    cli.text("layout", "save", "switched")
+    again = start(cli, "resume", OLD)
+    assert again.args["args"][-2:] == ["--resume", OLD]
 
     front = start(cli, "start", "claude", "--split", "right", "--focus")
     assert cli.active() == front.pane

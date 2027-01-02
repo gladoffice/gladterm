@@ -386,6 +386,12 @@ struct Shown {
     goals: HashSet<String>,
     /// Threads that began a turn and whose details are on their way.
     asked: HashSet<String>,
+    /// The subagents of this conversation. The TUI shows their requests too.
+    agents: HashSet<String>,
+    /// Every thread that waits for the user.
+    waiting: HashSet<String>,
+    /// The subagents whose requests Chat knows.
+    told: HashSet<String>,
 }
 
 impl Shown {
@@ -397,6 +403,26 @@ impl Shown {
         }
         self.thread = Some(id.to_owned());
         self.joined = false;
+        self.agents.clear();
+        self.told.clear();
+        Ok(())
+    }
+
+    /// Tell Chat which subagents began or ended to wait for the user. Their own
+    /// messages do not come here, so the request itself stays in the terminal.
+    fn tell(&mut self, log: &mut Log) -> Result<()> {
+        let Some(thread) = self.thread.as_deref().filter(|_| self.joined) else {
+            return Ok(());
+        };
+        for id in &self.agents {
+            let event = match (self.waiting.contains(id), self.told.contains(id)) {
+                (true, false) => "item/permissions/requestApproval",
+                (false, true) => "serverRequest/resolved",
+                _ => continue,
+            };
+            log.send(&json!({"event":event,"threadId":thread,"requestId":id}))?;
+        }
+        self.told = self.agents.intersection(&self.waiting).cloned().collect();
         Ok(())
     }
 }
@@ -429,6 +455,13 @@ async fn follow(
                 .as_str()
                 .filter(|s| !s.is_empty())
                 .ok_or("Missing thread ID")?;
+            let flags = p["status"]["activeFlags"].as_array();
+            if flags.is_some_and(|flags| !flags.is_empty()) {
+                shown.waiting.insert(id.to_owned());
+            } else {
+                shown.waiting.remove(id);
+            }
+            shown.tell(log)?;
             if p["status"]["type"] != "active" {
                 shown.working.remove(id);
             } else if shown.working.insert(id.to_owned())
@@ -451,7 +484,19 @@ async fn follow(
         {
             // Codex can start ephemeral background work with the same
             // source label as the main TUI. A subagent is also not a reply.
-            if conversation(id, &msg["result"]["thread"])? && shown.asked.remove(id) {
+            let info = &msg["result"]["thread"];
+            let main = conversation(id, info)?;
+            if !shown.asked.remove(id) {
+                continue;
+            }
+            let parent = info["parentThreadId"].as_str();
+            if parent
+                .is_some_and(|id| shown.thread.as_deref() == Some(id) || shown.agents.contains(id))
+            {
+                shown.agents.insert(id.to_owned());
+                shown.tell(log)?;
+            }
+            if main {
                 notes.show(id);
                 if shown.thread.as_deref().is_some_and(|old| old != id) && shown.goals.contains(id)
                 {
@@ -486,6 +531,11 @@ async fn follow(
             // The event tells Chat to look here.
             requests.note(&msg);
             log.send(&event)?;
+            if event["event"] == "turn/completed" {
+                // Every reader drops the requests of a turn with its end.
+                shown.told.clear();
+                shown.tell(log)?;
+            }
         }
     }
 }
@@ -850,6 +900,26 @@ mod tests {
         ];
         assert_eq!(seen(&rows), wanted);
         assert_eq!(note.as_deref(), Some("one"));
+        // A subagent waits for the user before and after its parent ends.
+        let flag = |flags: Value| {
+            json!({"method":"thread/status/changed","params":
+            {"threadId":"child","status":{"type":"active","activeFlags":flags}}})
+        };
+        let end = json!({"method":"turn/completed","params":
+            {"threadId":"one","turn":{"id":"one","status":"completed"}}});
+        let waits = flag(json!(["waitingOnApproval"]));
+        let script = [
+            &first[..],
+            &[begins("child"), waits.clone(), waits, end, flag(json!([]))],
+        ];
+        let (rows, _) = followed(script.concat()).await;
+        let wanted = [
+            "item/permissions/requestApproval one",
+            "turn/completed one",
+            "item/permissions/requestApproval one",
+            "serverRequest/resolved one",
+        ];
+        assert_eq!(seen(&rows)[2..], wanted);
         // A thread with a goal can begin a turn while another one is on screen.
         let goal = json!({"method":"thread/goal/updated","params":{"threadId":"one"}});
         let script = [

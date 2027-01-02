@@ -10,6 +10,7 @@ import resource
 import select
 import shlex
 import shutil
+import signal
 import socket
 import subprocess as sp
 import sys
@@ -751,6 +752,17 @@ sys.exit(int(input("Code>")))
                 time.sleep(0.01)
             frame = control.call("poll", id=int(sid), after=0, wait=0)
             self.assertEqual(frame["exit"], "exit status: 7")
+            self.cli("close", sid)
+            # Who ends it by a signal did not see it fail.
+            sid = self.cli("claude", "--cd", self.home, "--detach").stdout.strip()
+            self.wait_for_screen(control, sid, "Code>")
+            os.kill(int((self.home / "pid").read_text()), signal.SIGTERM)
+            deadline = time.monotonic() + 15
+            while control.call("poll", id=int(sid), after=0, wait=0)["exit"] is None:
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.01)
+            frame = control.call("poll", id=int(sid), after=0, wait=0)
+            self.assertEqual(frame["exit"], "signal: 15 (SIGTERM)")
             self.cli("close", sid)
             sid = self.cli("claude", "--cd", self.home, "--detach").stdout.strip()
             control.call("claim", id=int(sid))

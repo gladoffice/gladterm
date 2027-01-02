@@ -1,5 +1,6 @@
 //! A deliberately local Markdown projection. Unsupported constructs leave the
-//! entire source line visible, including image syntax, HTML and unknown URLs.
+//! entire source line visible, including image syntax and unknown URLs. HTML
+//! inside a line stays visible as it was written.
 use super::{Emphasis, Gutter, Ink, Line, Marker};
 use crate::{
     rules,
@@ -166,7 +167,8 @@ pub(super) fn project(block: &Block, column: usize, paragraph: bool) -> Option<L
         || source
             .bytes()
             .any(|b| matches!(b, b'*' | b'_' | b'`' | b'~'))
-        || source.contains("]("))
+        || source.contains("](")
+        || source.contains("<http"))
         || content.starts_with(char::is_whitespace)
     {
         return None;
@@ -287,7 +289,7 @@ pub(super) fn project(block: &Block, column: usize, paragraph: bool) -> Option<L
                 continue;
             }
             Event::Start(Tag::Link {
-                link_type: LinkType::Autolink,
+                link_type: LinkType::Autolink | LinkType::Email,
                 ..
             }) => continue,
             Event::End(TagEnd::Link) => {
@@ -295,6 +297,7 @@ pub(super) fn project(block: &Block, column: usize, paragraph: bool) -> Option<L
                 text.push_str("  ");
                 dest
             }
+            Event::InlineHtml(_) => range,
             _ => return None,
         };
         let start = text.len();

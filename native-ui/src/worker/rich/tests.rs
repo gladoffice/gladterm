@@ -70,7 +70,6 @@ fn unsupported_markdown_or_conflicting_copy_ranges_remain_literal() {
         "![title](https://example.org/x)",
         "[hidden](file://example.test/tmp/x)",
         "[hidden](file:///tmp/%zz)",
-        "a <b>**tag**</b>",
         "    **indented**",
         "  **aligned**",
         "    - **literal**",
@@ -730,6 +729,22 @@ fn bold_text_can_touch_chinese_letters_with_its_punctuation() {
     ] {
         let source: Vec<_> = source.split('\n').collect();
         assert_eq!(copied(&message(&source)), visible);
+    }
+}
+
+#[test]
+fn html_in_a_line_stays_visible_beside_formatted_text() {
+    for (source, visible) in [
+        ("**Map** is a Map<String, `T`>", "Map is a Map<String, T>"),
+        ("a <b>**tag**</b> c", "a <b>tag</b> c"),
+        ("**a** <https://example.com>", "a https://example.com"),
+        ("<https://example.com>", "https://example.com"),
+        (
+            "<https://a.example> <me@b.example>",
+            "https://a.example me@b.example",
+        ),
+    ] {
+        assert_eq!(copied(&message(&[source])), visible);
     }
 }
 

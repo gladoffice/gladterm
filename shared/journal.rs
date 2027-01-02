@@ -193,14 +193,17 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
         }
         let mut row: Value = serde_json::from_slice(line)?;
         let name = id(&row["event"])?;
+        if name == "observer/changed" {
+            // Like the Chat reader, begin again with the other conversation. It has
+            // no name as long as nobody can tell which one it is.
+            thread = None;
+            turn = None;
+            steers = Default::default();
+            pending.clear();
+        }
         if let Some(value) = row.get("threadId") {
             let now = id(value)?;
-            if name == "observer/changed" {
-                // Like the Chat reader, begin again with the other conversation.
-                turn = None;
-                steers = Default::default();
-                pending.clear();
-            } else if thread.as_deref().is_some_and(|old| old != now) {
+            if thread.as_deref().is_some_and(|old| old != now) {
                 return Err(changed());
             }
             thread = Some(now.to_owned());
@@ -278,8 +281,7 @@ fn compact(old: &[u8], submit: &[u8]) -> io::Result<Option<Vec<u8>>> {
                 let left = serde_json::from_value::<Option<_>>(row["left"].take())?;
                 sessions = claude_session::Sessions::with_left(left.unwrap_or_default());
             }
-            "observer/changed" if row["threadId"].is_string() => {}
-            "checkpoint" | "observer/error" | "observer/changed" => {
+            "checkpoint" | "observer/error" => {
                 return Err(Error::other(
                     "Invalid or closed Chat journal. Start a new session.",
                 ));

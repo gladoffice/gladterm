@@ -38,20 +38,19 @@ impl EventLog {
                 (Source::Claude, id(&r, "session_id")?)
             }
             // The launcher follows the TUI to this conversation.
-            "observer/changed" if r["threadId"].is_string() => {
+            "observer/changed" => {
                 self.turn = None;
                 self.ended = false;
                 self.messages = Default::default();
                 self.approvals.clear();
                 self.apply(Event::Idle)?;
                 self.begin_session();
+                // Without a name nobody can tell which one is on screen.
+                self.unsure = r["threadId"].is_null();
+                if self.unsure {
+                    return Ok(());
+                }
                 return self.bind(Source::Codex, id(&r, "threadId")?);
-            }
-            "observer/changed" => {
-                return Err(tr(
-                    "Conversation changed. Use Terminal or start another gladterm codex session.",
-                )
-                .into());
             }
             "observer/error" => {
                 return Err(tr("Observer disconnected. Continue in Terminal.").into());

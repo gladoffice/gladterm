@@ -5,6 +5,7 @@ native-ui/tests/run.sh native-ui/tests/codex_switch.py /path/to/codex
 
 import os
 import sys
+import time
 
 import codex_chat
 import gi
@@ -12,7 +13,7 @@ from accessibility import accessibility_bus, descendants
 from agent_replay import composer, focus
 from crash import window
 from flow import wait, x
-from managed_shell import APP, local_agent, send
+from managed_shell import APP, HOME, local_agent, send
 from screen_reader import find, nodes, text
 
 from tests.test_daemon import visible
@@ -31,13 +32,18 @@ def main(binary):
         # Codex adds its own instructions before the first message of a user.
         requests.append([line for line in said if "environment_context" not in line])
         if "helper" in said[-1]:
-            return "", {
-                "id": "ask",
-                "cmd": "touch helper.txt",
-                "sandbox_permissions": "require_escalated",
-                "justification": "Create helper.txt?",
-            }
+            return ask("helper.txt")
+        if "slowly" in said[-1] and replies:
+            time.sleep(12)
         return replies.pop(0)
+
+    def ask(file):
+        return "", {
+            "id": file,
+            "cmd": f"touch {file}",
+            "sandbox_permissions": "require_escalated",
+            "justification": f"Create {file}?",
+        }
 
     stock = codex_chat.environment
 
@@ -125,6 +131,29 @@ def main(binary):
         assert ["boat" in requests[-1][0], "mast" in requests[-1][1]] == [True, True]
         wait("ready", lambda: state() == "ready")
 
+        # Look at the other conversation while this one works, and come back.
+        say("Paint slowly", ask("slow.txt"))
+        x("key", "F6", "sleep", 0.6, "key", "Left")
+        wait("Command Center", lambda: "Command Center" in raw())
+        x("sleep", 0.6, "key", "Down", "sleep", 0.4, "key", "Return")
+        wait("the other one", lambda: "The house is red." in raw())
+        back()
+        wait("Chat leaves", lambda: "Paint slowly" not in chat())
+        wait("the other one is ready", lambda: state() == "ready")
+        x("key", "F6", "sleep", 0.6, "key", "ctrl+x", "key", "a")
+        x("sleep", 0.4, "key", "Up", "sleep", 0.4, "key", "Return")
+        wait("back", lambda: "The mast is white." in raw())
+        wait("the service follows", lambda: state() in ("working", "approval"))
+        back()
+        # The Command Center beside it leaves no room for a form in Chat.
+        wait("its request", lambda: find(Atspi.Role.BUTTON, ASKS), timeout=20)
+        x("key", "F6", "sleep", 0.6, "key", "Escape")
+        wait("refused", lambda: state() == "interrupted")
+        x("key", "ctrl+x", "key", "a", "sleep", 0.6, "key", "Escape")
+        wait("one conversation", lambda: "Command Center" not in raw())
+        back()
+        assert not (project / "slow.txt").exists()
+
         spawn = {
             "id": "spawn",
             "name": "spawn_agent",
@@ -135,6 +164,10 @@ def main(binary):
         wait("request of the agent", lambda: "touch helper.txt" in raw(), timeout=20)
         wait("the service knows it", lambda: state() == "approval")
         wait("Chat names it", lambda: find(Atspi.Role.BUTTON, ASKS))
+        # Its task is in the transcript of Codex only.
+        wait("its task", lambda: any("You are a helper" in name for name in chat()))
+        logs = list(HOME.glob("gladterm-*/events-*/events.jsonl"))
+        assert logs and all("helper" not in log.read_text() for log in logs)
         # The turn of the conversation itself is over.
         wait("answer", lambda: "It works on it." in chat())
         assert state() == "approval" and not sends()
@@ -142,7 +175,9 @@ def main(binary):
         x("key", "F6")
         x("sleep", 0.6, "key", "Escape")
         wait("answered", lambda: state() == "ready")
-    print("Chat followed /new and /resume and named the request of a subagent.")
+    print(
+        "Chat followed /new, /resume and the Command Center and named the request of a subagent."
+    )
 
 
 if __name__ == "__main__":

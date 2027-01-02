@@ -116,8 +116,12 @@ pub(super) fn list_in(
     (list, report.problem)
 }
 
-/// The messages in this transcript of Antigravity.
+/// The messages in this transcript of Antigravity. There is no file before the
+/// first message, such as after `/new`.
 pub fn antigravity(log: &Path) -> Option<Transcript> {
+    if !log.exists() {
+        return Some(Transcript::Held(Arc::default()));
+    }
     let root = log.ancestors().nth(4)?;
     Some(Transcript::Saved(Source {
         agent: Agent::Antigravity,

@@ -454,6 +454,8 @@ def exercise(api):
         x("type", "/new")
         x("key", "Return")
         wait("new conversation", lambda: notes("sent")[-1:] == ["/new"])
+        done = sp.run(read, check=False, capture_output=True, text=True, timeout=60)
+        assert (done.returncode, done.stdout) == (0, "No messages.\n"), done
         x("key", "F6")
         wait("Chat again", chat_active)
         at_rest()

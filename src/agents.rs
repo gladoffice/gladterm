@@ -7,6 +7,7 @@ use crate::{
     session::{Foreground, Session},
     startup::config_dir,
 };
+use gladterm_control::ANTIGRAVITY;
 use std::{
     fs, io,
     path::PathBuf,
@@ -31,12 +32,12 @@ pub struct Agent {
 }
 
 macro_rules! agents {
-    ($($name:literal $id:literal $file:literal [$($program:literal),*])+) => {
+    ($($name:literal $id:literal $file:literal $programs:tt)+) => {
         pub const AGENTS: &[Agent] = &[$(Agent {
             name: $name,
             id: $id,
             file: $file,
-            programs: &[$($program),*],
+            programs: &$programs,
             rules: Some(include_str!(concat!("../vendor/herdr/", $file, ".toml"))),
         }),+];
     };
@@ -45,7 +46,7 @@ macro_rules! agents {
 // Agents with screen rules: name, rule ID, file in vendor/herdr and other names
 // of the program.
 agents! {
-    "agy" "agy" "antigravity" ["antigravity", "antigravity-cli"]
+    "agy" "agy" "antigravity" ANTIGRAVITY
     "amp" "amp" "amp" ["amp-local"]
     "claude" "claude" "claude" ["claude-code"]
     "cline" "cline" "cline" [".cline"]

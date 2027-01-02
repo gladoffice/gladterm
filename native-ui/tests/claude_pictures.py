@@ -25,6 +25,8 @@ from ui.wire import Connection
 
 RED, BLUE = (200, 40, 40), (40, 60, 210)
 GRID = (20, 64, 920, 700)
+# The pictures of the terminal that Chat lacks.
+ABOVE = (0, 56, 940, 98)
 HOME = Path.home()
 
 
@@ -108,6 +110,10 @@ def look(api, sid, mode, project):
     small = area(RED), area(BLUE)
     x("key", "F6")
     wait("Chat again", chat_active)
+    wait("pictures in Chat", lambda: area(RED) > 1500 and area(BLUE) > 1500)
+    at_rest(GRID)
+    # They are on the terminal's screen too, but one of each is enough.
+    assert not count(RED, ABOVE) and not count(BLUE, ABOVE)
     x("key", "F6")
     wait("same pictures", lambda: in_terminal() and (area(RED), area(BLUE)) == small)
 

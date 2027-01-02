@@ -267,6 +267,8 @@ impl Client {
                     if queue.parked {
                         anyhow::bail!(crate::chat::CONVERSATION_CHANGED);
                     }
+                    let named = queue.name.clone();
+                    this.update(cx, |page, cx| page.note_name(named, cx))?;
                     if let Some(items) = waiting {
                         this.update(cx, |page, cx| page.receive_queue(items, cx))?;
                     }
@@ -578,8 +580,9 @@ impl Client {
                             break;
                         }
                     }
-                    let dialog = queue.dialog;
+                    let (dialog, named) = (queue.dialog, queue.name.clone());
                     let _ = this.update(cx, |page, cx| {
+                        page.note_name(named, cx);
                         if let Some(chat) = &mut page.chat
                             && std::mem::replace(&mut chat.other_dialog, dialog) != dialog
                         {
@@ -812,7 +815,7 @@ impl Source {
     /// Whether Claude Code runs on this computer, so that its session file can
     /// be read. `Queue::parked` and `Claude::strays` learn from it that Terminal
     /// shows another conversation. Else Chat stops at any copy.
-    fn guarded(&self) -> bool {
+    pub(crate) fn guarded(&self) -> bool {
         self.plugin == "claude" && self.local_path().is_some()
     }
 
@@ -870,7 +873,9 @@ impl Source {
         let mut replay = true;
         // An agent can write to its transcript after the event was recorded. Look a
         // few more times after each event, then wait for the next one.
-        let mut looks = 5;
+        let mut looks: u8 = 5;
+        // Commands of Claude Code run no hook, so nothing else tells of them.
+        let watched = self.plugin == "claude";
         let mut shown = pages.count;
         loop {
             let (records, revision) = match &mut stream {
@@ -886,6 +891,9 @@ impl Source {
                     after = batch.base + end;
                     let mut records = log::decode(batch.text.as_bytes(), &mut line)?;
                     if checkpoint {
+                        if let Some(calls) = &mut calls {
+                            calls.again();
+                        }
                         anyhow::ensure!(
                             records.first().is_some_and(|r| r["event"] == "checkpoint"),
                             "Invalid Chat checkpoint."
@@ -911,15 +919,16 @@ impl Source {
             if buffered || !records.is_empty() {
                 looks = 5;
             }
-            let details = calls
+            let (details, told) = calls
                 .as_mut()
-                .filter(|_| looks > 0)
+                .filter(|_| looks > 0 || watched)
                 .and_then(|calls| calls.read().ok())
                 .unwrap_or_default();
             if initial
                 || buffered
                 || !records.is_empty()
                 || !details.is_empty()
+                || !told.session.is_empty()
                 || pages.count != shown
             {
                 shown = pages.count;
@@ -928,6 +937,7 @@ impl Source {
                         initial: replay,
                         records,
                         details,
+                        told,
                         pages: shown,
                     })
                     .map_err(anyhow::Error::msg)?;
@@ -989,9 +999,10 @@ impl Source {
             }
             match &mut stream {
                 Stream::Local(tail) => pages.or(tail.changed()).await?,
-                Stream::Managed(file) if calls.is_some() && looks > 0 => {
-                    looks -= 1;
-                    let timer = async_io::Timer::after(std::time::Duration::from_millis(300));
+                Stream::Managed(file) if calls.is_some() && (looks > 0 || watched) => {
+                    let wait = if looks > 0 { 300 } else { 1000 };
+                    looks = looks.saturating_sub(1);
+                    let timer = async_io::Timer::after(std::time::Duration::from_millis(wait));
                     let event = futures_lite::future::or(file.changed(), async {
                         timer.await;
                         Ok(())
@@ -1181,6 +1192,7 @@ pub(crate) fn replay(adapter: &str, path: &Path) -> Result<()> {
             initial: true,
             records,
             details: Vec::new(),
+            told: Default::default(),
             pages: 1,
         })
         .map_err(anyhow::Error::msg)?;

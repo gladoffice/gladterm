@@ -280,11 +280,17 @@ impl Client {
         )
     }
 
-    // Pictures now on the terminal's screen. Never attribute them to a model turn.
+    // Pictures now on the terminal's screen that the conversation does not show.
+    // Never attribute them to a model turn.
     // Links are left out: messages have their own.
     pub(crate) fn attachments(&self) -> Option<gpui::Stateful<Div>> {
         let frame = &self.frame;
-        if !self.in_chat() || frame.pictures.is_empty() {
+        if !self.in_chat() {
+            return None;
+        }
+        let images = frame.pictures.iter().map(|(_, p)| p.frame(true).0);
+        let images: Vec<_> = images.filter(|i| self.conversation.lacks(i)).collect();
+        if images.is_empty() {
             return None;
         }
         let mut bar = div()
@@ -297,9 +303,9 @@ impl Client {
             .px_2()
             .overflow_x_scroll()
             .child(crate::icon!("terminal", 16.));
-        for (_, picture) in &frame.pictures {
+        for image in images {
             bar = bar.child(
-                img(picture.frame(true).0.clone())
+                img(image.clone())
                     .object_fit(gpui::ObjectFit::Contain)
                     .flex_none()
                     .w(px(90.))

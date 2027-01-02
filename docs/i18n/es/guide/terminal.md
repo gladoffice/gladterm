@@ -187,7 +187,7 @@ En X11, Fcitx5 puede informar de cuándo está inactivo el método de entrada. S
 
 ## Chat
 
-Ejecuta `claude`, `codex` o `opencode` en una pestaña nueva predeterminada de Bash o Zsh y pulsa **F6** para pasar al chat. El interruptor de la barra de título siempre muestra dos vistas de la misma conversación. **Ctrl+Z** no suspende Codex ni OpenCode en una pestaña así, porque ningún shell podría reanudarlos.
+Ejecuta `claude`, `codex` o `opencode` en una pestaña nueva predeterminada de Bash o Zsh y pulsa **F6** para pasar al chat. El interruptor de la barra de título siempre muestra dos vistas de la misma conversación. **Ctrl+Z** no suspende ninguno de ellos en una pestaña así, porque ningún shell podría reanudarlos.
 
 Tus mensajes y las respuestas muestran el Markdown con formato. Solo un mensaje con Markdown tiene el botón Markdown junto a **Copiar** y **Citar**. Muestra el texto original, y un segundo clic vuelve al formato. **Copiar** copia siempre el texto original. Los botones aparecen cuando el puntero está sobre el mensaje. En una pantalla táctil, el primer toque en su sitio los muestra y el segundo los usa. La página [Modo de chat](../theme.md#chat-mode) de Ajustes permite mostrarlos siempre y cambiar las burbujas.
 

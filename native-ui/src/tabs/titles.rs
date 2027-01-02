@@ -158,6 +158,9 @@ impl Header<'_> {
         match self {
             Self::Tool(item, cx) => item.caption(cx),
             Self::Terminal(page) => {
+                if let Some(named) = page.chat.as_ref().and_then(|chat| chat.named.clone()) {
+                    return named;
+                }
                 let name = page.agent_name();
                 format!("{} {}", name.as_deref().unwrap_or("PTY"), page.view.id)
             }

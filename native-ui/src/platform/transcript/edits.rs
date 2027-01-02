@@ -27,10 +27,7 @@ impl Origin {
 /// The changes of these calls of one conversation, in the same order.
 pub(crate) fn read(origin: Option<Origin>, session: &str, ids: &[String]) -> Vec<Found> {
     let found = origin.and_then(|Origin { program, group }| match program {
-        Harness::Claude => {
-            let read = |id: &String| patch::read(Some(group), session, id);
-            Some(ids.iter().map(read).collect())
-        }
+        Harness::Claude => Some(patch::read(Some(group), session, ids)),
         Harness::Codex => codex(&history::codex_log(session)?, ids),
         Harness::OpenCode => {
             let calls = history::opencode_calls(session, ids)?.into_iter();

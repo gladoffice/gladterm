@@ -97,6 +97,17 @@ while name := input(prompt):
     os.kill(0, getattr(signal, name))
     prompt = f"Continued {name}>"
 """
+WAITS = """
+import os, signal
+kill = os.kill
+def waits(group, number):
+    signal.signal(signal.SIGCONT, lambda *_: goes_on.append(1))
+    goes_on = []
+    kill(group, number)
+    while not goes_on:
+        signal.pause()
+os.kill = waits
+"""
 # Claude Code that calls its first hook and reads a line.
 CLAUDE = r"""
 import json, subprocess, sys
@@ -675,8 +686,11 @@ print("Words", words)""",
         read = 'print("Read", input("Text>"), flush=True)'
         self.assertIn(read, CODEX)
         self.assertIn("    input()\n", OPENCODE)
+        self.assertIn(read, CLAUDE)
         stops = "".join(f"    {line}\n" for line in STOPS.strip().splitlines())
         for name, code in (
+            # Claude Code goes on only after SIGCONT, even if nothing stopped it.
+            ("claude", CLAUDE.replace(read, WAITS + STOPS)),
             ("codex", CODEX.replace(read, STOPS)),
             ("opencode", OPENCODE.replace("    input()\n", stops)),
         ):
@@ -703,6 +717,52 @@ print("Words", words)""",
     def test_claude_reports_hooks_and_reads_the_terminal(self):
         self.fake_agent("claude", CLAUDE)
         self.check_agent_terminal("claude", '"event":"ready"', '"session_id":"test"')
+
+    def test_claude_ends_with_its_terminal_and_gives_its_exit_code(self):
+        read = 'print("Read", input("Text>"), flush=True)'
+        # It saves something when the terminal is gone, as Claude Code does.
+        saves = """
+import os, pathlib, signal, sys
+home = pathlib.Path.home()
+def save(*_):
+    (home / "saved").write_text("yes")
+    sys.exit(0)
+def size(*_):
+    print("Size", os.get_terminal_size(0).columns, flush=True)
+signal.signal(signal.SIGHUP, save)
+signal.signal(signal.SIGWINCH, size)
+(home / "pid").write_text(str(os.getpid()))
+sys.exit(int(input("Code>")))
+"""
+        self.fake_agent("claude", CLAUDE.replace(read, saves))
+        with closing(Connection(str(self.socket))) as control:
+            sid = self.cli("claude", "--cd", self.home, "--detach").stdout.strip()
+            control.call("claim", id=int(sid))
+            self.wait_for_screen(control, sid, "Code>")
+            pid = int((self.home / "pid").read_text())
+            # The service and Chat know Claude Code by its group.
+            self.assertEqual(os.getpgid(pid), pid)
+            control.call("resize", id=int(sid), cols=91, rows=30)
+            self.wait_for_screen(control, sid, "Size 91")
+            control.call("input", id=int(sid), data=list(b"7\r"))
+            deadline = time.monotonic() + 15
+            while control.call("poll", id=int(sid), after=0, wait=0)["exit"] is None:
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.01)
+            frame = control.call("poll", id=int(sid), after=0, wait=0)
+            self.assertEqual(frame["exit"], "exit status: 7")
+            self.cli("close", sid)
+            sid = self.cli("claude", "--cd", self.home, "--detach").stdout.strip()
+            control.call("claim", id=int(sid))
+            self.wait_for_screen(control, sid, "Code>")
+            pid = int((self.home / "pid").read_text())
+            launcher = int(sp.check_output(["ps", "-o", "ppid=", "-p", str(pid)]))
+        self.cli("close", sid)
+        deadline = time.monotonic() + 15
+        while alive(pid) or alive(launcher):
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.01)
+        self.assertEqual((self.home / "saved").read_text(), "yes")
 
     def start_opencode(self, control, *args, version="2.0.0"):
         """Its service does not work, so only the program itself runs."""

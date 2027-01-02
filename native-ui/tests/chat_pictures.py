@@ -402,6 +402,9 @@ def exercise(api):
 
         # A click opens a preview in the Editor, also of a pasted picture.
         for color, bounds in ((GREEN, CHAT), (ORANGE, BESIDE)):
+            if color == ORANGE:
+                x("mousemove", 700, 400, "click", 4)
+                at_rest()
             click(*middle(color, bounds))
             wait(f"{color} in the Editor", lambda c=color: shown(c, EDITOR) > 60000)
             at_rest()
@@ -411,8 +414,9 @@ def exercise(api):
         # a click or a key.
         folded = middle(PURPLE, BESIDE)
         before = screen().crop(BESIDE).tobytes()
-        click(folded[0], folded[1] - 78)
-        wait("open group", lambda: screen().crop(BESIDE).tobytes() != before)
+        # A group with an edit starts open.
+        click(folded[0], folded[1] - 150)
+        wait("folded group", lambda: screen().crop(BESIDE).tobytes() != before)
         at_rest()
         capture("chat-pictures-group")
         click(*middle(PURPLE, BESIDE))

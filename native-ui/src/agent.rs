@@ -29,6 +29,8 @@ mod replay;
 pub(crate) mod summary;
 #[path = "worker/tasks.rs"]
 pub(crate) mod tasks;
+#[path = "worker/told.rs"]
+pub(crate) mod told;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Source {
@@ -101,6 +103,11 @@ const NO_TEXT: [&str; 2] = [
 
 pub(crate) fn is_placeholder(text: &str) -> bool {
     NO_TEXT.iter().any(|missing| text == tr(missing))
+}
+
+/// The title of a message that the program never got.
+pub(crate) fn not_sent() -> String {
+    msg("Not sent   ·   {}", &[&tr("You")])
 }
 
 /// A prompt in the view with its lines. One typed in the terminal has no size limit.
@@ -300,6 +307,8 @@ pub(super) struct EventLog {
     messages: codex_messages::Messages,
     // Where the last Claude turn began, also one without a prompt.
     began: Option<usize>,
+    // Where Claude was idle last. Messages since then wait for the running turn.
+    turn_from: usize,
     // Calls of the running Claude batch start at this absolute number.
     batch: usize,
     entries: Vec<Entry>,
@@ -319,8 +328,9 @@ pub(super) struct EventLog {
     first_run: usize,
     // What a call does can arrive before or after the call itself.
     details: std::collections::HashMap<String, calls::Detail>,
-    /// Prompts that wait for their text, by the key that their journal records:
-    /// the ID of an item of Codex, or the check of a message to Claude.
+    /// What the transcript of Claude Code adds.
+    script: told::Script,
+    /// Messages to Codex that wait for their text, by the ID of their item.
     unwritten: Vec<(String, usize)>,
     /// The last texts from the transcript. One can come before its event is read,
     /// and a shortened journal repeats the events.
@@ -348,6 +358,7 @@ impl EventLog {
                 for event in events {
                     if let Event::Submitted { .. } = event {
                         if let Some(detail) = pasted.get(&calls::prompt(prompts)) {
+                            self.take_back(detail.back);
                             let prompt = format!("user-{}", self.conversation.prompts);
                             self.pictures
                                 .insert(prompt, detail.pictures.as_slice().into());
@@ -589,7 +600,9 @@ impl EventLog {
         self.times
             .extend(later.into_iter().map(|(i, t)| (i + 1, t)));
         self.timed += usize::from(i < self.timed);
+        self.script.insert(i);
         self.batch += usize::from(i < self.batch);
+        self.turn_from += usize::from(i < self.turn_from);
         self.began = self.began.map(|n| n + usize::from(i < n));
     }
 
@@ -708,21 +721,55 @@ impl EventLog {
         if lost < count {
             self.first_run = self.first_entry + count - lost;
         }
-        for entry in self.entries.drain(..count) {
-            match entry {
-                Entry::Tool { id, .. } => {
-                    self.details.remove(&id);
-                    self.pictures.remove(&id);
-                }
-                Entry::Message { id, .. } => drop(self.pictures.remove(&id)),
-                Entry::User(n, _) => {
-                    self.pictures.remove(&format!("user-{n}"));
-                    self.unwritten.retain(|(_, waits)| *waits != n);
-                }
-            }
+        for entry in self.entries.drain(..count).collect::<Vec<_>>() {
+            self.forget(entry);
         }
         self.first_entry += count;
         self.times = self.times.split_off(&self.first_entry);
+        self.script.discard(self.first_entry);
+    }
+
+    fn forget(&mut self, entry: Entry) {
+        match entry {
+            Entry::Tool { id, .. } => {
+                self.details.remove(&id);
+                self.pictures.remove(&id);
+            }
+            Entry::Message { id, .. } => drop(self.pictures.remove(&id)),
+            Entry::User(n, _) => {
+                self.pictures.remove(&format!("user-{n}"));
+                self.script.forget(n);
+                self.unwritten.retain(|(_, waits)| *waits != n);
+            }
+        }
+    }
+
+    /// Later entries keep their times and get the numbers before.
+    fn remove(&mut self, at: usize) {
+        let i = self.first_entry + at;
+        let entry = self.entries.remove(at);
+        self.forget(entry);
+        let later = self.times.split_off(&i);
+        let later = later.into_iter().filter(|(n, _)| *n > i);
+        self.times.extend(later.map(|(n, time)| (n - 1, time)));
+        self.script.remove(i);
+        self.timed -= usize::from(i < self.timed);
+        self.batch -= usize::from(i < self.batch);
+        self.turn_from -= usize::from(i < self.turn_from);
+        self.began = self.began.map(|n| n - usize::from(i < n));
+    }
+
+    /// The user went back to before this many messages.
+    fn take_back(&mut self, messages: usize) {
+        let users = self.entries.iter().enumerate().rev();
+        let users = users.filter(|(_, entry)| matches!(entry, Entry::User(..)));
+        let first = messages.checked_sub(1).and_then(|n| {
+            let all: Vec<_> = users.map(|(i, _)| i).take(n + 1).collect();
+            all.last().copied()
+        });
+        for at in (first.unwrap_or(self.entries.len())..self.entries.len()).rev() {
+            self.remove(at);
+        }
     }
 
     // An attached window can outlive many journal rotations. Reclaim old
@@ -995,7 +1042,9 @@ impl EventLog {
         if !self.initial {
             let now = jiff::Timestamp::now();
             let first = self.timed.max(self.first_entry);
-            self.times.extend((first..end).map(|i| (i, now)));
+            for i in first..end {
+                self.times.entry(i).or_insert(now);
+            }
         }
         self.timed = end;
     }
@@ -1099,7 +1148,13 @@ impl EventLog {
             }
             last = Some(entry);
         }
-        let live = last.filter(|_| piece.end == self.entries.len() && !self.conversation.idle);
+        // Claude reads a message that waits only after the call.
+        let waits = open
+            && source == Some(Source::Claude)
+            && self.first_entry + piece.start >= self.turn_from
+            && (self.entries[piece.end..].iter()).all(|entry| matches!(entry, Entry::User(..)));
+        let ends = piece.end == self.entries.len() || waits;
+        let live = last.filter(|_| ends && !self.conversation.idle);
         let state = if (waiting || live.is_some()) && self.conversation.permission {
             ActivityState::Attention
         } else if live.is_some() {
@@ -1276,7 +1331,11 @@ impl EventLog {
                     screen.blocks.extend(lines);
                     screen.sections.push(Section {
                         id: format!("user-{n}"),
-                        title: "You".into(),
+                        title: if self.script.unsent(*n) {
+                            not_sent()
+                        } else {
+                            "You".into()
+                        },
                         kind: SectionKind::Card,
                         start,
                         count: screen.blocks.len() - start,
@@ -2641,41 +2700,31 @@ mod tests {
     }
 
     #[test]
-    fn a_prompt_gets_the_text_with_its_check() {
-        let text = |check: &str, text: &str| {
-            let detail = calls::Detail::written(text.into());
-            (calls::prompt(check), detail)
-        };
-        let submit = |check: &str| claude("submitted", json!({"check":check}));
-        let shown = |reader: &mut EventLog| {
+    fn a_call_goes_on_while_a_message_waits() {
+        let tool = |phase: &str| claude("tool", json!({"id":"a","name":"Bash","phase":phase}));
+        let submit = || claude("submitted", json!({}));
+        let state = |reader: &mut EventLog| {
             let doc = reader.render().unwrap();
-            doc.blocks.into_iter().map(|b| b.text).collect::<Vec<_>>()
+            let work = |s: &Section| match s.kind {
+                SectionKind::Activity { state } => Some(state),
+                _ => None,
+            };
+            (doc.sections.iter().find_map(work).unwrap(), reader.status)
         };
-        let unknown = tr("Sent from terminal");
         let mut reader = EventLog::default();
-        // The same text can wait in the queue twice.
-        let rows = vec![submit("a"), submit("q"), submit("q"), submit("x")];
+        reader.expect(Source::Claude);
+        let rows = vec![submit(), tool("PreToolUse"), submit()];
         reader.consume(rows).unwrap();
-        assert_eq!(shown(&mut reader), [unknown; 4]);
-        // No hook named the command, and nobody knows the text of "x".
-        reader.describe(vec![
-            text("a", " one"),
-            text("pwd", "pwd"),
-            text("q", "two"),
-        ]);
-        assert_eq!(shown(&mut reader), [" one", "two", "two", unknown]);
-        // These rows were there before their hooks were read.
-        reader.describe(vec![text("b", "three"), text("c", "four")]);
-        let rows = vec![submit("b"), submit("c"), claude("submitted", json!({}))];
+        assert_eq!(state(&mut reader), (ActivityState::Running, "Tool event"));
+        reader.consume(vec![tool("PostToolUse")]).unwrap();
+        assert_eq!(state(&mut reader).0, ActivityState::Finished);
+        // Nobody says that a call ended with its turn.
+        let mut reader = EventLog::default();
+        reader.expect(Source::Claude);
+        let stop = claude("hook", json!({"name":"Stop"}));
+        let rows = vec![submit(), tool("PreToolUse"), stop, submit()];
         reader.consume(rows).unwrap();
-        assert_eq!(shown(&mut reader)[4..], ["three", "four", unknown]);
-        // The journal keeps its last turns, and nobody typed "x" yet.
-        reader
-            .resume(&json!({"event":"checkpoint","prompts":1}))
-            .unwrap();
-        let rows = vec![submit("q"), submit("x"), submit("c")];
-        reader.consume(rows).unwrap();
-        assert_eq!(shown(&mut reader), ["two", unknown, "four"]);
+        assert_eq!(state(&mut reader), (ActivityState::Unknown, "Thinking"));
     }
 
     #[test]

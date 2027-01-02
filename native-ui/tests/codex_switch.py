@@ -86,10 +86,6 @@ def main(binary):
                 (n.get_name(), n.get_description()) for n in nodes()
             ]
 
-        def button(start):
-            found = (n for n in nodes() if n.get_name().startswith(start))
-            return next(found, None)
-
         def allow():
             yes = (Atspi.Role.RADIO_BUTTON, "Yes, proceed (y)")
             wait("yes", lambda: find(*yes)).do_action(0)
@@ -150,9 +146,6 @@ def main(binary):
         allow()
         wait("its answer", lambda: "It is set." in chat())
         assert (project / "sail.txt").read_text() == "canvas\n"
-        folded = [n for n in nodes() if n.get_name().startswith("File changes")]
-        folded[-1].do_action(0)
-        wait("the edit", lambda: button("Show changes: File changes")).do_action(0)
         wait("its changes", lambda: count(ADDED, (30, 60, 900, 700)) > 5000)
         logs = list(HOME.glob("gladterm-*/events-*/events.jsonl"))
         assert logs and all("canvas" not in log.read_text() for log in logs)

@@ -182,6 +182,7 @@ mod chat_tests {
             initial: true,
             records,
             details: vec![],
+            told: Default::default(),
             pages: 1,
         })?;
         rx.recv_blocking().unwrap()

@@ -1,4 +1,4 @@
-//! Read a single edit on demand. Only the displayed lines leave the reader.
+//! Read edits on demand. Only the displayed lines leave the reader.
 use super::{Claude, WINDOW, tail};
 use crate::worker::rich::diff;
 use serde_json::Value;
@@ -33,18 +33,23 @@ pub(super) const CUT_SHORT: &str = "Transcript search cut short. Call not found 
 const UNREADABLE: &str = "Cannot read the Claude Code transcript.";
 pub(super) const UNKNOWN: &str = "No readable patch for this call.";
 
-pub(crate) fn read(group: Option<u32>, session: &str, id: &str) -> Result<Patch, &'static str> {
+type Found = Result<Patch, &'static str>;
+
+/// The patches of these calls, in the same order.
+pub(crate) fn read(group: Option<u32>, session: &str, ids: &[String]) -> Vec<Found> {
     let claude = group
         .and_then(Claude::locate)
-        .filter(|c| !c.parked && c.id() == session && c.has_transcript())
-        .ok_or(UNREADABLE)?;
-    find(&claude.log, id)
+        .filter(|c| !c.parked && c.id() == session && c.has_transcript());
+    match claude {
+        Some(claude) => find_all(&claude.log, ids),
+        None => ids.iter().map(|_| Err(UNREADABLE)).collect(),
+    }
 }
 
-fn find(log: &Path, id: &str) -> Result<Patch, &'static str> {
-    let mut found = None;
+fn find_all(log: &Path, ids: &[String]) -> Vec<Found> {
+    let mut all: Vec<Option<Found>> = ids.iter().map(|_| None).collect();
     let mut offset = None;
-    tail(log, &mut offset, &["tool_result"], |row, _| {
+    let read = tail(log, &mut offset, &["tool_result"], |row, _| {
         if row["type"] != "user" || row["isSidechain"] == true || row["isMeta"] == true {
             return;
         }
@@ -52,24 +57,31 @@ fn find(log: &Path, id: &str) -> Result<Patch, &'static str> {
             return;
         };
         let mut results = blocks.iter().filter(|b| b["type"] == "tool_result");
-        let Some(block) = results.next().filter(|b| b["tool_use_id"] == id) else {
+        let Some(block) = results.next() else {
             return;
         };
+        let Some(i) = ids.iter().position(|id| block["tool_use_id"] == **id) else {
+            return;
+        };
+        let found = &mut all[i];
         // One result object belongs to the whole row.
-        found = Some(
+        *found = Some(
             if found.is_some() || results.next().is_some() || block["is_error"] == true {
                 Err(UNKNOWN)
             } else {
                 parse(&row["toolUseResult"]).ok_or(UNKNOWN)
             },
         );
-    })
-    .map_err(|_| UNREADABLE)?;
-    found.unwrap_or(Err(if offset > Some(WINDOW) {
+    });
+    let missing = if read.is_err() {
+        UNREADABLE
+    } else if offset > Some(WINDOW) {
         CUT_SHORT
     } else {
         "Call not found in the transcript."
-    }))
+    };
+    let found = |found: Option<Found>| found.filter(|_| read.is_ok()).unwrap_or(Err(missing));
+    all.into_iter().map(found).collect()
 }
 
 fn parse(result: &Value) -> Option<Patch> {
@@ -130,6 +142,13 @@ fn parse(result: &Value) -> Option<Patch> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn find(log: &Path, id: &str) -> Found {
+        // Another call in the same look changes nothing.
+        let mut found = find_all(log, &["other".into(), id.into()]);
+        assert!(found[0].is_err());
+        found.pop().unwrap()
+    }
 
     #[test]
     fn patch_search_reports_a_cut_and_rejects_ambiguous_results() {

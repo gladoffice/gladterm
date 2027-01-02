@@ -625,10 +625,17 @@ impl Tabs {
         // The global toolbar depends on mode changes, not on terminal frames.
         let mut state = client.read(cx).toolbar_state(cx);
         let mut activity = client.read(cx).live_activity();
+        let named = |page: &Client| page.chat.as_ref().and_then(|chat| chat.named.clone());
+        let mut name = named(client.read(cx));
         let toolbar = cx.observe(&client, move |tabs, child, cx| {
             let child = child.read(cx);
             let next = child.toolbar_state(cx);
             let next_activity = child.live_activity();
+            let next_name = named(child);
+            if name != next_name {
+                name = next_name;
+                cx.notify();
+            }
             if activity != next_activity {
                 activity = next_activity;
                 tabs.sync_activity(cx);
@@ -1255,9 +1262,11 @@ impl Client {
                     }
                     // An early Chat click can observe the launcher before it
                     // hands the new PTY to Claude or Codex. Bind only once.
+                    let guarded = page.feed.as_ref().is_some_and(crate::feed::Source::guarded);
                     let pending = match &page.mode {
                         _ if page.direct_group().is_some() => None,
-                        Mode::Terminal if page.feed.is_none() => None,
+                        // Of a managed Claude Code only its name can change.
+                        Mode::Terminal if page.feed.is_none() || guarded => None,
                         Mode::Chat(crate::Projection::Events { target, .. }) => {
                             let name =
                                 Harness::lookup(&page.frame.inline.as_ref()?.reader)?.program();
@@ -1274,11 +1283,12 @@ impl Client {
                         pending,
                         phase,
                         page.direct_group(),
+                        guarded,
                     ))
                 }) else {
                     break;
                 };
-                let Some((query, pending, phase, bound)) = query else {
+                let Some((query, pending, phase, bound, guarded)) = query else {
                     pace.answered(true);
                     continue;
                 };
@@ -1305,6 +1315,23 @@ impl Client {
                             }
                         });
                     }
+                    continue;
+                }
+                let claude = target.as_ref().filter(|job| job.program == "claude");
+                if let Some(group) = claude.map(|job| job.group) {
+                    // An open Chat looks by itself.
+                    let name = cx
+                        .background_spawn(async move { transcript::Claude::name(group) })
+                        .await;
+                    let _ = this.update(cx, |page, cx| {
+                        if let Ok(name) = name
+                            && matches!(page.mode, Mode::Terminal)
+                        {
+                            page.note_name(name, cx);
+                        }
+                    });
+                }
+                if guarded {
                     continue;
                 }
                 let offer = cx

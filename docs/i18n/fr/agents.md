@@ -465,6 +465,7 @@ Le chat et l’interface textuelle d’OpenCode 2 affichent la même conversatio
 
 - **Conversations.** Le chat suit `/new`, `/sessions` et les autres changements de conversation dans l’interface textuelle. Il affiche les 100 derniers messages d’une conversation préexistante, jusqu’à 512 Kio. La conversation d’un sous-agent est en lecture seule : vous l’arrêtez donc aussi dans le terminal. Le chat n’affiche pas le raisonnement.
 - **Envoi.** Un message est transmis à la conversation qu’affiche l’interface textuelle. Si vous avez changé entre-temps, GladTerm conserve le brouillon et vous l’indique. Pendant un tour, le message attend dans la file d’OpenCode. Sur l’écran d’accueil, GladTerm saisit le premier message dans l’invite vide, car OpenCode crée la conversation depuis cet écran. Rien n’est envoyé deux fois.
+- **Arrêt.** Cliquez sur **Arrêter** au-dessus de la conversation ou appuyez deux fois sur **Échap** en moins d’une seconde dans la zone de rédaction. Les messages en file d’attente y restent. OpenCode les traite avec votre prochain message.
 - **Commandes.** Utilisez le terminal pour les commandes `/` et `!`.
 - **Demandes.** Les demandes de permission et les questions, y compris celles des sous-agents, apparaissent dans les deux vues. La première réponse compte, et l’autre vue ferme la demande. **Autoriser** dans le chat autorise une demande une seule fois. Utilisez le terminal pour une règle permanente et pour les questions que le chat ne peut pas afficher intégralement.
 

@@ -935,7 +935,7 @@ impl Client {
                     && self.conversation.editing(window, cx)
                     && !self.conversation.editor.read(cx).canceling_composition()
                     && !self.conversation.editor.read(cx).choosing_command()
-                    && self.can_stop() =>
+                    && (self.can_stop() || self.service_turn().is_some()) =>
             {
                 // The first one still reaches the editor.
                 if !e.is_held && !self.escape_twice(window, cx) {

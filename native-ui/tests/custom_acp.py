@@ -11,7 +11,17 @@ import classic
 from automation import APP, BASH, HOME
 from crash import window
 from editor import check_kept_draft, clipboard, keys
-from flow import ROOT, Connection, click, count, screen, terminal_active, wait, x
+from flow import (
+    ROOT,
+    Connection,
+    click,
+    count,
+    discard_settings,
+    screen,
+    terminal_active,
+    wait,
+    x,
+)
 from tab_titles import paste
 from workspace import send, title
 
@@ -123,7 +133,7 @@ def exercise(api, wid, command):
     check_kept_draft("Edited name")
     paste("Orchid")  # Settings does not close with an edited agent.
     sleep(0.65)
-    keys("Escape")
+    discard_settings(wid)  # The Terminal page was edited as well.
     config.write_text(json.dumps([entry]))
     wait("original arguments", lambda: arguments() == entry["args"])
     title(wid, "Session 1")

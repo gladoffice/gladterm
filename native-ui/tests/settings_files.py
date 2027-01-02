@@ -8,7 +8,16 @@ from time import monotonic, sleep
 import classic
 from crash import serve, shell, window
 from editor import clipboard, set_clipboard
-from flow import at_rest, click, count, return_to_main, screen, wait, x
+from flow import (
+    at_rest,
+    click,
+    count,
+    discard_settings,
+    return_to_main,
+    screen,
+    wait,
+    x,
+)
 from tab_titles import paste
 from workspace import title
 
@@ -64,8 +73,7 @@ def keep_changes_on_disk(wid, config):
         assert settings.read_text() == text
         x("key", "Escape")
         wait_for_form("3")
-        x("key", "Escape")
-        return_to_main(wid)
+        discard_settings(wid)
 
     settings.write_text(changed)
     x("key", "ctrl+comma")

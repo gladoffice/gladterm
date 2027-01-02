@@ -12,7 +12,9 @@ from closing import click_end, review_ready
 from editor import check_kept_draft, keys
 from file_edit import question
 from flow import (
+    ROOT,
     at_rest,
+    discard_settings,
     return_to_main,
     screen,
     settings_window,
@@ -21,6 +23,7 @@ from flow import (
     wait,
     x,
 )
+from harness import plugin
 from sessions import close_window
 from workspace import send
 
@@ -51,6 +54,7 @@ def exercise(cli):
     host_form(cli)
     settings_edits(cli)
     settings_close(cli)
+    settings_form(cli)
     last_window(cli)
 
 
@@ -225,6 +229,121 @@ def settings_close(cli):
     assert child in visible_windows(cli.wid)
     close_window(child)
     return_to_main(cli.wid)
+
+
+def settings_form(cli):
+    """Settings asks before it closes with changes in its form."""
+    here = ("--window", cli.window)
+    file = HOME / ".config/gladterm/settings.json"
+
+    def pasting():
+        return json.loads(file.read_text()).get("right_click_copy_paste", False)
+
+    def toggle():
+        x("key", "ctrl+3", "sleep", 0.3, "key", "Tab", "Tab", "space", "sleep", 0.2)
+
+    def form():
+        cli.text("settings", "open", "terminal", *here)
+        child = settings_window(cli.wid, "GladTerm · Settings")
+        x("sleep", 0.5)
+        return child
+
+    def asked(child, leave):
+        """The question darkens the window, which stays."""
+
+        def corner():
+            return screen().getpixel((190, 600))
+
+        before = corner()
+        leave()
+        wait("question", lambda: corner() != before)
+        x("sleep", 0.3)
+        assert child in visible_windows(cli.wid)
+        return lambda: wait("no question", lambda: corner() == before)
+
+    def escape():
+        x("key", "Escape")
+
+    cli.text("settings", "set", "right_click_copy_paste=false", *here)
+    before = file.read_bytes()
+
+    # No change, and one that is taken back.
+    form()
+    escape()
+    return_to_main(cli.wid)
+    child = form()
+    toggle()
+    x("key", "space", "sleep", 0.2)
+    close_window(child)
+    return_to_main(cli.wid)
+
+    # Cancel keeps the change. The other ways to close ask as well.
+    child = form()
+    toggle()
+    gone = asked(child, escape)
+    screen().save("native-ui/target/settings-unsaved.png")
+    # The repeats of a held key answer nothing.
+    x("keydown", "Tab", "sleep", 0.8, "keyup", "Tab")  # To Cancel
+    x("key", "Return")
+    gone()
+    # The second half of a double click on Close is no answer.
+    gone = asked(child, lambda: x("mousemove", 921, 132, "click", "--repeat", 2, 1))
+    escape()
+    gone()
+    gone = asked(child, lambda: close_window(child))
+    close_window(child)
+    x("sleep", 0.3)
+    assert child in visible_windows(cli.wid)
+    escape()
+    gone()
+    assert file.read_bytes() == before
+    assert "Settings" in cli.fails(FAILED, "window", "close", "--keep", *here)
+    settings_window(cli.wid)
+    discard_settings(cli.wid)
+    assert file.read_bytes() == before
+
+    # Cancel beside Save drops the change at once.
+    form()
+    toggle()
+    x("mousemove", 818, 725, "click", 1)
+    return_to_main(cli.wid)
+    assert file.read_bytes() == before
+
+    # A plugin starts in the main window, after the answer.
+    plugin("install", ROOT / "plugins/length.chat.lua")
+    child = form()
+    toggle()
+    x("key", "ctrl+8", "sleep", 1)
+    active = cli.active()
+    asked(child, lambda: x("key", "Return"))
+    assert cli.active() == active
+    x("key", "Left", "Return")
+    return_to_main(cli.wid)
+    wait("plugin", lambda: cli.active() != active)
+    cli.text("tab", "close", "--end", "--pane", cli.active(), *here)
+    assert file.read_bytes() == before
+
+    # Save refuses a font that is not complete. The form keeps it.
+    child = form()
+    x("key", "ctrl+2", "sleep", 0.5, "key", "ctrl+a")
+    x("type", "No such font")
+    gone = asked(child, lambda: close_window(child))
+    x("key", "Return", "sleep", 0.5)
+    assert child in visible_windows(cli.wid)
+    assert file.read_bytes() == before
+    escape()
+    gone()
+    check_kept_draft("No such font")
+    discard_settings(cli.wid)
+
+    for save in (["Return"], ["ctrl+s"]):
+        expected = not pasting()
+        child = form()
+        toggle()
+        asked(child, escape)
+        x("key", *save)
+        return_to_main(cli.wid)
+        assert pasting() == expected
 
 
 def last_window(cli):

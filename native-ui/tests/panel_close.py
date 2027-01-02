@@ -44,6 +44,9 @@ def exercise(api, wid):
         else:
             button = wait(name + " panel", corner)
         click(*button)
+        if name == "Settings":
+            # The edited color gets a question, with Save as the first answer.
+            x("sleep", 0.4, "key", "Left", "Return")
         title(wid, destination)
 
     title(wid, "Session 1")

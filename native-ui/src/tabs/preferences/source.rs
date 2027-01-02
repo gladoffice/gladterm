@@ -5,20 +5,15 @@ use std::io::ErrorKind;
 
 pub(in crate::tabs) struct Source {
     pub(super) field: Entity<Draft>,
-    // Independent files have no shared form draft to keep edits on navigation.
-    original: Option<String>,
-    /// The revision of the field before any edit. Undo returns to it.
-    opened: u64,
+    /// The text before any edit.
+    original: String,
+    /// Whether this is the draft of the form and not a file of its own.
+    pub(super) draft: bool,
 }
 
 impl Source {
     pub(super) fn edited(&self, cx: &App) -> bool {
-        self.field.read(cx).revision() != self.opened
-    }
-
-    /// Whether this is the draft of the form and not a file of its own.
-    pub(super) fn is_draft(&self) -> bool {
-        self.original.is_none()
+        *self.field.read(cx).file() != self.original
     }
 }
 
@@ -128,10 +123,10 @@ impl Editor {
     ) -> Div {
         let ui = Theme::get(cx).ui();
         let source = self.source.as_ref().unwrap();
-        let error = if source.original.is_some() {
-            self.error.as_ref()
-        } else {
+        let error = if source.draft {
             self.failure()
+        } else {
+            self.error.as_ref()
         };
         let buttons = row()
             .justify_end()
@@ -219,12 +214,12 @@ impl SettingsWindow {
         }
         let focus = cx.focus_handle();
         let name = source_name(page, editor.kind);
-        let original = independent.then(|| text.clone());
+        let original = text.clone();
         let field = cx.new(|cx| Draft::code(text.into(), name.into(), focus.clone(), cx));
         editor.source = Some(Source {
-            original,
-            opened: field.read(cx).revision(),
             field,
+            original,
+            draft: !independent,
         });
         editor.error = None;
         w.focus(&focus, cx);
@@ -249,9 +244,9 @@ impl SettingsWindow {
         let text = source.field.read(cx).file().to_string();
         let kind = self.editor.kind;
         let name = source_name(self.page, kind);
-        if let Some(original) = &source.original {
+        if !source.draft {
             let error = match read_file(self.page, kind) {
-                Ok(disk) if disk == *original => None,
+                Ok(disk) if disk == source.original => None,
                 Ok(_) => Some(changed(name)),
                 Err(e) => Some(e.to_string()),
             };
@@ -301,9 +296,9 @@ impl SettingsWindow {
             return false;
         }
         let source = p.source.as_ref().unwrap();
-        let draft = source.is_draft();
-        if let Some(original) = &source.original {
-            if apply && original != &source.field.read(cx).file().to_string() {
+        let draft = source.draft;
+        if !draft {
+            if apply && source.edited(cx) {
                 p.error = Some(tr("Save or discard your edits first.").into());
                 cx.notify();
                 return false;

@@ -8,12 +8,30 @@ from pathlib import Path
 import classic
 from crash import serve, shell, window
 from editor import keys
-from flow import ROOT, click, count, hold_reader, screen, visible_windows, wait, x
+from flow import (
+    ROOT,
+    click,
+    count,
+    discard_settings,
+    hold_reader,
+    screen,
+    visible_windows,
+    wait,
+    x,
+)
 from preferences import settings
 from tab_titles import paste
 from workspace import send, title
 
 from tests.test_daemon import visible
+
+
+def leave(wid, save):
+    if save:
+        keys("ctrl+s")
+    else:
+        discard_settings(wid)
+    title(wid, "Session 1")
 
 
 def exercise(api):
@@ -60,7 +78,7 @@ def exercise(api):
         )
         paired_preview(light, (0, 92, 180), (185, 28, 57))
         screen().save(ROOT / "native-ui/target/settings-light.png")
-        x("key", "Escape")
+        discard_settings(wid)
         title(wid, "Session 1")
         grid(classic.BACKGROUND)
         assert json.loads(config.read_bytes()) == {"language": "en"}
@@ -165,15 +183,15 @@ def one_custom_theme():
         edit("#9c2f55")
         shown("#9c2f55")
         screen().save(ROOT / "native-ui/target/custom-replaced.png")
-        x("key", "Escape")
+        discard_settings(wid)
         title(wid, "Session 1")
         assert accent() == "#2f9c76"
-        # Cancel brings a deleted Custom back. Save removes its file.
-        for key in ("Escape", "ctrl+s"):
+        # Discard brings a deleted Custom back. Save removes its file.
+        for save in (False, True):
             settings(wid, rgb("#2f9c76"))
-            keys("alt+1", "Escape", "alt+8", "Up", "Return", "Return", key)
-            title(wid, "Session 1")
-            assert (themes / "custom-interface.json").exists() == (key == "Escape")
+            keys("alt+1", "Escape", "alt+8", "Up", "Return", "Return")
+            leave(wid, save)
+            assert (themes / "custom-interface.json").exists() != save
         assert json.loads(config.read_bytes())["color_scheme"] == "graphite-gray"
 
 
@@ -227,7 +245,7 @@ def switch_presets():
         settings(wid, (133, 83, 46))
         click(400, 193)
         scheme("saved Deep Brown follows mode", (233, 181, 121))
-        x("key", "Escape")
+        discard_settings(wid)
         title(wid, "Session 1")
         assert json.loads(config.read_bytes()) == saved
 
@@ -262,7 +280,7 @@ def transfer_themes():
         assert data["dark"]["terminal"]["background"] == "#1e1e2e"
         assert data["dark"]["editor"]["syntax"]["function"] == "#d2a8ff"
         assert data["light"]["ui"]["background"] == "#f5f6f7"
-        keys("Escape")
+        discard_settings(wid)
         title(wid, "Session 1")
         assert json.loads(config.read_text()) == {"language": "en"}
         # Slow extensions trap neither the user in the import dialog nor the
@@ -394,11 +412,11 @@ def manage_theme():
         title(wid, "Session 1")
         assert after.exists() and not before.exists()
         assert json.loads(config.read_text())["terminal_theme"] == "user:Second"
-        for key in ["Escape", "ctrl+s"]:
+        for save in (False, True):
             settings(wid)
-            keys("alt+7", "Escape", "alt+8", "Up", "Return", "Return", key)
-            title(wid, "Session 1")
-            assert after.exists() == (key == "Escape")
+            keys("alt+7", "Escape", "alt+8", "Up", "Return", "Return")
+            leave(wid, save)
+            assert after.exists() != save
         assert json.loads(config.read_text())["terminal_theme"] == "gladterm"
 
 

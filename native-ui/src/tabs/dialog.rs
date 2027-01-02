@@ -146,6 +146,9 @@ pub(crate) enum Prompt {
         action: &'static str,
         warning: Option<String>,
     },
+    /// Save, discard or stay, for unsaved work. The cell tells `submit` which of
+    /// the first two it is.
+    Save(Rc<Cell<bool>>),
     Input {
         action: &'static str,
         label: &'static str,
@@ -196,7 +199,8 @@ pub(crate) struct Dialog {
     previous: Option<FocusHandle>,
     motion: Motion,
     scroll: ScrollHandle,
-    confirm: bool,
+    /// The answer that Enter gives, from **Cancel** at 0 to the action.
+    choice: usize,
     busy: bool,
     pub(super) error: Option<String>,
 }
@@ -271,6 +275,10 @@ impl Dialog {
                     w.focus(first.as_ref().unwrap_or(&focus), cx);
                     None
                 };
+                let choice = match prompt {
+                    Prompt::Save(_) => 2,
+                    _ => 0,
+                };
                 Self {
                     parent: w.window_handle(),
                     previous,
@@ -282,7 +290,7 @@ impl Dialog {
                     input,
                     motion: Motion::default(),
                     scroll,
-                    confirm: false,
+                    choice,
                     busy: false,
                     error: None,
                 }
@@ -337,7 +345,7 @@ impl Dialog {
                 }
                 Err(message) => {
                     dialog.error = Some(message);
-                    dialog.confirm = false;
+                    dialog.choice = 0;
                     cx.notify();
                 }
             }
@@ -379,10 +387,17 @@ impl Dialog {
             Ok(Outcome::Pending) => self.busy = true,
             Err(error) => {
                 self.error = Some(format!("{error:#}"));
-                self.confirm = false;
+                self.choice = 0;
             }
         }
         cx.notify();
+    }
+
+    fn discard(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if let Prompt::Save(discard) = &self.prompt {
+            discard.set(true);
+            self.accept(w, cx);
+        }
     }
 
     /// Read on with the keyboard.
@@ -486,14 +501,25 @@ impl Dialog {
             } else if plain {
                 self.scroll(&k.key, cx);
             }
+        } else if matches!(self.prompt, Prompt::Save(_))
+            && k.key == "s"
+            && k.modifiers == Modifiers::secondary_key(cx)
+        {
+            self.accept(w, cx);
         } else if plain || k.key == "tab" && k.modifiers == Modifiers::shift() {
+            let last = match self.prompt {
+                Prompt::Save(_) => 2,
+                _ => 1,
+            };
             match k.key.as_str() {
                 "tab" | "left" | "right" => {
-                    self.confirm = !self.confirm;
+                    let back = k.key == "left" || k.modifiers.shift;
+                    self.choice = (self.choice + if back { last } else { 1 }) % (last + 1);
                     cx.notify();
                 }
-                "enter" | "space" if self.confirm => self.accept(w, cx),
-                "enter" | "space" => self.close(w, cx),
+                "enter" | "space" if self.choice == last => self.accept(w, cx),
+                "enter" | "space" if self.choice == 0 => self.close(w, cx),
+                "enter" | "space" => self.discard(w, cx),
                 _ => {}
             }
         }
@@ -610,21 +636,17 @@ impl Render for Dialog {
             .justify_end()
             .gap_2()
             .flex_wrap();
-        let cancel = button(cx, ui, tr("Cancel"))
-            .py_1()
-            .border_2()
-            .border_color(
-                if matches!(self.prompt, Prompt::Confirm { .. }) && !self.confirm {
-                    rgb(ui.link)
-                } else {
-                    rgba(0)
-                },
-            )
-            // The dialog keeps the keyboard, and readers follow the answer of Enter.
-            .when(
-                matches!(self.prompt, Prompt::Confirm { .. }) && !self.confirm,
-                |s| s.aria_active_descendant(),
-            )
+        let choices = matches!(self.prompt, Prompt::Confirm { .. } | Prompt::Save(_));
+        // The dialog keeps the keyboard, and readers follow the answer of Enter.
+        let answer = |button: Stateful<Div>, chosen: bool, ring: u32| {
+            button
+                .py_1()
+                .border_2()
+                .border_color(if chosen { rgb(ring) } else { rgba(0) })
+                .when(chosen, |s| s.aria_active_descendant())
+        };
+        let cancel = button(cx, ui, tr("Cancel"));
+        let cancel = answer(cancel, choices && self.choice == 0, ui.link)
             .on_click(cx.listener(|d, _, w, cx| d.close(w, cx)));
         if let Prompt::Shortcut { keys, selected, .. } = &self.prompt {
             // The last place is a new key. Without keys it is the only one.
@@ -678,6 +700,7 @@ impl Render for Dialog {
                 button(cx, ui, tr("Close")).on_click(cx.listener(|d, _, w, cx| d.close(w, cx))),
             );
         } else {
+            let mut discard = None;
             let action = match &self.prompt {
                 Prompt::Confirm {
                     action, warning, ..
@@ -692,6 +715,14 @@ impl Render for Dialog {
                     }
                     action
                 }
+                Prompt::Save(_) => {
+                    let button = button(cx, ui, tr("Discard")).text_color(rgb(ui.error));
+                    discard = Some(
+                        answer(button, self.choice == 1, ui.link)
+                            .on_click(cx.listener(|d, _, w, cx| d.discard(w, cx))),
+                    );
+                    tr("Save")
+                }
                 Prompt::Input { action, .. } => {
                     content = content.child(div().mt_3().child(self.input.clone().unwrap()));
                     action
@@ -704,12 +735,10 @@ impl Render for Dialog {
                     unreachable!()
                 }
             };
-            buttons = buttons.child(cancel).child(
-                super::preferences::primary_button(cx, ui, action)
-                    .py_1()
-                    .border_2()
-                    .border_color(if self.confirm { rgb(ui.text) } else { rgba(0) })
-                    .when(self.confirm, |s| s.aria_active_descendant())
+            let chosen = self.choice > usize::from(discard.is_some());
+            let action = super::preferences::primary_button(cx, ui, action);
+            buttons = buttons.child(cancel).children(discard).child(
+                answer(action, chosen, ui.text)
                     .when(self.busy, crate::button::disabled)
                     .on_click(cx.listener(|d, _, w, cx| d.accept(w, cx))),
             );

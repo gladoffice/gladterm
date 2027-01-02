@@ -61,28 +61,37 @@ struct Change {
 }
 
 impl Editor {
-    fn looks_edited(&self, cx: &App) -> bool {
-        let mut parts = self.options.raw();
-        let color = *self.layer.slot(&mut parts, self.selected).1;
-        self.dialog.is_some()
-            || self.spectrum.is_some()
-            || self.library.changed()
-            || self.icon_library.changed()
-            || Layer::ALL.into_iter().any(|l| self.modified(l))
-            || self.hex.read(cx).text().trim() != String::from(color)
-            || self.opened.as_ref().is_ok_and(|opened| {
-                let edits = difference(opened, &self.options);
-                LOOK.iter().any(|key| edits.contains_key(*key))
-            })
+    /// The settings that the form would change.
+    fn edits(&self) -> Map<String, Value> {
+        difference(&self.opened, &self.options)
     }
 
+    fn themes_edited(&self, cx: &App) -> bool {
+        let mut parts = self.options.raw();
+        let color = *self.layer.slot(&mut parts, self.selected).1;
+        self.library.changed()
+            || self.icon_library.changed()
+            || Layer::ALL.into_iter().any(|l| self.modified(l))
+            || Color::try_from(self.hex.read(cx).text().trim().to_owned()) != Ok(color)
+    }
+
+    /// A font name that is not complete is not an option yet.
+    fn fonts_edited(&self, cx: &App) -> bool {
+        let mut options = self.options.clone();
+        let names = self.face.unwrap_or(Face::Terminal).fields(&mut options);
+        let mut fields = self.font.iter().zip(names);
+        fields.any(|(field, name)| field.read(cx).text().trim() != name.as_str())
+    }
+
+    /// Whether anything here differs from what is saved. Closing Settings, the
+    /// end of the program and a logout all ask this.
     pub(in crate::tabs) fn edited(&self, cx: &App) -> bool {
         self.composing(cx)
             || self.source.as_ref().is_some_and(|source| source.edited(cx))
-            || self.looks_edited(cx)
-            || self.opened.as_ref().is_ok_and(|opened| {
-                opened.kept != self.options.kept || !difference(opened, &self.options).is_empty()
-            })
+            || self.themes_edited(cx)
+            || self.fonts_edited(cx)
+            || self.opened.kept != self.options.kept
+            || !self.edits().is_empty()
             || self.agents.as_ref().is_some_and(|form| form.edited(cx))
     }
 
@@ -98,13 +107,17 @@ impl Editor {
 
     /// Whether an unsaved edit concerns the same settings.
     fn conflicts(&self, change: &Change, cx: &App) -> bool {
-        let edits = match &self.opened {
-            Ok(opened) => difference(opened, &self.options),
-            Err(_) => Map::new(),
+        let edits = self.edits();
+        // An open list of themes or colors refers to the themes as they are.
+        let look = || {
+            self.dialog.is_some()
+                || self.spectrum.is_some()
+                || self.themes_edited(cx)
+                || LOOK.iter().any(|key| edits.contains_key(*key))
         };
         self.composing(cx)
-            || self.source.as_ref().is_some_and(|source| source.is_draft())
-            || change.look && self.looks_edited(cx)
+            || self.source.as_ref().is_some_and(|source| source.draft)
+            || change.look && look()
             || change
                 .settings
                 .iter()
@@ -117,9 +130,7 @@ impl Editor {
         self.reloaded
             .retain(|key| !change.settings.contains_key(key));
         merge(&mut self.options, &change.settings);
-        if let Ok(opened) = &mut self.opened {
-            merge(opened, &change.settings);
-        }
+        merge(&mut self.opened, &change.settings);
         if change.look {
             self.options.paint = saved.options.paint;
             self.library = saved.library;
@@ -301,6 +312,21 @@ mod tests {
             assert!(values(&before).contains_key(key), "{key}");
         }
     }
+
+    #[test]
+    fn a_setting_changed_back_is_no_difference() {
+        let saved = Preferences::default();
+        let mut form = saved.clone();
+        form.wheel_lines += 1;
+        form.choose("wheel_lines", false);
+        assert_eq!(
+            difference(&saved, &form).keys().collect::<Vec<_>>(),
+            ["wheel_lines"]
+        );
+        form.wheel_lines = saved.wheel_lines;
+        assert!(difference(&saved, &form).is_empty() && form.kept == saved.kept);
+    }
+
     #[test]
     fn a_broken_theme_keeps_the_colors_in_use() {
         let mut current = Preferences::default();

@@ -16,6 +16,8 @@ pub(super) mod source;
 mod themes;
 
 use super::{
+    child_window,
+    dialog::{Dialog, Outcome, Prompt},
     settings_window::{Page, SettingsWindow},
     toolbar::tip,
 };
@@ -37,7 +39,7 @@ use gpui::{
     App, Context, Div, ElementId, Entity, FontWeight, KeyDownEvent, Modifiers, MouseButton, Role,
     Stateful, Subscription, Task, TextSystem, Window, div, prelude::*, px, rgb,
 };
-use std::ops::RangeInclusive;
+use std::{cell::Cell, ops::RangeInclusive, rc::Rc};
 
 use super::control::ask::{agent_title, kind};
 use crate::fonts::Face;
@@ -347,8 +349,10 @@ pub(super) struct Editor {
     pub(super) kind: crate::agents::Kind,
     installed: agents::Installed,
     pub(super) source: Option<source::Source>,
-    // The file when Settings opened, or why it could not be read.
-    opened: Result<Preferences, String>,
+    /// What was saved when Settings opened, without the edits.
+    opened: Preferences,
+    /// Why the file could not be read then. The values in use stand in for it.
+    unreadable: Option<String>,
     // Reload also changes the global preferences. These were not local choices.
     reloaded: std::collections::HashSet<String>,
     menu_scroll: gpui::ScrollHandle,
@@ -455,12 +459,11 @@ impl Preferences {
 
 impl Editor {
     fn merge_disk(&mut self, current: &Preferences) -> anyhow::Result<()> {
-        let opened = self
-            .opened
-            .as_ref()
-            .map_err(|e| anyhow::Error::msg(e.clone()))?;
+        if let Some(e) = &self.unreadable {
+            anyhow::bail!(e.clone());
+        }
         let disk = source::on_disk().map_err(|e| anyhow::Error::msg(source::unreadable(&e)))?;
-        self.options = merge_saved(&self.options, opened, &disk, current, &self.reloaded)
+        self.options = merge_saved(&self.options, &self.opened, &disk, current, &self.reloaded)
             .ok_or_else(|| anyhow::Error::msg(source::changed("settings.json")))?;
         Ok(())
     }
@@ -469,20 +472,18 @@ impl Editor {
     /// edits stay. The text of a JSON draft still has the old values, so Save
     /// refuses the draft if it also changes them.
     pub(super) fn follow(&mut self, edit: &impl Fn(&mut Preferences)) {
-        if self.source.as_ref().is_some_and(|source| source.is_draft()) {
+        if self.source.as_ref().is_some_and(|source| source.draft) {
             let changed = ["enabled_plugins", "plugin_parts", "agent_permissions"];
             self.reloaded.extend(changed.map(str::to_owned));
             return;
         }
         edit(&mut self.options);
-        if let Ok(opened) = &mut self.opened {
-            edit(opened);
-        }
+        edit(&mut self.opened);
     }
 
     // A load error stays visible until Settings reopens.
     fn failure(&self) -> Option<&String> {
-        self.error.as_ref().or(self.opened.as_ref().err())
+        self.error.as_ref().or(self.unreadable.as_ref())
     }
 
     pub(super) fn font_match(&self, q: &str) -> bool {
@@ -552,6 +553,13 @@ impl Editor {
         } else {
             &self.font[control.font_slot().unwrap()]
         }
+    }
+
+    fn close_lists(&mut self) {
+        self.menu = None;
+        self.spectrum = None;
+        self.languages = None;
+        self.picker.close();
     }
 
     fn focus_field(&mut self, control: Control, w: &mut Window, cx: &mut Context<SettingsWindow>) {
@@ -845,13 +853,14 @@ impl SettingsWindow {
     pub(super) fn preferences(cx: &mut Context<Self>) -> Editor {
         // Read first. A change while loading must not look like the opened file.
         let opened = source::on_disk();
-        let (mut options, opened) = match Preferences::load().and_then(|p| Ok((p, opened?))) {
-            Ok((options, opened)) => (options, Ok(opened)),
-            Err(e) => (
-                cx.global::<Preferences>().clone(),
-                Err(source::unreadable(&e)),
-            ),
-        };
+        let (mut options, opened, unreadable) =
+            match Preferences::load().and_then(|p| Ok((p, opened?))) {
+                Ok((options, opened)) => (options, opened, None),
+                Err(e) => {
+                    let used = cx.global::<Preferences>().clone();
+                    (used.clone(), used, Some(source::unreadable(&e)))
+                }
+            };
         let (library, icon_library, error) =
             match Library::load().and_then(|lib| Ok((lib, IconLibrary::load()?))) {
                 Ok((lib, icons)) => (lib, icons, None),
@@ -906,6 +915,7 @@ impl SettingsWindow {
             installed: Default::default(),
             source: None,
             opened,
+            unreadable,
             reloaded: Default::default(),
             menu: None,
             preview: Preview::Terminal,
@@ -963,10 +973,7 @@ impl SettingsWindow {
             }
             p.select_face((page == Page::Fonts).then_some(Face::Terminal), w, cx);
         }
-        p.menu = None;
-        p.spectrum = None;
-        p.languages = None;
-        p.picker.close();
+        p.close_lists();
         p.cursor = None;
         match page {
             Page::Language => p.cursor = Some(Control::Language),
@@ -1000,10 +1007,10 @@ impl SettingsWindow {
 
     /// Whether nothing is edited that has a Save of its own: an agent, a host or
     /// the JSON of a separate file. If something is, this shows it with the reason.
-    pub(super) fn may_close(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
+    fn others_settled(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
         self.editor.error = None;
         let source = self.editor.source.as_ref();
-        let source = source.is_some_and(|s| !s.is_draft()) && !self.leave_source(true, w, cx);
+        let source = source.is_some_and(|s| !s.draft) && !self.leave_source(true, w, cx);
         let form = self.editor.agents.as_ref();
         let page = if form.is_some_and(|form| form.edited(cx)) {
             Page::Acp
@@ -1021,13 +1028,8 @@ impl SettingsWindow {
         // A dialog or an input method can keep the user on another page.
         let elsewhere = elsewhere(self, cx);
         let reason = Some(tr("Save or discard your edits first.").to_owned());
-        if let Some(dialog) = &self.dialog {
-            dialog.update(cx, |dialog, cx| {
-                dialog.error = reason;
-                cx.notify();
-            });
-        } else if let Some(dialog) = &mut self.editor.dialog {
-            dialog.error = reason;
+        if self.refused_by_dialog(cx) {
+            // It shows the reason.
         } else if !source && self.page == Page::Hosts && !self.filtering(cx) {
             self.hosts.error = reason;
         } else if source || elsewhere {
@@ -1040,37 +1042,103 @@ impl SettingsWindow {
         false
     }
 
+    /// An open dialog has the window. Show there why it cannot close.
+    fn refused_by_dialog(&mut self, cx: &mut Context<Self>) -> bool {
+        let reason = Some(tr("Save or discard your edits first.").to_owned());
+        if let Some(dialog) = &self.dialog {
+            dialog.update(cx, |dialog, cx| {
+                dialog.error = reason;
+                cx.notify();
+            });
+        } else if let Some(dialog) = &mut self.editor.dialog {
+            dialog.error = reason;
+            cx.notify();
+        } else {
+            return false;
+        }
+        true
+    }
+
+    /// Returns `next` if nothing would be lost now. If the form has changes, this
+    /// asks instead and runs `next` after **Save** or **Discard**.
+    pub(super) fn answered<F: FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static>(
+        &mut self,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+        next: F,
+    ) -> Option<F> {
+        if !self.others_settled(w, cx) {
+            return None;
+        }
+        if !self.editor.edited(cx) {
+            return Some(next);
+        }
+        if self.refused_by_dialog(cx) {
+            return None;
+        }
+        self.editor.close_lists();
+        cx.notify();
+        let discard = Rc::new(Cell::new(false));
+        let next = Cell::new(Some(next));
+        let parent = cx.weak_entity();
+        let path = Preferences::path().map(|path| crate::views::display_path(&path));
+        Dialog::open(
+            msg("Save changes to {}?", &[&"settings.json"]),
+            path.unwrap_or_default(),
+            Prompt::Save(discard.clone()),
+            w,
+            cx,
+            move |_, _, w, cx| {
+                parent.update(cx, |s, cx| {
+                    if !discard.take() {
+                        s.save_preferences(cx)?;
+                    }
+                    if let Some(next) = next.take() {
+                        next(s, w, cx);
+                    }
+                    anyhow::Ok(Outcome::Done)
+                })?
+            },
+        );
+        None
+    }
+
+    /// Write the form and apply it. The form also shows the error.
+    fn save_preferences(&mut self, cx: &mut Context<Self>) -> anyhow::Result<()> {
+        let p = &mut self.editor;
+        p.picker.close();
+        let written = p.read_edits(cx).and_then(|_| {
+            let turn = Preferences::turn(&Preferences::path()?)?;
+            p.merge_disk(cx.global::<Preferences>())?;
+            p.library.stage(&mut p.options);
+            saved::store(&p.options, &mut p.library, &mut p.icon_library, &turn)
+        });
+        if let Err(e) = written {
+            p.error = Some(e.to_string());
+            cx.notify();
+            return Err(e);
+        }
+        p.opened = p.options.clone();
+        let _ = self.main.update(cx, |tabs, w, cx| {
+            tabs.apply_preferences(p.options.clone(), w, cx);
+        });
+        Ok(())
+    }
+
+    /// The buttons below the form. **Cancel** beside **Save** is an answer, so it
+    /// drops the changes without another question.
     pub(super) fn finish_preferences(
         &mut self,
         save: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let p = &mut self.editor;
-        if p.composing(cx) {
-            return;
+        if !self.editor.composing(cx)
+            && self.others_settled(w, cx)
+            && (!save || self.save_preferences(cx).is_ok())
+        {
+            child_window::close(self.main, w, cx);
         }
-        if save {
-            if !self.may_close(w, cx) {
-                return;
-            }
-            let p = &mut self.editor;
-            p.picker.close();
-            if let Err(e) = p.read_edits(cx).and_then(|_| {
-                let turn = Preferences::turn(&Preferences::path()?)?;
-                p.merge_disk(cx.global::<Preferences>())?;
-                p.library.stage(&mut p.options);
-                saved::store(&p.options, &mut p.library, &mut p.icon_library, &turn)
-            }) {
-                p.error = Some(e.to_string());
-                cx.notify();
-                return;
-            }
-            let _ = self.main.update(cx, |tabs, w, cx| {
-                tabs.apply_preferences(p.options.clone(), w, cx);
-            });
-        }
-        self.close(w, cx);
     }
 
     fn pick_preference(
@@ -1402,7 +1470,7 @@ impl SettingsWindow {
             self.focus_preference(next, w, cx);
         } else if mods == Modifiers::default() {
             match key {
-                "escape" => self.finish_preferences(false, w, cx),
+                "escape" => self.close(w, cx),
                 "enter" => self.finish_preferences(true, w, cx),
                 "pageup" | "pagedown" => {
                     let scroll = &p.scroll;
@@ -2547,11 +2615,7 @@ impl Editor {
                 )
             })
             .child(div().flex_1())
-            .child(self.command(
-                Control::Cancel,
-                button(cx, ui, tr("Cancel")).tooltip(tip(shortcut("Esc"))),
-                cx,
-            ))
+            .child(self.command(Control::Cancel, button(cx, ui, tr("Cancel")), cx))
             .child(self.command(Control::Save, save, cx));
         card.bg(rgb(ui.panel))
             .text_color(rgb(ui.text))

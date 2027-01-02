@@ -195,6 +195,12 @@ def return_to_main(wid):
     x("windowfocus", "--sync", wid)
 
 
+def discard_settings(wid):
+    """Close Settings and give up the changes of its form."""
+    x("key", "Escape", "sleep", 0.4, "key", "Left", "Return")
+    return_to_main(wid)
+
+
 def window_name(wid):
     # A window can close at any moment.
     command = ["xdotool", "getwindowname", wid]

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import classic
 from crash import serve, shell, window
-from flow import CLI, ROOT, click, count, screen, wait, x
+from flow import CLI, ROOT, click, count, discard_settings, screen, wait, x
 from harness import plugin
 from preferences import settings
 from workspace import send, title
@@ -72,7 +72,7 @@ def exercise(api, backdrop):
         x("key", "alt+5")
         wait("keyboard disables blur", lambda: not blur_enabled())
         click(904, 578)
-        x("key", "Escape")
+        discard_settings(wid)
         title(wid, "Session 1")
 
     with window(1) as wid:

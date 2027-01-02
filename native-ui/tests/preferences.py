@@ -13,6 +13,7 @@ from flow import (
     at_rest,
     click,
     count,
+    discard_settings,
     return_to_main,
     screen,
     terminal_active,
@@ -215,7 +216,7 @@ def exercise(api):
 
         wait("reject invalid color", correction_hint)
         assert json.loads(config.read_bytes()) == {"language": "en"}
-        x("key", "Escape")
+        discard_settings(wid)
         title(wid, "Session 1")
         assert frame()["lines"] == original["lines"]
 
@@ -365,7 +366,7 @@ def exercise(api):
             "reset preview",
             lambda: count(classic.ACCENT, (588, 314, 626, 352)) > 500,
         )
-        x("key", "Escape")
+        discard_settings(wid)
         wait_for_chat()
         assert count((30, 25, 44), (25, 125, 890, 525)) > 10000
         assert json.loads(config.read_bytes()) == saved

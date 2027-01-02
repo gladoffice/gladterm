@@ -1,7 +1,7 @@
 //! A deliberately local Markdown projection. Unsupported constructs leave the
 //! entire source line visible, including image syntax and unknown URLs. HTML
 //! inside a line stays visible as it was written.
-use super::{Above, Emphasis, Gutter, Ink, Inset, Line, Marker, Slot};
+use super::{Above, Emphasis, Gutter, Ink, Inset, Line, Marker, Slot, indentation};
 use crate::{
     rules,
     worker::{chat_file, links::is_cjk},
@@ -225,12 +225,12 @@ fn marks(source: &str) -> Cow<'_, str> {
 pub(super) fn project(block: &Block, above: Above) -> Option<Line> {
     // Two spaces at the end are a line break. They show nothing by themselves.
     let source = block.text.trim_end();
-    let content = source.trim_start_matches(' ');
+    let (columns, content) = indentation(source);
     // Keep list indentation in the displayed text and all selection offsets.
     // Indented code and arbitrary terminal alignment must stay literal.
     let indent = source.len() - content.len();
     // A fence can follow in a quote inside an item, which stays literal.
-    let nested = above.column > 0 && indent <= above.column + 3 && !content.starts_with('>');
+    let nested = above.column > 0 && columns <= above.column + 3 && !content.starts_with('>');
     let inside = nested && indent > 0 && above.inset != Inset::default();
     if !(inside
         || content.starts_with(['#', '>', '-', '+'])

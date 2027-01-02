@@ -4,8 +4,8 @@ pub(crate) mod diff;
 pub(super) mod markdown;
 pub mod syntax;
 
-use gladterm_plugin::{Block, Screen, SectionKind};
-use std::ops::Range;
+use gladterm_plugin::{Block, Link, Screen, SectionKind};
+use std::{borrow::Cow, ops::Range};
 
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub struct Emphasis {
@@ -78,6 +78,8 @@ pub struct Line {
     pub gutter: Option<Gutter>,
     /// Belongs to a fenced block, whatever its gutter shows.
     pub code: bool,
+    /// The list items around a fenced block.
+    pub inset: Inset,
 }
 
 fn language(lang: &str) -> Option<&str> {
@@ -86,6 +88,51 @@ fn language(lang: &str) -> Option<&str> {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"_+.-#".contains(&b)))
     .then_some(lang)
+}
+
+/// The columns of spaces and tabs before a line, and the rest of it.
+fn indentation(text: &str) -> (usize, &str) {
+    let mut columns = 0;
+    for (at, c) in text.char_indices() {
+        columns += match c {
+            ' ' => 1,
+            '\t' => 4 - columns % 4,
+            _ => return (columns, &text[at..]),
+        };
+    }
+    (columns, "")
+}
+
+/// A line of code without the indentation of its fence.
+pub(crate) fn unindent<'a>(fence: &str, code: &'a str) -> &'a str {
+    let (columns, _) = indentation(fence);
+    let blank = code.len() - indentation(code).1.len();
+    // A tab that reaches further stays.
+    let mut cuts = (0..=blank).rev();
+    let cut = cuts.find(|at| indentation(&code[..*at]).0 <= columns);
+    &code[cut.unwrap_or(0)..]
+}
+
+/// The code of a fence as its box shows it.
+fn unindented<'a>(fence: &str, code: &'a [Block]) -> Cow<'a, [Block]> {
+    if !fence.starts_with([' ', '\t']) {
+        return code.into();
+    }
+    let blocks = code.iter().map(|block| {
+        let text = unindent(fence, &block.text);
+        // Indentation is ASCII, so bytes and characters are the same.
+        let cut = block.text.len() - text.len();
+        let links = block.links.iter().map(|link| {
+            let (start, end) = link.bounds();
+            Link::Copy(start.saturating_sub(cut), end.saturating_sub(cut))
+        });
+        Block {
+            text: text.into(),
+            style: block.style.clone(),
+            links: links.filter(|link| link.bounds().1 > 0).collect(),
+        }
+    });
+    blocks.collect()
 }
 
 // A CommonMark fence opener. Inside a list item, `column` is the indentation
@@ -109,8 +156,7 @@ impl<'a> Fence<'a> {
             text = rest;
             quote += 1;
         }
-        let line = text.trim_start_matches(' ');
-        let indent = text.len() - line.len();
+        let (indent, line) = indentation(text);
         let column = if quote == 0 { column } else { 0 };
         if indent > column + 3 {
             return None;
@@ -124,7 +170,7 @@ impl<'a> Fence<'a> {
             mark,
             len,
             quote,
-            column: item.map_or(column.min(indent), |_| text.len() - body.len()),
+            column: item.map_or(column.min(indent), |_| indent + line.len() - body.len()),
             item: item.is_some(),
             info: info.trim(),
         })
@@ -139,9 +185,9 @@ impl<'a> Fence<'a> {
         let Some(text) = self.inner(text) else {
             return false;
         };
-        let line = text.trim_start_matches(' ');
+        let (indent, line) = indentation(text);
         let rest = line.trim_start_matches(self.mark);
-        text.len() - line.len() <= self.column + 3
+        indent <= self.column + 3
             && line.len() - rest.len() >= self.len
             && rest.trim_matches([' ', '\t']).is_empty()
     }
@@ -225,8 +271,7 @@ struct Above {
 impl Items {
     /// Go on below a line. Returns the items around it, without its own.
     fn pass(&mut self, text: &str) -> Inset {
-        let line = text.trim_start_matches(' ');
-        let indent = text.len() - line.len();
+        let (indent, line) = indentation(text);
         if line.trim().is_empty() || indent > self.column + 3 {
             return Inset::default();
         }
@@ -243,7 +288,7 @@ impl Items {
             numbers: numbers.min(99) as u8,
         };
         self.column = if let Some(body) = list_item(line) {
-            let column = text.len() - body.len();
+            let column = indent + line.len() - body.len();
             let numbered = line.starts_with(|c: char| c.is_ascii_digit());
             self.open.push((indent, column, numbered));
             column
@@ -377,16 +422,22 @@ impl Painter {
                             line.code = true;
                             line.gutter = Some(Gutter::Code(n + 1));
                         }
-                        self.syntax.paint(
-                            fence.language(),
-                            &doc.blocks[start..end],
-                            &mut lines[start..end],
-                        );
+                        let code = unindented(&block.text, &doc.blocks[start..end]);
+                        self.syntax
+                            .paint(fence.language(), &code, &mut lines[start..end]);
+                        if let Cow::Owned(code) = code {
+                            for (line, block) in lines[start..end].iter_mut().zip(code) {
+                                line.display = Some(Box::new(block));
+                            }
+                        }
                         lines[end].display = Some(Box::new(Block {
                             text: String::new(),
                             style: "body".into(),
                             links: vec![],
                         }));
+                        for line in &mut lines[i..=end] {
+                            line.inset = above.inset;
+                        }
                     }
                     i = end + 1;
                     continue;

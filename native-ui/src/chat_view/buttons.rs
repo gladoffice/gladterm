@@ -4,7 +4,10 @@
 use super::{Block, ChatView, Client, Fragment, Layout, Place, Rc, Row, Section, fragments};
 use crate::i18n::tr;
 use crate::theme::{Preferences, Theme};
-use crate::worker::{Wanted, rich::Gutter};
+use crate::worker::{
+    Wanted,
+    rich::{self, Gutter},
+};
 use crate::{Mode, Projection};
 use gladterm_plugin::SectionKind;
 use gpui::{
@@ -95,13 +98,9 @@ pub(super) fn next(all: &[(usize, Control)], at: Cursor, back: bool) -> Option<C
     })
 }
 
-/// The code of a fence without the spaces that only put it into a list item.
+/// The code of a fence without the indentation that only puts it into a list item.
 fn code_text(fence: &str, code: &[Block]) -> String {
-    let indent = fence.len() - fence.trim_start_matches(' ').len();
-    let lines = code.iter().map(|block| {
-        let spaces = block.text.bytes().take(indent).take_while(|b| *b == b' ');
-        &block.text[spaces.count()..]
-    });
+    let lines = code.iter().map(|line| rich::unindent(fence, &line.text));
     lines.collect::<Vec<_>>().join("\n")
 }
 
@@ -118,6 +117,7 @@ fn copied_code_leaves_the_indentation_of_its_list_item() {
         "def f():\n\n    return 1\nx\n\ty"
     );
     assert_eq!(code_text("```", &code[..1]), "   def f():");
+    assert_eq!(code_text("\t```", &code), "def f():\n\n   return 1\nx\ny");
 }
 
 /// What to do with the whole text of a message.

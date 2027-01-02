@@ -670,6 +670,14 @@ fn nested_list_items_and_their_text_are_formatted_at_any_depth() {
             &["1. a", "", "   See `src/main.rs:2:5`.", "", "   - b"],
             "1.  a\n\n   See src/main.rs:2:5.\n\n   •  b",
         ),
+        (
+            &["- a", "\t- tab **item**", "\t\t- `c`", "\t  more **b**"],
+            "•  a\n\t•  tab item\n\t\t•  c\n\t  more b",
+        ),
+        (
+            &["1. a", "\t```", "\tsee ./src/", "\t```"],
+            "1.  a\nSource\nsee ./src/\n",
+        ),
         // Three spaces below a wide number.
         (
             &["10. a", "", "   See `b`.", "   - c", "", "   **d**"],
@@ -737,13 +745,19 @@ fn a_fence_below_a_nested_item_is_a_code_block() {
         "  - **c**",
     ];
     let doc = message(&source);
+    assert_eq!(copied(&doc), "•  a\n  •  b\nrust\nlet **x** = 1;\n\n  •  c");
+    let lines = Painter::default().chat(&doc);
+    assert_eq!(lines[3].gutter, Some(Gutter::Code(1)));
+    // Its box starts at the text of the item.
+    let inset = Inset {
+        bullets: 2,
+        numbers: 0,
+    };
+    assert!(lines[2..5].iter().all(|line| line.inset == inset));
+    let (range, _) = &lines[3].spans[0];
     assert_eq!(
-        copied(&doc),
-        "•  a\n  •  b\nrust\n    let **x** = 1;\n\n  •  c"
-    );
-    assert_eq!(
-        Painter::default().chat(&doc)[3].gutter,
-        Some(Gutter::Code(1))
+        &lines[3].display.as_ref().unwrap().text[range.clone()],
+        "let"
     );
     let body = source.join("\n");
     let code = body.find("let").unwrap();

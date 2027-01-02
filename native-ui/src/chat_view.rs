@@ -1573,6 +1573,10 @@ impl ChatView {
         if !tiles.is_empty() {
             line = self.picture_strip(row, line, tiles, cx);
         }
+        if let Some(around) = decoration.filter(|line| line.inset != Default::default()) {
+            let inset = chat::inset_width(around.inset, prefs);
+            line = div().w_full().pl(inset).child(line);
+        }
         if let Some(section) = section.filter(|_| chat.is_some()) {
             line = self.bubble(row, section, line, bubbles, window, cx);
         }

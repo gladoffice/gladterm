@@ -238,6 +238,9 @@ fn describe(item: &Value, fields: &mut Value) {
     fields["line"] = activity::clip(&line, LINE).into();
     if failed {
         fields["failed"] = true.into();
+        if text("status") == "declined" {
+            fields["declined"] = true.into();
+        }
         // The message of an MCP server can repeat the arguments. Chat on this
         // computer reads it from the transcript.
         if let Some(code) = item["exitCode"].as_i64() {
@@ -922,6 +925,7 @@ mod tests {
         let declined = call(json!({"type":"fileChange","status":"declined","changes":[
             {"path":"/x/b.rs","kind":{"type":"add"},"diff":"private\n"}]}));
         assert!(declined["failed"] == true && declined["added"].is_null());
+        assert!(declined["declined"] == true && run["declined"].is_null());
         let tool = call(json!({"type":"mcpToolCall","server":"docs","tool":"search",
             "arguments":{"query":"private"},"status":"completed","result":"private"}));
         assert_eq!(tool["line"], "docs.search");

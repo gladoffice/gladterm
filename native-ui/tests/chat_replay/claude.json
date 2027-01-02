@@ -166,17 +166,17 @@
   {"type": "user", "message": {"role": "user", "content": "write"}, "origin": {"kind": "human"}, "promptSource": "typed"},
   {"type": "assistant", "cwd": "/work/app", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "a", "name": "Write", "input": {"file_path": "/work/app/new.txt", "content": "PRIVATE"}}]}},
   {"type": "declined-call", "call": {"id": "a", "name": "Write", "message": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed."}},
-  {"type": "user", "message": {"role": "user", "content": [{"tool_use_id": "a", "type": "tool_result", "content": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.", "is_error": true}]}, "toolUseResult": "User rejected tool use", "toolDenialKind": "user-rejected"},
+  {"type": "user", "message": {"role": "user", "content": [{"tool_use_id": "a", "type": "tool_result", "content": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.", "is_error": true}]}, "toolUseResult": "User rejected tool use", "toolDenialKind": "user-rejected", "toolDenialBeforeRun": true, "toolDenialByPerson": true},
   {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user for tool use]"}]}, "rowSource": "harness"}
  ],
  "chat": [
   "You",
-  "Work: Write · new.txt · Failed",
+  "Work: Write · new.txt · Declined",
   "Note: Interrupted"
  ],
  "direct": [
   "You: write",
-  "Work: Write · new.txt · Failed",
+  "Work: Write · new.txt · Declined",
   "Note: Interrupted"
  ]},
 {"name": "a question and its answer",

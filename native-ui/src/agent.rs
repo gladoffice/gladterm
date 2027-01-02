@@ -1104,7 +1104,7 @@ impl EventLog {
             ActivityState::Attention
         } else if live.is_some() {
             ActivityState::Running
-        } else if totals.failed > 0 {
+        } else if totals.failed + totals.declined > 0 {
             ActivityState::Failed
         } else if open {
             ActivityState::Unknown

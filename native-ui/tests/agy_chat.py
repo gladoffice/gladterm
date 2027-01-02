@@ -63,7 +63,7 @@ PANEL = [
     " ┃ self: Runner needs approval for Bash", " ┃", " ┃ " + COMMAND, " ┃",
     " ┃ ctrl+k approve · alt+j manage",
 ]
-lock = dialog = None
+lock = dialog = queued = None
 shown = []
 name, text, row, checked = "", "", 0, set()
 
@@ -127,6 +127,7 @@ def finish(answer):
 
 
 def submit(message):
+    global queued, database
     note(sent=message)
     if os.path.exists("stuck"):
         return
@@ -154,6 +155,9 @@ def submit(message):
         return request("Approve subagent action")
     if message == "long":
         return report("working")
+    if message == "queue":
+        queued = "typed in Terminal"
+        return report("working")
     if message == "plan":
         return request("Approve plan")
     # The label is the start of the answer. This one has an invisible joiner.
@@ -177,8 +181,12 @@ def draw(*_):
     else:
         lines = [" ▄▀▀▄   Antigravity CLI 1.6.4", " ▀  ▀   /work", "", *shown]
         row_above = len(lines) + 1
-        lines += [rule, f"{BLUE}>{END} {text}", rule]
-        lines.append("" if text else f"{MUTED}? for shortcuts{END}")
+        hint = "" if text else "? for shortcuts"
+        if queued:
+            lines += ["⣾ Thinking...", f"▸ {queued} (alt+m to send immediately)"]
+            row_above += 2
+            hint = "  Press up to edit queued messages"
+        lines += [rule, f"{BLUE}>{END} {text}", rule, f"{MUTED}{hint}{END}"]
         end = f"\x1b[{row_above + 1};{3 + len(text)}H\x1b[?25h"
     screen = "\r\n".join(lines)
     os.write(1, f"\x1b[?2026h\x1b[?2004h\x1b[H\x1b[2J{screen}{end}\x1b[?2026l".encode())
@@ -189,6 +197,13 @@ def wait_for_subagent(*_):
     request("Approve subagent action")
     draw()
     note(waits=True)
+
+
+def run_queued(*_):
+    global queued
+    message, queued = queued, None
+    submit(message)
+    draw()
 
 
 def key(value):
@@ -230,6 +245,7 @@ tty.setraw(0)
 (DATA / "presence").mkdir(parents=True, exist_ok=True)
 signal.signal(signal.SIGWINCH, draw)
 signal.signal(signal.SIGUSR1, wait_for_subagent)
+signal.signal(signal.SIGUSR2, run_queued)
 report("idle")
 draw()
 note(ready=True)
@@ -424,6 +440,19 @@ def exercise(api):
         x("sleep", 1)
         at_rest()
 
+        # A message that waits for the end of the turn stands above the composer.
+        def waiting():
+            """The color behind it, also behind the messages of the user."""
+            return count((52, 54, 58), (30, 645, 910, 680)) > 5000
+
+        send("queue")
+        wait("queued message", waiting)
+        capture("chat-agy-queue")
+        os.kill(foreground(), signal.SIGUSR2)
+        wait("it runs", lambda: notes("sent")[-1:] == ["typed in Terminal"])
+        wait("queue empty", lambda: not waiting())
+        at_rest()
+
         # A dialog that differs from the transcript stays in the original.
         (work / "lie").touch()
         send("command")
@@ -467,7 +496,7 @@ def exercise(api):
             lambda: log.exists() and "second" in log.read_text(),
         )
 
-        # A draft in the original prompt blocks sending.
+        # Chat closes and says that another terminal has the conversation open.
         x("key", "F6")
         wait("Terminal", terminal_active)
         x("type", "half")

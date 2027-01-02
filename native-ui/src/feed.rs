@@ -227,6 +227,7 @@ impl Client {
                 let mut retry: Option<Instant> = None;
                 let mut reading = None;
                 let mut queue = Queue::default();
+                let mut listed = Vec::new();
                 loop {
                     if let Some(since) = retry {
                         this.update(cx, |page, cx| {
@@ -242,7 +243,15 @@ impl Client {
                         pages.or_after(300).await;
                     }
                     let phase = if harness == Harness::Agy {
-                        this.read_with(cx, |page, _| crate::chat::agy_phase(&page.frame))?
+                        // Its screen alone tells what waits for the turn to end.
+                        this.update(cx, |page, cx| {
+                            let now = crate::chat::agy_queue(&page.frame);
+                            if now != listed {
+                                listed.clone_from(&now);
+                                page.receive_queue(now, cx);
+                            }
+                            crate::chat::agy_phase(&page.frame)
+                        })?
                     } else {
                         Phase::Unknown
                     };
@@ -258,7 +267,8 @@ impl Client {
                                 Session::locate_again(harness, group, phase, home.as_deref());
                             let waiting = match &found {
                                 Ok(Some(Session::Claude(claude))) => queue.update(Ok(Some(claude))),
-                                Ok(_) => queue.update(Ok(None)),
+                                Ok(Some(Session::Agy(_))) => None,
+                                Ok(None) => queue.update(Ok(None)),
                                 Err(_) => None,
                             };
                             (found, queue, waiting)

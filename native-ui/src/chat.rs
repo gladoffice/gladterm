@@ -312,6 +312,40 @@ fn agy_blocker(f: &Frame) -> Option<Blocker> {
     (!ready).then_some(Blocker::Paused(CHECK_PROMPT))
 }
 
+/// The messages that wait for the end of the turn in Antigravity, as far as it
+/// shows them. They stand right above the prompt, and the line below it names
+/// the key to edit them. None of them counts if the screen looks different.
+pub(crate) fn agy_queue(f: &Frame) -> Vec<String> {
+    let queue = || {
+        if f.exit.is_some() || f.offset != 0 {
+            return None;
+        }
+        let (row, end) = agy_input(f)?;
+        let mut below = f.lines[end + 1..].iter().map(|line| run_text(line));
+        below.find(|text| {
+            text.trim_start()
+                .starts_with("Press up to edit queued messages")
+        })?;
+        // The upper rule of the prompt stands between them.
+        let above = f.lines[..row - 1].iter().rev().map(|line| run_text(line));
+        let mut items = above
+            .map_while(|text| {
+                text.strip_prefix("▸ ")
+                    .map(|text| text.trim_end().to_owned())
+            })
+            .map(|text| {
+                let (text, key) = text
+                    .strip_suffix(" to send immediately)")?
+                    .rsplit_once(" (")?;
+                (!key.contains(' ')).then(|| text.to_owned())
+            })
+            .collect::<Option<Vec<_>>>()?;
+        items.reverse();
+        Some(items)
+    };
+    queue().unwrap_or_default()
+}
+
 /// Whether only the welcome of Antigravity stands above its prompt. Messages,
 /// their rules and notes about a conversation start in the first column.
 fn agy_welcome(f: &Frame) -> bool {
@@ -3368,6 +3402,30 @@ pub(crate) mod tests {
             mutate(&mut changed);
             assert_eq!(blocker(&changed), wait);
         }
+    }
+
+    #[test]
+    fn waiting_messages_of_antigravity_are_read_only_from_their_known_layout() {
+        // As in the recorded screen of version 1.6.4.
+        let edit = "  Press up to edit queued messages      Model · low";
+        let listed = |rows: &str, below: &str| {
+            let text = format!("[RULE]\n> Earlier\n{rows}\n[RULE]\n>\n[RULE]\n{below}");
+            agy_queue(&form::tests::frame(60, &text))
+        };
+        let one = "⣾ Thinking about it...\n▸ Say two. (alt+m to send immediately)";
+        let two = format!("{one}\n▸ 再说(三) (alt+m to send immediately)");
+        assert_eq!(listed(one, edit), ["Say two."]);
+        assert_eq!(listed(&two, edit), ["Say two.", "再说(三)"]);
+        // Without the line below, as in a reply, or with a row nobody knows.
+        assert!(listed(one, "? for shortcuts").is_empty());
+        assert!(listed(&format!("{one}\n"), edit).is_empty());
+        assert!(listed(&format!("{one}\n  goes on"), edit).is_empty());
+        assert!(listed("▸ Thought for 2s, 432 tokens", edit).is_empty());
+        let other = one.replace("▸", "▸ Thought for 2s\n▸");
+        assert!(listed(&other, edit).is_empty());
+        let mut back = form::tests::frame(60, "");
+        back.offset = 1;
+        assert!(agy_queue(&back).is_empty());
     }
 
     #[test]

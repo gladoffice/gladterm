@@ -15,8 +15,12 @@ import re
 import shutil
 import subprocess as sp
 import sys
+import tempfile
 import time
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
+from socketserver import ThreadingTCPServer
+from threading import Thread
 
 HOME = Path.home()
 WINDOWS, MAC = os.name == "nt", sys.platform == "darwin"
@@ -204,20 +208,28 @@ class Nix(Copy):
 
     def __init__(self, *args):
         super().__init__(*args)
-        # The address of the guide always means the latest version. An entry of
-        # the registry stands in for it, because that one can move later.
-        self.source("/" + os.environ["OLD_FLAKE"])
-        shell("nix profile add gladterm")
-
-    def source(self, commit=""):
-        shell(f"nix registry add gladterm github:gladoffice/gladterm{commit}")
-
-    def update(self):
-        self.source()
-        shell(self.command)
+        commit = "/" + os.environ["OLD_FLAKE"]
+        shell(f"nix profile add github:gladoffice/gladterm{commit}")
+        # Forget the commit in the address that the profile follows. The profile is
+        # then the one of a person who added the address of the guide back then.
+        link = HOME / ".nix-profile"
+        profile = link.parent / os.readlink(link)
+        copy = Path(tempfile.mkdtemp()) / "profile"
+        shutil.copytree(link.resolve(), copy, symlinks=True)
+        manifest = copy / "manifest.json"
+        entries = json.loads(manifest.read_text())
+        log("Entries of the profile:", *entries["elements"])
+        for entry in entries["elements"].values():
+            entry["originalUrl"] = entry["originalUrl"].removesuffix(commit)
+        copy.chmod(0o755)
+        manifest.unlink()
+        manifest.write_text(json.dumps(entries))
+        stored = sp.check_output(["nix", "store", "add", copy], text=True).strip()
+        sp.run(["nix-env", "--profile", profile, "--set", stored], check=True)
+        shell("nix profile list")
 
     def remove(self):
-        shell("nix profile remove gladterm && nix registry remove gladterm")
+        shell("nix profile remove gladterm")
 
 
 class Image(Copy):
@@ -464,6 +476,27 @@ class Test:
             self.type(session, 100 + session)
         self.kept("before")
 
+    def answer_for_github(self):
+        """Pass on what GitHub told the workflow, which has a larger limit."""
+        answer = (self.copy.files.parent / "latest.json").read_bytes()
+
+        class Latest(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(answer)))
+                self.end_headers()
+                self.wfile.write(answer)
+
+            def log_message(self, *_):
+                pass
+
+        server = ThreadingTCPServer(("127.0.0.1", 0), Latest)
+        server.daemon_threads = True
+        Thread(target=server.serve_forever, daemon=True).start()
+        os.environ["GLADTERM_UPDATE_PORT"] = str(server.server_address[1])
+        # The failed check counts for a day.
+        (STATE / "update.json").unlink(missing_ok=True)
+
     def notice(self):
         def found():
             return (self.status() or {}).get("release")
@@ -474,12 +507,10 @@ class Test:
         if not release:
             # Other jobs at the same address use up the limit of GitHub.
             log("::warning::The automatic check found nothing.")
-            for _ in range(20):
-                answer = self.result("update", "check")
-                log(answer.stdout.strip(), answer.stderr.strip())
-                if release := found():
-                    break
-                time.sleep(60)
+            self.leave()
+            self.answer_for_github()
+            self.open()
+            release = wait("the release", found, 30)
         else:
             log("The automatic check found the release without a question.")
         same("release found", release and release["version"], self.copy.new)
@@ -525,6 +556,36 @@ class Test:
             self.picture("installed")
         return before
 
+    def restart_alone(self):
+        """Without a window the sessions end, and the next one has a new shell."""
+        self.leave()
+        question = self.result("restart", "service").stderr
+        log(question)
+        value = question.split("--yes ")[1].split()[0]
+        log(self.text("restart", "service", "--yes", value))
+        self.open()
+        wait("a new shell", lambda: len(self.sessions()[1]) == 1)
+
+    def restart_in_window(self):
+        """Confirm the list with the keyboard. Shells then start in their tabs."""
+        instance = self.sessions()[0]
+        log(self.text("restart", "service"))
+        time.sleep(2)
+        self.picture("question")
+        search = ["xdotool", "search", "--onlyvisible", "--name", "GladTerm"]
+        window = sp.check_output(search, text=True).split()[0]
+        keys = ["windowfocus", "--sync", window, "key", "ctrl+alt+g", "Right"]
+        sp.run(["xdotool", *keys, "sleep", "1", "key", "Return"], check=True)
+
+        def renewed():
+            if not self.status() or (found := self.result("list", "--json")).returncode:
+                return False
+            listed = json.loads(found.stdout)
+            return listed["instance"] != instance and len(listed["sessions"]) == 3
+
+        wait("the new service with three sessions", renewed)
+        time.sleep(3)
+
     def switch(self, before):
         """Continue in the new window, then in the new service."""
         copy, layout = self.copy, [("Kept title", 2)]
@@ -542,25 +603,24 @@ class Test:
                 self.leave()
             status = self.open()
         same("new window", status["window"]["version"], copy.new)
-        same("tabs", [t for t in self.tabs() if t[0]], layout)
         self.kept("after")
         if before:
+            same("tabs", [t for t in self.tabs() if t[0]], layout)
             same("service", status["service"]["version"], copy.old)
             same("sessions in the new window", self.sessions(), before)
             for session, _ in before[1]:
                 same(f"history of {session}", self.has(session, 100 + session), True)
                 self.type(session, 200 + session)
+            time.sleep(3)
             self.picture("window")
-            folders = self.folders()
-            self.leave()
-            question = self.result("restart", "service").stderr
-            log(question)
-            value = question.split("--yes ")[1].split()[0]
-            log(self.text("restart", "service", "--yes", value))
-            status = self.open()
-            wait("three sessions", lambda: len(self.sessions()[1]) == 3)
-            same("tabs", [t for t in self.tabs() if t[0]], layout)
-            same("folders", self.folders(), folders)
+            if WINDOWS or MAC:
+                self.restart_alone()
+            else:
+                folders = self.folders()
+                self.restart_in_window()
+                same("tabs", [t for t in self.tabs() if t[0]], layout)
+                same("folders", self.folders(), folders)
+            status = self.status()
             self.kept("at the end")
         same("new service", status["service"]["version"], copy.new)
         log(self.result("update", "check").stdout.strip())

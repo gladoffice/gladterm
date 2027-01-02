@@ -78,6 +78,7 @@ jobs:
         run: |
           latest=$(gh release view --repo gladoffice/gladterm --json tagName --jq .tagName | tr -d '\r')
           mkdir -p files/current files/next pictures
+          gh api repos/gladoffice/gladterm/releases/latest > files/latest.json
           for folder in current next; do
             case $folder in current) tag=v$FROM ;; next) tag=$latest ;; esac
             printf '%s\n' "${tag#v}" > "files/$folder/version"
